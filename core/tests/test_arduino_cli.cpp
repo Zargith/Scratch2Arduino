@@ -93,6 +93,7 @@ TEST(ArduinoCli, PassesPrivateDirectoriesAndJsonFlags) {
     EXPECT_EQ(command.env.at("ARDUINO_DIRECTORIES_USER"), fs::path("/user").u8string());
     EXPECT_EQ(command.env.at("ARDUINO_UPDATER_ENABLE_NOTIFICATION"), "false");
     EXPECT_GT(command.timeout.count(), 0);
+    EXPECT_FALSE(command.mustFinish); // closing the app may stop it (audit #167)
 }
 
 TEST(ArduinoCli, ReportsWhenArduinoCliCannotRun) {
@@ -122,6 +123,9 @@ TEST(ArduinoCli, InstallsPlatformsAfterUpdatingTheIndex) {
     ASSERT_EQ(fake.commands.size(), 2U);
     EXPECT_EQ(fake.commands[0].args.at(1), "update-index");
     EXPECT_EQ(fake.commands[1].args.at(2), "arduino:avr");
+    // A half-installed package would be broken: closing the app lets these finish (audit #167).
+    EXPECT_TRUE(fake.commands[0].mustFinish);
+    EXPECT_TRUE(fake.commands[1].mustFinish);
 }
 
 TEST(ArduinoCli, StopsInstallingWhenTheIndexCannotBeDownloaded) {
@@ -288,6 +292,7 @@ TEST(ArduinoCli, CompilesWithTheBoardFqbn) {
     EXPECT_EQ(args.at(0), "compile");
     EXPECT_EQ(args.at(2), "arduino:avr:uno");
     EXPECT_EQ(args.at(4), fs::path("/build/blink").u8string());
+    EXPECT_FALSE(fake.commands.at(0).mustFinish);
 }
 
 // Audit 2026-11-24: json::value() threw out of compile() when a size was not a number.
@@ -325,6 +330,7 @@ TEST(ArduinoCli, UploadsToThePort) {
     const auto& args = fake.commands.at(0).args;
     EXPECT_EQ(args.at(0), "upload");
     EXPECT_EQ(args.at(4), "/dev/ttyNOPE");
+    EXPECT_TRUE(fake.commands.at(0).mustFinish); // a half-flashed board: never stopped on exit
 }
 
 TEST(ArduinoCli, ReadsFatalErrorsWrittenToStderr) {

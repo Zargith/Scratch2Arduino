@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <string>
 #include <string_view>
 
@@ -14,5 +15,22 @@ namespace s2a::webview::detail {
 [[nodiscard]] bool isReleaseInstaller(const std::string& url);
 /// A page of the project's repository: the only links the editor may open in the browser.
 [[nodiscard]] bool isProjectPage(const std::string& url);
+
+/// How long a native dialog is waited for between two looks at the "app closing" flag (ms).
+constexpr int kDialogCheckMs = 100;
+
+/// Waits until the user answers a native dialog (pfd), or closes it once `closing` is set: the
+/// app then exits without waiting for an open file dialog (audit #167). The kill is repeated until
+/// the dialog is gone (on Windows it misses a dialog whose window is not shown yet), since a pfd
+/// dialog waits for its end when destroyed. True when answered; an answer given while the app
+/// closes is ignored.
+template <typename Dialog> [[nodiscard]] bool waitForAnswer(const Dialog& dialog, const std::atomic<bool>& closing) {
+    while (!dialog.ready(kDialogCheckMs)) {
+        if (closing.load()) {
+            (void)dialog.kill();
+        }
+    }
+    return !closing.load();
+}
 
 } // namespace s2a::webview::detail

@@ -162,6 +162,26 @@ fs::path locateArduinoCli() {
     return process::findInPath("arduino-cli");
 }
 
+namespace {
+
+/// An upload, or a command that changes the installed boards or libraries: closing the app lets
+/// it finish rather than leave a half-flashed board or a half-installed package (audit #167).
+bool changesBoardOrInstall(const std::vector<std::string>& args) {
+    if (args.empty()) {
+        return false;
+    }
+    if (args[0] == "upload" || args[0] == "burn-bootloader") {
+        return true;
+    }
+    if ((args[0] == "core" || args[0] == "lib") && args.size() > 1) {
+        const std::string& action = args[1];
+        return action == "install" || action == "uninstall" || action == "upgrade" || action == "update-index";
+    }
+    return false;
+}
+
+} // namespace
+
 ArduinoCli::ArduinoCli(fs::path executable, Directories directories, process::Runner runner)
     : executable_(std::move(executable)), directories_(std::move(directories)), runner_(std::move(runner)) {}
 
@@ -180,6 +200,7 @@ Result<process::Output> ArduinoCli::run(std::vector<std::string> args, std::chro
         {"ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS", BoardPackages::builtin().additionalIndexUrls()},
     };
     command.timeout = timeout;
+    command.mustFinish = changesBoardOrInstall(command.args);
     return runner_(command);
 }
 

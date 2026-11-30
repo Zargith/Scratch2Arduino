@@ -235,6 +235,12 @@ work". Update both languages in the same pull request.
   message (details on stderr); a call that can take a while (opening a port, starting or stopping Live)
   goes through `Bridge::bindPortCall`: one thread runs these calls one after the other, in call order. A stopped Live session is torn down off the UI thread, and whatever
   needs its port again (new Live session, upload, serial monitor) waits for that teardown.
+- **Closing the app never hangs**: `~Bridge` sets `closing_`, which closes the open file dialogs (each one
+  is waited for with `detail::waitForAnswer`, never with a bare `pfd::...::result()`). Once the Live
+  outputs are switched off, it calls `s2a::process::stopAllPrograms()`, which stops the programs started
+  by `process::run` (a compile, a query) and makes `run` start no new one; their `Output` has `cancelled`
+  set. A `Command` with `mustFinish` (arduino-cli upload, board package or library install, Rosetta
+  install) is left to finish: a half-flashed board or a half-installed package would be broken.
 - **No question is left unanswered**: one question at a time in the editor (`frontend/src/promptSlot.ts`):
   showing another one answers the open one with "cancel". A second request while one is asked (unsaved
   changes before an update) waits for the same answer, and module-level handlers are only cleared by the

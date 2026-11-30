@@ -6,6 +6,7 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -79,6 +80,71 @@ TEST(Process, StopsProgramsThatCloseTheirOutputsAndKeepRunning) {
     ASSERT_TRUE(result.ok());
     EXPECT_TRUE(result.value().timedOut);
     EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
+}
+
+// Closing the app stops the programs still running (a long compile) instead of waiting for them (audit #167).
+TEST(Process, StartsNoProgramOnceStoppingAll) {
+    s2a::process::stopAllPrograms();
+    const auto refused = s2a::process::run(helper({"echo", "late"}));
+    s2a::process::allowPrograms();
+    ASSERT_TRUE(refused.ok());
+    EXPECT_TRUE(refused.value().cancelled);
+    EXPECT_TRUE(refused.value().out.empty());
+
+    const auto allowed = s2a::process::run(helper({"echo", "again"}));
+    ASSERT_TRUE(allowed.ok());
+    EXPECT_FALSE(allowed.value().cancelled);
+    std::string out = allowed.value().out;
+    out.erase(std::remove(out.begin(), out.end(), '\r'), out.end());
+    EXPECT_EQ(out, "again\n");
+}
+
+/// Runs `command` on a thread, calls stopAllPrograms() after 200 ms and returns what run() gave.
+s2a::Result<s2a::process::Output> runAndStopAll(const Command& command) {
+    s2a::Result<s2a::process::Output> result = s2a::Error{s2a::ErrorCode::ProcessFailed, "not run"};
+    std::thread running([&result, &command] { result = s2a::process::run(command); });
+    std::this_thread::sleep_for(200ms);
+    s2a::process::stopAllPrograms();
+    running.join();
+    s2a::process::allowPrograms();
+    return result;
+}
+
+// Closing the app stops the programs still running (a long compile) instead of waiting for them (audit #167).
+TEST(Process, StopsRunningProgramsWhenAskedToStopAll) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = runAndStopAll(helper({"sleep", "10000"}));
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().cancelled);
+    EXPECT_FALSE(result.value().succeeded());
+    EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
+}
+
+TEST(Process, StopsProgramsThatClosedTheirOutputsWhenAskedToStopAll) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = runAndStopAll(helper({"quiet-sleep", "10000"}));
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().cancelled);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
+}
+
+// An upload or a package install stopped halfway would break the board or the install.
+TEST(Process, LetsProgramsThatMustFinishRunWhenAskedToStopAll) {
+    Command command = helper({"sleep", "600"});
+    command.mustFinish = true;
+    const auto result = runAndStopAll(command);
+    ASSERT_TRUE(result.ok());
+    EXPECT_FALSE(result.value().cancelled);
+    EXPECT_TRUE(result.value().succeeded());
+}
+
+TEST(Process, StillTimesOutProgramsThatClosedTheirOutputs) {
+    Command command = helper({"quiet-sleep", "10000"});
+    command.timeout = 50ms;
+    const auto result = s2a::process::run(command);
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().timedOut);
+    EXPECT_FALSE(result.value().cancelled);
 }
 
 TEST(Process, OverridesInheritedEnvironmentVariables) {

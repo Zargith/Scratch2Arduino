@@ -406,6 +406,8 @@ void Bridge::waitForLiveClosed() {
 }
 
 Bridge::~Bridge() {
+    // A dialog left open or a compile must not keep the app from closing (audit #167).
+    closing_ = true;
     // The port calls still queued run first, so that none opens a port after the cleanup below.
     {
         const std::lock_guard<std::mutex> lock(portMutex_);
@@ -421,6 +423,8 @@ Bridge::~Bridge() {
         retireLive();
     }
     waitForLiveClosed(); // the outputs are off before the program ends
+    // Only now: the Live teardown may run programs (Bluetooth). Uploads and installs finish.
+    process::stopAllPrograms();
     std::list<Worker> workers;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
@@ -429,6 +433,7 @@ Bridge::~Bridge() {
     for (Worker& worker : workers) {
         worker.thread.join();
     }
+    process::allowPrograms(); // nothing of this bridge runs any more
 }
 
 std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, const std::string& port,
@@ -567,9 +572,12 @@ std::string Bridge::openedJson(const fs::path& path, Language language) {
 /// cancelled. The dialog asks before replacing a file it shows; a name typed without the
 /// extension is checked here, once the extension is added (audit #192: "robot" replaced robot.s2a).
 fs::path chooseSaveFile(const std::string& title, const fs::path& suggestion, const std::string& filterName,
-                        const std::string& extension, Language language) {
-    const std::string chosen =
-        pfd::save_file(title, suggestion.u8string(), {filterName, "*" + extension}).result();
+                        const std::string& extension, Language language, const std::atomic<bool>& closing) {
+    pfd::save_file dialog(title, suggestion.u8string(), {filterName, "*" + extension});
+    if (!detail::waitForAnswer(dialog, closing)) {
+        return {};
+    }
+    const std::string chosen = dialog.result();
     if (chosen.empty()) {
         return {};
     }
@@ -582,10 +590,15 @@ fs::path chooseSaveFile(const std::string& title, const fs::path& suggestion, co
     }
     file += extension;
     std::error_code error;
-    if (fs::exists(file, error) &&
-        pfd::message(title, tr("webview.replace_file", language, {{"name", file.filename().u8string()}}),
-                     pfd::choice::yes_no, pfd::icon::question)
-                .result() != pfd::button::yes) {
+    if (!fs::exists(file, error)) {
+        return file;
+    }
+    if (closing.load()) {
+        return {};
+    }
+    pfd::message replace(title, tr("webview.replace_file", language, {{"name", file.filename().u8string()}}),
+                         pfd::choice::yes_no, pfd::icon::question);
+    if (!detail::waitForAnswer(replace, closing) || replace.result() != pfd::button::yes) {
         return {};
     }
     return file;
@@ -714,7 +727,7 @@ void Bridge::bind() {
                 const fs::path suggestion =
                     projectsDirectory() / (codegen::identifier(name.empty() ? "schema" : name) + ".png");
                 const fs::path file = chooseSaveFile(tr("webview.image_title", language), suggestion,
-                                                     tr("webview.image_filter", language), ".png", language);
+                                                     tr("webview.image_filter", language), ".png", language, closing_);
                 if (file.empty()) {
                     return "null";
                 }
@@ -730,9 +743,12 @@ void Bridge::bind() {
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() -> std::string {
                 const Language language = languageArg(Json::parse(request), 0, language_);
-                const auto files = pfd::open_file(tr("webview.open_title", language), projectsDirectory().u8string(),
-                                                  {tr("webview.file_filter", language), "*.s2a *.json"})
-                                       .result();
+                pfd::open_file dialog(tr("webview.open_title", language), projectsDirectory().u8string(),
+                                      {tr("webview.file_filter", language), "*.s2a *.json"});
+                if (!detail::waitForAnswer(dialog, closing_)) {
+                    return "null";
+                }
+                const auto files = dialog.result();
                 if (files.empty()) {
                     return "null";
                 }
@@ -772,7 +788,7 @@ void Bridge::bind() {
                     const fs::path suggestion =
                         projectsDirectory() / (codegen::identifier(project.name.empty() ? "projet" : project.name) + ".s2a");
                     path = chooseSaveFile(tr("webview.save_title", language), suggestion,
-                                          tr("webview.file_filter", language), ".s2a", language);
+                                          tr("webview.file_filter", language), ".s2a", language, closing_);
                     if (path.empty()) {
                         return "null";
                     }
@@ -1039,7 +1055,7 @@ void Bridge::bind() {
                 const Language language = languageArg(Json::parse(request), 0, language_);
                 const fs::path suggestion = projectsDirectory() / (tr("webview.library_file", language) + ".s2ablocks");
                 const fs::path file = chooseSaveFile(tr("webview.library_export_title", language), suggestion,
-                                                     tr("webview.library_filter", language), ".s2ablocks", language);
+                                                     tr("webview.library_filter", language), ".s2ablocks", language, closing_);
                 if (file.empty()) {
                     return "null";
                 }
@@ -1056,9 +1072,12 @@ void Bridge::bind() {
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() -> std::string {
                 const Language language = languageArg(Json::parse(request), 0, language_);
-                const auto files = pfd::open_file(tr("webview.library_import_title", language), projectsDirectory().u8string(),
-                                                  {tr("webview.library_filter", language), "*.s2ablocks"})
-                                       .result();
+                pfd::open_file dialog(tr("webview.library_import_title", language), projectsDirectory().u8string(),
+                                      {tr("webview.library_filter", language), "*.s2ablocks"});
+                if (!detail::waitForAnswer(dialog, closing_)) {
+                    return "null";
+                }
+                const auto files = dialog.result();
                 if (files.empty()) {
                     return "null";
                 }

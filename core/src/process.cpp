@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cwchar>
 #include <cwctype>
+#include <mutex>
+#include <set>
 #include <utility>
 #include <reproc++/run.hpp>
 #include <sstream>
@@ -21,6 +23,10 @@
 #include <unistd.h>
 #else
 #include <unistd.h>
+#endif
+#ifndef _WIN32
+#include <csignal>
+#include <sys/types.h>
 #endif
 
 #ifndef _WIN32
@@ -92,7 +98,78 @@ Environment mergedEnvironment(const std::map<std::string, std::string>& override
     return result;
 }
 
+/// Programs started by run() whose outputs are still read (except those that must finish):
+/// stopAllPrograms() ends them from its own thread. A program leaves the set before run() reaps it, so its id is never reused here.
+std::mutex runningMutex;
+std::set<int> runningIds;  // guarded by runningMutex
+bool stoppingAll = false;  // guarded by runningMutex
+
+bool isStoppingAll() {
+    const std::lock_guard<std::mutex> lock(runningMutex);
+    return stoppingAll;
+}
+
+void killProgram(int id) {
+#ifdef _WIN32
+    if (HANDLE handle = OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(id))) {
+        (void)TerminateProcess(handle, 1);
+        CloseHandle(handle);
+    }
+#else
+    (void)::kill(static_cast<pid_t>(id), SIGKILL);
+#endif
+}
+
+/// Keeps a started program in runningIds while its outputs are read.
+class RunningEntry {
+public:
+    /// False when stopAllPrograms() was called: the program must not run.
+    bool add(int id) {
+        const std::lock_guard<std::mutex> lock(runningMutex);
+        if (stoppingAll) {
+            return false;
+        }
+        id_ = id;
+        runningIds.insert(id);
+        return true;
+    }
+    /// Removes the program; true when stopAllPrograms() may have ended it.
+    bool remove() {
+        const std::lock_guard<std::mutex> lock(runningMutex);
+        if (id_ >= 0) {
+            runningIds.erase(id_);
+            id_ = -1;
+        }
+        return stoppingAll;
+    }
+    RunningEntry() = default;
+    RunningEntry(const RunningEntry&) = delete;
+    RunningEntry& operator=(const RunningEntry&) = delete;
+    RunningEntry(RunningEntry&&) = delete;
+    RunningEntry& operator=(RunningEntry&&) = delete;
+    ~RunningEntry() { (void)remove(); }
+
+private:
+    int id_ = -1;
+};
+
+/// How often a program that closed its outputs is checked for stopAllPrograms().
+constexpr std::chrono::milliseconds kStopCheckInterval{100};
+
 } // namespace
+
+void stopAllPrograms() {
+    const std::lock_guard<std::mutex> lock(runningMutex);
+    stoppingAll = true;
+    for (const int id : runningIds) {
+        killProgram(id);
+    }
+}
+
+void allowPrograms() {
+    const std::lock_guard<std::mutex> lock(runningMutex);
+    stoppingAll = false;
+}
 
 Result<Output> run(const Command& command) {
     std::vector<std::string> arguments;
@@ -128,17 +205,39 @@ Result<Output> run(const Command& command) {
 
     Output output;
     reproc::process process;
+    const bool stoppable = !command.mustFinish;
+    if (stoppable && isStoppingAll()) {
+        output.cancelled = true;
+        return output;
+    }
+    const auto deadline = std::chrono::steady_clock::now() + command.timeout; // as reproc counts it
     std::error_code error = process.start(arguments, options);
     if (error) {
         return Error{ErrorCode::ProcessFailed,
                      "cannot start " + command.program.u8string() + ": " + error.message()};
     }
+    RunningEntry running;
+    if (stoppable) {
+        const auto [id, idError] = process.pid();
+        if (idError) {
+            (void)process.stop(options.stop);
+            return Error{ErrorCode::ProcessFailed,
+                         "cannot follow " + command.program.u8string() + ": " + idError.message()};
+        }
+        if (!running.add(id)) { // stopAllPrograms() was called while it started
+            (void)process.stop(options.stop);
+            output.cancelled = true;
+            return output;
+        }
+    }
     reproc::sink::string outSink(output.out);
     reproc::sink::string errSink(output.err);
     error = reproc::drain(process, outSink, errSink);
+    const bool stopped = running.remove();
     if (error == std::errc::timed_out) {
         output.timedOut = true;
-    } else if (error) {
+    } else if (error && !stopped) {
+        (void)process.stop(options.stop);
         return Error{ErrorCode::ProcessFailed,
                      "error while running " + command.program.u8string() + ": " + error.message()};
     }
@@ -146,19 +245,38 @@ Result<Output> run(const Command& command) {
         (void)process.stop(options.stop);
         return output;
     }
-    // A tool can close its outputs and keep running: the deadline still applies.
-    const auto [status, stopError] = process.wait(command.timeout.count() > 0 ? reproc::deadline : reproc::infinite);
-    if (stopError == std::errc::timed_out) {
-        (void)process.stop(options.stop);
-        output.timedOut = true;
-        return output;
+    // A tool can close its outputs and keep running: the deadline and stopAllPrograms() still
+    // apply. Waiting in short steps lets this thread stop it (no other thread touches `process`).
+    for (;;) {
+        auto step = kStopCheckInterval;
+        if (command.timeout.count() > 0) {
+            const auto left =
+                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+            if (left.count() <= 0) {
+                (void)process.stop(options.stop);
+                output.timedOut = true;
+                return output;
+            }
+            step = std::min(step, left);
+        }
+        const auto [status, waitError] = process.wait(reproc::milliseconds(step.count()));
+        if (!waitError) {
+            output.exitCode = status;
+            // Killed by stopAllPrograms() rather than ended on its own.
+            output.cancelled = stopped && status != 0;
+            return output;
+        }
+        if (waitError != std::errc::timed_out) {
+            (void)process.stop(options.stop);
+            return Error{ErrorCode::ProcessFailed,
+                         "cannot wait for " + command.program.u8string() + ": " + waitError.message()};
+        }
+        if (stoppable && isStoppingAll()) {
+            (void)process.stop(options.stop);
+            output.cancelled = true;
+            return output;
+        }
     }
-    if (stopError) {
-        return Error{ErrorCode::ProcessFailed,
-                     "cannot wait for " + command.program.u8string() + ": " + stopError.message()};
-    }
-    output.exitCode = status;
-    return output;
 }
 
 Runner systemRunner() {

@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
@@ -21,6 +22,7 @@
 #include <regex>
 #include <set>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -250,6 +252,52 @@ TEST(BridgeHelpers, OpensOnlyThePagesOfTheProject) {
     EXPECT_FALSE(isProjectPage("https://github.com/someone/else"));
     EXPECT_FALSE(isProjectPage("https://github.com/Zargith/Scratch2Arduino/\"; rm -rf ~"));
     EXPECT_FALSE(isProjectPage("https://github.com/Zargith/Scratch2Arduino/" + std::string(600, 'a')));
+}
+
+/// Dialog that the user answers after `answerAfter` checks (never when negative), and that closes
+/// at the `closesAtKill`-th kill (on Windows a kill misses a dialog whose window is not shown yet).
+struct FakeDialog {
+    int answerAfter = -1;
+    int closesAtKill = 1;
+    mutable int checks = 0;
+    mutable int kills = 0;
+    mutable bool killed = false;
+    bool ready(int /*timeout*/) const {
+        ++checks;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return killed || (answerAfter >= 0 && checks > answerAfter);
+    }
+    bool kill() const {
+        killed = ++kills >= closesAtKill;
+        return true;
+    }
+};
+
+TEST(BridgeHelpers, WaitsForTheUsersAnswerToADialog) {
+    const FakeDialog dialog{3};
+    const std::atomic<bool> closing{false};
+    EXPECT_TRUE(s2a::webview::detail::waitForAnswer(dialog, closing));
+    EXPECT_FALSE(dialog.killed);
+}
+
+// Closing the app while a file dialog is open closes the dialog instead of waiting for it (audit #167).
+TEST(BridgeHelpers, ClosesADialogWhenTheAppCloses) {
+    const FakeDialog dialog;
+    std::atomic<bool> closing{false};
+    std::thread closer([&closing] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        closing = true;
+    });
+    EXPECT_FALSE(s2a::webview::detail::waitForAnswer(dialog, closing));
+    closer.join();
+    EXPECT_TRUE(dialog.killed);
+}
+
+TEST(BridgeHelpers, KeepsClosingADialogThatMissedTheFirstKills) {
+    const FakeDialog dialog{-1, 3};
+    const std::atomic<bool> closing{true};
+    EXPECT_FALSE(s2a::webview::detail::waitForAnswer(dialog, closing));
+    EXPECT_EQ(dialog.kills, 3);
 }
 
 } // namespace
