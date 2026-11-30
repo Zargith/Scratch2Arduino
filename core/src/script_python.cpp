@@ -185,6 +185,15 @@ bool noToneFn(int count, py_StackRef argv) {
     });
 }
 
+/// boardWifiPassword("..."): read from the code when the Live mode starts (live.cpp), nothing to do here.
+bool boardWifiPasswordFn(int count, py_StackRef /*argv*/) {
+    return guarded([&] {
+        argc(count, 1, 1);
+        py_newnone(py_retval());
+        return true;
+    });
+}
+
 bool servoWriteFn(int count, py_StackRef argv) {
     return guarded([&] {
         argc(count, 2, 2);
@@ -232,6 +241,7 @@ void bindApi(py_Ref module, const Api& api) {
     py_bindfunc(module, "tone", toneFn);
     py_bindfunc(module, "noTone", noToneFn);
     py_bindfunc(module, "servoWrite", servoWriteFn);
+    py_bindfunc(module, "boardWifiPassword", boardWifiPasswordFn);
     py_bindfunc(module, "_s2a_error_line", errorLineFn);
     for (const auto& [name, value] : api.constants()) {
         py_Ref slot = py_pushtmp();

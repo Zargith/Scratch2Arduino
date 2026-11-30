@@ -25,6 +25,7 @@ enum class ErrorCode {
     BoardNotResponding, ///< The board does not answer the Live protocol.
     NetworkFailed,      ///< The board cannot be reached over Wi-Fi.
     ToolCannotRun,      ///< A board tool is built for another processor (Rosetta missing on Apple chips).
+    WrongBoardPassword, ///< Over Wi-Fi, the board's own network has another password (audit #175).
 };
 
 /// Translation key of the user-facing message for `code` (e.g. "error.file_not_found").

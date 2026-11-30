@@ -364,7 +364,7 @@ const fr = {
 	"program.help_script":
 		"Ton programme tourne sur l'ordinateur et pilote la carte en direct : branche-la, choisis son port et clique sur \"Live\" (\"Arrêter\" le stoppe, même dans une boucle sans fin). \"Vérifier\" relit le programme sans le lancer. Fonctions disponibles :",
 	"program.help_functions":
-		"pinMode(broche, OUTPUT | INPUT | INPUT_PULLUP)\ndigitalWrite(broche, HIGH | LOW)\ndigitalRead(broche) -> HIGH ou LOW\nanalogRead(A0) -> 0 à 1023\nanalogWrite(broche ~, 0 à 255)\ndelay(millisecondes)    millis()\ntone(broche, fréquence[, durée])    noTone(broche)\nservoWrite(broche, angle de 0 à 180)\nprint(...) -> moniteur série et panneau Live\nprintError(...) -> la même chose, en rouge (pour déboguer)",
+		"pinMode(broche, OUTPUT | INPUT | INPUT_PULLUP)\ndigitalWrite(broche, HIGH | LOW)\ndigitalRead(broche) -> HIGH ou LOW\nanalogRead(A0) -> 0 à 1023\nanalogWrite(broche ~, 0 à 255)\ndelay(millisecondes)    millis()\ntone(broche, fréquence[, durée])    noTone(broche)\nservoWrite(broche, angle de 0 à 180)\nboardWifiPassword(\"mot de passe\") -> Wi-Fi de la carte (ESP32, ESP8266)\nprint(...) -> moniteur série et panneau Live\nprintError(...) -> la même chose, en rouge (pour déboguer)",
 	"program.help_loop": "Tu peux aussi écrire des fonctions setup() et loop(), comme sur Arduino.",
 	"status.program_cpp_from_blocks":
 		"Mode C++ : ton code commence avec Mon code puis le programme de tes blocs. Modifie-le, puis \"Vérifier\" ou \"Téléverser\".",
@@ -746,7 +746,7 @@ const en: Record<MessageKey, string> = {
 	"program.help_script":
 		"Your program runs on the computer and drives the board live: plug it in, choose its port and click \"Live\" (\"Stop\" stops it, even in an endless loop). \"Check\" reads the program without running it. Available functions:",
 	"program.help_functions":
-		"pinMode(pin, OUTPUT | INPUT | INPUT_PULLUP)\ndigitalWrite(pin, HIGH | LOW)\ndigitalRead(pin) -> HIGH or LOW\nanalogRead(A0) -> 0 to 1023\nanalogWrite(pin ~, 0 to 255)\ndelay(milliseconds)    millis()\ntone(pin, frequency[, duration])    noTone(pin)\nservoWrite(pin, angle from 0 to 180)\nprint(...) -> serial monitor and Live panel\nprintError(...) -> the same, in red (to debug)",
+		"pinMode(pin, OUTPUT | INPUT | INPUT_PULLUP)\ndigitalWrite(pin, HIGH | LOW)\ndigitalRead(pin) -> HIGH or LOW\nanalogRead(A0) -> 0 to 1023\nanalogWrite(pin ~, 0 to 255)\ndelay(milliseconds)    millis()\ntone(pin, frequency[, duration])    noTone(pin)\nservoWrite(pin, angle from 0 to 180)\nboardWifiPassword(\"password\") -> the board's Wi-Fi (ESP32, ESP8266)\nprint(...) -> serial monitor and Live panel\nprintError(...) -> the same, in red (to debug)",
 	"program.help_loop": "You can also write setup() and loop() functions, as on an Arduino.",
 	"status.program_cpp_from_blocks":
 		"C++ mode: your code starts with My code, then the program of your blocks. Change it, then \"Check\" or \"Upload\".",

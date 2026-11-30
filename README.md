@@ -335,8 +335,10 @@ Scratch2Arduino refuse with a message asking to update instead of opening them e
 
 With an ESP32 or an ESP8266, the Live mode also works without the cable. Start it once over USB: the *S2A live*
 firmware is installed with Wi-Fi. The board then creates its own network **S2A-xxxx** (password
-`scratch2arduino`): connect the computer to it and choose **Wi-Fi - the board's network** in the port
-list. To keep the Internet on the computer, open the **Wi-Fi** button (shown for an ESP32 or an ESP8266), type the
+`scratch2arduino`, or the one of the **board's Wi-Fi password** block, which the board takes when Live
+starts over USB): connect the computer to it and choose **Wi-Fi - the board's network** in the port
+list. Over Wi-Fi the app gives that password before driving the board, and the board never lets a
+computer change its networks without the cable. To keep the Internet on the computer, open the **Wi-Fi** button (shown for an ESP32 or an ESP8266), type the
 home or school network and its password and send them to the board over USB: it remembers them, joins
 that network at every start, and its address is added to the port list. Programs are still uploaded
 with the cable. If the computer goes away, the board switches its outputs off.
@@ -484,7 +486,8 @@ example and of the Live firmware for each board), but only part of it has run on
 **Not tested yet** (help welcome: [report a problem](https://github.com/Zargith/Scratch2Arduino/issues/new/choose)
 or tell us it works):
 
-- boards: Arduino Nano, ESP32 (USB upload, Live over Wi-Fi and Bluetooth), ESP8266, and the boards added in 1.3.0
+- boards: Arduino Nano, ESP32 (USB upload, Live over Wi-Fi and Bluetooth, and the board's Wi-Fi password: firmware
+  protocol 11), ESP8266, and the boards added in 1.3.0
   (Leonardo, Micro, Nano Every, Uno R4 Minima / WiFi, Raspberry Pi Pico / Pico W: upload and Live over USB);
 - Linux and macOS with a real board (serial ports, drivers, Bluetooth pairing on a Mac; Mac testers found the
   missing Rosetta and the macOS system ports offered as boards, fixed in 1.3.2), the Intel Mac `.dmg`;

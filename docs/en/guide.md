@@ -482,7 +482,12 @@ An ESP32 or ESP8266 board can be driven in Live mode **without a cable**:
 
 - **Wi-Fi** (ESP32, ESP8266): start Live mode once over the USB cable. The board then creates its own
   **S2A-xxxx** network (password `scratch2arduino`): connect the computer to it and choose the port
-  **Wi-Fi - the board's network**. The **Wi-Fi** button can also make it join the home or school network
+  **Wi-Fi - the board's network**. To choose another password (so that nobody nearby can drive your
+  robot), put the **board's Wi-Fi password** block (Phone family) under "when the program starts", with
+  8 to 63 letters, digits or signs (no accents), and start Live once over USB: the board takes it. Then
+  connect the computer to "S2A-..." with that password. In Python or JavaScript, write
+  `boardWifiPassword("...")`. The Live mode over Bluetooth uses it too. The password is saved in the
+  project: someone you give the project to can read it. The **Wi-Fi** button can also make it join the home or school network
   (the computer then keeps its Internet).
 - **Bluetooth** (ESP32): start Live mode once over the USB cable, then **Bluetooth** button -> **Look for
   boards** -> choose your "S2A-..." board. On a Mac, first connect "S2A-..." in *System Settings > Bluetooth*.

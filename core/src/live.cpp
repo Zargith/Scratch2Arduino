@@ -1,4 +1,5 @@
 #include "s2a/live.hpp"
+#include "s2a/simulator.hpp"
 
 #include "s2a/script.hpp"
 #include "s2a/usercode.hpp"
@@ -56,6 +57,74 @@ std::optional<BluetoothModule> modulePins(const project::Project& project, const
         });
     }
     return found;
+}
+
+/// The text of the first boardWifiPassword("...") (or '...') call of `code`, read by hand (no
+/// std::regex on user code: it recurses once per character).
+std::optional<std::string> passwordCall(const std::string& code) {
+    constexpr std::string_view kName = "boardWifiPassword";
+    for (auto at = code.find(kName); at != std::string::npos; at = code.find(kName, at + 1)) {
+        // Not in a comment of its line (# in Python, // in C++ and JavaScript), nor a C++ definition.
+        const auto lineStart = code.rfind('\n', at);
+        const std::string before = code.substr(lineStart == std::string::npos ? 0 : lineStart + 1,
+                                               at - (lineStart == std::string::npos ? 0 : lineStart + 1));
+        if (before.find('#') != std::string::npos || before.find("//") != std::string::npos ||
+            before.find("void") != std::string::npos) {
+            continue;
+        }
+        std::size_t i = at + kName.size();
+        const auto skipSpaces = [&code, &i] {
+            while (i < code.size() && (code[i] == ' ' || code[i] == '\t')) {
+                ++i;
+            }
+        };
+        skipSpaces();
+        if (i >= code.size() || code[i] != '(') {
+            continue;
+        }
+        ++i;
+        skipSpaces();
+        if (i >= code.size() || (code[i] != '"' && code[i] != '\'')) {
+            continue;
+        }
+        const char quote = code[i];
+        const auto end = code.find_first_of(std::string(1, quote) + "\n", i + 1);
+        if (end != std::string::npos && code[end] == quote) {
+            return code.substr(i + 1, end - i - 1);
+        }
+    }
+    return std::nullopt;
+}
+
+/// The password of the board's own Wi-Fi network the project asks for (audit #175): the first
+/// "board's Wi-Fi password" block of the running scripts, else a boardWifiPassword("...") call of its
+/// Python or JavaScript code; "" for the default one.
+std::string projectBoardPassword(const project::Project& project) {
+    const BlockCatalog& catalog = BlockCatalog::builtin();
+    std::string found;
+    for (const project::Script& script : project.scripts) {
+        const BlockDefinition* first = script.blocks.empty() ? nullptr : catalog.find(script.blocks.front().type);
+        if (first == nullptr || first->shape != BlockShape::Hat) {
+            continue;
+        }
+        project::forEachBlock(script.blocks, [&found](const project::Block& block) {
+            if (found.empty() && block.type == "phone_wifi_password") {
+                const auto field = block.fields.find("PASSWORD");
+                found = field != block.fields.end() ? field->second : std::string();
+            }
+        });
+    }
+    if (!found.empty()) {
+        return found;
+    }
+    for (const std::string* code : {&project.code, project.userCode ? &project.userCode->code : nullptr}) {
+        if (code != nullptr) {
+            if (auto password = passwordCall(*code)) {
+                return *password;
+            }
+        }
+    }
+    return {};
 }
 
 /// The blocks of the running scripts (loose blocks are ignored) that use one of `numbers`: through
@@ -127,7 +196,8 @@ constexpr std::size_t kMaxFrames = 200;
 /// Ids of the phone blocks of `stack` (and of the blocks inside them).
 void phoneBlocks(const Stack& stack, std::vector<std::string>& found) {
     for (const Block& block : stack) {
-        if (block.type.rfind("phone_", 0) == 0) {
+        // The board's Wi-Fi password is in the Phone family, but needs no phone.
+        if (block.type.rfind("phone_", 0) == 0 && block.type != "phone_wifi_password") {
             found.push_back(block.id);
         }
         for (const auto& [name, input] : block.inputs) {
@@ -417,6 +487,37 @@ std::optional<std::string> LiveLink::phoneMessage() {
 void LiveLink::phoneModule(int rx, int tx) {
     // Saved on the board too: the same link serves the Live mode over Bluetooth later.
     (void)request("J " + std::to_string(rx) + " " + std::to_string(tx) + " 9600", milliseconds(1000));
+}
+
+Result<bool> LiveLink::setBoardPassword(const std::string& password) {
+    // Taken over USB only: the firmware answers "! usb" over Wi-Fi and Bluetooth.
+    if (!password.empty() && !isBoardPassword(password)) {
+        return Error{ErrorCode::WrongBoardPassword, "not a board password (8 to 63 printable ASCII characters)"};
+    }
+    const auto answer = request(password.empty() ? std::string("V") : "V " + password, milliseconds(3000));
+    if (answer && *answer == "ok") {
+        return true;
+    }
+    if (answer && *answer == "! usb") {
+        return false;
+    }
+    return takeError().value_or(Error{ErrorCode::BoardNotResponding, "no answer to V"});
+}
+
+Status LiveLink::unlock(const std::string& password) {
+    const auto answer = request("Z " + password, milliseconds(2000));
+    if (answer && *answer == "ok") {
+        return success();
+    }
+    if (answer && *answer == "! password") {
+        return Error{ErrorCode::WrongBoardPassword, "the board's Wi-Fi password is another one"};
+    }
+    return takeError().value_or(Error{ErrorCode::BoardNotResponding, "no answer to Z"});
+}
+
+bool isBoardPassword(std::string_view password) {
+    return password.size() >= 8 && password.size() <= 63 &&
+           std::all_of(password.begin(), password.end(), [](char c) { return c >= 0x20 && c <= 0x7E; });
 }
 
 void LiveLink::phoneSend(const std::string& text) {
@@ -1525,6 +1626,15 @@ void Session::run(project::Project project) {
         }
     }
 
+    // A password typed in the code (boardWifiPassword) is checked here: the validator sees the blocks only.
+    if (board_.wifi) {
+        if (const std::string password = projectBoardPassword(project);
+            !password.empty() && !isBoardPassword(password)) {
+            set(State::Failed, tr("live.board_password_code", language_));
+            return;
+        }
+    }
+
     const auto fail = [this](const Error& error, std::string details = {}) {
         set(State::Failed, tr(errorMessageKey(error.code), language_), error.detail + (details.empty() ? "" : "\n" + details));
     };
@@ -1582,6 +1692,27 @@ void Session::run(project::Project project) {
     }
 
     LiveLink link(*connection);
+    // The board's own Wi-Fi network (audit #175): over USB the board takes the project's password
+    // (the default one without the block), over Wi-Fi the computer gives it before any command.
+    if (board_.wifi && !sim::isSimulated(port_)) {
+        const std::string password = projectBoardPassword(project);
+        bool set = false;
+        if (!network::isWireless(port_)) {
+            auto taken = link.setBoardPassword(password);
+            if (!taken.ok()) {
+                fail(taken.error());
+                return;
+            }
+            set = taken.value(); // false: a Bluetooth serial port that looks like USB
+        }
+        if (!set) { // Wi-Fi and Bluetooth: the computer gives the password before any command
+            if (auto unlocked = link.unlock(password.empty() ? std::string(kDefaultBoardPassword) : password);
+                !unlocked.ok()) {
+                fail(unlocked.error());
+                return;
+            }
+        }
+    }
     if (scripted) {
         runScript(project, link);
         return;
