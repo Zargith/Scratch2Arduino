@@ -563,7 +563,7 @@ std::string Bridge::openedJson(const fs::path& path, Language language) {
         (void)user_.addRecentProject(path); // a convenience: never a reason to fail
     }
     // A project.json (an example) is never overwritten: the first save asks for a .s2a file.
-    const std::string savePath = path.extension() == ".s2a" ? path.u8string() : std::string{};
+    const std::string savePath = detail::hasProjectExtension(path) ? path.u8string() : std::string{};
     return Json{{"path", savePath}, {"name", path.u8string()}, {"project", Json::parse(project::toJson(loaded.value()))}}
         .dump(-1, ' ', false, Json::error_handler_t::replace);
 }
@@ -978,7 +978,7 @@ void Bridge::bind() {
                 }
                 // Saving goes back to the original file only when it is a .s2a one.
                 const fs::path& original = autosaved->originalPath;
-                const std::string path = original.extension() == ".s2a" ? original.u8string() : std::string{};
+                const std::string path = detail::hasProjectExtension(original) ? original.u8string() : std::string{};
                 return Json{{"project", Json::parse(project::toJson(autosaved->project))},
                             {"path", path},
                             {"savedAt", autosaved->savedAt}}

@@ -245,12 +245,25 @@ TEST_F(BridgeTest, SavesToARecentProject) {
 // path, or a file that is not a .s2a project, goes through the save dialog.
 TEST(BridgeHelpers, SavesWithoutAskingOnlyToRecentProjects) {
     using s2a::webview::detail::isSavableWithoutAsking;
-    EXPECT_TRUE(isSavableWithoutAsking(fs::u8path("/home/me/robot.s2a"), true));
-    EXPECT_TRUE(isSavableWithoutAsking(fs::u8path("/home/me/ROBOT.S2A"), true));
-    EXPECT_FALSE(isSavableWithoutAsking(fs::u8path("/home/me/robot.s2a"), false));
-    EXPECT_FALSE(isSavableWithoutAsking(fs::u8path("/home/me/.bashrc"), true));
-    EXPECT_FALSE(isSavableWithoutAsking(fs::u8path("/home/me/project.json"), true));
+    const fs::path home = fs::temp_directory_path(); // absolute on every system
+    EXPECT_TRUE(isSavableWithoutAsking(home / "robot.s2a", true));
+    EXPECT_TRUE(isSavableWithoutAsking(home / "ROBOT.S2A", true));
+    EXPECT_FALSE(isSavableWithoutAsking(home / "robot.s2a", false));
+    EXPECT_FALSE(isSavableWithoutAsking(home / ".bashrc", true));
+    EXPECT_FALSE(isSavableWithoutAsking(home / "project.json", true));
     EXPECT_FALSE(isSavableWithoutAsking(fs::path{}, true));
+    // Matches a recent project as text, but "link/.." may lead elsewhere once links are followed.
+    EXPECT_FALSE(isSavableWithoutAsking(home / "link" / ".." / "robot.s2a", true));
+    EXPECT_FALSE(isSavableWithoutAsking(home / "." / "robot.s2a", true));
+    EXPECT_FALSE(isSavableWithoutAsking(fs::u8path("robot.s2a"), true)); // relative: depends on the folder
+}
+
+TEST(BridgeHelpers, RecognisesProjectFilesWhateverTheCase) {
+    using s2a::webview::detail::hasProjectExtension;
+    EXPECT_TRUE(hasProjectExtension(fs::u8path("robot.s2a")));
+    EXPECT_TRUE(hasProjectExtension(fs::u8path("ROBOT.S2A")));
+    EXPECT_FALSE(hasProjectExtension(fs::u8path("project.json")));
+    EXPECT_FALSE(hasProjectExtension(fs::u8path("robot.s2a.txt")));
 }
 
 TEST(BridgeHelpers, Base64RoundTrip) {

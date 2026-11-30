@@ -72,11 +72,19 @@ bool isProjectPage(const std::string& url) {
                std::string_view("/:.-_~%?=&#+").find(c) != std::string_view::npos;
     });
 }
-bool isSavableWithoutAsking(const std::filesystem::path& path, bool isRecent) {
+bool hasProjectExtension(const std::filesystem::path& path) {
     std::string extension = path.extension().u8string();
     std::transform(extension.begin(), extension.end(), extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return isRecent && extension == ".s2a";
+    return extension == ".s2a";
+}
+
+bool isSavableWithoutAsking(const std::filesystem::path& path, bool isRecent) {
+    if (!isRecent || !path.is_absolute() || !hasProjectExtension(path)) {
+        return false;
+    }
+    return std::none_of(path.begin(), path.end(),
+                        [](const std::filesystem::path& part) { return part == "." || part == ".."; });
 }
 
 } // namespace s2a::webview::detail
