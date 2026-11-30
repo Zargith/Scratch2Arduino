@@ -25,3 +25,6 @@ __pycache__/
 /build-*/
 /installer/windows/prebuilt/
 /installer/windows/board-*.isi
+
+# Claude Code: personal settings stay local
+/.claude/settings.local.json

@@ -29,6 +29,10 @@ cmake --build --preset core-only && ctest --preset core-only
 
 `./Scratch2Arduino_installer.sh --help` and `make help` list the other options.
 
+With [Claude Code](https://code.claude.com/docs), start it at the root of the repository: `.claude/`
+brings the review agents, the hooks and the rules the project uses
+([Claude Code setup](docs/claude-code.md)).
+
 ## Conventions
 
 - C++17, formatted with the repository's `.clang-format`; `.clang-tidy` describes the static checks.
