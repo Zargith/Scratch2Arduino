@@ -32,10 +32,23 @@ describe("withContentSecurityPolicy (audit #177)", () => {
 		expect(policy).toContain("img-src 'self' file: data:");
 	});
 
-	it("puts the policy first in the head, before any script", () => {
+	it("puts the policy right after the charset, before any script", () => {
 		const html = withContentSecurityPolicy(page("<script>x</script>"));
 		expect(html.indexOf("Content-Security-Policy")).toBeLessThan(html.indexOf("<script"));
-		expect(html.indexOf("<head>")).toBeLessThan(html.indexOf("Content-Security-Policy"));
+		// The charset must stay in the first 1024 bytes, or the bundle could be decoded differently.
+		expect(html.indexOf('<meta charset="UTF-8" />')).toBeLessThan(html.indexOf("Content-Security-Policy"));
+	});
+
+	it("hashes scripts written the ways the HTML parser accepts", () => {
+		const policy = policyOf(withContentSecurityPolicy(page(`<SCRIPT type="module">a()</SCRIPT ><script>b()</script\t>`)));
+		expect(policy).toContain(`script-src ${sha("a()")} ${sha("b()")};`);
+	});
+
+	it("refuses scripts whose served text would not match their hash", () => {
+		// The browser turns CR LF into LF before hashing.
+		expect(() => withContentSecurityPolicy(page("<script>a()\r\nb()</script>"))).toThrow(/line ends/);
+		// "<!--" then "<script" inside a script changes where the parser ends it.
+		expect(() => withContentSecurityPolicy(page("<script>x='<!--<script>'</script>"))).toThrow(/<!--/);
 	});
 
 	it("refuses a page whose scripts load from a file: the hash would not cover them", () => {

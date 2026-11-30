@@ -15,14 +15,16 @@ const directives = (scriptHashes: string[]) =>
 		// scratch-blocks icons next to index.html (file://), PNG and SVG pictures as data: URLs.
 		"img-src 'self' file: data:",
 		"font-src 'self' file: data:",
-		// The update check (src/updates.ts).
+		// The update check (src/updates.ts). Blockly's sounds (off in Editor.tsx) would need 'self' file: here.
 		"connect-src https://api.github.com",
 		"object-src 'none'",
 		"base-uri 'none'",
 		"form-action 'none'",
 	].join("; ") + ";";
 
-const scriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script>/g;
+// Closes like the HTML parser: "</script", then a space, "/" or ">", in any case.
+const scriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script(?=[\s/>])[^>]*>/gi;
+const charsetPattern = /<meta\s+charset\s*=[^>]*>/i;
 
 function hashOf(script: string): string {
 	return `'sha256-${createHash("sha256").update(script, "utf8").digest("base64")}'`;
@@ -35,9 +37,16 @@ export function withContentSecurityPolicy(html: string): string {
 		if (/\bsrc\s*=/.test(attributes)) {
 			throw new Error("Content-Security-Policy: every script must be inline (vite-plugin-singlefile)");
 		}
+		// The browser hashes the text after turning CR LF into LF: a CR would change the hash.
+		if (body.includes("\r")) throw new Error("Content-Security-Policy: a script holds CR line ends");
+		// "<!--" then "<script" makes the parser end the script elsewhere than this pattern.
+		if (body.includes("<!--")) throw new Error("Content-Security-Policy: a script holds <!--");
 		hashes.push(hashOf(body));
 	}
 	const meta = `<meta http-equiv="Content-Security-Policy" content="${directives(hashes)}" />`;
-	if (!html.includes("<head>")) throw new Error("Content-Security-Policy: the page has no <head>");
-	return html.replace("<head>", () => `<head>${meta}`);
+	// After the charset, which must stay in the first 1024 bytes for the bundle to be decoded right.
+	const charset = charsetPattern.exec(html);
+	if (!charset) throw new Error("Content-Security-Policy: the page has no <meta charset>");
+	const end = charset.index + charset[0].length;
+	return `${html.slice(0, end)}${meta}${html.slice(end)}`;
 }
