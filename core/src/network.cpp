@@ -355,18 +355,26 @@ std::optional<int> finishBefore(std::function<int()> attempt, std::function<void
         std::optional<int> result;
         bool abandoned = false;
     };
-    auto shared = std::make_shared<Shared>();
-    std::thread([shared, attempt = std::move(attempt), abandoned = std::move(abandoned)] {
-        const int result = attempt();
-        std::unique_lock lock(shared->mutex);
-        shared->result = result;
-        if (shared->abandoned) {
-            lock.unlock();
-            abandoned(result);
-            return;
-        }
-        shared->finished.notify_all();
-    }).detach();
+    std::shared_ptr<Shared> shared;
+    std::thread helper;
+    try {
+        shared = std::make_shared<Shared>();
+        helper = std::thread([shared, attempt, abandoned] {
+            const int result = attempt();
+            std::unique_lock lock(shared->mutex);
+            shared->result = result;
+            if (shared->abandoned) {
+                lock.unlock();
+                abandoned(result);
+                return;
+            }
+            shared->finished.notify_all();
+        });
+    } catch (const std::exception&) {
+        // No thread (out of memory or threads): wait for the attempt here, as before (audit #186 review).
+        return attempt();
+    }
+    helper.detach();
     std::unique_lock lock(shared->mutex);
     if (shared->finished.wait_until(lock, deadline, [&shared] { return shared->result.has_value(); })) {
         return shared->result;

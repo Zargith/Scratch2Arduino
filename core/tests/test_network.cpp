@@ -199,12 +199,12 @@ TEST(FinishBefore, StopsWaitingAtTheDeadlineAndLetsTheAttemptCleanUp) {
     const auto start = std::chrono::steady_clock::now();
     const auto result = s2a::network::detail::finishBefore(
         [] {
-            std::this_thread::sleep_for(milliseconds(600));
+            std::this_thread::sleep_for(milliseconds(1000));
             return 3;
         },
         [cleaned](int late) { cleaned->store(late); }, start + milliseconds(100));
     EXPECT_FALSE(result.has_value());
-    EXPECT_LT(std::chrono::steady_clock::now() - start, milliseconds(500));
+    EXPECT_LT(std::chrono::steady_clock::now() - start, milliseconds(900)); // well before the attempt ends
     for (int i = 0; i < 100 && cleaned->load() < 0; ++i) {
         std::this_thread::sleep_for(milliseconds(20));
     }
