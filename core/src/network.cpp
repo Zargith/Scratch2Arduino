@@ -5,7 +5,11 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <condition_variable>
 #include <cstdint>
+#include <functional>
+#include <mutex>
+#include <thread>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -341,6 +345,38 @@ Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds du
 #endif
 }
 
+namespace detail {
+
+std::optional<int> finishBefore(std::function<int()> attempt, std::function<void(int)> abandoned,
+                                std::chrono::steady_clock::time_point deadline) {
+    struct Shared {
+        std::mutex mutex;
+        std::condition_variable finished;
+        std::optional<int> result;
+        bool abandoned = false;
+    };
+    auto shared = std::make_shared<Shared>();
+    std::thread([shared, attempt = std::move(attempt), abandoned = std::move(abandoned)] {
+        const int result = attempt();
+        std::unique_lock lock(shared->mutex);
+        shared->result = result;
+        if (shared->abandoned) {
+            lock.unlock();
+            abandoned(result);
+            return;
+        }
+        shared->finished.notify_all();
+    }).detach();
+    std::unique_lock lock(shared->mutex);
+    if (shared->finished.wait_until(lock, deadline, [&shared] { return shared->result.has_value(); })) {
+        return shared->result;
+    }
+    shared->abandoned = true;
+    return std::nullopt;
+}
+
+} // namespace detail
+
 Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const std::string& address,
                                                                           std::chrono::milliseconds timeout) {
     const auto checked = bluetoothAddress(std::string(kBluetoothPrefix) + address);
@@ -375,9 +411,9 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
         }
     }
 #elif defined(_WIN32)
-    // Blocking: whether the Microsoft stack supports a non-blocking RFCOMM connect is not verified
-    // on hardware yet (audit #186 keeps this part open), so Windows' own time limit still applies.
-    (void)timeout;
+    // connect() blocks: whether the Microsoft stack supports a non-blocking RFCOMM connect is not
+    // verified on hardware, so it runs on a helper thread and the caller (Live start, which Stop and
+    // closing the window wait for) stops waiting at the timeout; the socket is closed when it returns.
     const Native native = ::socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
     if (native == kInvalid) {
         return networkError(*checked, "Bluetooth is off or missing (" + describe(lastError()) + ")");
@@ -390,13 +426,22 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
     // Serial Port Profile: 00001101-0000-1000-8000-00805F9B34FB.
     target.serviceClassId = GUID{0x00001101, 0x0000, 0x1000, {0x80, 0x00, 0x00, 0x80, 0x5F, 0x9B, 0x34, 0xFB}};
     target.port = 0;
-    if (::connect(native, reinterpret_cast<const sockaddr*>(&target), sizeof(target)) == 0 && setNonBlocking(native)) {
+    const auto connected = detail::finishBefore(
+        [native, target] {
+            const bool done = ::connect(native, reinterpret_cast<const sockaddr*>(&target), sizeof(target)) == 0;
+            return done ? 0 : std::max(1, lastError());
+        },
+        [native](int) { closeNative(native); }, Clock::now() + timeout);
+    if (!connected) {
+        return networkError(*checked, "no answer");
+    }
+    if (*connected == 0 && setNonBlocking(native)) {
         auto socket = std::make_unique<Socket>();
         socket->native = native;
         socket->host = *checked;
         return std::unique_ptr<SocketConnection>(new SocketConnection(std::move(socket)));
     }
-    failure = describe(lastError());
+    failure = describe(*connected == 0 ? lastError() : *connected);
     closeNative(native);
 #else
     (void)timeout;

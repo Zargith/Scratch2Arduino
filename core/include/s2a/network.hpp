@@ -4,6 +4,7 @@
 #include "s2a/serial.hpp"
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -87,5 +88,15 @@ private:
     std::unique_ptr<Socket> socket_;
     serial::LineBuffer buffer_; ///< Bytes received after the last complete line.
 };
+
+namespace detail {
+
+/// Runs `attempt` (a blocking call, such as a Bluetooth connect() on Windows) on a helper thread and
+/// waits for it until `deadline`: its result, or nothing when the deadline came first. The thread then
+/// finishes on its own and hands its late result to `abandoned` (which closes the socket).
+[[nodiscard]] std::optional<int> finishBefore(std::function<int()> attempt, std::function<void(int)> abandoned,
+                                              std::chrono::steady_clock::time_point deadline);
+
+} // namespace detail
 
 } // namespace s2a::network
