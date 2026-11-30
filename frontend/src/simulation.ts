@@ -224,8 +224,10 @@ export function keptBoardPins(now: BoardPin[], seen: Map<string, BoardPin>): Boa
 	return [...shown.values()].sort((a, b) => pinOrder(a.pin) - pinOrder(b.pin));
 }
 
-/** Whether the program uses the Phone blocks (the virtual phone is then shown). */
-/** The board's Wi-Fi password block is in the Phone family but needs no phone. */
+/**
+ * Whether the program uses the Phone blocks (the virtual phone is then shown). The board's Wi-Fi
+ * password block is in the Phone family but needs no phone.
+ */
 export const usesPhone = (projectJson: string): boolean => /"phone_(?!wifi_password")/.test(projectJson);
 
 /** Value of an analog slider as the blocks give it: a potentiometer or a light sensor reads 0 to 100. */
