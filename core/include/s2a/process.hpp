@@ -25,6 +25,9 @@ struct Command {
     std::filesystem::path workingDirectory;
     /// 0: no limit. The program is stopped when the limit is reached.
     std::chrono::milliseconds timeout{0};
+    /// Left running by stopAllPrograms(): stopping it halfway would break something (an upload,
+    /// a board package or library install).
+    bool mustFinish = false;
 };
 
 struct Output {
@@ -32,13 +35,25 @@ struct Output {
     std::string out; ///< Everything written to stdout.
     std::string err; ///< Everything written to stderr.
     bool timedOut = false;
+    /// Stopped by stopAllPrograms() (the app is closing), or never started for that reason.
+    bool cancelled = false;
 
-    [[nodiscard]] bool succeeded() const noexcept { return !timedOut && exitCode == 0; }
+    [[nodiscard]] bool succeeded() const noexcept { return !timedOut && !cancelled && exitCode == 0; }
 };
 
 /// Runs a program and waits for it. Fails only when the program cannot be started; a program
 /// that runs and fails is a successful Result with a non-zero exit code.
 [[nodiscard]] Result<Output> run(const Command& command);
+
+/// Stops the programs started by run() that are still running (except those with `mustFinish`),
+/// and makes run() start none of them until allowPrograms(): closing the app does not wait for a
+/// long compile (audit #167). Their run() returns an Output with `cancelled` set. Only the program
+/// itself is stopped: the compilers arduino-cli started end on their own a moment later.
+/// Safe to call from any thread.
+void stopAllPrograms();
+
+/// Lets run() start programs again after stopAllPrograms().
+void allowPrograms();
 
 /// Something that runs commands. Production code uses run(); tests inject fakes.
 using Runner = std::function<Result<Output>(const Command&)>;

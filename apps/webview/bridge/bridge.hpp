@@ -31,7 +31,9 @@ public:
     Bridge& operator=(const Bridge&) = delete;
     Bridge(Bridge&&) = delete;
     Bridge& operator=(Bridge&&) = delete;
-    /// Waits for running calls (an upload in progress finishes before the app exits).
+    /// Closes the open file dialogs, stops the programs still running (a compile: uploads and
+    /// installs finish) and waits for
+    /// the calls to end; the Live outputs are switched off first (audit #167).
     ~Bridge();
 
     void bind();
@@ -67,6 +69,7 @@ private:
     };
     std::mutex mutex_;
     std::list<Worker> workers_; ///< Finished ones are joined when the next call starts.
+    std::atomic<bool> closing_{false}; ///< The app is closing: open dialogs close themselves.
     std::mutex liveMutex_;
     std::unique_ptr<live::Session> live_; ///< Live mode, when started.
     /// Teardown of the last stopped session (outputs off, port closed), guarded by liveMutex_:
