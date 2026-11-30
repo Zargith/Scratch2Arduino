@@ -3,11 +3,15 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <thread>
+
 #ifndef _WIN32
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
-#include <thread>
 #include <unistd.h>
 
 namespace {
@@ -100,6 +104,7 @@ TEST(SocketConnection, ReportsABoardThatCannotBeReached) {
 namespace {
 
 using s2a::network::BluetoothDevice;
+using std::chrono::milliseconds;
 
 #ifndef _WIN32 // sockets of the test itself (the fix is for Winsock, checked by its CI build)
 // Audit 2026-11-24 (#186): on Windows a refused connection waited for the whole timeout and was
@@ -178,6 +183,41 @@ TEST(Bluetooth, ReportsABoardThatCannotBeReached) {
     ASSERT_FALSE(absent.ok());
     EXPECT_EQ(absent.error().code, s2a::ErrorCode::NetworkFailed);
 #endif
+}
+
+TEST(FinishBefore, GivesTheResultOfAQuickAttempt) {
+    const auto result = s2a::network::detail::finishBefore([] { return 7; }, [](int) {},
+                                                           std::chrono::steady_clock::now() + milliseconds(2000));
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(*result, 7);
+}
+
+TEST(FinishBefore, StopsWaitingAtTheDeadlineAndLetsTheAttemptCleanUp) {
+    // A Bluetooth connect() on Windows blocks for as long as Windows wants (audit #186): the caller
+    // must get its answer at the deadline, and the socket be closed once connect() returns.
+    auto cleaned = std::make_shared<std::atomic<int>>(-1);
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = s2a::network::detail::finishBefore(
+        [] {
+            std::this_thread::sleep_for(milliseconds(1000));
+            return 3;
+        },
+        [cleaned](int late) { cleaned->store(late); }, start + milliseconds(100));
+    EXPECT_FALSE(result.has_value());
+    EXPECT_LT(std::chrono::steady_clock::now() - start, milliseconds(900)); // well before the attempt ends
+    for (int i = 0; i < 100 && cleaned->load() < 0; ++i) {
+        std::this_thread::sleep_for(milliseconds(20));
+    }
+    EXPECT_EQ(cleaned->load(), 3);
+}
+
+TEST(FinishBefore, DoesNotCleanUpAnAttemptThatWasWaitedFor) {
+    auto cleaned = std::make_shared<std::atomic<bool>>(false);
+    const auto result = s2a::network::detail::finishBefore([] { return 0; }, [cleaned](int) { cleaned->store(true); },
+                                                           std::chrono::steady_clock::now() + milliseconds(2000));
+    ASSERT_TRUE(result.has_value());
+    std::this_thread::sleep_for(milliseconds(50));
+    EXPECT_FALSE(cleaned->load());
 }
 
 } // namespace
