@@ -253,6 +253,9 @@ work". Update both languages in the same pull request.
   by `process::run` (a compile, a query) and makes `run` start no new one; their `Output` has `cancelled`
   set. A `Command` with `mustFinish` (arduino-cli upload, board package or library install, Rosetta
   install) is left to finish: a half-flashed board or a half-installed package would be broken.
+  A connection to a board always has a time limit: a call that the system only offers as blocking (the
+  Bluetooth `connect()` of Windows) runs through `network::detail::finishBefore`, which stops waiting at
+  the deadline and lets its helper thread close the socket when the call returns.
 - **No question is left unanswered**: one question at a time in the editor (`frontend/src/promptSlot.ts`):
   showing another one answers the open one with "cancel". A second request while one is asked (unsaved
   changes before an update) waits for the same answer, and module-level handlers are only cleared by the
