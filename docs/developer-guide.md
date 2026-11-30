@@ -212,6 +212,11 @@ work". Update both languages in the same pull request.
   numbers without `std::stoi` (it throws).
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.
+- **The page never chooses a file to read or write**: a path sent by the editor is used only when it is a
+  recent project (`s2a_open_recent`, and `s2a_save` for a `.s2a` file, `detail::isSavableWithoutAsking`:
+  an absolute path without `.` or `..`); any other file goes through a native dialog, so a bug in the
+  page cannot overwrite a file. A project restored from the autosave whose file left the 10 recent
+  projects is saved through the dialog the first time.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
   in a new temporary folder before Windows runs it as administrator.
