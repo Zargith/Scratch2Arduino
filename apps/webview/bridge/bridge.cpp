@@ -783,8 +783,15 @@ void Bridge::bind() {
                         project.thumbnail = std::move(thumbnail);
                     }
                 }
+                // The page names the file only for a project it opened or saved: any other file
+                // (or a path it made up) goes through the dialog (audit #177).
                 fs::path path = fs::u8path(stringArg(args, 1));
-                if (path.empty()) {
+                bool known = false;
+                if (!path.empty()) {
+                    const std::lock_guard<std::mutex> lock(userMutex_);
+                    known = user_.isRecentProject(path);
+                }
+                if (!detail::isSavableWithoutAsking(path, known)) {
                     const fs::path suggestion =
                         projectsDirectory() / (codegen::identifier(project.name.empty() ? "projet" : project.name) + ".s2a");
                     path = chooseSaveFile(tr("webview.save_title", language), suggestion,

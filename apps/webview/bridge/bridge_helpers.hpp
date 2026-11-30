@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -15,6 +16,10 @@ namespace s2a::webview::detail {
 [[nodiscard]] bool isReleaseInstaller(const std::string& url);
 /// A page of the project's repository: the only links the editor may open in the browser.
 [[nodiscard]] bool isProjectPage(const std::string& url);
+
+/// A .s2a file the page may save to without a dialog: one of the recent projects (`isRecent`),
+/// which it opened or saved before (audit #177: the page never picks any other file to write).
+[[nodiscard]] bool isSavableWithoutAsking(const std::filesystem::path& path, bool isRecent);
 
 /// How long a native dialog is waited for between two looks at the "app closing" flag (ms).
 constexpr int kDialogCheckMs = 100;

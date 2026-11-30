@@ -3,6 +3,7 @@
 #include "bridge.hpp"
 #include "bridge_helpers.hpp"
 
+#include "s2a/userdata.hpp"
 #include "s2a/version.hpp"
 
 #include <gtest/gtest.h>
@@ -225,6 +226,31 @@ TEST_F(BridgeTest, ConvertsCodeBetweenLanguages) {
     ASSERT_TRUE(answer.ok) << answer.result;
     const Json converted = Json::parse(answer.result);
     EXPECT_NE(converted["code"].get<std::string>(), "digitalWrite(13, HIGH);") << converted["code"];
+}
+
+TEST_F(BridgeTest, SavesToARecentProject) {
+    const fs::path file = userDir_ / "robot.s2a";
+    bridge_.reset();
+    ASSERT_TRUE(s2a::userdata::Store(userDir_).addRecentProject(file).ok());
+    bridge_.emplace(window_, s2a::Language::English);
+    bridge_->bind();
+
+    const Answer saved = window_.call("s2a_save", Json::array({blinkProject(), file.u8string(), "en"}));
+    ASSERT_TRUE(saved.ok) << saved.result;
+    EXPECT_EQ(Json::parse(saved.result).get<std::string>(), file.u8string());
+    EXPECT_TRUE(fs::exists(file));
+}
+
+// The page names the file to save only for a project it opened or saved (audit #177): any other
+// path, or a file that is not a .s2a project, goes through the save dialog.
+TEST(BridgeHelpers, SavesWithoutAskingOnlyToRecentProjects) {
+    using s2a::webview::detail::isSavableWithoutAsking;
+    EXPECT_TRUE(isSavableWithoutAsking(fs::u8path("/home/me/robot.s2a"), true));
+    EXPECT_TRUE(isSavableWithoutAsking(fs::u8path("/home/me/ROBOT.S2A"), true));
+    EXPECT_FALSE(isSavableWithoutAsking(fs::u8path("/home/me/robot.s2a"), false));
+    EXPECT_FALSE(isSavableWithoutAsking(fs::u8path("/home/me/.bashrc"), true));
+    EXPECT_FALSE(isSavableWithoutAsking(fs::u8path("/home/me/project.json"), true));
+    EXPECT_FALSE(isSavableWithoutAsking(fs::path{}, true));
 }
 
 TEST(BridgeHelpers, Base64RoundTrip) {
