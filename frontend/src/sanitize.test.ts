@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import diagramOfAllBlocks from "@/test/fixtures/all-blocks-wiring.svg?raw";
+
 import { safeHtml, safeSvg } from "@/sanitize";
 
 const parse = (html: string) => {
@@ -7,6 +9,17 @@ const parse = (html: string) => {
 	root.innerHTML = html;
 	return root;
 };
+
+/** Each element with its attributes and their values (DOMPurify trims the values). */
+const shape = (html: string) =>
+	[...parse(html).querySelectorAll("*")].map(
+		(element) =>
+			`${element.tagName}${element
+				.getAttributeNames()
+				.sort()
+				.map((name) => ` ${name}=${element.getAttribute(name)?.trim()}`)
+				.join("")}`
+	);
 
 describe("safeHtml", () => {
 	it("keeps the documentation markup: headings, links, pictures, tables, code", () => {
@@ -29,9 +42,14 @@ describe("safeHtml", () => {
 	});
 
 	it("removes iframes, forms and inline SVG from the documentation", () => {
-		const root = parse(safeHtml('<iframe src="https://example.com"></iframe><form action="x"><input></form><svg><circle/></svg>'));
+		const root = parse(
+			safeHtml(
+				'<iframe src="https://example.com"></iframe><form action="x"><input></form><svg><circle/></svg>' +
+					'<style>*{display:none}</style><object data="x"></object><embed src="x">'
+			)
+		);
 
-		expect(root.querySelector("iframe, form, input, svg")).toBeNull();
+		expect(root.querySelector("iframe, form, input, svg, style, object, embed")).toBeNull();
 	});
 });
 
@@ -50,6 +68,17 @@ describe("safeSvg", () => {
 		expect(root.querySelector('[data-sim="halo"]')?.getAttribute("style")).toBe("color:#E53935");
 		expect(root.querySelector('[data-sim="line"]')?.getAttribute("data-row")).toBe("1");
 		expect(root.querySelector("radialGradient")?.id).toBe("glow");
+	});
+
+	it("keeps a whole diagram drawn by the core (s2a-cli wiring examples/projects/all-blocks --svg)", () => {
+		expect(shape(safeSvg(diagramOfAllBlocks))).toEqual(shape(diagramOfAllBlocks));
+	});
+
+	it("removes style sheets and <use> from the drawing", () => {
+		const root = parse(safeSvg('<svg xmlns="http://www.w3.org/2000/svg"><style>*{display:none}</style><use href="#x"></use><rect></rect></svg>'));
+
+		expect(root.querySelector("style, use")).toBeNull();
+		expect(root.querySelector("rect")).not.toBeNull();
 	});
 
 	it("removes scripts, event handlers, foreign HTML and links out of the drawing", () => {

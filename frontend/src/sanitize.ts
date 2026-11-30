@@ -17,7 +17,8 @@ export function safeSvg(svg: string): string {
 	return DOMPurify.sanitize(svg, {
 		USE_PROFILES: { svg: true, svgFilters: true },
 		// No links in the drawing: they would leave the editor (and <use> could pull other drawings).
-		FORBID_TAGS: ["a", "use"],
+		// No <style> either: the core only writes style attributes, and a sheet would restyle the editor.
+		FORBID_TAGS: ["a", "use", "style"],
 		FORBID_ATTR: ["href", "xlink:href"],
 	});
 }

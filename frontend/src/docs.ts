@@ -97,7 +97,7 @@ export function pictureUrl(href: string): string {
 	return examples.find((example) => example.id === id)?.wiring ?? "";
 }
 
-const attribute = (text: string) =>
+const escapeAttribute = (text: string) =>
 	text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const markdown = new Marked({
@@ -111,8 +111,8 @@ const markdown = new Marked({
 	renderer: {
 		// marked 15 leaves the quotes of the alt text as they are: "Ma sonnette" cut the description.
 		image({ href, title, text }) {
-			const titled = title ? ` title="${attribute(title)}"` : "";
-			return `<img src="${attribute(href)}" alt="${attribute(text)}"${titled}>`;
+			const titled = title ? ` title="${escapeAttribute(title)}"` : "";
+			return `<img src="${escapeAttribute(href)}" alt="${escapeAttribute(text)}"${titled}>`;
 		},
 	},
 });
