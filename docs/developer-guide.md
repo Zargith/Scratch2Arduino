@@ -93,6 +93,9 @@ CI (`.github/workflows/ci.yml`) builds and tests the three OS, runs the core tes
 validates the block catalogs against their JSON schema, runs the frontend tests, compiles every example and the firmware for every board, and
 builds both installers.
 
+Working with Claude Code: [Claude Code setup](claude-code.md) lists the review agents and skills the
+project uses, and the hooks in `.claude/` that require them before a pull request.
+
 ## 3. Recipes
 
 ### Add a block
