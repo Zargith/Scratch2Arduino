@@ -64,6 +64,7 @@ import type { UserDeclaration } from "@/blocks/definitions";
 import { CodeView, type CodeTab } from "@/CodeView";
 import { Editor, type EditorHandle } from "@/Editor";
 import { type DocPath, docsHome, tutorialFor } from "@/docs";
+import { HostAnswerError } from "@/payloads";
 import { exampleProject, examples, type Example } from "@/examples";
 import { FoldButton } from "@/FoldButton";
 import { Gallery } from "@/Gallery";
@@ -371,6 +372,7 @@ export function App() {
 	const fail = useCallback(
 		(error: unknown) => {
 			if (error instanceof HostMissingError) setStatus({ kind: "info", message: t("status.no_host") });
+			else if (error instanceof HostAnswerError) setStatus({ kind: "error", message: t("status.host_answer"), details: error.fn });
 			// The host rejects with a message already written for the user.
 			else if (typeof error === "string") setStatus({ kind: "error", message: error });
 			else setStatus({ kind: "error", message: t("status.error", { message: String(error) }) });

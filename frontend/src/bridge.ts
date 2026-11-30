@@ -6,6 +6,7 @@ import type { SavedGroup } from "@/myBlocks";
 import type { UserDeclaration } from "@/blocks/definitions";
 import type { CodeProblem } from "@/program";
 import type { Project } from "@/project/convert";
+import { HostAnswerError, checkAutosaved, checkLiveSnapshot, checkOpened } from "@/payloads";
 
 export interface HostInfo {
 	language: Language;
@@ -371,18 +372,25 @@ export const bridge = {
 	wiring: (project: Project, language: Language) => host("s2a_wiring")(project, language),
 	/** Saves a PNG (base64 or data URL) where the user chooses; resolves to the file, or null when cancelled. */
 	saveImage: (name: string, png: string, language: Language) => host("s2a_save_image")(name, png, language),
-	open: (language: Language) => host("s2a_open")(language),
+	open: async (language: Language) => checkOpened("s2a_open", await host("s2a_open")(language)),
 	/** Project given to the program (dropped on its icon); null when none or an older host. */
 	startupProject: async (language: Language): Promise<OpenedProject | null> =>
-		typeof window.s2a_startup_project === "function" ? window.s2a_startup_project(language) : null,
+		typeof window.s2a_startup_project === "function"
+			? checkOpened("s2a_startup_project", await window.s2a_startup_project(language))
+			: null,
 	/** Empty path: ask where to save. Resolves to the saved path, or null when cancelled. */
 	save: (project: Project, path: string, language: Language, thumbnail: string | null = null) =>
 		host("s2a_save")(project, path, language, thumbnail),
 	recent: () => host("s2a_recent")(),
-	openRecent: (path: string, language: Language) => host("s2a_open_recent")(path, language),
+	/** Rejects when the host answers without a project (it rejects itself when the file cannot be read). */
+	openRecent: async (path: string, language: Language): Promise<OpenedProject> => {
+		const opened = checkOpened("s2a_open_recent", await host("s2a_open_recent")(path, language));
+		if (!opened) throw new HostAnswerError("s2a_open_recent");
+		return opened;
+	},
 	/** Keeps a copy of the project until it is saved (path: where it was saved, or empty). */
 	autosave: (project: Project, path: string) => host("s2a_autosave")(project, path),
-	autosaved: () => host("s2a_autosaved")(),
+	autosaved: async () => checkAutosaved(await host("s2a_autosaved")()),
 	autosaveClear: () => host("s2a_autosave_clear")(),
 	library: () => host("s2a_library")(),
 	libraryAdd: (name: string, blocks: Project) => host("s2a_library_add")(name, blocks),
@@ -426,7 +434,7 @@ export const bridge = {
 	livePause: (paused: boolean) => host("s2a_live_pause")(paused),
 	/** Paused: runs one more block. */
 	liveStep: () => host("s2a_live_step")(),
-	liveState: () => host("s2a_live_state")(),
+	liveState: async () => checkLiveSnapshot(await host("s2a_live_state")()),
 	/** The virtual board of the simulation (Live mode on the "sim:" port), null before the first start. */
 	simState: () => host("s2a_sim_state")(),
 	/** A button pressed, a slider moved, a phone message on the virtual board. */

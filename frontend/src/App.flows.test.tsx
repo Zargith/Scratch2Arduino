@@ -42,6 +42,21 @@ afterEach(async () => {
 });
 
 describe("App flows", () => {
+	it("shows a message, not a broken editor, when the host sends a damaged project", async () => {
+		installHost({
+			...defaultHost(),
+			s2a_startup_project: async () => ({ path: "/projets/test.s2a", project: { format: "autre" } }) as never,
+		});
+
+		mounted = await mountApp();
+		// The start-up chain keeps the language of the first render (before the settings): fr or en.
+		const shown = () => ["fr", "en"].some((language) => mounted?.text().includes(translate(language as "fr" | "en", "status.host_answer")));
+		await waitUntil(shown, "the message about the answer");
+
+		expect(mounted.text()).toContain("s2a_startup_project");
+		expect(mounted.errors).toEqual([]);
+	});
+
 	// CLAUDE.md: "The interface must not throw errors when the user is building his project, but
 	// only when the user is trying to build/run it."
 	it("says nothing about a broken program until Check, then shows the faulty block", async () => {
