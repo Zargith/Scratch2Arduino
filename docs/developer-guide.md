@@ -227,7 +227,8 @@ work". Update both languages in the same pull request.
   to the user goes through React (escaped); never build HTML from a project or library string.
 - **The page checks what the host answers**: answers that carry a project or the Live state go
   through `frontend/src/payloads.ts` (`checkOpened`, `checkAutosaved`, `checkLiveSnapshot`) in
-  `bridge.ts`; an answer of another shape becomes a `HostAnswerError`, shown as "The application sent
+  `bridge.ts` (the project itself only loosely, with `isProject`: the core reads and checks it in full);
+  an answer of another shape becomes a `HostAnswerError`, shown as "The application sent
   an unexpected answer" with the function's name, instead of breaking the editor further on.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)

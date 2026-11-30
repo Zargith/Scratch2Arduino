@@ -22,7 +22,12 @@ const isObject = (value: unknown): value is Fields => typeof value === "object" 
 const isString = (value: unknown): value is string => typeof value === "string";
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString);
-const isNumberMap = (value: unknown): value is Record<string, number> => isObject(value) && Object.values(value).every(isNumber);
+/** Values of a variable or a reading: the host writes NaN and Infinity (a doubled variable that overflowed) as null. */
+const isNumberMap = (value: unknown): value is Record<string, number | null> =>
+	isObject(value) && Object.values(value).every((entry) => entry === null || isNumber(entry));
+/** The numbers of a map, without the null ones (no value to show or to draw). */
+const numbersOnly = (map: Record<string, number | null>): Record<string, number> =>
+	Object.fromEntries(Object.entries(map).filter((entry): entry is [string, number] => entry[1] !== null));
 /** A field left out, or of the expected type. */
 const optional = (value: unknown, check: (value: unknown) => boolean) => value === undefined || check(value);
 
@@ -76,5 +81,11 @@ export function checkLiveSnapshot(answer: unknown): LiveSnapshot {
 		optional(answer.line, isNumber) &&
 		optional(answer.file, isString);
 	if (!valid) throw new HostAnswerError("s2a_live_state");
-	return answer as unknown as LiveSnapshot;
+	const snapshot = answer as unknown as LiveSnapshot;
+	const { variables, readings } = answer as { variables?: Record<string, number | null>; readings?: Record<string, number | null> };
+	return {
+		...snapshot,
+		...(variables ? { variables: numbersOnly(variables) } : {}),
+		...(readings ? { readings: numbersOnly(readings) } : {}),
+	};
 }

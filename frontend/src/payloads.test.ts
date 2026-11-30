@@ -54,8 +54,22 @@ describe("checkLiveSnapshot", () => {
 			file: "",
 		};
 
-		expect(checkLiveSnapshot(snapshot)).toBe(snapshot);
+		expect(checkLiveSnapshot(snapshot)).toEqual(snapshot);
 		expect(checkLiveSnapshot({ state: "stopped" })).toEqual({ state: "stopped" });
+	});
+
+	it("keeps Live running when a value overflowed (NaN and Infinity arrive as null): leaves it out", () => {
+		// bridge.cpp writes the Live state with nlohmann::json, which turns NaN and Infinity into null.
+		const snapshot = JSON.parse(
+			'{"state":"running","message":"","details":"","running":["b1"],"paused":false,"wiring":[],"problems":[],' +
+				'"variables":{"v1":null,"v2":4},"readings":{"A0":null},"output":[],"outputCount":0,"line":0,"file":""}'
+		);
+
+		const checked = checkLiveSnapshot(snapshot);
+
+		expect(checked.variables).toEqual({ v2: 4 });
+		expect(checked.readings).toEqual({});
+		expect(snapshot.variables).toEqual({ v1: null, v2: 4 }); // the answer itself is left as it was
 	});
 
 	it("rejects an unknown state or badly typed fields", () => {
@@ -64,6 +78,7 @@ describe("checkLiveSnapshot", () => {
 			{ state: "dancing" },
 			{ state: "running", running: "b1" },
 			{ state: "running", variables: { v1: "3" } },
+			{ state: "running", variables: { v1: [] } },
 			{ state: "running", readings: [] },
 			{ state: "running", output: [{ text: 1, error: false }] },
 			{ state: "running", wiring: [{ message: "x" }] },
@@ -71,5 +86,17 @@ describe("checkLiveSnapshot", () => {
 			{ state: "failed", message: 42 },
 		];
 		for (const snapshot of bad) expect(() => checkLiveSnapshot(snapshot), JSON.stringify(snapshot)).toThrow(HostAnswerError);
+	});
+});
+
+describe("bridge", () => {
+	it("rejects s2a_open_recent answering without a project", async () => {
+		const { bridge } = await import("@/bridge");
+		window.s2a_open_recent = async () => null as never;
+		try {
+			await expect(bridge.openRecent("/home/me/blink.s2a", "fr")).rejects.toThrow(HostAnswerError);
+		} finally {
+			delete window.s2a_open_recent;
+		}
 	});
 });
