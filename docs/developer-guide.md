@@ -125,7 +125,8 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
 1. Bind it in `Bridge::bind()` (`apps/webview/bridge/bridge.cpp`): `bindSync` for a quick answer,
    `window_.bind` + `async` for slow work (dialogs, arduino-cli), `bindPortCall` when it uses the
    board's port. Throw `UserError` for a message the child should read.
-2. Add it to `HostFunctions` and `bridge` in `frontend/src/bridge.ts`.
+2. Add it to `HostFunctions` and `bridge` in `frontend/src/bridge.ts`. When its answer carries a
+   project or a state the editor builds on, check it there (`frontend/src/payloads.ts`).
 3. Test it in `apps/webview/bridge/tests/test_bridge.cpp` (`window_.call("s2a_...", args)`). The
    contract test fails while a function is in one file and not the other.
 
@@ -224,6 +225,10 @@ work". Update both languages in the same pull request.
   documentation rendered by `marked`, the simulator's board drawing) is cleaned by DOMPurify first
   (`frontend/src/sanitize.ts`: `safeHtml`, `safeSvg`), even though both come from us today. Text shown
   to the user goes through React (escaped); never build HTML from a project or library string.
+- **The page checks what the host answers**: answers that carry a project or the Live state go
+  through `frontend/src/payloads.ts` (`checkOpened`, `checkAutosaved`, `checkLiveSnapshot`) in
+  `bridge.ts`; an answer of another shape becomes a `HostAnswerError`, shown as "The application sent
+  an unexpected answer" with the function's name, instead of breaking the editor further on.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
   in a new temporary folder before Windows runs it as administrator.
