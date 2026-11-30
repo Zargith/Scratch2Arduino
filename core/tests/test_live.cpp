@@ -702,6 +702,7 @@ struct FakeFirmware final : s2a::serial::LineTransport {
     std::string phoneSays; ///< Next message of the phone ("" for none).
     std::string module = "-"; ///< HC-05 / HC-06 module settings: "<rx> <tx> <baud>", "-" for none.
     std::string boardPassword{s2a::live::kDefaultBoardPassword}; ///< Of its own Wi-Fi network (V, Z).
+    bool usb = true; ///< False: reached over Bluetooth or Wi-Fi, where the firmware refuses V.
 
     s2a::Status writeLine(std::string_view line) override {
         received.emplace_back(line);
@@ -732,6 +733,8 @@ struct FakeFirmware final : s2a::serial::LineTransport {
             pending.emplace_back("ok");
         } else if (command == "Z") {
             pending.emplace_back(line == "Z " + boardPassword ? "ok" : "! password");
+        } else if (command == "V" && !usb) {
+            pending.emplace_back("! usb");
         } else if (command == "V") {
             boardPassword = line.size() > 2 ? std::string(line.substr(2)) : std::string(s2a::live::kDefaultBoardPassword);
             pending.emplace_back("ok");
@@ -778,7 +781,11 @@ TEST(LiveLink, SetsAndGivesThePasswordOfTheBoardsNetwork) {
     ASSERT_TRUE(link.setBoardPassword("").ok()); // back to the default one
     EXPECT_EQ(firmware.received.back(), "V");
     EXPECT_FALSE(link.setBoardPassword("court").ok()); // never sent: the board would refuse it
-    EXPECT_EQ(firmware.received.back(), "V");
+    firmware.usb = false;
+    const auto refused = link.setBoardPassword("robot-de-lea"); // a Bluetooth serial port: not USB
+    ASSERT_TRUE(refused.ok());
+    EXPECT_FALSE(refused.value());
+    EXPECT_EQ(firmware.received.back(), "V robot-de-lea");
 
     EXPECT_TRUE(link.unlock("scratch2arduino").ok());
     const auto wrong = link.unlock("autre-mot-de-passe");
@@ -1054,6 +1061,45 @@ TEST(Session, GivesThePasswordBeforeDrivingTheBoardOverWifi) {
     std::string message;
     EXPECT_EQ(startOn(blink(), "wifi:192.168.4.1", other, &message), Session::State::Failed);
     EXPECT_NE(message.find("another Wi-Fi password"), std::string::npos) << message;
+}
+
+TEST(Session, GivesThePasswordOverBluetoothToo) {
+    // The ESP32's Bluetooth link asks for the password as well; a Bluetooth serial port that looks
+    // like a USB one is refused V and gives the password instead.
+    for (const char* port : {"bt:24:6F:28:AA:BB:CC", "/dev/ttyUSB0"}) {
+        auto firmware = std::make_shared<FakeFirmware>();
+        firmware->usb = false;
+        firmware->boardPassword = "robot-de-lea";
+        std::string message;
+        EXPECT_EQ(startOn(withBoardPassword(blink(), "robot-de-lea"), port, firmware, &message), Session::State::Running)
+            << port << ": " << message;
+        EXPECT_EQ(std::count(firmware->received.begin(), firmware->received.end(), "Z robot-de-lea"), 1) << port;
+    }
+}
+
+TEST(Session, DrivesNothingWhenThePasswordIsWrong) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    firmware->boardPassword = "autre-mot-de-passe";
+    EXPECT_EQ(startOn(blink(), "wifi:192.168.4.1", firmware), Session::State::Failed);
+    for (const std::string& line : firmware->received) {
+        EXPECT_TRUE(line == "?" || line.rfind("Z ", 0) == 0 || line == "X") << line;
+    }
+}
+
+TEST(Session, ChecksAPasswordTypedInTheCode) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    Project project = blink();
+    project.boardId = "esp32";
+    project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::JavaScript, "boardWifiPassword(\"abc\");\n"};
+    std::string message;
+    EXPECT_EQ(startOn(project, "/dev/ttyUSB0", firmware, &message), Session::State::Failed);
+    EXPECT_NE(message.find("boardWifiPassword"), std::string::npos) << message;
+    EXPECT_TRUE(firmware->received.empty()); // checked before the board is even opened
+
+    // A call in a comment does not count.
+    project.userCode->code = "// boardWifiPassword(\"abc\");\nboardWifiPassword('robot-de-lea');\n";
+    EXPECT_EQ(startOn(project, "/dev/ttyUSB0", firmware), Session::State::Running);
+    EXPECT_EQ(firmware->boardPassword, "robot-de-lea");
 }
 
 TEST(Session, ReadsTheBoardPasswordOfAPythonProgram) {

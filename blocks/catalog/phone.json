@@ -29,8 +29,8 @@
       "shape": "statement",
       "message": { "fr": "mot de passe du Wi-Fi de la carte %1", "en": "board's Wi-Fi password %1" },
       "tooltip": {
-        "fr": "Pour l'ESP32 et l'ESP8266 : le mot de passe de leur propre réseau Wi-Fi \"S2A-...\" (8 à 63 lettres, chiffres ou signes, sans accents). La carte le prend quand le mode Live démarre par le câble USB. Ensuite, pour le mode Live par le Wi-Fi, connecte l'ordinateur à \"S2A-...\" avec ce mot de passe. Sans ce bloc, le mot de passe est scratch2arduino. Mets-le sous \"quand le programme démarre\".",
-        "en": "For the ESP32 and the ESP8266: the password of their own Wi-Fi network \"S2A-...\" (8 to 63 letters, digits or signs, no accents). The board takes it when the Live mode starts over the USB cable. Then, for the Live mode over Wi-Fi, connect the computer to \"S2A-...\" with this password. Without this block, the password is scratch2arduino. Put it under \"when the program starts\"."
+        "fr": "Pour l'ESP32 et l'ESP8266 : le mot de passe de leur propre réseau Wi-Fi \"S2A-...\" (8 à 63 lettres, chiffres ou signes, sans accents). La carte le prend quand le mode Live démarre par le câble USB. Ensuite, pour le mode Live par le Wi-Fi, connecte l'ordinateur à \"S2A-...\" avec ce mot de passe. Sans ce bloc, le mot de passe est scratch2arduino. Il est enregistré dans le projet. Mets-le sous \"quand le programme démarre\".",
+        "en": "For the ESP32 and the ESP8266: the password of their own Wi-Fi network \"S2A-...\" (8 to 63 letters, digits or signs, no accents). The board takes it when the Live mode starts over the USB cable. Then, for the Live mode over Wi-Fi, connect the computer to \"S2A-...\" with this password. Without this block, the password is scratch2arduino. It is saved in the project. Put it under \"when the program starts\"."
       },
       "args": [{ "name": "PASSWORD", "kind": "text", "default": "" }]
     },

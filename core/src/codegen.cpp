@@ -939,7 +939,9 @@ private:
         }
         // The user's C++ file, beside the sketch: its functions and variables are known below.
         if (project_.userCode && project_.userCode->language == project::ProgramLanguage::Cpp) {
-            if (project_.userCode->code.find("boardWifiPassword") != std::string::npos) {
+            const std::string& code = project_.userCode->code;
+            if (code.find("boardWifiPassword") != std::string::npos &&
+                code.find("void boardWifiPassword") == std::string::npos) {
                 // Read by the Live mode only (the board's own network, audit #175): nothing to do here.
                 out.emplace_back("inline void boardWifiPassword(const char*) {}");
             }

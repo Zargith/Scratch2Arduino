@@ -175,6 +175,7 @@ describe("simulation", () => {
 	it("tells when the program talks to the phone", () => {
 		expect(usesPhone('{"type":"phone_received"}')).toBe(true);
 		expect(usesPhone('{"type":"pins_builtin_led"}')).toBe(false);
+		expect(usesPhone('{"type":"phone_wifi_password"}')).toBe(false); // the board's Wi-Fi password needs no phone
 		expect(percent(1023)).toBe(100);
 		expect(percent(0)).toBe(0);
 	});

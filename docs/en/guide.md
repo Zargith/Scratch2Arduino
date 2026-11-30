@@ -486,7 +486,8 @@ An ESP32 or ESP8266 board can be driven in Live mode **without a cable**:
   robot), put the **board's Wi-Fi password** block (Phone family) under "when the program starts", with
   8 to 63 letters, digits or signs (no accents), and start Live once over USB: the board takes it. Then
   connect the computer to "S2A-..." with that password. In Python or JavaScript, write
-  `boardWifiPassword("...")`. The **Wi-Fi** button can also make it join the home or school network
+  `boardWifiPassword("...")`. The Live mode over Bluetooth uses it too. The password is saved in the
+  project: someone you give the project to can read it. The **Wi-Fi** button can also make it join the home or school network
   (the computer then keeps its Internet).
 - **Bluetooth** (ESP32): start Live mode once over the USB cable, then **Bluetooth** button -> **Look for
   boards** -> choose your "S2A-..." board. On a Mac, first connect "S2A-..." in *System Settings > Bluetooth*.

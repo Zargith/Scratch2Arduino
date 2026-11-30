@@ -747,6 +747,10 @@ TEST(Codegen, KeepsTheBoardPasswordForTheLiveMode) {
     const auto defined = single.find("inline void boardWifiPassword(const char*) {}");
     ASSERT_NE(defined, std::string::npos) << single;
     EXPECT_LT(defined, single.find("// ----- My code -----"));
+
+    // A C++ "My code" that defines it itself: no second definition.
+    project.userCode = UserCode{ProgramLanguage::Cpp, "void boardWifiPassword(const char*) {}\n"};
+    EXPECT_EQ(s2a::codegen::singleFileSketch(project).find("inline void boardWifiPassword"), std::string::npos);
 }
 
 } // namespace

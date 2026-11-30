@@ -212,6 +212,7 @@
     "running": "Mode Live : tes blocs s'exécutent sur la carte. Modifie-les, la carte suit !",
     "finished": "Tous les blocs ont été exécutés. Modifie-les pour relancer.",
     "stopped": "Mode Live arrêté.",
+    "board_password_code": "Le mot de passe de boardWifiPassword(...) dans le code ne convient pas : il faut de 8 à 63 lettres, chiffres ou signes, sans accents, entre guillemets.",
     "wifi_no_firmware": "La carte ne répond pas par le Wi-Fi. Branche-la une première fois avec le câble USB et lance le mode Live : le programme Live y sera installé, avec le Wi-Fi.",
     "wifi_joined": "La carte a rejoint le réseau \"{network}\" : son adresse est {address}.",
     "wifi_not_joined": "La carte n'arrive pas à rejoindre le réseau \"{network}\". Vérifie le nom et le mot de passe (attention aux majuscules). Elle reste joignable sur son propre réseau \"{access_point}\".",

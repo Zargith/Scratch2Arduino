@@ -64,6 +64,14 @@ std::optional<BluetoothModule> modulePins(const project::Project& project, const
 std::optional<std::string> passwordCall(const std::string& code) {
     constexpr std::string_view kName = "boardWifiPassword";
     for (auto at = code.find(kName); at != std::string::npos; at = code.find(kName, at + 1)) {
+        // Not in a comment of its line (# in Python, // in C++ and JavaScript), nor a C++ definition.
+        const auto lineStart = code.rfind('\n', at);
+        const std::string before = code.substr(lineStart == std::string::npos ? 0 : lineStart + 1,
+                                               at - (lineStart == std::string::npos ? 0 : lineStart + 1));
+        if (before.find('#') != std::string::npos || before.find("//") != std::string::npos ||
+            before.find("void") != std::string::npos) {
+            continue;
+        }
         std::size_t i = at + kName.size();
         const auto skipSpaces = [&code, &i] {
             while (i < code.size() && (code[i] == ' ' || code[i] == '\t')) {
@@ -188,7 +196,8 @@ constexpr std::size_t kMaxFrames = 200;
 /// Ids of the phone blocks of `stack` (and of the blocks inside them).
 void phoneBlocks(const Stack& stack, std::vector<std::string>& found) {
     for (const Block& block : stack) {
-        if (block.type.rfind("phone_", 0) == 0) {
+        // The board's Wi-Fi password is in the Phone family, but needs no phone.
+        if (block.type.rfind("phone_", 0) == 0 && block.type != "phone_wifi_password") {
             found.push_back(block.id);
         }
         for (const auto& [name, input] : block.inputs) {
@@ -480,16 +489,19 @@ void LiveLink::phoneModule(int rx, int tx) {
     (void)request("J " + std::to_string(rx) + " " + std::to_string(tx) + " 9600", milliseconds(1000));
 }
 
-Status LiveLink::setBoardPassword(const std::string& password) {
-    // Taken over USB only (the firmware refuses it over Wi-Fi and Bluetooth).
+Result<bool> LiveLink::setBoardPassword(const std::string& password) {
+    // Taken over USB only: the firmware answers "! usb" over Wi-Fi and Bluetooth.
     if (!password.empty() && !isBoardPassword(password)) {
-        return Error{ErrorCode::BoardNotResponding, "not a board password"};
+        return Error{ErrorCode::WrongBoardPassword, "not a board password (8 to 63 printable ASCII characters)"};
     }
     const auto answer = request(password.empty() ? std::string("V") : "V " + password, milliseconds(3000));
-    if (!answer || *answer != "ok") {
-        return takeError().value_or(Error{ErrorCode::BoardNotResponding, "no answer to V"});
+    if (answer && *answer == "ok") {
+        return true;
     }
-    return success();
+    if (answer && *answer == "! usb") {
+        return false;
+    }
+    return takeError().value_or(Error{ErrorCode::BoardNotResponding, "no answer to V"});
 }
 
 Status LiveLink::unlock(const std::string& password) {
@@ -1614,6 +1626,15 @@ void Session::run(project::Project project) {
         }
     }
 
+    // A password typed in the code (boardWifiPassword) is checked here: the validator sees the blocks only.
+    if (board_.wifi) {
+        if (const std::string password = projectBoardPassword(project);
+            !password.empty() && !isBoardPassword(password)) {
+            set(State::Failed, tr("live.board_password_code", language_));
+            return;
+        }
+    }
+
     const auto fail = [this](const Error& error, std::string details = {}) {
         set(State::Failed, tr(errorMessageKey(error.code), language_), error.detail + (details.empty() ? "" : "\n" + details));
     };
@@ -1675,15 +1696,21 @@ void Session::run(project::Project project) {
     // (the default one without the block), over Wi-Fi the computer gives it before any command.
     if (board_.wifi && !sim::isSimulated(port_)) {
         const std::string password = projectBoardPassword(project);
-        Status done = success();
-        if (network::wifiAddress(port_)) {
-            done = link.unlock(password.empty() ? std::string(kDefaultBoardPassword) : password);
-        } else if (!network::isWireless(port_)) {
-            done = link.setBoardPassword(password);
+        bool set = false;
+        if (!network::isWireless(port_)) {
+            auto taken = link.setBoardPassword(password);
+            if (!taken.ok()) {
+                fail(taken.error());
+                return;
+            }
+            set = taken.value(); // false: a Bluetooth serial port that looks like USB
         }
-        if (!done.ok()) {
-            fail(done.error());
-            return;
+        if (!set) { // Wi-Fi and Bluetooth: the computer gives the password before any command
+            if (auto unlocked = link.unlock(password.empty() ? std::string(kDefaultBoardPassword) : password);
+                !unlocked.ok()) {
+                fail(unlocked.error());
+                return;
+            }
         }
     }
     if (scripted) {

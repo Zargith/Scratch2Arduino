@@ -163,8 +163,9 @@ public:
     void phoneSend(const std::string& text) override;
     void phoneModule(int rx, int tx) override;
     /// Over USB: saves the password of the board's own Wi-Fi network (ESP32 / ESP8266) on the board,
-    /// "" for the default one. The network restarts with it.
-    [[nodiscard]] Status setBoardPassword(const std::string& password);
+    /// "" for the default one (the network restarts when it changes). False when the board refuses it
+    /// because the link is not USB (a Bluetooth serial port): unlock() is then the way.
+    [[nodiscard]] Result<bool> setBoardPassword(const std::string& password);
     /// Over Wi-Fi: gives the password of the board's network, which the firmware asks before any
     /// command. An error (WrongBoardPassword) when the board has another one.
     [[nodiscard]] Status unlock(const std::string& password);

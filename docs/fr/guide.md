@@ -513,7 +513,9 @@ Une carte ESP32 ou ESP8266 peut être commandée en mode Live **sans câble** :
   autour ne puisse commander ton robot), mets le bloc **mot de passe du Wi-Fi de la carte** (famille
   Téléphone) sous "quand le programme démarre", avec 8 à 63 lettres, chiffres ou signes (sans accents),
   et lance une fois le mode Live par le câble USB : la carte le prend. Connecte ensuite l'ordinateur à
-  "S2A-..." avec ce mot de passe. En Python ou en JavaScript, écris `boardWifiPassword("...")`. Le bouton **Wi-Fi** permet aussi de lui faire rejoindre
+  "S2A-..." avec ce mot de passe. En Python ou en JavaScript, écris `boardWifiPassword("...")`. Le mode
+  Live par le Bluetooth l'utilise aussi. Le mot de passe est enregistré dans le projet : quelqu'un à qui
+  tu donnes le projet peut le lire. Le bouton **Wi-Fi** permet aussi de lui faire rejoindre
   le réseau de la maison ou de l'école (l'ordinateur garde alors Internet).
 - **Bluetooth** (ESP32) : lance une fois le mode Live par le câble USB, puis bouton **Bluetooth** ->
   **Chercher les cartes** -> choisis ta carte "S2A-...". Sur Mac, connecte d'abord "S2A-..." dans

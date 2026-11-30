@@ -212,6 +212,7 @@
     "running": "Live mode: your blocks are running on the board. Change them and the board follows!",
     "finished": "Every block has run. Change them to start again.",
     "stopped": "Live mode stopped.",
+    "board_password_code": "The password of boardWifiPassword(...) in the code does not fit: it needs 8 to 63 letters, digits or signs, without accents, in quotes.",
     "wifi_no_firmware": "The board does not answer over Wi-Fi. Plug it in once with the USB cable and start the Live mode: the Live program is installed on it, with Wi-Fi.",
     "wifi_joined": "The board joined the \"{network}\" network: its address is {address}.",
     "wifi_not_joined": "The board cannot join the \"{network}\" network. Check the name and the password (capital letters matter). It can still be reached on its own network \"{access_point}\".",

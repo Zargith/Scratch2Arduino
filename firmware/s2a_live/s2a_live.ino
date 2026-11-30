@@ -34,13 +34,15 @@
 //
 // ESP32 and ESP8266 only (Wi-Fi):
 //   W <name>\t<password>  joins this Wi-Fi network, now and at every start (saved on the board);
-//                   an empty name forgets it (USB only)                  -> "ok"
+//                   an empty name forgets it. USB only ("! usb" otherwise) -> "ok"
 //   V <password>    password of the board's own network "S2A-xxxx" (8 to 63 characters, saved on
 //                   the board, the network restarts with it; empty: back to "scratch2arduino").
-//                   USB only                                              -> "ok"
-//   Z <password>    over Wi-Fi, the first command of a computer: the password of the board's own
-//                   network. Until it is given, any other command than "?" answers "! locked";
-//                   a wrong one answers "! password"                     -> "ok"
+//                   USB only ("! usb" otherwise), "! V" for a wrong length -> "ok"
+//   Z <password>    over Wi-Fi and Bluetooth, the first command of a computer (after "?"): the
+//                   password of the board's own network. Until it is given, any other command
+//                   than "?" answers "! locked". Over Wi-Fi a new connection waits apart and
+//                   replaces the computer in use only then; a wrong password closes it and new
+//                   connections are refused for 3 s                       -> "ok" or "! password"
 //   I               network state -> "i <access point> <its address> <address on the joined
 //                   network, or ->"
 //   B               last message of the phone connected over Bluetooth, once -> "b <text>", or
@@ -127,7 +129,15 @@ const char* const kAccessPointPassword = "scratch2arduino"; // until V sets anot
 const int kEepromSize = 192;  // ESP8266: home network (0-96), board network password (100-164)
 const int kBoardPasswordAt = 100;
 char boardPassword[64] = "";  // the password of "S2A-xxxx", loaded at start
-bool networkUnlocked = false; // the Wi-Fi computer gave that password (Z)
+// A new Wi-Fi connection waits here until it gives that password (Z): only then does it replace
+// the computer in use, so nobody can kick the child's computer out without it (audit #175).
+WiFiClient candidate;
+Input waiting = {&candidate, {0}, 0};
+bool candidateConnected = false;
+unsigned long candidateSince = 0;
+unsigned long refuseUntil = 0;        // after a wrong password: new connections are refused until then
+const unsigned long kCandidateTime = 5000; // ms to give the password
+const unsigned long kRefuseTime = 3000;    // ms without new connections after a wrong one
 const uint16_t kTcpPort = 3333;
 WiFiServer server(kTcpPort);
 WiFiClient client;
@@ -150,6 +160,7 @@ BluetoothSerial bluetoothPort;
 Input bluetooth = {&bluetoothPort, {0}, 0};
 bool bluetoothConnected = false;
 bool bluetoothComputer = false; // false: a phone (or nothing yet)
+bool bluetoothUnlocked = false; // the computer gave the board's password (Z)
 #endif
 #if defined(S2A_BLUETOOTH) || defined(S2A_MODULE)
 char phoneMessage[kMaxLine + 1] = ""; // last line of the phone, until "B" reads it
@@ -621,6 +632,10 @@ bool setBoardPassword(const char* text) {
   if (length != 0 && (length < 8 || length > 63)) {
     return false;
   }
+  const char* used = length == 0 ? kAccessPointPassword : text;
+  if (strcmp(used, boardPassword) == 0) {
+    return true; // already the one: no write (the flash wears out), no network restart
+  }
 #if defined(ARDUINO_ARCH_ESP32)
   Preferences settings;
   settings.begin("s2a", false);
@@ -634,12 +649,10 @@ bool setBoardPassword(const char* text) {
   }
   EEPROM.end();
 #endif
-  const char* used = length == 0 ? kAccessPointPassword : text;
-  if (strcmp(used, boardPassword) != 0) {
-    strncpy(boardPassword, used, sizeof(boardPassword) - 1);
-    boardPassword[sizeof(boardPassword) - 1] = '\0';
-    WiFi.softAP(accessPoint, boardPassword);
-  }
+  strncpy(boardPassword, used, sizeof(boardPassword) - 1);
+  boardPassword[sizeof(boardPassword) - 1] = '\0';
+  // On the channel of the joined home network: another one would drop that link.
+  WiFi.softAP(accessPoint, boardPassword, WiFi.status() == WL_CONNECTED ? WiFi.channel() : 1);
   return true;
 }
 
@@ -694,27 +707,65 @@ void startWifi() {
   server.setNoDelay(true);
 }
 
-// One computer at a time: a new one replaces the previous one.
+// One computer at a time: a new connection replaces the computer in use once it gives the
+// board's password (answerCandidate).
 void serveNetwork() {
   if (server.hasClient()) {
-    if (client) {
-      client.stop();
-    }
 #if defined(ARDUINO_ARCH_ESP8266)
-    client = server.available(); // the new connection
+    WiFiClient incoming = server.available(); // the new connection
 #else
-    client = server.accept();
+    WiFiClient incoming = server.accept();
 #endif
-    client.setNoDelay(true);
-    network.length = 0;
-    network.tooLong = false;
-    networkUnlocked = false; // each computer gives the password again
-    clientConnected = true;
-    client.println(kHello);
+    if ((long)(millis() - refuseUntil) < 0) {
+      incoming.stop(); // a wrong password was just given: no guessing at full speed
+    } else {
+      if (candidateConnected) {
+        candidate.stop(); // the newest one waits for its password
+      }
+      candidate = incoming;
+      candidate.setNoDelay(true);
+      waiting.length = 0;
+      waiting.tooLong = false;
+      candidateConnected = true;
+      candidateSince = millis();
+      candidate.println(kHello);
+    }
+  }
+  if (candidateConnected && (!candidate.connected() || millis() - candidateSince > kCandidateTime)) {
+    candidate.stop();
+    candidateConnected = false;
   }
   if (clientConnected && !client.connected()) {
     clientConnected = false;
     resetAll(); // the computer went away: nothing keeps running on its own
+  }
+}
+
+// A line of the waiting connection: "?" and "Z <password>" only. The right password makes it the
+// computer in use (the previous one is let go); a wrong one closes it.
+void answerCandidate(const char* text) {
+  if (text[0] == 'Z' && (text[1] == ' ' || text[1] == '\0')) {
+    if (strcmp(text[1] == ' ' ? text + 2 : "", boardPassword) == 0) {
+      if (clientConnected) {
+        client.stop();
+      }
+      client = candidate;
+      candidate = WiFiClient();
+      candidateConnected = false;
+      network.length = 0;
+      network.tooLong = false;
+      clientConnected = true;
+      client.println("ok");
+    } else {
+      candidate.println("! password");
+      candidate.stop();
+      candidateConnected = false;
+      refuseUntil = millis() + kRefuseTime;
+    }
+  } else if (strcmp(text, "?") == 0) {
+    candidate.println(kHello);
+  } else {
+    candidate.println("! locked");
   }
 }
 #endif
@@ -734,11 +785,13 @@ void serveBluetooth() {
     bluetooth.length = 0;
   bluetooth.tooLong = false;
     bluetoothComputer = false;
+    bluetoothUnlocked = false;
   } else if (!connected && bluetoothConnected) {
     if (bluetoothComputer) {
       resetAll(); // the computer went away: nothing keeps running on its own
     }
     bluetoothComputer = false;
+    bluetoothUnlocked = false;
   }
   bluetoothConnected = connected;
 }
@@ -899,18 +952,18 @@ void execute(const char* command) {
     return;
 #if defined(S2A_WIFI)
   case 'W':
-    if (out == &Serial) { // over USB only: nobody nearby can move the board to another network
+  case 'V':
+    // Over USB only: nobody nearby can move the board to another network or change its password.
+    // A refusal never echoes the command: it holds a password.
+    if (out != &Serial) {
+      reply("! usb");
+    } else if (command[0] == 'W') {
       joinNetwork(textAfter(command, position));
       reply("ok");
-      return;
+    } else {
+      reply(setBoardPassword(textAfter(command, position)) ? "ok" : "! V");
     }
-    break;
-  case 'V':
-    if (out == &Serial && setBoardPassword(textAfter(command, position))) {
-      reply("ok");
-      return;
-    }
-    break;
+    return;
   case 'I':
     networkState();
     return;
@@ -1168,22 +1221,23 @@ void setup() {
 }
 
 // Executes the complete lines received on `input`; the answers go back to it.
-#if defined(S2A_WIFI)
-// A line from the Wi-Fi computer: "Z <password>" unlocks the commands, "?" is always answered,
-// anything else waits for the password (audit #175). False when the line is answered here.
-bool networkAccepted(const char* text) {
+#if defined(S2A_BLUETOOTH)
+// A line of the computer connected over Bluetooth (after its "?"): "Z <password>" unlocks the
+// commands, as over Wi-Fi (audit #175). False when the line is answered here.
+bool bluetoothAccepted(const char* text) {
   if (text[0] == 'Z' && (text[1] == ' ' || text[1] == '\0')) {
-    networkUnlocked = strcmp(text[1] == ' ' ? text + 2 : "", boardPassword) == 0;
-    reply(networkUnlocked ? "ok" : "! password");
+    bluetoothUnlocked = strcmp(text[1] == ' ' ? text + 2 : "", boardPassword) == 0;
+    reply(bluetoothUnlocked ? "ok" : "! password");
     return false;
   }
-  if (!networkUnlocked && strcmp(text, "?") != 0) {
+  if (!bluetoothUnlocked && strcmp(text, "?") != 0) {
     reply("! locked");
     return false;
   }
   return true;
 }
 #endif
+
 
 void readFrom(Input& input) {
   while (input.stream->available() > 0) {
@@ -1228,7 +1282,16 @@ void readFrom(Input& input) {
       } else if (input.length > 0) {
         out = input.stream;
 #if defined(S2A_WIFI)
-        if (&input == &network && !networkAccepted(input.text)) {
+        if (&input == &waiting) {
+          answerCandidate(input.text);
+          out = &Serial;
+          input.length = 0;
+          input.tooLong = false;
+          continue;
+        }
+#endif
+#if defined(S2A_BLUETOOTH)
+        if (&input == &bluetooth && !bluetoothAccepted(input.text)) {
           out = &Serial;
           input.length = 0;
           input.tooLong = false;
@@ -1255,6 +1318,9 @@ void loop() {
   readFrom(usb);
 #if defined(S2A_WIFI)
   serveNetwork();
+  if (candidateConnected) {
+    readFrom(waiting);
+  }
   if (clientConnected) {
     readFrom(network);
   }
