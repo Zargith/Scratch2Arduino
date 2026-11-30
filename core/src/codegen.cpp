@@ -694,6 +694,10 @@ private:
             phone(); // the link starts in setup()
             body.add(depth, "// Bluetooth module: TXD to pin " + pinLabel(block, "RX_PIN") + ", RXD to pin " +
                                 pinLabel(block, "TX_PIN"));
+        } else if (type == "phone_wifi_password") {
+            // Used by the Live mode only (the board's own network of the S2A live firmware): an
+            // uploaded program makes no network, and its password stays out of the sketch.
+            body.add(depth, "// Board's Wi-Fi password: used by the Live mode only");
         } else if (type == "pins_analog_write") {
             const std::string target = pin(block, "PIN", PinMode::Output);
             body.add(depth, "analogWrite(" + target + ", constrain((int)(" + number(block, "VALUE") +
@@ -935,6 +939,10 @@ private:
         }
         // The user's C++ file, beside the sketch: its functions and variables are known below.
         if (project_.userCode && project_.userCode->language == project::ProgramLanguage::Cpp) {
+            if (project_.userCode->code.find("boardWifiPassword") != std::string::npos) {
+                // Read by the Live mode only (the board's own network, audit #175): nothing to do here.
+                out.emplace_back("inline void boardWifiPassword(const char*) {}");
+            }
             out.push_back("#include \"" + std::string(kUserCodeFile) + "\" // My code");
             out.emplace_back("");
         }

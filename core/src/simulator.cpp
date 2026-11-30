@@ -294,7 +294,9 @@ std::string VirtualBoard::answer(std::string_view command) {
         return "ok";
     case 'J':
     case 'W':
-        return "ok"; // the phone talks to the virtual board directly: no module, no network
+    case 'V':
+    case 'Z':
+        return "ok"; // the phone talks to the virtual board directly: no module, no network, no password
     case 'K':
         return "k -";
     default:

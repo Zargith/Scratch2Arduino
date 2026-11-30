@@ -32,7 +32,12 @@ struct ScriptError;
 namespace s2a::live {
 
 inline constexpr int kBaud = 115200;
-inline constexpr std::string_view kHello = "S2A 10";
+inline constexpr std::string_view kHello = "S2A 11";
+/// Password of the board's own Wi-Fi network "S2A-xxxx" until a "board's Wi-Fi password" block sets
+/// another one (audit #175): a computer gives it before driving the board over Wi-Fi.
+inline constexpr std::string_view kDefaultBoardPassword = "scratch2arduino";
+/// Whether `password` can protect the board's network: 8 to 63 printable ASCII characters (WPA2).
+[[nodiscard]] bool isBoardPassword(std::string_view password);
 /// Steps of a turn of a 28BYJ-48 stepper motor driven two coils at a time (blocks give degrees).
 inline constexpr long kStepsPerTurn = 2048; ///< Changes with the protocol: an older firmware is uploaded again.
 
@@ -157,6 +162,12 @@ public:
     [[nodiscard]] std::optional<std::string> phoneMessage() override;
     void phoneSend(const std::string& text) override;
     void phoneModule(int rx, int tx) override;
+    /// Over USB: saves the password of the board's own Wi-Fi network (ESP32 / ESP8266) on the board,
+    /// "" for the default one. The network restarts with it.
+    [[nodiscard]] Status setBoardPassword(const std::string& password);
+    /// Over Wi-Fi: gives the password of the board's network, which the firmware asks before any
+    /// command. An error (WrongBoardPassword) when the board has another one.
+    [[nodiscard]] Status unlock(const std::string& password);
 
     /// First communication error since the last call (the board was unplugged...), if any.
     [[nodiscard]] std::optional<Error> takeError();

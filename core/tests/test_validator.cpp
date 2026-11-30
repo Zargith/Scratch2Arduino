@@ -461,6 +461,31 @@ TEST(Validator, ChecksTheBluetoothModule) {
     EXPECT_EQ(issues[0].rule, Rule::NoBluetooth);
 }
 
+TEST(Validator, ChecksTheBoardsWifiPassword) {
+    // Audit #175: checked at Check / Live only, never while the child types it.
+    Block password = block("pw", "phone_wifi_password");
+    password.fields["PASSWORD"] = "robot-de-lea";
+    Project project = program({hat(), password});
+    project.boardId = "esp32";
+    EXPECT_TRUE(check(project).empty());
+    project.boardId = "esp8266";
+    EXPECT_TRUE(check(project).empty()); // Wi-Fi without Bluetooth: not a phone block
+    // Too short, or with an accent: the board's network would refuse it.
+    for (const char* wrong : {"", "court", "éléphant-rose"}) {
+        project.scripts[0].blocks[1].fields["PASSWORD"] = wrong;
+        const auto issues = check(project);
+        ASSERT_EQ(issues.size(), 1U) << wrong;
+        EXPECT_EQ(issues[0].rule, Rule::BoardPassword);
+        EXPECT_EQ(issues[0].blockId, "pw");
+    }
+    // A board without Wi-Fi.
+    project.boardId = "uno";
+    const auto issues = check(project);
+    ASSERT_EQ(issues.size(), 1U);
+    EXPECT_EQ(issues[0].rule, Rule::NoWifi);
+    EXPECT_NE(s2a::validation::describe(issues[0], Language::French).find("ESP32"), std::string::npos);
+}
+
 } // namespace
 
 // Reported by the user: "set lampe to 0" was offered for the state of the advanced button example.

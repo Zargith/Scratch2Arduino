@@ -727,4 +727,26 @@ TEST(Codegen, PutsMyCodeBeforeTheBlocksInOneFile) {
     EXPECT_EQ(s2a::codegen::singleFileSketch(project), generate(project).source);
 }
 
+TEST(Codegen, KeepsTheBoardPasswordForTheLiveMode) {
+    // Audit #175: the "board's Wi-Fi password" block and boardWifiPassword() are for the Live mode
+    // only; an uploaded program compiles, and the password stays out of it.
+    Project project;
+    project.name = "p";
+    project.boardId = "esp32";
+    Block hat;
+    hat.id = "hat";
+    hat.type = "events_when_program_starts";
+    Block password;
+    password.id = "pw";
+    password.type = "phone_wifi_password";
+    password.fields["PASSWORD"] = "robot-de-lea";
+    project.scripts.push_back({0, 0, {hat, password}});
+    project.userCode = UserCode{ProgramLanguage::Python, "boardWifiPassword('robot-de-lea')\n"};
+    const std::string single = s2a::codegen::singleFileSketch(project);
+    EXPECT_EQ(single.find("robot-de-lea\""), single.rfind("robot-de-lea\"")) << single; // only in My code
+    const auto defined = single.find("inline void boardWifiPassword(const char*) {}");
+    ASSERT_NE(defined, std::string::npos) << single;
+    EXPECT_LT(defined, single.find("// ----- My code -----"));
+}
+
 } // namespace

@@ -34,7 +34,13 @@
 //
 // ESP32 and ESP8266 only (Wi-Fi):
 //   W <name>\t<password>  joins this Wi-Fi network, now and at every start (saved on the board);
-//                   an empty name forgets it                             -> "ok"
+//                   an empty name forgets it (USB only)                  -> "ok"
+//   V <password>    password of the board's own network "S2A-xxxx" (8 to 63 characters, saved on
+//                   the board, the network restarts with it; empty: back to "scratch2arduino").
+//                   USB only                                              -> "ok"
+//   Z <password>    over Wi-Fi, the first command of a computer: the password of the board's own
+//                   network. Until it is given, any other command than "?" answers "! locked";
+//                   a wrong one answers "! password"                     -> "ok"
 //   I               network state -> "i <access point> <its address> <address on the joined
 //                   network, or ->"
 //   B               last message of the phone connected over Bluetooth, once -> "b <text>", or
@@ -52,8 +58,9 @@
 // cannot know when the computer goes away. The Mega uses its serial ports for 19/18, 17/16 and 15/14,
 // other pins and the other boards use SoftwareSerial.
 // The ESP32 and the ESP8266 also create their own Wi-Fi network "S2A-xxxx" (password
-// "scratch2arduino") and accept the same commands on TCP port 3333 (one computer at a time; it
-// answers "S2A <version>" when it connects). ESP32 only: B and Y, and a Bluetooth serial device
+// "scratch2arduino", or the one set with V) and accept the same commands on TCP port 3333 (one
+// computer at a time, which must give that password with Z first; it answers "S2A <version>" when
+// it connects). W and V are only taken over USB: nobody nearby can change them (audit #175). ESP32 only: B and Y, and a Bluetooth serial device
 // (SPP) named "S2A-xxxx", taking the same commands. A Bluetooth device that starts with "?" is a computer; any other one is a phone (a
 // Bluetooth terminal app): its lines are kept for the "B" command. When the computer of a Wi-Fi
 // or Bluetooth connection goes away, every output is switched off.
@@ -95,7 +102,7 @@
 #endif
 
 const long kBaud = 115200;
-const char* const kHello = "S2A 10";
+const char* const kHello = "S2A 11";
 #if defined(S2A_WIFI)
 const int kMaxLine = 120; // room for a Wi-Fi name and password
 #else
@@ -116,7 +123,11 @@ Input usb = {&Serial, {0}, 0};
 Print* out = &Serial; // where the answer to the command being executed goes
 
 #if defined(S2A_WIFI)
-const char* const kAccessPointPassword = "scratch2arduino";
+const char* const kAccessPointPassword = "scratch2arduino"; // until V sets another one
+const int kEepromSize = 192;  // ESP8266: home network (0-96), board network password (100-164)
+const int kBoardPasswordAt = 100;
+char boardPassword[64] = "";  // the password of "S2A-xxxx", loaded at start
+bool networkUnlocked = false; // the Wi-Fi computer gave that password (Z)
 const uint16_t kTcpPort = 3333;
 WiFiServer server(kTcpPort);
 WiFiClient client;
@@ -546,7 +557,7 @@ void saveNetwork(const String& name, const String& password) {
   settings.putString("password", password);
   settings.end();
 #else
-  EEPROM.begin(128);
+  EEPROM.begin(kEepromSize);
   EEPROM.write(0, 'S'); // written by this firmware
   for (int i = 0; i < 32; i++) {
     EEPROM.write(1 + i, i < (int)name.length() ? name[i] : 0);
@@ -568,7 +579,7 @@ void loadNetwork(String& name, String& password) {
 #else
   name = "";
   password = "";
-  EEPROM.begin(128);
+  EEPROM.begin(kEepromSize);
   if (EEPROM.read(0) == 'S') {
     for (int i = 0; i < 32 && EEPROM.read(1 + i) != 0; i++) {
       name += (char)EEPROM.read(1 + i);
@@ -579,6 +590,57 @@ void loadNetwork(String& name, String& password) {
   }
   EEPROM.end();
 #endif
+}
+
+// The password of the board's own network: "" when none was set (kAccessPointPassword is used).
+void loadBoardPassword() {
+  String password;
+#if defined(ARDUINO_ARCH_ESP32)
+  Preferences settings;
+  settings.begin("s2a", true);
+  password = settings.getString("appassword", "");
+  settings.end();
+#else
+  EEPROM.begin(kEepromSize);
+  if (EEPROM.read(kBoardPasswordAt) == 'P') {
+    for (int i = 0; i < 63 && EEPROM.read(kBoardPasswordAt + 1 + i) != 0; i++) {
+      password += (char)EEPROM.read(kBoardPasswordAt + 1 + i);
+    }
+  }
+  EEPROM.end();
+#endif
+  const String used = password.length() >= 8 ? password : String(kAccessPointPassword);
+  strncpy(boardPassword, used.c_str(), sizeof(boardPassword) - 1);
+  boardPassword[sizeof(boardPassword) - 1] = '\0';
+}
+
+// V: saves the password of the board's own network ("" goes back to the default) and restarts
+// that network with it. False when it is not 8 to 63 characters long (WPA2).
+bool setBoardPassword(const char* text) {
+  const int length = strlen(text);
+  if (length != 0 && (length < 8 || length > 63)) {
+    return false;
+  }
+#if defined(ARDUINO_ARCH_ESP32)
+  Preferences settings;
+  settings.begin("s2a", false);
+  settings.putString("appassword", text);
+  settings.end();
+#else
+  EEPROM.begin(kEepromSize);
+  EEPROM.write(kBoardPasswordAt, 'P');
+  for (int i = 0; i < 63; i++) {
+    EEPROM.write(kBoardPasswordAt + 1 + i, i < length ? text[i] : 0);
+  }
+  EEPROM.end();
+#endif
+  const char* used = length == 0 ? kAccessPointPassword : text;
+  if (strcmp(used, boardPassword) != 0) {
+    strncpy(boardPassword, used, sizeof(boardPassword) - 1);
+    boardPassword[sizeof(boardPassword) - 1] = '\0';
+    WiFi.softAP(accessPoint, boardPassword);
+  }
+  return true;
 }
 
 // "name<TAB>password": saved on the board, joined now and at every start.
@@ -615,7 +677,8 @@ void startWifi() {
   uint8_t mac[6];
   WiFi.softAPmacAddress(mac);
   snprintf(accessPoint, sizeof(accessPoint), "S2A-%02X%02X", mac[4], mac[5]);
-  WiFi.softAP(accessPoint, kAccessPointPassword);
+  loadBoardPassword();
+  WiFi.softAP(accessPoint, boardPassword);
   String name;
   String password;
   loadNetwork(name, password);
@@ -644,7 +707,8 @@ void serveNetwork() {
 #endif
     client.setNoDelay(true);
     network.length = 0;
-  network.tooLong = false;
+    network.tooLong = false;
+    networkUnlocked = false; // each computer gives the password again
     clientConnected = true;
     client.println(kHello);
   }
@@ -835,9 +899,18 @@ void execute(const char* command) {
     return;
 #if defined(S2A_WIFI)
   case 'W':
-    joinNetwork(textAfter(command, position));
-    reply("ok");
-    return;
+    if (out == &Serial) { // over USB only: nobody nearby can move the board to another network
+      joinNetwork(textAfter(command, position));
+      reply("ok");
+      return;
+    }
+    break;
+  case 'V':
+    if (out == &Serial && setBoardPassword(textAfter(command, position))) {
+      reply("ok");
+      return;
+    }
+    break;
   case 'I':
     networkState();
     return;
@@ -1095,6 +1168,23 @@ void setup() {
 }
 
 // Executes the complete lines received on `input`; the answers go back to it.
+#if defined(S2A_WIFI)
+// A line from the Wi-Fi computer: "Z <password>" unlocks the commands, "?" is always answered,
+// anything else waits for the password (audit #175). False when the line is answered here.
+bool networkAccepted(const char* text) {
+  if (text[0] == 'Z' && (text[1] == ' ' || text[1] == '\0')) {
+    networkUnlocked = strcmp(text[1] == ' ' ? text + 2 : "", boardPassword) == 0;
+    reply(networkUnlocked ? "ok" : "! password");
+    return false;
+  }
+  if (!networkUnlocked && strcmp(text, "?") != 0) {
+    reply("! locked");
+    return false;
+  }
+  return true;
+}
+#endif
+
 void readFrom(Input& input) {
   while (input.stream->available() > 0) {
     const char c = input.stream->read();
@@ -1137,6 +1227,14 @@ void readFrom(Input& input) {
         input.stream->println("! too long");
       } else if (input.length > 0) {
         out = input.stream;
+#if defined(S2A_WIFI)
+        if (&input == &network && !networkAccepted(input.text)) {
+          out = &Serial;
+          input.length = 0;
+          input.tooLong = false;
+          continue;
+        }
+#endif
         execute(input.text);
         out = &Serial;
       }
