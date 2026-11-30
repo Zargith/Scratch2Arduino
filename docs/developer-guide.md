@@ -212,6 +212,11 @@ work". Update both languages in the same pull request.
   numbers without `std::stoi` (it throws).
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.
+- **Only the bundled script runs in the page**: the build adds a Content-Security-Policy to
+  `dist/index.html` (`frontend/src/csp.ts`, plugin in `vite.config.ts`) whose `script-src` holds only the
+  SHA-256 hash of the inlined bundle: HTML injected by mistake (an `onerror` attribute, a `<script>`)
+  cannot run code and reach the bridge. A new network call, image source or font needs its origin added
+  there. The webview's own scripts (bridge functions, answers) are not concerned.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
   in a new temporary folder before Windows runs it as administrator.

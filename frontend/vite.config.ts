@@ -6,6 +6,8 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vitest/config";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
+import { withContentSecurityPolicy } from "./src/csp";
+
 const root = fileURLToPath(new URL(".", import.meta.url));
 
 /** scratch-blocks loads its icons from `pathToMedia`: ship them next to index.html. */
@@ -23,11 +25,30 @@ function scratchBlocksMedia(): Plugin {
 	};
 }
 
+/** Adds the Content-Security-Policy once vite-plugin-singlefile has inlined the scripts (audit #177). */
+function contentSecurityPolicy(): Plugin {
+	return {
+		name: "s2a-content-security-policy",
+		apply: "build",
+		enforce: "post",
+		generateBundle: {
+			order: "post",
+			handler(_options, bundle) {
+				const page = bundle["index.html"];
+				if (page?.type !== "asset" || typeof page.source !== "string") {
+					this.error("index.html is missing from the bundle");
+				}
+				page.source = withContentSecurityPolicy(page.source);
+			},
+		},
+	};
+}
+
 // The native host loads dist/index.html from disk (file://), where ES module scripts are
 // blocked by some engines: everything is inlined into a single HTML file.
 export default defineConfig({
 	base: "./",
-	plugins: [react(), viteSingleFile(), scratchBlocksMedia()],
+	plugins: [react(), viteSingleFile(), contentSecurityPolicy(), scratchBlocksMedia()],
 	resolve: { alias: { "@": `${root}src` } },
 	server: { fs: { allow: [`${root}..`] } },
 	publicDir: false,
