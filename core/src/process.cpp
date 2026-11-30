@@ -257,7 +257,7 @@ Result<Output> run(const Command& command) {
                 output.timedOut = true;
                 return output;
             }
-            step = std::min(step, left);
+            step = (std::min)(step, left);
         }
         const auto [status, waitError] = process.wait(reproc::milliseconds(step.count()));
         if (!waitError) {
