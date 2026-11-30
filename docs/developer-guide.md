@@ -220,6 +220,10 @@ work". Update both languages in the same pull request.
   an absolute path without `.` or `..`); any other file goes through a native dialog, so a bug in the
   page cannot overwrite a file. A project restored from the autosave whose file left the 10 recent
   projects is saved through the dialog the first time.
+- **No markup reaches the page unsanitized**: what goes through `dangerouslySetInnerHTML` (the
+  documentation rendered by `marked`, the simulator's board drawing) is cleaned by DOMPurify first
+  (`frontend/src/sanitize.ts`: `safeHtml`, `safeSvg`), even though both come from us today. Text shown
+  to the user goes through React (escaped); never build HTML from a project or library string.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
   in a new temporary folder before Windows runs it as administrator.

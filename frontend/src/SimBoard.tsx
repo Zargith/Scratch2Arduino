@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import type { SimInput, SimState } from "@/bridge";
+import { safeSvg } from "@/sanitize";
 import type { SimPart } from "@/simulation";
 import "@/SimBoard.css";
 
@@ -137,7 +138,7 @@ export function SimBoard({ svg, parts, state, label, onInput }: SimBoardProps) {
 	const root = useRef<HTMLDivElement>(null);
 	const held = useRef<string | null>(null);
 	// The drawing is inserted once per diagram: the state then only changes attributes.
-	const html = useMemo(() => ({ __html: svg }), [svg]);
+	const html = useMemo(() => ({ __html: safeSvg(svg) }), [svg]);
 
 	useEffect(() => {
 		if (root.current) applyState(root.current, parts, state);
@@ -171,7 +172,7 @@ export function SimBoard({ svg, parts, state, label, onInput }: SimBoardProps) {
 				held.current = pin;
 				onInput("press", pin, true);
 			}}
-			// The diagram is made by the core from the project (texts escaped there), never typed as HTML.
+			// The diagram is made by the core (texts escaped there) and sanitized again in safeSvg.
 			dangerouslySetInnerHTML={html}
 		/>
 	);
