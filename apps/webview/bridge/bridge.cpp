@@ -569,6 +569,7 @@ std::string Bridge::openedJson(const fs::path& path, Language language, bool acc
     {
         const std::lock_guard<std::mutex> lock(userMutex_);
         (void)user_.addRecentProject(path); // a convenience: never a reason to fail
+        newerFile_.clear(); // a project opened: an earlier "open anyway" no longer applies
     }
     // A project.json (an example) is never overwritten: the first save asks for a .s2a file.
     const std::string savePath = detail::hasProjectExtension(path) ? path.u8string() : std::string{};
@@ -967,7 +968,7 @@ void Bridge::bind() {
                 fs::path path;
                 {
                     const std::lock_guard<std::mutex> lock(userMutex_);
-                    std::swap(path, newerFile_);
+                    path = newerFile_; // forgotten once a project opens (openedJson), not before
                 }
                 if (path.empty()) {
                     throw UserError{tr(errorMessageKey(ErrorCode::FileNotFound), language)};

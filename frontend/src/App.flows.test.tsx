@@ -145,6 +145,20 @@ describe("App flows", () => {
 		expect(openAnyway).not.toHaveBeenCalled();
 	}, 60_000);
 
+	it("still offers the autosave when a project from a newer version cannot be opened after all", async () => {
+		vi.spyOn(window, "confirm").mockReturnValue(true);
+		installHost({
+			...defaultHost(),
+			s2a_autosaved: lostCopy,
+			s2a_startup_project: async () => ({ newer: true, name: "/projets/futur.s2a" }),
+			s2a_open_anyway: async () => {
+				throw new Error("illisible");
+			},
+		});
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.text().includes("Copie gardée"), "the autosave offered");
+	}, 60_000);
+
 	it("asks before showing a project with blocks this version does not know", async () => {
 		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 		installHost({

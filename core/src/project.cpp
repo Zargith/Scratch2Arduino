@@ -9,7 +9,6 @@
 
 #include <nlohmann/json.hpp>
 #include <random>
-#include <set>
 #include <stdexcept>
 
 namespace s2a::project {
@@ -443,16 +442,19 @@ Json projectDocument(const Project& project, CodeStorage storage, Files* files) 
     return json;
 }
 
-/// The top-level keys of project.json this version reads. Any other one was added by a newer
-/// version: reading the file silently would drop it at the next save (audit #188).
-const std::set<std::string> kKnownKeys{"format",    "formatVersion", "name", "board",    "variables", "scripts",
-                                       "functions", "libraries",     "language", "code", "userCode",  "savedWith"};
+/// The top-level keys of project.json this version reads (what projectDocument() writes). Any other
+/// one was added by a newer version: reading the file silently would drop it at the next save
+/// (audit #188). Add a key here when the writer gets one. Only the top level is checked: a field
+/// added inside a block or a function by a newer version needs a new kFormatVersion.
+constexpr std::array<std::string_view, 12> kKnownKeys{"format",    "formatVersion", "name",     "board",
+                                                      "variables", "scripts",       "functions", "libraries",
+                                                      "language",  "code",          "userCode", "savedWith"};
 
 /// The keys of `json` this version does not know, sorted and comma-separated ("" when none).
 std::string unknownKeys(const Json& json) {
     std::string unknown;
     for (const auto& item : json.items()) { // nlohmann's object keys come sorted
-        if (kKnownKeys.count(item.key()) == 0) {
+        if (std::find(kKnownKeys.begin(), kKnownKeys.end(), item.key()) == kKnownKeys.end()) {
             unknown.append(unknown.empty() ? "" : ", ").append(item.key());
         }
     }

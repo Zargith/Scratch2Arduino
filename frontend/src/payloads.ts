@@ -3,7 +3,7 @@
 // damaged file could still hand the page something else, which would then break the editor far
 // from the cause. A bad answer becomes a HostAnswerError, shown as a message like a failed call.
 import type { AutosavedProject, LiveSnapshot, OpenAnswer } from "@/bridge";
-import { isProject } from "@/project/convert";
+import { isProject, type Project } from "@/project/convert";
 
 /** The host answered something that does not have the expected shape. */
 export class HostAnswerError extends Error {
@@ -38,7 +38,9 @@ const optional = (value: unknown, check: (value: unknown) => boolean) => value =
 export function checkOpened(fn: string, answer: unknown): OpenAnswer | null {
 	if (answer === null) return null;
 	if (isObject(answer) && isString(answer.path) && optional(answer.name, isString) && isProject(answer.project)) {
-		return answer as unknown as OpenAnswer;
+		// Rebuilt: a stray "newer" key must not make an opened project look like a newer one.
+		const opened = { path: answer.path, project: answer.project as unknown as Project };
+		return isString(answer.name) ? { ...opened, name: answer.name } : opened;
 	}
 	if (isObject(answer) && answer.newer === true && isString(answer.name)) {
 		return { newer: true, name: answer.name };
