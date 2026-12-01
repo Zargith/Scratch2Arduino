@@ -325,6 +325,8 @@ export interface HostFunctions {
 }
 
 declare global {
+	// An interface, not a type: it merges the host functions into the global Window.
+	// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 	interface Window extends Partial<HostFunctions> {}
 }
 

@@ -156,12 +156,12 @@ Block blockFromJson(const Json& json, const std::string& path, int depth) {
     block.type = stringAt(json, "type", path);
     for (const auto& [name, value] : objectAt(json, "fields", path).items()) {
         if (!value.is_string()) {
-            throw FormatError(path + ".fields." + name, "must be a string");
+            throw FormatError(std::string(path).append(".fields.").append(name), "must be a string");
         }
         block.fields[name] = value.get<std::string>();
     }
     for (const auto& [name, value] : objectAt(json, "inputs", path).items()) {
-        const std::string inputPath = path + ".inputs." + name;
+        const std::string inputPath = std::string(path).append(".inputs.").append(name);
         if (!value.is_object()) {
             throw FormatError(inputPath, "must be an object");
         }
@@ -175,7 +175,7 @@ Block blockFromJson(const Json& json, const std::string& path, int depth) {
         block.inputs[name] = std::move(input);
     }
     for (const auto& [name, value] : objectAt(json, "statements", path).items()) {
-        const std::string stackPath = path + ".statements." + name;
+        const std::string stackPath = std::string(path).append(".statements.").append(name);
         if (!value.is_array()) {
             throw FormatError(stackPath, "must be an array");
         }

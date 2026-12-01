@@ -169,7 +169,7 @@ private:
             signature += (scope.empty() ? "double " : ", double ") + parameter;
             scope.emplace(input, parameter);
         }
-        signature += ")";
+        signature += ')';
         scopes_.push_back(std::move(scope));
         Body body;
         body.mark(script.blocks.front().id);
@@ -859,6 +859,7 @@ private:
             // The numbers given to its inputs, worked out where the call is.
             const auto& parameters = parameters_[id];
             std::vector<std::string> arguments;
+            arguments.reserve(parameters.size());
             for (std::size_t i = 0; i < parameters.size(); ++i) {
                 arguments.push_back(number(block, "ARG" + std::to_string(i + 1)));
             }
@@ -950,7 +951,7 @@ private:
         }
         std::vector<std::string> globals = globals_;
         for (const auto& [label, pixels] : stripLengths_) {
-            globals.push_back("Adafruit_NeoPixel s2a_strip_" + label + "(" + std::to_string(pixels) + ", " + label +
+            globals.push_back(std::string("Adafruit_NeoPixel s2a_strip_").append(label).append("(") + std::to_string(pixels) + ", " + label +
                               ", NEO_GRB + NEO_KHZ800);");
         }
         for (const std::string& rows : matrices_) {
@@ -1217,6 +1218,7 @@ private:
                {"long s2a_random(double from, double to) {", "  long low = (long)min(from, to);",
                 "  long high = (long)max(from, to);", "  return random(low, high + 1);", "}"});
         helper(out, "map",
+               // NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one line of C++ continued on purpose
                {"double s2a_map(double value, double fromLow, double fromHigh, double toLow, "
                 "double toHigh) {",
                 "  if (fromHigh == fromLow) {", "    return toLow;", "  }",
@@ -1244,6 +1246,7 @@ private:
                         "#define S2A_START(t) if ((t)->line == 0xFFFF) return; switch ((t)->line) { case 0:",
                         "#define S2A_END(t) } (t)->line = 0xFFFF",
                         "#define S2A_YIELD(t) do { (t)->line = __LINE__; return; case __LINE__:; } while (0)",
+                        // NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one line of C++ continued on purpose
                         "#define S2A_WAIT(t, seconds) do { (t)->wake = millis() + s2a_ms(seconds); "
                         "(t)->line = __LINE__; case __LINE__: if ((long)(millis() - (t)->wake) < 0) return; } while (0)",
                         "#define S2A_WAIT_UNTIL(t, condition) do { (t)->line = __LINE__; case __LINE__: "

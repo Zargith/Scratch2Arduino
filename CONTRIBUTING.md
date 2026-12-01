@@ -35,7 +35,9 @@ brings the review agents, the hooks and the rules the project uses
 
 ## Conventions
 
-- C++17, formatted with the repository's `.clang-format`; `.clang-tidy` describes the static checks.
+- C++17, formatted with the repository's `.clang-format`; `.clang-tidy` describes the static checks, and CI
+  fails on compiler warnings and on the bug-finding checks of `tools/ci/clang-tidy-gate.yml`.
+- Frontend: `pnpm lint` (ESLint with the React hooks rules) must pass, like `pnpm typecheck` and `pnpm test`.
 - Code, comments, commit messages and developer docs in English; user-facing strings in French **and** English.
 - The editor must never raise errors while the user is building a project: validation happens on Build/Run only,
   with friendly messages.

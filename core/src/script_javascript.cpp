@@ -248,10 +248,10 @@ struct Engine {
     JSContext* context = runtime != nullptr ? JS_NewContext(runtime) : nullptr;
     Engine() {
         if (runtime != nullptr) {
-            JS_SetMemoryLimit(runtime, 64U * 1024U * 1024U);
+            JS_SetMemoryLimit(runtime, std::size_t{64} * 1024 * 1024);
             // Endless recursion stops with a RangeError well before the end of the thread's stack
             // (1 MB on Windows), instead of crashing the application (audit #178).
-            JS_SetMaxStackSize(runtime, 256U * 1024U);
+            JS_SetMaxStackSize(runtime, std::size_t{256} * 1024);
         }
     }
     Engine(const Engine&) = delete;

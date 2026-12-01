@@ -31,6 +31,7 @@ std::uint64_t numberAt(const Json& node, const char* key) {
         try {
             return std::stoull(value.get<std::string>());
         } catch (const std::exception&) {
+            return 0; // not a number: unknown size
         }
     }
     return 0;

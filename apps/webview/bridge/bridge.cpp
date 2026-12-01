@@ -719,7 +719,7 @@ void Bridge::bind() {
                 const Language language = languageArg(args, 2, language_);
                 const std::string name = stringArg(args, 0);
                 const std::string encoded = stringArg(args, 1);
-                constexpr std::size_t kMaxEncodedImage = 64U * 1024U * 1024U; // a diagram is far smaller
+                constexpr std::size_t kMaxEncodedImage = std::size_t{64} * 1024 * 1024; // a diagram is far smaller
                 if (encoded.size() > kMaxEncodedImage) {
                     throw UserError{tr(errorMessageKey(ErrorCode::WriteFailed), language)};
                 }

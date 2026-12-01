@@ -60,7 +60,7 @@ int main(int argc, char* argv[]) {
     if (argc < 2) {
         return 2;
     }
-    const std::string command = args[1];
+    const std::string& command = args[1];
     if (command == "exit" && argc > 2) {
         return std::stoi(args[2]);
     }

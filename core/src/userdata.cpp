@@ -23,10 +23,10 @@ constexpr const char* kSettingsFile = "settings.json";
 constexpr const char* kAutosaveFile = "autosave.s2a";
 constexpr const char* kAutosaveInfoFile = "autosave.json";
 /// Bigger files are not ours: they are ignored rather than read into memory.
-constexpr std::uintmax_t kMaxJsonSize = 1024 * 1024;
+constexpr std::uintmax_t kMaxJsonSize = std::uintmax_t{1024} * 1024;
 constexpr const char* kLibraryFile = "library.json";
 /// A library holds many groups: larger limit than the other files.
-constexpr std::uintmax_t kMaxLibrarySize = 16 * 1024 * 1024;
+constexpr std::uintmax_t kMaxLibrarySize = std::uintmax_t{16} * 1024 * 1024;
 constexpr std::size_t kMaxNameLength = 80;
 
 /// Name without surrounding spaces or line breaks, not too long, never empty.

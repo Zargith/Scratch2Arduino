@@ -13,7 +13,7 @@ std::string base64Decode(std::string_view text) {
     static constexpr std::string_view kAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string bytes;
     unsigned int buffer = 0;
-    int bits = 0;
+    unsigned int bits = 0;
     for (const char c : text) {
         const auto value = kAlphabet.find(c);
         if (value == std::string_view::npos) {

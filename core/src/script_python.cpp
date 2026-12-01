@@ -35,7 +35,7 @@ namespace {
 constexpr const char* kFileName = "main.py";
 /// Watchdog deadline, renewed at every call to the API: only Stop is meant to trip it, but a
 /// program computing for an hour without touching the board ends too.
-constexpr py_i64 kWatchdogMs = 3600 * 1000;
+constexpr py_i64 kWatchdogMs = py_i64{3600} * 1000;
 
 /// pocketpy has one interpreter per process: one Python program at a time.
 std::timed_mutex& pythonMutex() {

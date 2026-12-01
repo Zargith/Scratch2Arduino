@@ -422,6 +422,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 
 		const resize = new ResizeObserver(() => Blockly.svgResize(created));
 		resize.observe(element);
+		const asked = questions.current;
 		return () => {
 			document.removeEventListener("keydown", forwardShortcut);
 			resize.disconnect();
@@ -430,7 +431,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 			if (openFunctionWindow === editFunction) openFunctionWindow = null;
 			clearEditFunctionHandler(editFunction);
 			setPrompt(null);
-			questions.current.answer(null);
+			asked.answer(null);
 			refreshToolbox.current = null;
 			created.dispose();
 			workspace.current = null;

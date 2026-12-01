@@ -35,11 +35,30 @@ extern char** environ; // NOLINT(readability-redundant-declaration): not declare
 
 namespace s2a::process {
 
+#ifdef _WIN32
+namespace {
+
+/// A variable of the environment, read with the wide API ("C:\Users\André" stays whole); empty when
+/// it is not set. _wdupenv_s, not _wgetenv, which MSVC marks as deprecated (an error with /WX).
+std::wstring wideEnvironment(const wchar_t* name) {
+    wchar_t* value = nullptr;
+    std::size_t size = 0;
+    if (_wdupenv_s(&value, &size, name) != 0 || value == nullptr) {
+        return {};
+    }
+    std::wstring copy(value);
+    std::free(value); // NOLINT(cppcoreguidelines-no-malloc): _wdupenv_s allocates with malloc
+    return copy;
+}
+
+} // namespace
+#endif
+
 std::filesystem::path environmentPath(const char* name) {
 #ifdef _WIN32
     const std::wstring wide(name, name + std::strlen(name));
-    const wchar_t* value = _wgetenv(wide.c_str()); // NOLINT(concurrency-mt-unsafe): nothing calls setenv
-    return value != nullptr && *value != L'\0' ? std::filesystem::path(value) : std::filesystem::path{};
+    const std::wstring value = wideEnvironment(wide.c_str());
+    return value.empty() ? std::filesystem::path{} : std::filesystem::path(value);
 #else
     const char* value = std::getenv(name); // NOLINT(concurrency-mt-unsafe): nothing calls setenv
     return value != nullptr && *value != '\0' ? std::filesystem::u8path(value) : std::filesystem::path{};
@@ -286,8 +305,8 @@ Runner systemRunner() {
 std::filesystem::path findInPath(const std::string& name) {
 #ifdef _WIN32
     // Wide API: the narrow one uses the ANSI code page ("C:\Users\André" would be garbled).
-    const wchar_t* path = _wgetenv(L"PATH"); // NOLINT(concurrency-mt-unsafe)
-    if (path == nullptr) {
+    const std::wstring path = wideEnvironment(L"PATH");
+    if (path.empty()) {
         return {};
     }
     constexpr wchar_t kSeparator = L';';

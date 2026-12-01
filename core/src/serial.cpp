@@ -283,6 +283,7 @@ Result<std::optional<std::string>> SerialPort::readLine(std::chrono::millisecond
         if (status <= 0) {
             continue;
         }
+        // NOLINTNEXTLINE(bugprone-signed-bitwise): poll() gives its events as a short
         if ((ready.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
             return portError(handle_->name, "the board was unplugged");
         }

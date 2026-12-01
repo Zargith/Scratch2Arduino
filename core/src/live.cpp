@@ -290,7 +290,7 @@ Status LiveLink::handshake(milliseconds timeout, const std::atomic<bool>* cancel
         if (!line.ok()) {
             return line.error();
         }
-        if (line.value() && *line.value() == kHello) {
+        if (const auto& got = line.value(); got && *got == kHello) {
             auto confirmed = confirm();
             if (!confirmed.ok()) {
                 return confirmed.error();
@@ -322,7 +322,7 @@ Result<bool> LiveLink::confirm() {
         if (!line.ok()) {
             return line.error();
         }
-        if (line.value() && *line.value() == kHello) {
+        if (const auto& got = line.value(); got && *got == kHello) {
             return true;
         }
     }
@@ -347,7 +347,7 @@ std::optional<std::string> LiveLink::request(const std::string& command, millise
             error_ = Error{ErrorCode::BoardNotResponding, "no answer to " + command};
             return std::nullopt;
         }
-        if (*line.value() == kHello) {
+        if (line.value().value_or(std::string()) == kHello) {
             continue; // the board restarted: its greeting is not an answer
         }
         return line.value();
@@ -435,7 +435,7 @@ std::optional<std::pair<double, double>> LiveLink::dht(int pin, int model) {
     if (words.fail() || temperature == -9999 || humidity == -9999) {
         return std::nullopt;
     }
-    return std::pair{temperature / 10.0, humidity / 10.0};
+    return std::pair{static_cast<double>(temperature) / 10.0, static_cast<double>(humidity) / 10.0};
 }
 
 namespace {
@@ -469,7 +469,7 @@ void LiveLink::pixels(int pin, int count, int index, int red, int green, int blu
 
 void LiveLink::matrixRow(int din, int clk, int cs, int row, int bits) {
     (void)request("G " + std::to_string(din) + " " + std::to_string(clk) + " " + std::to_string(cs) + " " +
-                  std::to_string(std::clamp(row, 1, 8)) + " " + std::to_string(bits & 0xFF));
+                  std::to_string(std::clamp(row, 1, 8)) + " " + std::to_string(static_cast<unsigned int>(bits) & 0xFFU));
 }
 
 void LiveLink::reset() {
@@ -759,7 +759,8 @@ std::vector<WiringHint> checkWiring(const project::Project& project, const Block
         const Pin* found = board.findPin(pin);
         return found != nullptr ? found->label : std::to_string(pin);
     };
-    const auto hint = [&](const CheckedInput& input, const char* key, TranslationParams params) {
+    const auto hint = [&](const CheckedInput& input, const char* key,
+                          const TranslationParams& params) {
         hints.push_back({tr(key, language, params), input.blockIds});
     };
 
@@ -851,6 +852,7 @@ std::vector<double> Interpreter::userArguments(const Block& block) {
     std::vector<double> arguments;
     const auto found = userParameters_.find(field(block, std::string(usercode::kNameField)));
     const std::size_t count = found != userParameters_.end() ? found->second : 0;
+    arguments.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
         arguments.push_back(number(block, "ARG" + std::to_string(i + 1)));
     }
@@ -1193,7 +1195,11 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
         }
         Frame& frame = thread.frames.back();
         if (frame.index >= frame.stack->size()) {
-            if (!frame.owner.empty() && (frame.remaining < 0 || --frame.remaining > 0)) {
+            const bool forever = frame.remaining < 0;
+            if (!frame.owner.empty() && !forever) {
+                --frame.remaining; // a counted loop: one turn done
+            }
+            if (!frame.owner.empty() && (forever || frame.remaining > 0)) {
                 frame.index = 0;
                 return; // a loop gives way at the end of each turn
             }
@@ -1345,8 +1351,9 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
                     const auto column = static_cast<int>(number(block, "X"));
                     const auto row = static_cast<int>(number(block, "Y"));
                     if (column >= 1 && column <= 8 && row >= 1 && row <= 8) {
-                        const int bit = 0x80 >> (column - 1);
-                        rows[row - 1] = field(block, "STATE") == "OFF" ? (rows[row - 1] & ~bit) : (rows[row - 1] | bit);
+                        const unsigned int bit = 0x80U >> static_cast<unsigned int>(column - 1);
+                        const auto current = static_cast<unsigned int>(rows[row - 1]);
+                        rows[row - 1] = static_cast<int>(field(block, "STATE") == "OFF" ? (current & ~bit & 0xFFU) : (current | bit));
                         pins_.matrixRow(din, clk, cs, row, rows[row - 1]);
                     }
                 }
@@ -1635,7 +1642,7 @@ void Session::run(project::Project project) {
         }
     }
 
-    const auto fail = [this](const Error& error, std::string details = {}) {
+    const auto fail = [this](const Error& error, const std::string& details = {}) {
         set(State::Failed, tr(errorMessageKey(error.code), language_), error.detail + (details.empty() ? "" : "\n" + details));
     };
 
@@ -1722,7 +1729,7 @@ void Session::run(project::Project project) {
         // The "Bluetooth module" block moves the link to its pins; otherwise it stays where it was saved.
         auto module = link.bluetoothModule();
         if (const auto wanted = modulePins(project, board_); wanted && module.ok()) {
-            module = std::optional<BluetoothModule>(*wanted);
+            module = wanted;
         }
         if (module.ok() && module.value()) {
             const BluetoothModule& pins = *module.value();

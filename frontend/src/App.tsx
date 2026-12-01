@@ -1280,7 +1280,6 @@ export function App() {
 	];
 
 	// What the tutorial's steps look at: worked out again when the blocks or the editor change.
-	// eslint-disable-next-line react-hooks/exhaustive-deps
 	const tourContext = useMemo<TourContext | null>(
 		() =>
 			tourStep === null
@@ -1297,6 +1296,8 @@ export function App() {
 						userCode,
 						checks,
 					},
+		// tourEdits is not read: it changes when the blocks change, so that currentProject() runs again.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[tourStep, tourEdits, view, wiringShown, live, port, simState, userCode, checks, currentProject]
 	);
 

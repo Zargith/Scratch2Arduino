@@ -95,7 +95,8 @@ namespace detail {
 /// waits for it until `deadline`: its result, or nothing when the deadline came first. The thread then
 /// finishes on its own and hands its late result to `abandoned` (which closes the socket). When no
 /// thread can be started, the attempt runs on the caller's thread and is always waited for.
-[[nodiscard]] std::optional<int> finishBefore(std::function<int()> attempt, std::function<void(int)> abandoned,
+[[nodiscard]] std::optional<int> finishBefore(const std::function<int()>& attempt,
+                                              const std::function<void(int)>& abandoned,
                                               std::chrono::steady_clock::time_point deadline);
 
 } // namespace detail

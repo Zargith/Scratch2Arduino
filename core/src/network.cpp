@@ -75,6 +75,7 @@ bool startNetworking() { return true; }
 
 bool setNonBlocking(Native socket) {
     const int flags = fcntl(socket, F_GETFL, 0);
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): the POSIX flags are ints
     return flags >= 0 && fcntl(socket, F_SETFL, flags | O_NONBLOCK) == 0;
 }
 
@@ -347,7 +348,8 @@ Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds du
 
 namespace detail {
 
-std::optional<int> finishBefore(std::function<int()> attempt, std::function<void(int)> abandoned,
+std::optional<int> finishBefore(const std::function<int()>& attempt,
+                                const std::function<void(int)>& abandoned,
                                 std::chrono::steady_clock::time_point deadline) {
     struct Shared {
         std::mutex mutex;

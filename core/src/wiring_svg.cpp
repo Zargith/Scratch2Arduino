@@ -259,7 +259,7 @@ std::vector<Point> module(Svg& svg, Point at, double w, double h, const std::str
         svg.rect(pin.x - 3, at.y + h, 6, 10, "#BDBDBD");
         svg.rect(pin.x - 7, pin.y - 6, 14, 12, "#212121", {}, 1);
         const bool turn = characters(pins[i]) > 2;
-        svg.text({pin.x + (turn ? 3 : 0), at.y + h - (turn ? 6 : 6)}, pins[i], 9, labelColour, turn ? "start" : "middle",
+        svg.text({pin.x + (turn ? 3 : 0), at.y + h - 6}, pins[i], 9, labelColour, turn ? "start" : "middle",
                  true, turn ? -90 : 0);
         points.push_back(pin);
     }
@@ -845,8 +845,9 @@ private:
                                          : (ground ? Rail::TopMinus : Rail::TopPlus);
                 wires_[i].target = breadboard_.rail(rail, ground ? 2 : 1);
             } else if (fromBelow_[i]) {
-                const auto hole = holeFromBelow(plan_.components[c].kind, k);
-                wires_[i].target = breadboard_.hole(placed_[c].column + hole->first, hole->second);
+                // fromBelow_ is only set when holeFromBelow() has a hole for this connection.
+                const auto hole = holeFromBelow(plan_.components[c].kind, k).value_or(std::pair{0, 'a'});
+                wires_[i].target = breadboard_.hole(placed_[c].column + hole.first, hole.second);
             } else {
                 wires_[i].target = placed_[c].ends[k].at;
             }
@@ -938,6 +939,7 @@ private:
             svg.open(R"(data-part=")" + partKey(component) + '"');
             if (!placed.onBreadboard) {
                 std::vector<std::string> names;
+                names.reserve(component.connections.size());
                 for (const Connection& connection : component.connections) {
                     names.push_back(connection.shortPin);
                 }

@@ -25,6 +25,7 @@ public:
 std::optional<int> parseNumber(std::string_view text) {
     int value = 0;
     const char* end = text.data() + text.size();
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): from_chars gets the end pointer
     const auto [ptr, ec] = std::from_chars(text.data(), end, value);
     if (ec != std::errc{} || ptr != end || text.empty()) {
         return std::nullopt;
@@ -77,6 +78,7 @@ UsbId parseUsbId(const std::string& text) {
     const auto hex = [&](std::string_view part) {
         unsigned value = 0;
         const char* end = part.data() + part.size();
+        // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): from_chars gets the end pointer
         const auto [ptr, ec] = std::from_chars(part.data(), end, value, 16);
         if (ec != std::errc{} || ptr != end || part.size() != 4) {
             throw BoardError("usb id '" + text + "' must look like VVVV:PPPP");
