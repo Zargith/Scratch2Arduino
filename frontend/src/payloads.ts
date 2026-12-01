@@ -2,7 +2,7 @@
 // state (audit #177). TypeScript only trusts the declared types; a host bug, an older host or a
 // damaged file could still hand the page something else, which would then break the editor far
 // from the cause. A bad answer becomes a HostAnswerError, shown as a message like a failed call.
-import type { AutosavedProject, LiveSnapshot, OpenedProject } from "@/bridge";
+import type { AutosavedProject, LiveSnapshot, OpenAnswer } from "@/bridge";
 import { isProject } from "@/project/convert";
 
 /** The host answered something that does not have the expected shape. */
@@ -31,11 +31,17 @@ const numbersOnly = (map: Record<string, number | null>): Record<string, number>
 /** A field left out, or of the expected type. */
 const optional = (value: unknown, check: (value: unknown) => boolean) => value === undefined || check(value);
 
-/** s2a_open, s2a_open_recent, s2a_startup_project: null when cancelled or nothing to open. */
-export function checkOpened(fn: string, answer: unknown): OpenedProject | null {
+/**
+ * s2a_open, s2a_open_recent, s2a_startup_project, s2a_open_anyway: null when cancelled or nothing
+ * to open; {newer: true, name} for a project made with a newer version (audit #188).
+ */
+export function checkOpened(fn: string, answer: unknown): OpenAnswer | null {
 	if (answer === null) return null;
 	if (isObject(answer) && isString(answer.path) && optional(answer.name, isString) && isProject(answer.project)) {
-		return answer as unknown as OpenedProject;
+		return answer as unknown as OpenAnswer;
+	}
+	if (isObject(answer) && answer.newer === true && isString(answer.name)) {
+		return { newer: true, name: answer.name };
 	}
 	throw new HostAnswerError(fn);
 }

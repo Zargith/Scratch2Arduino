@@ -469,6 +469,9 @@ libraries that may contain it.
   ("My code" in `my_code.cpp`, `.py` or `.js`; a program written as text in `program.cpp`, `.py` or `.js`).
 - **Open** reads a `.s2a` back. On Windows, double-clicking a `.s2a` opens it too, and a project can be
   dropped on the Scratch2Arduino icon.
+  A project made with a newer Scratch2Arduino may hold blocks or settings your version does not know: it
+  warns you that part or all of the project may be lost, and opens it only if you accept. To lose
+  nothing, update Scratch2Arduino instead.
 - **Recent projects** (the clock) reopens the latest projects, each with a picture of its blocks or code.
 - **Autosave**: every 15 seconds a backup copy is kept. If the application or the computer stops,
   Scratch2Arduino offers to **recover** the project at the next start. If the copy cannot be written

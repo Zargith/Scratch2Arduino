@@ -9,6 +9,7 @@
 
 #include <nlohmann/json.hpp>
 #include <random>
+#include <set>
 #include <stdexcept>
 
 namespace s2a::project {
@@ -442,17 +443,41 @@ Json projectDocument(const Project& project, CodeStorage storage, Files* files) 
     return json;
 }
 
+/// The top-level keys of project.json this version reads. Any other one was added by a newer
+/// version: reading the file silently would drop it at the next save (audit #188).
+const std::set<std::string> kKnownKeys{"format",    "formatVersion", "name", "board",    "variables", "scripts",
+                                       "functions", "libraries",     "language", "code", "userCode",  "savedWith"};
+
+/// The keys of `json` this version does not know, sorted and comma-separated ("" when none).
+std::string unknownKeys(const Json& json) {
+    std::string unknown;
+    for (const auto& item : json.items()) { // nlohmann's object keys come sorted
+        if (kKnownKeys.count(item.key()) == 0) {
+            unknown.append(unknown.empty() ? "" : ", ").append(item.key());
+        }
+    }
+    return unknown;
+}
+
 /// Parses project.json; `files` are the archive entries (nullptr for a bare project.json).
-Result<Project> parse(std::string_view text, const Files* files) {
+Result<Project> parse(std::string_view text, const Files* files, ReadOptions options) {
     Json json = s2a::detail::parseUntrustedJson(text);
     if (json.is_discarded()) {
         return Error{ErrorCode::InvalidJson, "project.json is not valid JSON"};
     }
     if (json.is_object() && json.contains("formatVersion") && json.at("formatVersion").is_number_integer() &&
         json.at("formatVersion").get<long long>() > kFormatVersion) {
-        return Error{ErrorCode::UnsupportedVersion,
-                     "project format " + json.at("formatVersion").dump() + " is newer than " +
-                         std::to_string(kFormatVersion)};
+        if (!options.acceptNewer) {
+            return Error{ErrorCode::UnsupportedVersion,
+                         "project format " + json.at("formatVersion").dump() + " is newer than " +
+                             std::to_string(kFormatVersion)};
+        }
+        json["formatVersion"] = kFormatVersion; // read with the newest rules this version knows
+    }
+    if (json.is_object() && !options.acceptNewer) {
+        if (const std::string unknown = unknownKeys(json); !unknown.empty()) {
+            return Error{ErrorCode::UnsupportedVersion, "parts unknown to this version: " + unknown};
+        }
     }
     try {
         return projectFromJson(std::move(json), files);
@@ -494,14 +519,14 @@ detail::ArchiveDocument detail::toArchiveDocument(const Project& project) {
     return document;
 }
 
-Result<Project> detail::fromArchiveDocument(std::string_view json, const Files& files) {
-    return parse(json, &files);
+Result<Project> detail::fromArchiveDocument(std::string_view json, const Files& files, ReadOptions options) {
+    return parse(json, &files, options);
 }
 
 
 
-Result<Project> fromJson(std::string_view text) {
-    return parse(text, nullptr);
+Result<Project> fromJson(std::string_view text, ReadOptions options) {
+    return parse(text, nullptr, options);
 }
 
 } // namespace s2a::project

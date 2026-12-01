@@ -166,6 +166,21 @@ export interface OpenedProject {
 	project: Project;
 }
 
+/**
+ * A project made with a newer Scratch2Arduino, not opened yet: part of it may be lost here, so the
+ * user is asked first, then bridge.openAnyway() opens it (audit #188).
+ */
+export interface NewerProject {
+	newer: true;
+	/** The file that was chosen. */
+	name: string;
+}
+
+/** What the open calls answer: the project, or a newer one waiting for the user's choice. */
+export type OpenAnswer = OpenedProject | NewerProject;
+
+export const isNewerProject = (answer: OpenAnswer): answer is NewerProject => "newer" in answer;
+
 export interface RecentProject {
 	path: string;
 	/** File name without its extension. */
@@ -264,8 +279,9 @@ export interface HostFunctions {
 	s2a_code_declarations(language: string, code: string): Promise<UserDeclaration[]>;
 	s2a_wiring(project: Project, language: Language): Promise<WiringPlan>;
 	s2a_save_image(name: string, png: string, language: Language): Promise<string | null>;
-	s2a_open(language: Language): Promise<OpenedProject | null>;
-	s2a_startup_project?(language: Language): Promise<OpenedProject | null>;
+	s2a_open(language: Language): Promise<OpenAnswer | null>;
+	s2a_startup_project?(language: Language): Promise<OpenAnswer | null>;
+	s2a_open_anyway(language: Language): Promise<OpenedProject>;
 	s2a_save(project: Project, path: string, language: Language, thumbnail: string | null): Promise<string | null>;
 	s2a_recent(): Promise<RecentProject[]>;
 	s2a_settings(): Promise<Settings>;
@@ -275,7 +291,7 @@ export interface HostFunctions {
 	s2a_rosetta_state?(language: Language): Promise<{ missing: boolean; message: string }>;
 	s2a_rosetta_install?(language: Language): Promise<{ ok: boolean; message: string }>;
 	s2a_convert(code: string, from: string, to: string): Promise<Converted>;
-	s2a_open_recent(path: string, language: Language): Promise<OpenedProject>;
+	s2a_open_recent(path: string, language: Language): Promise<OpenAnswer>;
 	s2a_autosave(project: Project, path: string): Promise<null>;
 	s2a_autosaved(): Promise<AutosavedProject | null>;
 	s2a_autosave_clear(): Promise<null>;
@@ -376,16 +392,22 @@ export const bridge = {
 	saveImage: (name: string, png: string, language: Language) => host("s2a_save_image")(name, png, language),
 	open: async (language: Language) => checkOpened("s2a_open", await host("s2a_open")(language)),
 	/** Project given to the program (dropped on its icon); null when none or an older host. */
-	startupProject: async (language: Language): Promise<OpenedProject | null> =>
+	startupProject: async (language: Language): Promise<OpenAnswer | null> =>
 		typeof window.s2a_startup_project === "function"
 			? checkOpened("s2a_startup_project", await window.s2a_startup_project(language))
 			: null,
+	/** Opens the project the last open call found to come from a newer version (the user accepted). */
+	openAnyway: async (language: Language): Promise<OpenedProject> => {
+		const opened = checkOpened("s2a_open_anyway", await host("s2a_open_anyway")(language));
+		if (!opened || isNewerProject(opened)) throw new HostAnswerError("s2a_open_anyway");
+		return opened;
+	},
 	/** Empty path: ask where to save. Resolves to the saved path, or null when cancelled. */
 	save: (project: Project, path: string, language: Language, thumbnail: string | null = null) =>
 		host("s2a_save")(project, path, language, thumbnail),
 	recent: () => host("s2a_recent")(),
 	/** Rejects when the host answers without a project (it rejects itself when the file cannot be read). */
-	openRecent: async (path: string, language: Language): Promise<OpenedProject> => {
+	openRecent: async (path: string, language: Language): Promise<OpenAnswer> => {
 		const opened = checkOpened("s2a_open_recent", await host("s2a_open_recent")(path, language));
 		if (!opened) throw new HostAnswerError("s2a_open_recent");
 		return opened;

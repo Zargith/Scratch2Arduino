@@ -130,7 +130,7 @@ Result<std::string> toArchive(const Project& project) {
     return bytes;
 }
 
-Result<Project> fromArchive(std::string_view bytes) {
+Result<Project> fromArchive(std::string_view bytes, ReadOptions options) {
     Zip zip;
     if (!mz_zip_reader_init_mem(zip.get(), bytes.data(), bytes.size(), 0)) {
         return Error{ErrorCode::InvalidArchive, "not a zip archive: " + zip.lastError()};
@@ -188,7 +188,7 @@ Result<Project> fromArchive(std::string_view bytes) {
         return Error{ErrorCode::InvalidArchive, "the archive has no project.json"};
     }
 
-    auto project = detail::fromArchiveDocument(json, rootFiles);
+    auto project = detail::fromArchiveDocument(json, rootFiles, options);
     if (project.ok()) {
         project.value().assets = std::move(assets);
         const auto thumbnail = rootFiles.find(std::string(kThumbnailEntry));
@@ -254,7 +254,7 @@ Status save(const Project& project, const std::filesystem::path& path) {
     return success();
 }
 
-Result<Project> load(const std::filesystem::path& path) {
+Result<Project> load(const std::filesystem::path& path, ReadOptions options) {
     std::error_code error;
     if (!std::filesystem::exists(path, error)) {
         return Error{ErrorCode::FileNotFound, path.u8string() + " does not exist"};
@@ -277,9 +277,9 @@ Result<Project> load(const std::filesystem::path& path) {
     // A .s2a file is a zip archive ("PK"); a bare project.json (the examples) is read as is.
     if (bytes.rfind("PK", 0) != 0 && bytes.find_first_not_of(" \t\r\n") != std::string::npos &&
         bytes[bytes.find_first_not_of(" \t\r\n")] == '{') {
-        return fromJson(bytes);
+        return fromJson(bytes, options);
     }
-    return fromArchive(bytes);
+    return fromArchive(bytes, options);
 }
 
 } // namespace s2a::project

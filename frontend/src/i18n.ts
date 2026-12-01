@@ -328,6 +328,8 @@ const fr = {
 		"Une erreur inattendue s'est produite. Tes projets enregistrés ne sont pas touchés. Clique sur \"Recommencer\" pour rouvrir l'éditeur ; si cela recommence, envoie les détails ci-dessous aux développeurs.",
 	"crash.restart": "Recommencer",
 	"confirm.new": "Commencer un nouveau projet ? Les modifications non enregistrées seront perdues.",
+	"confirm.newer_project":
+		"Ce projet a été fait avec une version plus récente de Scratch2Arduino, que cette version ne sait pas lire en entier. Si tu l'ouvres ici, une partie du projet ou tout le projet peut être perdu (surtout si tu l'enregistres ensuite). Pour l'ouvrir sans rien perdre, mets Scratch2Arduino à jour. L'ouvrir quand même ?",
 	"mycode.empty": "Écrire mon code...",
 	"view.label": "Vue",
 	"view.blocks": "Blocs",
@@ -710,6 +712,8 @@ const en: Record<MessageKey, string> = {
 		"Something unexpected went wrong. Your saved projects are not affected. Click \"Start again\" to reopen the editor; if it happens again, send the details below to the developers.",
 	"crash.restart": "Start again",
 	"confirm.new": "Start a new project? Unsaved changes will be lost.",
+	"confirm.newer_project":
+		"This project was made with a newer Scratch2Arduino, which this version cannot read entirely. If you open it here, part or all of the project may be lost (especially if you save it afterwards). To open it without losing anything, update Scratch2Arduino. Open it anyway?",
 	"mycode.empty": "Write my code...",
 	"view.label": "View",
 	"view.blocks": "Blocks",

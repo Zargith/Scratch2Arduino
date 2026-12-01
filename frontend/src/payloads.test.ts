@@ -18,6 +18,12 @@ describe("checkOpened", () => {
 		}
 	});
 
+	it("passes a project from a newer version, which waits for the user's choice (audit #188)", () => {
+		expect(checkOpened("s2a_open", { newer: true, name: "/home/me/futur.s2a" })).toEqual({ newer: true, name: "/home/me/futur.s2a" });
+		expect(() => checkOpened("s2a_open", { newer: true })).toThrow(HostAnswerError);
+		expect(() => checkOpened("s2a_open", { newer: "yes", name: "x" })).toThrow(HostAnswerError);
+	});
+
 	it("names the host function in the error", () => {
 		expect(() => checkOpened("s2a_open_recent", {})).toThrow(expect.objectContaining({ fn: "s2a_open_recent" }));
 	});

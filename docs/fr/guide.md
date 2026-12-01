@@ -496,6 +496,9 @@ son nom et propose des bibliothèques qui pourraient la contenir.
   `.py` ou `.js`).
 - **Ouvrir** relit un `.s2a`. Sous Windows, un double-clic sur un `.s2a` l'ouvre aussi, et on peut
   déposer un projet sur l'icône de Scratch2Arduino.
+  Un projet fait avec une version plus récente de Scratch2Arduino peut contenir des blocs ou des réglages
+  que ta version ne connaît pas : elle te prévient qu'une partie du projet, ou tout, peut être perdue, et
+  ne l'ouvre que si tu acceptes. Pour ne rien perdre, mets plutôt Scratch2Arduino à jour.
 - **Projets récents** (l'horloge) rouvre les derniers projets, chacun avec une image de ses blocs ou de son code.
 - **Sauvegarde automatique** : toutes les 15 secondes, une copie de secours est gardée. Si le logiciel
   ou l'ordinateur s'arrête, Scratch2Arduino propose au démarrage suivant de **récupérer** le projet.
