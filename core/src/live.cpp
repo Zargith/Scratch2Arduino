@@ -335,13 +335,18 @@ namespace {
 constexpr int kMaxSkippedLines = 16;
 
 /// Whether `line` answers `command` (audit #184): the kind of answer the firmware gives to that
-/// command ("ok", or "r <pin> ..." for "R <pin>"...), or an error ("! ..."), which always answers
-/// the command in progress. Anything else is the late answer of an earlier command that timed out.
+/// command ("ok", or "r <pin> ..." for "R <pin>"...), or an error for it. Anything else is the late
+/// answer of an earlier command that timed out. A late "ok" cannot be told from the next "ok": it
+/// is taken by the next command that answers "ok", and skipped by the next read (R, A, U, H...).
 bool answers(const std::string& command, const std::string& line) {
-    if (!line.empty() && line.front() == '!') {
-        return true;
-    }
     const char letter = command.empty() ? '\0' : command.front();
+    if (!line.empty() && line.front() == '!') {
+        // "! <command>" echoes a refused command: it answers only a command of that letter. The
+        // other errors ("! usb", "! locked", "! too long"...) answer the command in progress.
+        const bool echo = line.size() >= 3 && line[1] == ' ' && std::isupper(static_cast<unsigned char>(line[2])) != 0 &&
+                          (line.size() == 3 || line[3] == ' ');
+        return !echo || line[2] == letter;
+    }
     const auto kind = std::string(1, static_cast<char>(std::tolower(static_cast<unsigned char>(letter))));
     switch (letter) {
     case 'R':
@@ -373,12 +378,15 @@ std::optional<std::string> LiveLink::request(const std::string& command, millise
         error_ = sent.error();
         return std::nullopt;
     }
+    // One deadline for the answer: lines skipped on the way do not give the board more time.
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
     for (int skipped = 0;; ++skipped) {
-        if (skipped > kMaxSkippedLines) {
+        const auto left = std::chrono::duration_cast<milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (skipped > kMaxSkippedLines || (skipped > 0 && left <= milliseconds(0))) {
             error_ = Error{ErrorCode::BoardNotResponding, "no answer to " + command + " among the lines received"};
             return std::nullopt;
         }
-        auto line = transport_.readLine(timeout);
+        auto line = transport_.readLine(std::max(left, milliseconds(1)));
         if (!line.ok()) {
             error_ = line.error();
             return std::nullopt;

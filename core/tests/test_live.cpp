@@ -938,6 +938,13 @@ TEST(LiveLink, AnErrorAnswersTheCommandInProgress) {
     firmware.pending.emplace_back("! R 13");
     EXPECT_FALSE(link.digitalRead(13)); // refused by the board: no value, and no shift
     firmware.silent = false;
+    firmware.pending.emplace_back("! A 0");  // late refusal of an earlier analog read
+    EXPECT_TRUE(link.digitalRead(13));       // not taken for this read's answer
+    firmware.pending.emplace_back("! locked");
+    firmware.silent = true;
+    EXPECT_FALSE(link.digitalRead(13));      // a general error answers the command in progress
+    firmware.silent = false;
+    firmware.pending.clear();
     EXPECT_EQ(link.analogRead(0), 512);
     EXPECT_FALSE(link.takeError().has_value());
 }
