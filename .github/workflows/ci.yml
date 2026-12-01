@@ -60,11 +60,13 @@ jobs:
       - name: Configure
         shell: bash
         run: |
+          # Warnings are errors on every OS, MSVC (/WX) included (#173).
           if [ "$RUNNER_OS" = Windows ]; then
-            generator=() ; werror=OFF
+            generator=()
           else
-            generator=(-G Ninja) ; werror=ON
+            generator=(-G Ninja)
           fi
+          werror=ON
           # Linux: the packages install in /usr (menu entry included) with the udev rule.
           packaging=()
           if [ "$RUNNER_OS" = Linux ]; then
@@ -288,6 +290,34 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build-san --output-on-failure --timeout 300
 
+  clang-tidy:
+    name: Core static analysis (clang-tidy)
+    # The bug-finding checks of tools/ci/clang-tidy-gate.yml fail the job (#173); the wider
+    # .clang-tidy stays a guide for editors.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install clang-tidy (pinned, same version as the gate was written with)
+        run: pipx install clang-tidy==23.1.4
+      - name: Compile database (core, tests and s2a-cli; the webview needs no extra packages here)
+        run: |
+          cmake -S . -B build-tidy -DS2A_BUILD_WEBVIEW=OFF -DS2A_BUILD_TESTS=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Run clang-tidy on our sources
+        run: |
+          # Our own files only: third-party code and fetched dependencies are not checked.
+          python3 - <<'EOF' > tidy-files.txt
+          import json
+          for entry in json.load(open("build-tidy/compile_commands.json")):
+              path = entry["file"]
+              if "/_deps/" not in path and "/third_party/" not in path and "/build-tidy/" not in path:
+                  print(path)
+          EOF
+          wc -l < tidy-files.txt
+          xargs -P "$(nproc)" -n 1 clang-tidy -p build-tidy --quiet \
+            --config-file=tools/ci/clang-tidy-gate.yml < tidy-files.txt
+
   frontend:
     name: Block editor (frontend)
     runs-on: ubuntu-24.04
@@ -309,6 +339,8 @@ jobs:
         run: pnpm --dir frontend install --frozen-lockfile
       - name: Type check
         run: pnpm --dir frontend typecheck
+      - name: Lint (ESLint with the React hooks rules)
+        run: pnpm --dir frontend lint
       - name: Unit tests
         run: pnpm --dir frontend test
       - name: Build
@@ -582,7 +614,7 @@ jobs:
     name: Release (main)
     # Publishes vX.Y.Z (version from CMakeLists.txt) once every other job of a push to main passed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, data, sanitizers, frontend, install-scripts, windows-installer]
+    needs: [build, data, sanitizers, clang-tidy, frontend, install-scripts, windows-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

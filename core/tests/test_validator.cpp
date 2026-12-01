@@ -203,7 +203,7 @@ TEST(Validator, TooManyInputs) {
     const Issue issue = single(check(project));
     EXPECT_EQ(issue.rule, Rule::TooManyInputs);
     EXPECT_EQ(issue.blockId, "d");
-    EXPECT_NE(s2a::validation::describe(issue, Language::English).find("4"), std::string::npos);
+    EXPECT_NE(s2a::validation::describe(issue, Language::English).find('4'), std::string::npos);
 }
 
 TEST(Validator, FourInputsAreFine) {

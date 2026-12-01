@@ -14,6 +14,7 @@ using s2a::PinCapability;
 
 std::vector<int> numbers(const std::vector<const s2a::Pin*>& pins) {
     std::vector<int> result;
+    result.reserve(pins.size());
     for (const auto* pin : pins) {
         result.push_back(pin->number);
     }

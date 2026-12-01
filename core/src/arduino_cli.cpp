@@ -42,6 +42,7 @@ std::optional<std::uint16_t> parseHex(const std::string& text) {
             return static_cast<std::uint16_t>(value);
         }
     } catch (const std::exception&) {
+        return std::nullopt; // not a hexadecimal number
     }
     return std::nullopt;
 }

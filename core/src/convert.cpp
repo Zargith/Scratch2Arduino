@@ -1758,7 +1758,11 @@ private:
             scope.declared.insert(name);
             const std::string chosen = !type.empty() ? type : ints.count(name) != 0 ? "int" : "float";
             types_[name] = chosen;
-            params += (params.empty() ? "" : ", ") + (cpp() ? chosen + " " + name : name);
+            params += params.empty() ? "" : ", ";
+            if (cpp()) {
+                params.append(chosen).append(" ");
+            }
+            params += name;
         }
         if (python()) {
             openBlock(out, depth, "def " + stmt.name + "(" + params + ")");

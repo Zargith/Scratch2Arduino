@@ -892,7 +892,11 @@ struct RestartingFirmware final : s2a::serial::LineTransport {
             pending.pop_front();
             return std::optional<std::string>(line);
         }
-        if (silentReads > 0 && --silentReads == 0) {
+        const bool lastSilentRead = silentReads == 1;
+        if (silentReads > 0) {
+            --silentReads;
+        }
+        if (lastSilentRead) {
             return std::optional<std::string>(std::string(s2a::live::kHello)); // the firmware starts
         }
         return std::optional<std::string>();
@@ -1245,13 +1249,14 @@ TEST(Session, RefusesBlocksWithMistakes) {
 
 std::vector<std::string> texts(const std::vector<Session::OutputLine>& lines) {
     std::vector<std::string> result;
+    result.reserve(lines.size());
     for (const auto& line : lines) {
         result.push_back((line.error ? "! " : "") + line.text);
     }
     return result;
 }
 
-Session::Opener sharedOpener(std::shared_ptr<FakeFirmware> firmware) {
+Session::Opener sharedOpener(const std::shared_ptr<FakeFirmware>& firmware) {
     return [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
         return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
     };

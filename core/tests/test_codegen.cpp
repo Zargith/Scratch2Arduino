@@ -478,6 +478,7 @@ TEST(Codegen, UsesComponentLibraries) {
                                              show, dot, block("clear", "display_lcd_clear")}))
                             .source;
     for (const char* expected :
+         // NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one line of C++ continued on purpose
          {"#include <Adafruit_NeoPixel.h>\n#include <DHT.h>\n#include <LiquidCrystal_I2C.h>\n#include <U8x8lib.h>\n"
           "#include <Wire.h>\n",
           "DHT s2a_dht_3(3, DHT22);", "  s2a_dht_3.begin();", "s2a_lcd_line(2, s2a_text(s2a_dht_read(s2a_dht_3, s2a_dht_3_last, false)));",

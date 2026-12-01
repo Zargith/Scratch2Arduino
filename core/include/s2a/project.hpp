@@ -30,7 +30,7 @@ inline constexpr std::string_view kAssetsPrefix = "assets/";
 /// Picture of the project shown in the recent projects list (PNG, optional).
 inline constexpr std::string_view kThumbnailEntry = "thumbnail.png";
 /// Largest thumbnail kept: a bigger one is refused on save and ignored on open.
-inline constexpr std::size_t kMaxThumbnailSize = 512U * 1024U;
+inline constexpr std::size_t kMaxThumbnailSize = std::size_t{512} * 1024;
 
 /// Nullable owning pointer with value semantics (deep copy). Lets Block contain blocks.
 template <typename T> class Box {

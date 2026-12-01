@@ -59,7 +59,8 @@ export function ProjectWiring({ opened, example, language, project, t, onShowBlo
 		return () => {
 			current = false;
 		};
-		// The project is read once, when the window opens: the editor is behind it.
+		// The project is read once, when the window opens: the editor is behind it. t follows language.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [opened, language, example]);
 
 	const svg = state.status === "ready" ? state.plan.svg : undefined;

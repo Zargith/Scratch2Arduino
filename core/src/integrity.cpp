@@ -21,7 +21,7 @@ constexpr std::array<std::uint32_t, 64> kRound = {
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 };
 
-constexpr std::uint32_t rotateRight(std::uint32_t value, int bits) {
+constexpr std::uint32_t rotateRight(std::uint32_t value, unsigned int bits) {
     return (value >> bits) | (value << (32 - bits));
 }
 
@@ -53,14 +53,14 @@ public:
             block_[used_++] = 0;
         }
         for (int i = 7; i >= 0; --i) {
-            block_[used_++] = static_cast<std::uint8_t>(bits >> (i * 8));
+            block_[used_++] = static_cast<std::uint8_t>(bits >> static_cast<unsigned int>(i * 8));
         }
         compress();
         static const char* const kDigits = "0123456789abcdef";
         std::string result;
         for (const std::uint32_t word : state_) {
             for (int shift = 28; shift >= 0; shift -= 4) {
-                result += kDigits[(word >> shift) & 0xF];
+                result += kDigits[(word >> static_cast<unsigned int>(shift)) & 0xF];
             }
         }
         return result;
@@ -126,7 +126,7 @@ Result<std::string> sha256File(const std::filesystem::path& path) {
         return Error{ErrorCode::ReadFailed, "cannot read " + path.u8string()};
     }
     Sha256 hash;
-    std::array<char, 64 * 1024> buffer{};
+    std::array<char, std::size_t{64} * 1024> buffer{};
     while (in) {
         in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         hash.add(std::string_view(buffer.data(), static_cast<std::size_t>(in.gcount())));

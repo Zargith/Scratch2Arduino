@@ -302,7 +302,7 @@ TEST(ProjectJson, KeepsTheUserCodeBesideTheBlocks) {
     EXPECT_EQ(toJson(parsed.value()), json);
     const auto bytes = toArchive(project);
     ASSERT_TRUE(bytes.ok());
-    EXPECT_EQ(fromArchive(bytes.value()).value().userCode->code, project.userCode->code);
+    EXPECT_EQ(fromArchive(bytes.value()).value().userCode.value().code, project.userCode.value().code);
 }
 
 TEST(ProjectJson, RejectsUserCodeInBlocks) {
@@ -345,8 +345,8 @@ TEST(Archive, StoresTheCodeInItsOwnFiles) {
         EXPECT_NE(json.find("\"formatVersion\": 3"), std::string::npos);
         const auto reopened = fromArchive(bytes.value());
         ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
-        EXPECT_EQ(reopened.value().userCode->language, c.language);
-        EXPECT_EQ(reopened.value().userCode->code, withMyCode.userCode->code);
+        EXPECT_EQ(reopened.value().userCode.value().language, c.language);
+        EXPECT_EQ(reopened.value().userCode.value().code, withMyCode.userCode.value().code);
         EXPECT_EQ(toArchive(reopened.value()).value(), bytes.value());
 
         Project text = blink();
@@ -379,7 +379,7 @@ TEST(Archive, OpensVersion2ArchivesWithTheCodeInline) {
     project.userCode = UserCode{ProgramLanguage::Cpp, "int x = 1;\n"};
     const auto reopened = fromArchive(zipWith("project.json", toJson(project))); // as saved by 1.0
     ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
-    EXPECT_EQ(reopened.value().userCode->code, project.userCode->code);
+    EXPECT_EQ(reopened.value().userCode.value().code, project.userCode.value().code);
     EXPECT_TRUE(reopened.value().savedWith.empty());
 }
 
@@ -493,7 +493,7 @@ TEST(ProjectJson, RejectsInvalidDocuments) {
 TEST(ProjectJson, RejectsAbsurdNesting) {
     std::string nested = R"({"id": "x", "type": "t"})";
     for (int i = 0; i < 300; ++i) {
-        nested = R"({"id": "x", "type": "t", "inputs": {"A": {"block": )" + nested + "}}}";
+        nested = std::string(R"({"id": "x", "type": "t", "inputs": {"A": {"block": )").append(nested).append("}}}");
     }
     const auto parsed = fromJson(R"({"format": "scratch2arduino-project", "formatVersion": 1, "board": "uno",
         "scripts": [{"blocks": [)" + nested + "]}]}");

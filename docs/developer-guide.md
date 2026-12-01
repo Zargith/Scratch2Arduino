@@ -67,7 +67,19 @@ cmake --preset core-only && cmake --build --preset core-only && ctest --preset c
 cmake --preset debug && cmake --build --preset debug                                      # the app (WebKitGTK 4.1 on Linux)
 
 cd frontend && pnpm install && pnpm test && pnpm dev   # editor in a browser (host calls report they need the app)
+cd frontend && pnpm lint && pnpm typecheck              # ESLint (React hooks rules) and TypeScript, as in CI
 ```
+
+CI fails on any compiler warning (`-DS2A_WARNINGS_AS_ERRORS=ON`, `/WX` with MSVC) and on the clang-tidy checks
+of `tools/ci/clang-tidy-gate.yml` (the bug-finding families: `bugprone-*`, `performance-*`). The wider
+`.clang-tidy` at the root is a guide for editors, not a gate. To run the gate locally (the version CI uses):
+
+```bash
+cmake -S . -B build/tidy -DS2A_BUILD_WEBVIEW=OFF -DS2A_BUILD_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+pipx run clang-tidy==23.1.4 -p build/tidy --config-file=tools/ci/clang-tidy-gate.yml core/src/live.cpp
+```
+
+A `// NOLINTNEXTLINE(check-name): reason` is fine for a false positive; say why on the same line.
 
 To catch memory errors and undefined behaviour (a time computation that overflowed in the Live handshake
 was only found this way), run the core tests under the sanitizers from time to time:
@@ -89,8 +101,9 @@ Flows of the whole editor go in `App.flows.test.tsx`.
 
 The core-only build downloads `arduino-cli` next to `s2a-cli`
 (`build/core-only/tools/s2a-cli/`), so `s2a-cli compile <project.json> --board uno` compiles locally.
-CI (`.github/workflows/ci.yml`) builds and tests the three OS, runs the core tests under ASan and UBSan,
-validates the block catalogs against their JSON schema, runs the frontend tests, compiles every example and the firmware for every board, and
+CI (`.github/workflows/ci.yml`) builds and tests the three OS with warnings as errors, runs the core tests under
+ASan and UBSan, runs clang-tidy on the core, validates the block catalogs against their JSON schema, lints,
+type-checks and tests the frontend, compiles every example and the firmware for every board, and
 builds both installers.
 
 Working with Claude Code: [Claude Code setup](claude-code.md) lists the review agents and skills the

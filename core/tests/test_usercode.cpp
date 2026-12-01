@@ -17,15 +17,15 @@ std::vector<std::string> summary(ProgramLanguage language, const std::string& co
     for (const Declaration& declaration : declarations(language, code)) {
         std::string text = declaration.name;
         if (declaration.kind == Kind::Function) {
-            text += "(";
+            text += '(';
             for (std::size_t i = 0; i < declaration.parameters.size(); ++i) {
                 text += (i > 0 ? "," : "") + declaration.parameters[i];
             }
             text += declaration.returnsValue ? ")=" : ")";
         } else if (declaration.readOnly) {
-            text += "!";
+            text += '!';
         } else if (declaration.changedByCode) {
-            text += "~"; // the code's own state: read only from blocks
+            text += '~'; // the code's own state: read only from blocks
         }
         result.push_back(text + "@" + std::to_string(declaration.line));
     }

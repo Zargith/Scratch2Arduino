@@ -33,6 +33,7 @@
 #include <cctype>
 #include <chrono>
 #include <csignal>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -375,7 +376,7 @@ std::optional<fs::path> Cli::sketchFor(const fs::path& path, const s2a::Board*& 
     // "blink/project.json" is named after its folder, "blink.s2a" after the file.
     const fs::path named = path.extension() == ".json" ? path.parent_path() : path;
     const std::string name = s2a::codegen::identifier(named.stem().u8string());
-    const fs::path folder = s2a::toolchain::userDataDirectory() / "sketches" / name;
+    fs::path folder = s2a::toolchain::userDataDirectory() / "sketches" / name;
     fs::create_directories(folder, error);
     std::ofstream file(folder / (name + ".ino"), std::ios::binary | std::ios::trunc);
     file << (project->language == s2a::project::ProgramLanguage::Cpp
@@ -663,7 +664,7 @@ int Cli::liveCommand() const {
     std::map<std::string, double> shown;
     while (!stopRequested && !interpreter.finished()) {
         const auto now = duration_cast<milliseconds>(steady_clock::now() - start);
-        if (options_.seconds > 0 && now.count() > options_.seconds * 1000) {
+        if (options_.seconds > 0 && static_cast<double>(now.count()) > options_.seconds * 1000) {
             break;
         }
         interpreter.step(now);
@@ -1024,7 +1025,11 @@ std::optional<Options> parse(const std::vector<std::string>& args) {
             if (!seconds) {
                 return std::nullopt;
             }
-            options.seconds = std::atof(seconds->c_str());
+            char* end = nullptr;
+            options.seconds = std::strtod(seconds->c_str(), &end);
+            if (end == seconds->c_str() || *end != '\0' || !std::isfinite(options.seconds) || options.seconds < 0) {
+                return std::nullopt; // not a number of seconds
+            }
         } else if (arg == "--verbose" || arg == "-v") {
             options.verbose = true;
         } else if (options.command.empty()) {
@@ -1075,5 +1080,10 @@ int main(int argc, char* argv[]) {
         std::cerr << s2a::tr("cli.usage", s2a::detectSystemLanguage()) << '\n';
         return kUsage;
     }
-    return Cli(std::move(*options)).run();
+    try {
+        return Cli(std::move(*options)).run();
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n'; // unexpected: a crash would tell less
+        return kFailure;
+    }
 }

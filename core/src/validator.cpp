@@ -97,7 +97,7 @@ private:
     }
 
     std::string functionName(const Block& block) const {
-        const std::string id = functionOf(block);
+        std::string id = functionOf(block);
         for (const project::Function& function : project_.functions) {
             if (function.id == id) {
                 return function.name;

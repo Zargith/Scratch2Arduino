@@ -244,7 +244,7 @@ TEST_P(Script, ReportsEndlessRecursion) {
     } call{body};
     pthread_attr_t attributes;
     pthread_attr_init(&attributes);
-    pthread_attr_setstacksize(&attributes, 512 * 1024);
+    pthread_attr_setstacksize(&attributes, std::size_t{512} * 1024);
     pthread_t thread{};
     ASSERT_EQ(pthread_create(&thread, &attributes, [](void* data) -> void* {
                   static_cast<Call*>(data)->run();
@@ -296,7 +296,7 @@ TEST_P(Script, LoadsMyCodeForTheBlocks) {
                                         "function half(x) {\n  return x / 2;\n}\n\nfunction broken() {\n  return missing + 1;\n}\n";
     std::optional<s2a::script::ScriptError> error;
     auto module = s2a::script::Module::load(GetParam(), code, host, Language::English, error);
-    ASSERT_TRUE(module) << error->message << "\n" << error->details;
+    ASSERT_TRUE(module) << (error ? error->message + "\n" + error->details : std::string("no error given"));
     EXPECT_EQ(printed, std::vector<std::string>{"ready"});
     EXPECT_EQ(module->get("speed"), 3);
     module->set("speed", 7);
