@@ -44,7 +44,9 @@ public:
 
 private:
     /// What "open" returns to the editor for the project at `path`; adds it to the recent projects.
-    [[nodiscard]] std::string openedJson(const std::filesystem::path& path, Language language);
+    /// A project made with a newer version gives {"newer": true, "name": ...} unless `acceptNewer`:
+    /// the editor asks the user, then calls s2a_open_anyway (audit #188).
+    [[nodiscard]] std::string openedJson(const std::filesystem::path& path, Language language, bool acceptNewer = false);
 
     std::filesystem::path startupFile_;
     template <typename Work> void async(const std::string& id, Work work);
@@ -81,6 +83,9 @@ private:
     std::unique_ptr<serial::Monitor> monitor_; ///< Serial monitor, when open.
     std::mutex userMutex_;
     userdata::Store user_; ///< Recent projects and autosave (guarded by userMutex_).
+    /// The last project found to come from a newer version: the only file s2a_open_anyway opens,
+    /// so the page cannot make the program read another one (guarded by userMutex_).
+    std::filesystem::path newerFile_;
     /// Library manager: one arduino-cli library command at a time; the list of the registry is
     /// downloaded at the first search of the session.
     std::mutex librariesMutex_;

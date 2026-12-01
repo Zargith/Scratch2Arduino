@@ -553,14 +553,23 @@ template <typename Handler> void Bridge::bindSync(const std::string& name, Handl
         });
 }
 
-std::string Bridge::openedJson(const fs::path& path, Language language) {
-    auto loaded = project::load(path);
+std::string Bridge::openedJson(const fs::path& path, Language language, bool acceptNewer) {
+    auto loaded = project::load(path, project::ReadOptions{acceptNewer});
+    if (!loaded.ok() && loaded.error().code == ErrorCode::UnsupportedVersion && !acceptNewer) {
+        // Made with a newer version: the editor asks the user before opening it anyway (audit #188).
+        {
+            const std::lock_guard<std::mutex> lock(userMutex_);
+            newerFile_ = path;
+        }
+        return Json{{"newer", true}, {"name", path.u8string()}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+    }
     if (!loaded.ok()) {
         throw UserError{tr(errorMessageKey(loaded.error().code), language)};
     }
     {
         const std::lock_guard<std::mutex> lock(userMutex_);
         (void)user_.addRecentProject(path); // a convenience: never a reason to fail
+        newerFile_.clear(); // a project opened: an earlier "open anyway" no longer applies
     }
     // A project.json (an example) is never overwritten: the first save asks for a .s2a file.
     const std::string savePath = detail::hasProjectExtension(path) ? path.u8string() : std::string{};
@@ -947,6 +956,24 @@ void Bridge::bind() {
                     throw UserError{tr(errorMessageKey(ErrorCode::FileNotFound), language)};
                 }
                 return openedJson(path, language);
+            });
+        });
+    // Opens the project found to come from a newer version, once the user accepted that part of it
+    // may be lost (audit #188). Only that file: the page gives no path.
+    window_.bind(
+        "s2a_open_anyway",
+        [this](const std::string& id, const std::string& request) {
+            async(id, [request, this]() {
+                const Language language = languageArg(Json::parse(request), 0, language_);
+                fs::path path;
+                {
+                    const std::lock_guard<std::mutex> lock(userMutex_);
+                    path = newerFile_; // forgotten once a project opens (openedJson), not before
+                }
+                if (path.empty()) {
+                    throw UserError{tr(errorMessageKey(ErrorCode::FileNotFound), language)};
+                }
+                return openedJson(path, language, true);
             });
         });
     // Copy of the project being edited, kept until it is saved: (project, path where it was saved).

@@ -47,7 +47,9 @@ import {
 	bridge,
 	hasHost,
 	HostMissingError,
+	isNewerProject,
 	type AutosavedProject,
+	type OpenAnswer,
 	type LiveSnapshot,
 	type BoardPackage,
 	type OpenedProject,
@@ -603,27 +605,46 @@ export function App() {
 			);
 	};
 
+	/**
+	 * Shows a project the host opened. When this version cannot read all of it (made with a newer
+	 * version, or blocks it does not know), the user chooses first: part of it may be lost (audit
+	 * #188). False when the user kept the current project.
+	 */
+	const showAnswer = async (answer: OpenAnswer): Promise<boolean> => {
+		let opened: OpenedProject;
+		if (isNewerProject(answer)) {
+			if (!window.confirm(t("confirm.newer_project"))) return false;
+			opened = await bridge.openAnyway(language);
+		} else {
+			if (unknownBlockTypes(answer.project).length > 0 && !window.confirm(t("confirm.newer_project"))) return false;
+			opened = answer;
+		}
+		showOpened(opened);
+		return true;
+	};
+
 	const openProject = async () => {
 		try {
 			const opened = await bridge.open(language);
-			if (opened) showOpened(opened);
+			if (opened) await showAnswer(opened);
 		} catch (error) {
 			fail(error);
 		}
 	};
 
 	// A project dropped on the program's icon (or a double-clicked .s2a file) opens at start-up.
-	const showOpenedRef = useRef(showOpened);
-	showOpenedRef.current = showOpened;
+	const showAnswerRef = useRef(showAnswer);
+	showAnswerRef.current = showAnswer;
 	useEffect(() => {
 		if (!hasHost()) return;
 		// The autosave is read first: opening the startup project forgets it.
 		const found = bridge.autosaved().catch(() => null);
 		void found
 			.then(() => bridge.startupProject(language))
-			.then((opened) => {
-				if (opened) showOpenedRef.current(opened);
-				return opened ? "opened" : "none";
+			.then(async (opened) => {
+				if (!opened) return "none";
+				// Declined (a project from a newer version): the autosave can still be offered.
+				return (await showAnswerRef.current(opened)) ? "opened" : "declined";
 			})
 			.catch((error: unknown) => {
 				fail(error);
@@ -828,7 +849,7 @@ export function App() {
 	const openRecent = async (recentPath: string) => {
 		if (dirty && !window.confirm(t("confirm.new"))) return;
 		try {
-			showOpened(await bridge.openRecent(recentPath, language));
+			await showAnswer(await bridge.openRecent(recentPath, language));
 		} catch (error) {
 			fail(error);
 		}

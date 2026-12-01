@@ -8,14 +8,24 @@ describe("checkOpened", () => {
 	it("passes a project opened by the host, and null (cancelled)", () => {
 		const opened = { path: "/home/me/blink.s2a", name: "blink.s2a", project };
 
-		expect(checkOpened("s2a_open", opened)).toBe(opened);
+		expect(checkOpened("s2a_open", opened)).toEqual(opened);
 		expect(checkOpened("s2a_open", null)).toBeNull();
+	});
+
+	it("keeps only the fields of an opened project: a stray newer key does not make it a newer one", () => {
+		expect(checkOpened("s2a_open", { path: "/p.s2a", project, newer: false, extra: 1 })).toEqual({ path: "/p.s2a", project });
 	});
 
 	it("rejects an answer that is not an opened project", () => {
 		for (const answer of [undefined, "blink", { path: 3, project }, { path: "", project: {} }, { path: "", name: 4, project }]) {
 			expect(() => checkOpened("s2a_open", answer), JSON.stringify(answer)).toThrow(HostAnswerError);
 		}
+	});
+
+	it("passes a project from a newer version, which waits for the user's choice (audit #188)", () => {
+		expect(checkOpened("s2a_open", { newer: true, name: "/home/me/futur.s2a" })).toEqual({ newer: true, name: "/home/me/futur.s2a" });
+		expect(() => checkOpened("s2a_open", { newer: true })).toThrow(HostAnswerError);
+		expect(() => checkOpened("s2a_open", { newer: "yes", name: "x" })).toThrow(HostAnswerError);
 	});
 
 	it("names the host function in the error", () => {

@@ -473,6 +473,57 @@ TEST(ProjectJson, RejectsNewerFormats) {
     EXPECT_EQ(parsed.error().code, ErrorCode::UnsupportedVersion);
 }
 
+// Audit #188: a project made with a newer version opens only when the user accepted to lose what
+// this version cannot read.
+constexpr const char* kFutureProject = R"({
+    "format": "scratch2arduino-project", "formatVersion": 99, "name": "Futur", "board": "uno",
+    "variables": [], "scripts": [{"x": 0, "y": 0, "blocks": [{"id": "a", "type": "events_when_start"}]}],
+    "sensors": [{"kind": "lidar"}]
+})";
+
+TEST(ProjectJson, OpensNewerFormatsWhenAccepted) {
+    const auto parsed = fromJson(kFutureProject, ReadOptions{true});
+    ASSERT_TRUE(parsed.ok()) << parsed.error().detail;
+    EXPECT_EQ(parsed.value().name, "Futur");
+    ASSERT_EQ(parsed.value().scripts.size(), 1U);
+    EXPECT_EQ(parsed.value().scripts[0].blocks[0].type, "events_when_start");
+}
+
+TEST(ProjectJson, RejectsPartsThisVersionDoesNotKnowUntilAccepted) {
+    // Format 1, but with a part a newer version added: reading it silently would drop it at save.
+    const std::string json = R"({
+        "format": "scratch2arduino-project", "formatVersion": 1, "name": "x", "board": "uno",
+        "variables": [], "scripts": [], "sensors": [], "cloud": {}
+    })";
+    const auto strict = fromJson(json);
+    ASSERT_FALSE(strict.ok());
+    EXPECT_EQ(strict.error().code, ErrorCode::UnsupportedVersion);
+    EXPECT_NE(strict.error().detail.find("cloud, sensors"), std::string::npos) << strict.error().detail;
+    EXPECT_TRUE(fromJson(json, ReadOptions{true}).ok());
+}
+
+TEST(ProjectJson, KnownPartsNeedNoConfirmation) {
+    Project project = blink();
+    project.functions.push_back(Function{"f1", "clignote", {}});
+    project.libraries.push_back(Library{"Servo", "1.2.1"});
+    project.userCode = UserCode{ProgramLanguage::Python, "x = 1\n"};
+    const auto reread = fromJson(toJson(project));
+    ASSERT_TRUE(reread.ok()) << reread.error().detail;
+    const auto archive = toArchive(project);
+    ASSERT_TRUE(archive.ok());
+    EXPECT_TRUE(fromArchive(archive.value()).ok()) << "savedWith and the code files are known parts";
+}
+
+TEST(Archive, LoadsANewerProjectOnlyWhenAccepted) {
+    const TempDir dir;
+    const fs::path path = dir.path() / "futur.json";
+    std::ofstream(path, std::ios::binary) << kFutureProject;
+    EXPECT_EQ(load(path).error().code, ErrorCode::UnsupportedVersion);
+    const auto loaded = load(path, ReadOptions{true});
+    ASSERT_TRUE(loaded.ok()) << loaded.error().detail;
+    EXPECT_EQ(loaded.value().name, "Futur");
+}
+
 TEST(ProjectJson, RejectsInvalidDocuments) {
     EXPECT_EQ(fromJson("{oops").error().code, ErrorCode::InvalidJson);
     EXPECT_EQ(fromJson(R"({"format": "something-else", "formatVersion": 1})").error().code,
