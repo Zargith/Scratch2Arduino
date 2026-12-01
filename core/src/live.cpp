@@ -329,6 +329,47 @@ Result<bool> LiveLink::confirm() {
     return false;
 }
 
+namespace {
+
+/// Lines read past before giving up on a board that keeps sending something else than the answer.
+constexpr int kMaxSkippedLines = 16;
+
+/// Whether `line` answers `command` (audit #184): the kind of answer the firmware gives to that
+/// command ("ok", or "r <pin> ..." for "R <pin>"...), or an error for it. Anything else is the late
+/// answer of an earlier command that timed out. A late "ok" cannot be told from the next "ok": it
+/// is taken by the next command that answers "ok", and skipped by the next read (R, A, U, H...).
+bool answers(const std::string& command, const std::string& line) {
+    const char letter = command.empty() ? '\0' : command.front();
+    if (!line.empty() && line.front() == '!') {
+        // "! <command>" echoes a refused command: it answers only a command of that letter. The
+        // other errors ("! usb", "! locked", "! too long"...) answer the command in progress.
+        const bool echo = line.size() >= 3 && line[1] == ' ' && std::isupper(static_cast<unsigned char>(line[2])) != 0 &&
+                          (line.size() == 3 || line[3] == ' ');
+        return !echo || line[2] == letter;
+    }
+    const auto kind = std::string(1, static_cast<char>(std::tolower(static_cast<unsigned char>(letter))));
+    switch (letter) {
+    case 'R':
+    case 'A':
+    case 'U':
+    case 'H': { // "r <pin> <value>": the same pin as asked
+        std::istringstream words(command);
+        std::string ignored;
+        std::string pin;
+        words >> ignored >> pin;
+        return line.rfind(kind + " " + pin + " ", 0) == 0;
+    }
+    case 'I':
+    case 'B':
+    case 'K': // "i ...", "b" or "b <text>", "k ..." or "k -"
+        return line == kind || line.rfind(kind + " ", 0) == 0;
+    default: // every other command answers "ok"
+        return line == "ok";
+    }
+}
+
+} // namespace
+
 std::optional<std::string> LiveLink::request(const std::string& command, milliseconds timeout) {
     if (error_) {
         return std::nullopt;
@@ -337,8 +378,15 @@ std::optional<std::string> LiveLink::request(const std::string& command, millise
         error_ = sent.error();
         return std::nullopt;
     }
-    for (;;) {
-        auto line = transport_.readLine(timeout);
+    // One deadline for the answer: lines skipped on the way do not give the board more time.
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    for (int skipped = 0;; ++skipped) {
+        const auto left = std::chrono::duration_cast<milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (skipped > kMaxSkippedLines || (skipped > 0 && left <= milliseconds(0))) {
+            error_ = Error{ErrorCode::BoardNotResponding, "no answer to " + command + " among the lines received"};
+            return std::nullopt;
+        }
+        auto line = transport_.readLine(std::max(left, milliseconds(1)));
         if (!line.ok()) {
             error_ = line.error();
             return std::nullopt;
@@ -349,6 +397,9 @@ std::optional<std::string> LiveLink::request(const std::string& command, millise
         }
         if (line.value().value_or(std::string()) == kHello) {
             continue; // the board restarted: its greeting is not an answer
+        }
+        if (!answers(command, line.value().value_or(std::string()))) {
+            continue; // the late answer of an earlier command: not this one's (audit #184)
         }
         return line.value();
     }

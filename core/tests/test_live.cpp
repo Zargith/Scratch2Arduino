@@ -913,6 +913,54 @@ TEST(LiveLink, WaitsForABoardThatRestartsWhenThePortOpens) {
     EXPECT_EQ(firmware.received.back(), "M 6 I");
 }
 
+// Audit #184: a late answer (to a command that timed out) must not be taken for the answer of the
+// next command, which would shift every answer after it.
+TEST(LiveLink, SkipsLateAnswersOfEarlierCommands) {
+    FakeFirmware firmware;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.pending.emplace_back("ok");      // late answer of a write
+    firmware.pending.emplace_back("a 2 300"); // late answer of a read of another pin
+    EXPECT_TRUE(link.digitalRead(13));        // "r 13 1", not "ok"
+    firmware.pending.emplace_back("r 13 1");  // late answer of a read
+    EXPECT_EQ(link.analogRead(0), 512);       // "a 0 512", not "r 13 1"
+    firmware.pending.emplace_back("a 0 512");
+    link.digitalWrite(13, true); // skips the late read answer, then takes its own "ok"
+    EXPECT_TRUE(firmware.pending.empty());
+    EXPECT_FALSE(link.takeError().has_value());
+}
+
+TEST(LiveLink, AnErrorAnswersTheCommandInProgress) {
+    FakeFirmware firmware;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.silent = true;
+    firmware.pending.emplace_back("! R 13");
+    EXPECT_FALSE(link.digitalRead(13)); // refused by the board: no value, and no shift
+    firmware.silent = false;
+    firmware.pending.emplace_back("! A 0");  // late refusal of an earlier analog read
+    EXPECT_TRUE(link.digitalRead(13));       // not taken for this read's answer
+    firmware.pending.emplace_back("! locked");
+    firmware.silent = true;
+    EXPECT_FALSE(link.digitalRead(13));      // a general error answers the command in progress
+    firmware.silent = false;
+    firmware.pending.clear();
+    EXPECT_EQ(link.analogRead(0), 512);
+    EXPECT_FALSE(link.takeError().has_value());
+}
+
+TEST(LiveLink, GivesUpOnABoardThatOnlySendsOtherAnswers) {
+    FakeFirmware firmware;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.silent = true;
+    for (int i = 0; i < 100; ++i) {
+        firmware.pending.emplace_back("ok");
+    }
+    EXPECT_FALSE(link.digitalRead(13));
+    EXPECT_TRUE(link.takeError().has_value()) << "no endless wait on a board that answers something else";
+}
+
 TEST(LiveLink, DrivesComponents) {
     FakeFirmware firmware;
     s2a::live::LiveLink link(firmware);

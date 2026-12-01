@@ -58,7 +58,9 @@ frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ hos
 - **Live**: `s2a_live_start` validates, then `live::Session` connects to the port, checks the firmware
   greeting (`kHello`, uploads `firmware/s2a_live` when it is missing or older) and runs the
   `Interpreter`; each edit sends the new project (`s2a_live_update`); the frontend polls
-  `s2a_live_state` for the running blocks, variables and sensor values.
+  `s2a_live_state` for the running blocks, variables and sensor values. `LiveLink::request` takes
+  as the answer only a line of the kind its command gets (`ok`, `r <pin> ...` for `R <pin>`...) or
+  an error (`! ...`): the late answer of a command that timed out is skipped, not taken for the next one.
 
 ## 2. Build and test
 
