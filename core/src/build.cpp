@@ -162,7 +162,7 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
                 lines += (lines.empty() ? "" : ", ") + std::to_string(line);
             }
             BuildResult result = failure(tr("text.usercode_convert_lines", language,
-                                            {{"language", input.userCode->language == project::ProgramLanguage::Python
+                                            {{"language", input.userCode.value().language == project::ProgramLanguage::Python
                                                               ? "Python"
                                                               : "JavaScript"},
                                              {"lines", lines}}));
