@@ -420,7 +420,7 @@ namespace {
 
 /// "cpp", "python", "javascript" (or a file extension: ino, py, js...): the language, or Blocks.
 s2a::project::ProgramLanguage textLanguage(std::string name) {
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::tolower(c); });
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (name == "cpp" || name == "c++" || name == "ino" || name == "h" || name == "hpp" || name == "arduino") {
         return s2a::project::ProgramLanguage::Cpp;
     }
