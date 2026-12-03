@@ -322,7 +322,8 @@ class Session {
 public:
     using Opener = std::function<Result<std::unique_ptr<serial::LineTransport>>(const std::string& port)>;
     /// Uploads the Live firmware; empty when it cannot be done (Wi-Fi: it needs the USB cable).
-    using Flasher = std::function<Status(std::string& details)>;
+    /// Stop cancels the canceller: the programs it runs (compile) end, and no other starts (#181).
+    using Flasher = std::function<Status(std::string& details, const process::Canceller& canceller)>;
 
     /// NeedsFirmware: the board does not run the Live firmware and the user has not agreed yet to
     /// replace its program with it (audit #181).
@@ -363,6 +364,8 @@ public:
     ~Session();
 
     void update(project::Project project);
+    /// Also stops the firmware upload: a compile ends at once, an upload or install already
+    /// started finishes (stopping it halfway would break the board or the install).
     void stop();
     /// Step-by-step mode (block programs; a Python or JavaScript program ignores it).
     void pause(bool paused);
@@ -400,6 +403,7 @@ private:
     Snapshot snapshot_;
     std::optional<project::Project> pending_;
     std::atomic<bool> stopping_{false};
+    process::Canceller canceller_; ///< Stops the programs of the firmware upload.
     std::atomic<bool> paused_{false};
     std::atomic<int> steps_{0}; ///< "Next block" clicks not yet given to the interpreter.
     std::thread thread_;

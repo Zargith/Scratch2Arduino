@@ -20,12 +20,23 @@ using project::ProgramLanguage;
 struct Expr;
 using ExprPtr = std::shared_ptr<Expr>;
 
+/// Code the parser cannot read: the statement is kept as a comment.
+struct ParseError {};
+
+/// Deepest expression tree kept (audit #178): writing and freeing a tree recurse once per level,
+/// and a chain of 100 000 "+ 1" crashed the application. Deeper, the statement is kept as is.
+constexpr int kMaxExprDepth = 500;
+/// Deepest nesting the parser follows: brackets, "not"/"-" in a row, blocks in blocks. Each level
+/// takes about twelve parser calls on the stack.
+constexpr int kMaxNesting = 100;
+
 struct Expr {
     enum class Kind { Number, String, Bool, Name, Unary, Binary, Call, Ternary, List };
     Kind kind = Kind::Number;
     /// Number text, string value, name, operator ("+", "and", "not", "-"...) or called function.
     std::string text;
     std::vector<ExprPtr> items; ///< Operands, arguments, list items; Ternary: condition, then, else.
+    int depth = 1;              ///< Levels of the tree from this node down.
 };
 
 ExprPtr make(Expr::Kind kind, std::string text, std::vector<ExprPtr> items = {}) {
@@ -33,6 +44,14 @@ ExprPtr make(Expr::Kind kind, std::string text, std::vector<ExprPtr> items = {})
     expr->kind = kind;
     expr->text = std::move(text);
     expr->items = std::move(items);
+    for (const ExprPtr& item : expr->items) {
+        if (item) {
+            expr->depth = std::max(expr->depth, item->depth + 1);
+        }
+    }
+    if (expr->depth > kMaxExprDepth) {
+        throw ParseError{};
+    }
     return expr;
 }
 
@@ -363,8 +382,6 @@ std::vector<Token> lexPython(std::string_view source) {
 
 // --- Reading -------------------------------------------------------------------------------------
 
-struct ParseError {};
-
 const std::set<std::string> kCppTypes{"int",     "long",    "float",    "double",  "bool",     "boolean", "byte",
                                       "char",    "short",   "void",     "String",  "word",     "size_t",  "uint8_t",
                                       "int16_t", "uint16_t", "int32_t", "uint32_t", "unsigned", "signed"};
@@ -441,6 +458,7 @@ private:
         }
         const std::size_t start = at_;
         try {
+            const Nested nested(*this);
             Stmt stmt = python_ ? pythonStatement(topLevel) : cStatement(topLevel);
             if (stmt.line == 0) {
                 stmt.line = line;
@@ -532,9 +550,32 @@ private:
 
     // --- Expressions (both syntaxes) ---
 
-    ExprPtr expression() { return ternary(); }
+    /// One more level of nesting while it lives; too deep, the statement cannot be read.
+    class Nested {
+    public:
+        explicit Nested(Parser& parser) : parser_(parser) {
+            if (parser_.nesting_ >= kMaxNesting) {
+                throw ParseError{};
+            }
+            ++parser_.nesting_;
+        }
+        Nested(const Nested&) = delete;
+        Nested& operator=(const Nested&) = delete;
+        Nested(Nested&&) = delete;
+        Nested& operator=(Nested&&) = delete;
+        ~Nested() { --parser_.nesting_; }
+
+    private:
+        Parser& parser_;
+    };
+
+    ExprPtr expression() {
+        const Nested nested(*this);
+        return ternary();
+    }
 
     ExprPtr ternary() {
+        const Nested nested(*this);
         ExprPtr value = logicalOr();
         if (python_ && isName("if")) {
             next();
@@ -572,6 +613,7 @@ private:
     }
 
     ExprPtr logicalNot() {
+        const Nested nested(*this);
         if (python_ && isName("not")) {
             next();
             return make(Expr::Kind::Unary, "not", {logicalNot()});
@@ -618,6 +660,7 @@ private:
     }
 
     ExprPtr unary() {
+        const Nested nested(*this);
         if (isOp("-") || isOp("+")) {
             const std::string op = next().text;
             ExprPtr operand = unary();
@@ -1197,6 +1240,7 @@ private:
 
     std::vector<Token> tokens_;
     std::size_t at_ = 0;
+    int nesting_ = 0; ///< See Nested.
     bool python_;
     bool cpp_;
     std::vector<std::string> lines_;

@@ -239,7 +239,11 @@ work". Update both languages in the same pull request.
   statement with more than 400 bracket levels and chained operators (`text.python_too_nested`), which
   would overflow the compiler's stack; a bracket left open before a `def`, `return`, `while`... line is
   left to the compiler, which reports the syntax error there. Text from the compiler is read by hand (no `std::regex`, which recurses once per character) and
-  numbers without `std::stoi` (it throws).
+  numbers without `std::stoi` (it throws). The readers of "My code" (`core/src/usercode.cpp`) cut each
+  value after `=` to 64 characters before their regexes, and skip a statement still longer than 2 000
+  characters (a picture array of 20 000 bytes crashed them). The converter (`core/src/convert.cpp`)
+  follows at most 100 levels of nesting and keeps expression trees at most 500 deep: deeper, the
+  statement stays as a comment to convert by hand.
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.
 - **The page never chooses a file to read or write**: a path sent by the editor is used only when it is a
@@ -285,6 +289,11 @@ work". Update both languages in the same pull request.
   by `process::run` (a compile, a query) and makes `run` start no new one; their `Output` has `cancelled`
   set. A `Command` with `mustFinish` (arduino-cli upload, board package or library install, Rosetta
   install) is left to finish: a half-flashed board or a half-installed package would be broken.
+  A caller that must stop its own programs gives them a `process::Canceller` (`Command::canceller`):
+  `Canceller::cancel()` ends them the same way, and `run` then starts none of them, not even a
+  `mustFinish` one. Stop in Live mode uses it while the firmware is uploaded (`Session::stop`): the
+  compile stops at once (arduino-cli is killed; the compilers it started end on their own), an
+  upload already started finishes, and the session ends as Stopped.
   A connection to a board always has a time limit: a call that the system only offers as blocking (the
   Bluetooth `connect()` of Windows) runs through `network::detail::finishBefore`, which stops waiting at
   the deadline and lets its helper thread close the socket when the call returns.

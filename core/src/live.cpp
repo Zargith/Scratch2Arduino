@@ -1604,6 +1604,7 @@ void Session::update(project::Project project) {
 
 void Session::stop() {
     stopping_ = true;
+    canceller_.cancel();
 }
 
 void Session::pause(bool paused) {
@@ -1733,7 +1734,12 @@ void Session::run(project::Project project) {
         }
         set(State::Flashing, tr("live.flashing", language_, {{"board", board_.name}}));
         std::string details;
-        if (const auto flashed = flasher_(details); !flashed.ok()) {
+        const auto flashed = flasher_(details, canceller_);
+        if (stopping_) { // the upload was cancelled, or ended while Stop was asked
+            set(State::Stopped, tr("live.stopped", language_));
+            return;
+        }
+        if (!flashed.ok()) {
             fail(flashed.error(), details);
             return;
         }
@@ -2023,12 +2029,17 @@ Session::Opener Session::opener() {
 }
 
 Session::Flasher Session::arduinoCliFlasher(const Board& board, std::string port) {
-    return [&board, port = std::move(port)](std::string& details) -> Status {
+    return [&board, port = std::move(port)](std::string& details, const process::Canceller& canceller) -> Status {
         const auto executable = toolchain::locateArduinoCli();
         if (executable.empty()) {
             return Error{ErrorCode::ProcessFailed, "arduino-cli not found"};
         }
-        const toolchain::ArduinoCli cli(executable, toolchain::Directories::defaults());
+        const toolchain::ArduinoCli cli(executable, toolchain::Directories::defaults(),
+                                        [&canceller](const process::Command& command) {
+                                            process::Command cancellable = command;
+                                            cancellable.canceller = &canceller;
+                                            return process::run(cancellable);
+                                        });
         return uploadFirmware(cli, board, port, toolchain::userDataDirectory(), details);
     };
 }
