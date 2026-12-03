@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -139,6 +140,9 @@ std::unique_ptr<Module> loadPython(const std::string& code, std::unique_ptr<Api>
                                    std::optional<ScriptError>& error);
 std::unique_ptr<Module> loadJavaScript(const std::string& code, std::unique_ptr<Api> api, Language language,
                                        std::optional<ScriptError>& error);
+/// Line of the first statement nested too deeply for the Python compiler (it would overflow the C
+/// stack, audit #178), or 0. Each bracket level and each operator chained without a comma counts.
+[[nodiscard]] int pythonTooNestedLine(std::string_view code);
 std::optional<ScriptError> checkPython(const std::string& code, Language language);
 std::optional<ScriptError> runPython(const std::string& code, Api& api, Language language);
 std::optional<ScriptError> checkJavaScript(const std::string& code, Language language);

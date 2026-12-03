@@ -227,7 +227,12 @@ work". Update both languages in the same pull request.
   `share/applications`) always stay. It still needs the build folder (`install_manifest.txt`).
 - **A program never crashes the application**: QuickJS has a memory limit and a stack limit (256 KB,
   below the 1 MB of a Windows thread); a test runs endless recursion in Python and JavaScript on a 512 KB
-  thread. Text from the compiler is read by hand (no `std::regex`, which recurses once per character) and
+  thread. pocketpy (Python) is compiled through `core/third_party/s2a_pocketpy.c`, which counts its
+  memory (a garbage collection is asked for every 32 MB more, the program is stopped above 512 MB:
+  `text.python_memory`) and checks the C stack before each call to a C function (`RecursionError`
+  past 256 KB, for `str()` or `==` on data nested very deeply); `detail::pythonTooNestedLine` refuses,
+  before compiling, a statement with more than 400 bracket levels and chained operators
+  (`text.python_too_nested`), which would overflow the compiler's stack. Text from the compiler is read by hand (no `std::regex`, which recurses once per character) and
   numbers without `std::stoi` (it throws).
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.

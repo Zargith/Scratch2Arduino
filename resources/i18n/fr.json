@@ -254,6 +254,8 @@
     "at_line": "Ligne {line} : {message}",
     "python_indentation": "Le décalage (l'indentation) n'est pas bon : les lignes d'un même bloc doivent commencer à la même distance du bord, et la ligne après \":\" doit être décalée.",
     "python_busy": "Un programme Python tourne déjà en mode Live : arrête-le (bouton Stop) pour vérifier ce programme.",
+    "python_memory": "Ce programme utilise trop de mémoire : il a été arrêté. Vérifie les listes ou les textes qui grandissent sans fin dans une boucle.",
+    "python_too_nested": "Cette ligne est trop imbriquée (trop de parenthèses, de crochets ou d'opérations à la suite) : découpe-la en plusieurs lignes avec des variables.",
     "python_syntax": "Python ne comprend pas cette ligne : vérifie les parenthèses, les guillemets et les \":\" à la fin des if, while, for et def. ({message})",
     "javascript_syntax": "JavaScript ne comprend pas cette ligne : vérifie les parenthèses, les accolades et les guillemets. ({message})",
     "division_by_zero": "Division par zéro : on ne peut pas diviser par 0.",
