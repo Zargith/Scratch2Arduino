@@ -302,7 +302,8 @@ JavaScript.
 
 The first time, Scratch2Arduino offers to install a small program on the board, *S2A live*, which listens
 to the computer's orders (a few seconds): it asks first, because the program already uploaded to the board
-is replaced (you can send it again with **Upload**). Click **Stop** to leave Live mode: the board's outputs are switched
+is replaced (you can send it again with **Upload**). **Stop** during this install stops it: the board keeps its
+program if the sending had not started yet. Click **Stop** to leave Live mode: the board's outputs are switched
 off. For the board to work on its own, without the computer, use **Upload**.
 
 **Without a board: the virtual board**. No board at hand? Choose the **Virtual board (no hardware)**
