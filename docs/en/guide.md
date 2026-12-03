@@ -544,6 +544,7 @@ While typing in a slot (a number, a text, the project name), these keys act on t
 | "A Python program is already running in Live mode" (Check) | Stop the Live mode (Stop button), then check again. |
 | "This program uses too much memory" (Python) | A list or a text grows without end in a loop: empty it, or keep only its last values. |
 | "This line is nested too deeply" (Python) | Split the line into several lines, with variables for the inner parts. |
+| "This module is not available in Scratch2Arduino" (Python) | `json` and `pickle` cannot be used: keep your values in lists and variables. |
 | "Scratch2Arduino cannot open its window" at start-up | On Windows, install Microsoft Edge WebView2 (the link is in the message), then start again. On Linux, install the WebKitGTK package (`libwebkit2gtk-4.1`). |
 | "The board does not answer" | Unplug the board, plug it back in, choose its port again, then try again. Check that the right board is chosen (Uno, Nano...). |
 | The first upload is slow | Normal: the board's tools are downloaded once (Internet needed). |

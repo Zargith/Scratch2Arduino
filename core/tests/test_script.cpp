@@ -392,6 +392,76 @@ TEST(PythonScript, StopsAProgramThatUsesTooMuchMemory) {
     EXPECT_FALSE(next) << next->message;
 }
 
+// "except" used to catch the stop once: pocketpy disarmed its watchdog when it fired, and the loop
+// then ran on past the memory limit (review of #178).
+TEST(PythonScript, StopsAProgramThatCatchesTheMemoryStop) {
+    FakePins pins;
+    std::atomic<bool> stop{false};
+    s2a::script::Host host;
+    host.pins = &pins;
+    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.stop = &stop;
+    const auto error = s2a::script::run(
+        ProgramLanguage::Python, "x = []\nwhile True:\n    try:\n        x.append([0] * 100000)\n    except:\n        pass\n",
+        host, Language::English);
+    ASSERT_TRUE(error.has_value());
+    EXPECT_EQ(error->message, s2a::tr("text.python_memory", Language::English)) << error->details;
+}
+
+TEST(PythonScript, StopsAProgramThatCatchesTheStop) {
+    FakePins pins;
+    std::atomic<bool> stop{false};
+    s2a::script::Host host;
+    host.pins = &pins;
+    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.stop = &stop;
+    std::thread pressStop([&stop] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        stop = true;
+    });
+    const auto error = s2a::script::run(ProgramLanguage::Python,
+                                        "while True:\n    try:\n        while True:\n            pass\n"
+                                        "    except:\n        pass\n",
+                                        host, Language::English);
+    pressStop.join();
+    EXPECT_FALSE(error) << error->message; // stopped, as Stop always is: without an error
+}
+
+// One huge list or text was allocated in one go, and a failed malloc ends the application.
+TEST(PythonScript, StopsAHugeRepetitionBeforeMakingIt) {
+    FakePins pins;
+    std::atomic<bool> stop{false};
+    s2a::script::Host host;
+    host.pins = &pins;
+    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.stop = &stop;
+    for (const char* code : {"x = [0] * (10 ** 9)\n", "x = 'a' * (10 ** 10)\n", "x = (10 ** 9) * [0, 1]\n"}) {
+        const auto error = s2a::script::run(ProgramLanguage::Python, code, host, Language::English);
+        ASSERT_TRUE(error.has_value()) << code;
+        EXPECT_EQ(error->message, s2a::tr("text.python_memory", Language::English)) << code << error->details;
+    }
+    const auto small = s2a::script::run(ProgramLanguage::Python, "x = [0] * 1000\ny = 'ab' * 1000\n", host,
+                                        Language::English);
+    EXPECT_FALSE(small) << small->message;
+}
+
+// json and pickle recurse in C over nested data with no limit.
+TEST(PythonScript, RefusesJsonAndPickle) {
+    FakePins pins;
+    std::atomic<bool> stop{false};
+    s2a::script::Host host;
+    host.pins = &pins;
+    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.stop = &stop;
+    for (const char* code : {"import json\nx = []\nfor i in range(200000):\n    x = [x]\njson.dumps(x)\n",
+                             "import pickle\npickle.dumps([1])\n", "import json\njson.loads('[]')\n"}) {
+        const auto error = s2a::script::run(ProgramLanguage::Python, code, host, Language::English);
+        ASSERT_TRUE(error.has_value()) << code;
+        EXPECT_NE(error->message.find(s2a::tr("text.python_unavailable", Language::English)), std::string::npos)
+            << error->message;
+    }
+}
+
 // Big lists thrown away in a loop are collected before the memory limit (the collector of pocketpy
 // counts objects, not bytes).
 TEST(PythonScript, CollectsBigGarbageBeforeTheMemoryLimit) {
@@ -417,6 +487,26 @@ TEST(PythonNesting, FindsTheLineNestedTooDeeply) {
     }
     EXPECT_EQ(pythonTooNestedLine("\n\n" + chain + "\n"), 3);
     EXPECT_EQ(pythonTooNestedLine("x = " + std::string(500, '-') + "1\n"), 1);
+    // Each bracket counts once: 400 levels pass, 401 do not.
+    EXPECT_EQ(pythonTooNestedLine("x = " + std::string(399, '(') + "1" + std::string(399, ')') + "\n"), 0);
+    EXPECT_EQ(pythonTooNestedLine("x = " + std::string(401, '(') + "1" + std::string(401, ')') + "\n"), 1);
+    // A backslash continuation written with Windows line ends goes on too.
+    std::string crlf = "a = 1";
+    for (int i = 0; i < 500; ++i) {
+        crlf += " + \\\r\n1";
+    }
+    EXPECT_NE(pythonTooNestedLine(crlf + "\r\n"), 0);
+}
+
+// A forgotten ")" is a syntax error for the compiler, not code nested too deeply.
+TEST(PythonNesting, LeavesAForgottenBracketToTheCompiler) {
+    using s2a::script::detail::pythonTooNestedLine;
+    std::string code = "y = (1 + 2\n";
+    for (int i = 0; i < 200; ++i) {
+        code += "def f" + std::to_string(i) + "():\n    return (1 + 2) * 3 - 4 + 5\n";
+    }
+    EXPECT_EQ(pythonTooNestedLine(code), 0);
+    EXPECT_EQ(pythonTooNestedLine("s = f'((('\nt = 'it\\'s ((('\n"), 0);
 }
 
 TEST(PythonNesting, AcceptsLongFlatData) {

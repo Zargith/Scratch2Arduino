@@ -16,6 +16,11 @@
 //   Past kStackBudget bytes below the base given by s2a_pocketpy_set_stack_base(), the call raises
 //   RecursionError instead. In release builds pocketpy calls them through the py_callcfunc macro of
 //   pocketpy.h, replaced below (pocketpy.c includes the header again, guarded, keeping ours).
+//   A few natives are checked there too: a list or text repeated past the memory limit
+//   ([0] * 10**9) would be allocated in one go, and a failed malloc ends the application.
+// - its stop cannot be caught (TimeoutError, used only by the watchdog, is replaced below): a loop
+//   with "try: ... except: pass" caught it and ran on past the memory limit. While the program must
+//   stop, the error skips every "except" and "finally" of the running frames.
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -39,6 +44,12 @@ bool s2a_pocketpy_callcfunc(py_CFunction function, int argc, py_Ref argv);
 #undef py_callcfunc
 #define py_callcfunc(function, argc, argv) s2a_pocketpy_callcfunc((function), (argc), (argv))
 #endif
+
+/// True when the program must stop: Stop pressed or memory limit (core/src/script_python.cpp).
+bool s2a_pocketpy_stopping(void);
+bool s2a_pocketpy_timeout(void);
+#undef TimeoutError
+#define TimeoutError(...) s2a_pocketpy_timeout()
 
 #include "pocketpy.c"
 
@@ -144,7 +155,41 @@ const void* s2a_pocketpy_set_stack_base(const void* base) {
     return previous;
 }
 
+bool s2a_pocketpy_timeout(void) {
+    if (s2a_pocketpy_stopping() && pk_current_vm != NULL) {
+        for (py_Frame* frame = pk_current_vm->top_frame; frame != NULL; frame = frame->f_back) {
+            frame->exc_stack.length = 0; // no handler left: the error ends the program
+        }
+    }
+    return py_exception(tp_TimeoutError, "watchdog timeout");
+}
+
+/// A list or a text repeated so many times that the result alone passes the memory limit.
+static bool s2a_repeats_too_much(py_CFunction function, int argc, py_Ref argv) {
+    if (argc != 2 || !py_istype(py_arg(1), tp_int)) {
+        return false;
+    }
+    const py_i64 times = py_toint(py_arg(1));
+    if (times <= 0) {
+        return false;
+    }
+    size_t unit = 0;
+    if (function == list__mul__ || function == list__rmul__) {
+        unit = (size_t)((List*)py_touserdata(py_arg(0)))->length * sizeof(py_TValue);
+    } else if (function == str__mul__ || function == str__rmul__) {
+        unit = (size_t)py_tosv(py_arg(0)).size;
+    } else {
+        return false;
+    }
+    const size_t room = s2aUsed < kMemoryCap ? kMemoryCap - s2aUsed : 0;
+    return unit != 0 && (uint64_t)times > room / unit;
+}
+
 bool s2a_pocketpy_callcfunc(py_CFunction function, int argc, py_Ref argv) {
+    if (s2a_repeats_too_much(function, argc, argv)) {
+        s2aExceeded = true;
+        return s2a_pocketpy_timeout();
+    }
     char here = 0;
     const uintptr_t at = (uintptr_t)&here;
     if (s2aStackBase != 0 && !s2aRaising) {

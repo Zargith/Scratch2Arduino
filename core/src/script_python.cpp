@@ -4,6 +4,7 @@
 #include <charconv>
 #include <pocketpy.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <ctime>
@@ -16,6 +17,7 @@
 
 // Limits added to pocketpy by core/third_party/s2a_pocketpy.c (audit #178).
 extern "C" {
+bool s2a_pocketpy_stopping(void);
 bool s2a_pocketpy_memory_exceeded(void);
 void s2a_pocketpy_reset_memory_limit(void);
 const void* s2a_pocketpy_set_stack_base(const void* base);
@@ -31,11 +33,16 @@ std::atomic<const std::atomic<bool>*> stopFlag{nullptr};
 /// pocketpy's clock (see core/third_party/s2a_pocketpy.c): the real one, or the end of time when
 /// the program must stop, which trips the watchdog at the next step of the interpreter.
 extern "C" std::clock_t s2a_pocketpy_clock(void) {
-    const std::atomic<bool>* stop = stopFlag.load();
-    if ((stop != nullptr && stop->load()) || s2a_pocketpy_memory_exceeded()) {
+    if (s2a_pocketpy_stopping()) {
         return std::numeric_limits<std::clock_t>::max();
     }
     return std::clock();
+}
+
+/// Stop pressed, or the program used too much memory (see core/third_party/s2a_pocketpy.c).
+extern "C" bool s2a_pocketpy_stopping(void) {
+    const std::atomic<bool>* stop = stopFlag.load();
+    return (stop != nullptr && stop->load()) || s2a_pocketpy_memory_exceeded();
 }
 
 namespace s2a::script::detail {
@@ -229,6 +236,11 @@ bool servoWriteFn(int count, py_StackRef argv) {
     });
 }
 
+/// json.dumps/loads and pickle.dumps/loads, replaced (see prepare()).
+bool unavailableFn(int /*count*/, py_StackRef /*argv*/) {
+    return py_exception(tp_ValueError, "%s", tr("text.python_unavailable", running->language).c_str());
+}
+
 /// The native half of printError(): one line, already joined by the Python half (see prepare()).
 bool errorLineFn(int count, py_StackRef argv) {
     return guarded([&] {
@@ -361,7 +373,10 @@ bool isOperatorWord(std::string_view word) {
 /// Index after the string starting at `start` (a quote), counting the lines it spans.
 std::size_t skipString(std::string_view code, std::size_t start, int& line) {
     const char quote = code[start];
-    const bool triple = code.substr(start, 3) == std::string(3, quote);
+    const auto tripleAt = [&](std::size_t at) {
+        return at + 2 < code.size() && code[at] == quote && code[at + 1] == quote && code[at + 2] == quote;
+    };
+    const bool triple = tripleAt(start);
     std::size_t i = start + (triple ? 3 : 1);
     while (i < code.size()) {
         const char c = code[i];
@@ -369,7 +384,7 @@ std::size_t skipString(std::string_view code, std::size_t start, int& line) {
             if (i + 1 < code.size() && code[i + 1] == '\n') {
                 ++line;
             }
-            i += 2;
+            i += i + 2 < code.size() && code[i + 1] == '\r' && code[i + 2] == '\n' ? 1 : 2; // \ CR LF: LF next
             continue;
         }
         if (c == '\n') {
@@ -378,12 +393,28 @@ std::size_t skipString(std::string_view code, std::size_t start, int& line) {
                 return i; // unterminated: the compiler reports it
             }
         }
-        if (c == quote && (!triple || code.substr(i, 3) == std::string(3, quote))) {
+        if (c == quote && (!triple || tripleAt(i))) {
             return i + (triple ? 3 : 1);
         }
         ++i;
     }
     return i;
+}
+
+/// Statements that can never be inside brackets: one starting a line while brackets are still
+/// open means a bracket was forgotten. The compiler stops at that line and reports it.
+bool startsAStatement(std::string_view code, std::size_t at) {
+    while (at < code.size() && (code[at] == ' ' || code[at] == '\t')) {
+        ++at;
+    }
+    static constexpr std::array<std::string_view, 8> kWords{"def", "class", "import", "return",
+                                                            "while", "try", "with", "elif"};
+    std::size_t end = at;
+    while (end < code.size() && isWordChar(code[end])) {
+        ++end;
+    }
+    const std::string_view word = code.substr(at, end - at);
+    return std::find(kWords.begin(), kWords.end(), word) != kWords.end();
 }
 
 } // namespace
@@ -405,6 +436,8 @@ int pythonTooNestedLine(std::string_view code) {
             if (chains.size() == 1) { // end of the statement
                 chains[0] = 0;
                 chained = 0;
+            } else if (startsAStatement(code, i + 1)) {
+                return 0; // a bracket left open: a syntax error the compiler reports there
             }
             ++i;
         } else if (c == '#') {
@@ -416,6 +449,9 @@ int pythonTooNestedLine(std::string_view code) {
         } else if (c == '\\' && i + 1 < code.size() && code[i + 1] == '\n') {
             ++line; // the statement goes on
             i += 2;
+        } else if (c == '\\' && i + 2 < code.size() && code[i + 1] == '\r' && code[i + 2] == '\n') {
+            ++line;
+            i += 3;
         } else if (isWordChar(c)) {
             const std::size_t start = i;
             while (i < code.size() && isWordChar(code[i])) {
@@ -425,10 +461,10 @@ int pythonTooNestedLine(std::string_view code) {
                 return line;
             }
         } else if (c == '(' || c == '[' || c == '{') {
-            if (deeper(1)) {
+            chains.push_back(0); // one level more
+            if (deeper(0)) {
                 return line;
             }
-            chains.push_back(0);
             ++i;
         } else if (c == ')' || c == ']' || c == '}') {
             if (chains.size() > 1) {
@@ -501,6 +537,15 @@ py_GlobalRef prepare(Running& state, Api& api) {
                  EXEC_MODE, nullptr)) {
         py_clearexc(nullptr);
     }
+    // json and pickle recurse in C over nested data with no limit (audit #178): a list nested
+    // 200 000 times crashed the application. Programs for the board do not need them.
+    for (const char* name : {"json", "pickle"}) {
+        py_GlobalRef module = py_getmodule(name);
+        if (module != nullptr) {
+            py_bindfunc(module, "dumps", unavailableFn);
+            py_bindfunc(module, "loads", unavailableFn);
+        }
+    }
     // time.sleep() waits like delay(): Stop must not wait for it to end.
     if (!py_exec("import time\ntime.sleep = lambda seconds: delay(seconds * 1000)\ndel time\n", "<s2a>", EXEC_MODE,
                  nullptr)) {
@@ -550,6 +595,7 @@ public:
         : Module(std::move(api)), lock_(pythonMutex()), language_(language) {
         state_.api = api_.get();
         state_.language = language;
+        const StackBase stack;
         main_ = prepare(state_, *api_);
     }
     PythonModule(const PythonModule&) = delete;
