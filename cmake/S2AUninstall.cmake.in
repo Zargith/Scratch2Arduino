@@ -3,8 +3,11 @@
 # an empty .app stayed in Applications and in Launchpad (audit #207). Only folders whose path below
 # the prefix names Scratch2Arduino are removed, and only when empty: shared folders such as bin or
 # share/applications stay, even when this program was their only user.
-set(manifest "@CMAKE_BINARY_DIR@/install_manifest.txt")
-set(prefix "$ENV{DESTDIR}@CMAKE_INSTALL_PREFIX@")
+# Made twice (CMakeLists.txt): in the build folder, reading the build's install_manifest.txt, and
+# installed with a copy of the manifest (cmake/S2AInstallUninstaller.cmake.in), so that uninstalling
+# works once the build folder is gone (audit #207).
+set(manifest "@S2A_UNINSTALL_MANIFEST@")
+set(prefix "$ENV{DESTDIR}@S2A_UNINSTALL_PREFIX@")
 if(NOT EXISTS "${manifest}")
     message(FATAL_ERROR "Nothing to uninstall: ${manifest} not found (run the install step first).")
 endif()

@@ -124,6 +124,8 @@ To uninstall: `sudo apt remove scratch2arduino` (or `sudo dnf remove scratch2ard
 sources. Download *Source code* (zip or tar.gz), unpack it, then in that folder, in a terminal:
 `./Scratch2Arduino_installer.sh` (or `./Scratch2Arduino_installer.sh --user` to install it for yourself only).
 The script installs what is missing (apt, dnf, pacman or brew), builds and installs Scratch2Arduino.
+To uninstall it: `./Scratch2Arduino_installer.sh --uninstall` (add `--user` if you installed it with `--user`),
+even if you deleted the build folder.
 In that case, on Linux, to be allowed to send programs to the board, type once
 `sudo usermod -aG dialout $USER`, then log out and back in.
 

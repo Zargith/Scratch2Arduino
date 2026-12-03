@@ -1,0 +1,20 @@
+# Run by `cmake --install` after every other install rule (the last one of CMakeLists.txt): writes,
+# next to the installed files, the list of what was installed and the script that removes it, so
+# that Scratch2Arduino can be uninstalled without its build folder (audit #207). Both files are in
+# the list, and removed with the rest.
+set(s2a_prefix "${CMAKE_INSTALL_PREFIX}")
+if(s2a_prefix MATCHES "/_CPack_Packages/")
+    return() # a .deb, .rpm or .dmg: uninstalled by the system's package manager
+endif()
+set(s2a_folder "${s2a_prefix}/@S2A_UNINSTALLER_DIR@")
+set(s2a_files ${CMAKE_INSTALL_MANIFEST_FILES} "${s2a_folder}/install_manifest.txt" "${s2a_folder}/uninstall.cmake")
+list(REMOVE_DUPLICATES s2a_files)
+string(REPLACE ";" "\n" s2a_text "${s2a_files}")
+file(MAKE_DIRECTORY "$ENV{DESTDIR}${s2a_folder}")
+message(STATUS "Installing: $ENV{DESTDIR}${s2a_folder}/install_manifest.txt")
+file(WRITE "$ENV{DESTDIR}${s2a_folder}/install_manifest.txt" "${s2a_text}\n")
+# The installed script finds its manifest under DESTDIR when it runs, like the files it lists.
+set(S2A_UNINSTALL_MANIFEST "\$ENV{DESTDIR}${s2a_folder}/install_manifest.txt")
+set(S2A_UNINSTALL_PREFIX "${s2a_prefix}")
+message(STATUS "Installing: $ENV{DESTDIR}${s2a_folder}/uninstall.cmake")
+configure_file("@CMAKE_BINARY_DIR@/S2AUninstall.cmake.in" "$ENV{DESTDIR}${s2a_folder}/uninstall.cmake" @ONLY)

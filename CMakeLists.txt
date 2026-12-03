@@ -89,8 +89,21 @@ if(MSVC AND (S2A_BUILD_WEBVIEW OR S2A_BUILD_CLI))
 endif()
 
 # `cmake -P <build>/cmake_uninstall.cmake` (used by `make uninstall` and `Scratch2Arduino_installer.sh --uninstall`).
+set(S2A_UNINSTALL_MANIFEST "${CMAKE_BINARY_DIR}/install_manifest.txt")
+set(S2A_UNINSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
 configure_file(cmake/S2AUninstall.cmake.in "${CMAKE_BINARY_DIR}/cmake_uninstall.cmake" @ONLY)
 add_custom_target(uninstall COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_BINARY_DIR}/cmake_uninstall.cmake")
+# The same script, installed with a copy of the manifest: it works without the build folder. Inside
+# the app on macOS (removed with it), share/scratch2arduino elsewhere. The last install rule.
+if(APPLE AND S2A_BUILD_WEBVIEW)
+    set(S2A_UNINSTALLER_DIR "Scratch2Arduino.app/Contents/Resources/uninstall")
+else()
+    set(S2A_UNINSTALLER_DIR "${CMAKE_INSTALL_DATADIR}/scratch2arduino")
+endif()
+# The template is copied now: installing must not need the source folder.
+configure_file(cmake/S2AUninstall.cmake.in "${CMAKE_BINARY_DIR}/S2AUninstall.cmake.in" COPYONLY)
+configure_file(cmake/S2AInstallUninstaller.cmake.in "${CMAKE_BINARY_DIR}/install_uninstaller.cmake" @ONLY)
+install(SCRIPT "${CMAKE_BINARY_DIR}/install_uninstaller.cmake")
 
 # .deb / .rpm (Linux) and .dmg (macOS): `cpack` in the build folder.
 include(S2APackaging)
