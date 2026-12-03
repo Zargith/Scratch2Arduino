@@ -5,6 +5,8 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -176,6 +178,45 @@ TEST(Convert, KeepsACommentAboveTheFunctionItDescribes) {
 
 TEST(Convert, BlocksAreNotAText) {
     EXPECT_EQ(convert("x", ProgramLanguage::Blocks, kCpp).code, "x");
+}
+
+// Audit 2026-11-24 (#178): the converter's parser had no depth limit: code nested thousands of
+// times overflowed the stack and crashed the application. Too deep, a statement is kept as a
+// comment to convert by hand, and the rest is still converted.
+TEST(Convert, KeepsCodeNestedTooDeeplyAsAComment) {
+    constexpr int kDeep = 100000;
+    std::string chain = "1";
+    for (int i = 0; i < kDeep; ++i) {
+        chain += " + 1";
+    }
+    const std::string parens = std::string(kDeep, '(') + "1" + std::string(kDeep, ')');
+    const std::string minus = std::string(kDeep, '-') + "1";
+    std::string blocks;
+    for (int i = 0; i < 5000; ++i) {
+        blocks += "if (x) {\n";
+    }
+    blocks += std::string(5000, '}') + "\n";
+    const std::vector<std::pair<ProgramLanguage, std::string>> sources{
+        {kJs, "let a = " + chain + ";\nlet b = " + parens + ";\nlet c = " + minus + ";\nlet x = 1;\n" + blocks + "let d = 2;\n"},
+        {kCpp, "int a = " + chain + ";\nint b = " + parens + ";\nint c = " + minus + ";\nint d = 2;\n"},
+        {kPython, "a = " + chain + "\nb = " + parens + "\nc = " + minus + "\nn = " + [] {
+             std::string nots;
+             for (int i = 0; i < kDeep; ++i) {
+                 nots += "not ";
+             }
+             return nots;
+         }() + "1\nd = 2\n"},
+    };
+    for (const auto& [from, source] : sources) {
+        for (const auto to : {kCpp, kPython, kJs}) {
+            if (to == from) {
+                continue;
+            }
+            const auto result = convert(source, from, to);
+            EXPECT_FALSE(result.toCheck.empty());
+            EXPECT_TRUE(has(result.code, "d = 2")) << result.code.substr(0, 200);
+        }
+    }
 }
 
 } // namespace
