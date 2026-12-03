@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <ctime>
 #include <limits>
 #include <chrono>
@@ -20,7 +21,8 @@ extern "C" {
 bool s2a_pocketpy_stopping(void);
 bool s2a_pocketpy_memory_exceeded(void);
 void s2a_pocketpy_reset_memory_limit(void);
-const void* s2a_pocketpy_set_stack_base(const void* base);
+std::uintptr_t s2a_pocketpy_mark_stack_base(void);
+void s2a_pocketpy_restore_stack_base(std::uintptr_t previous);
 }
 
 namespace {
@@ -63,20 +65,19 @@ std::timed_mutex& pythonMutex() {
 /// How long Check waits for a Python program to free the interpreter (it may run for hours).
 constexpr std::chrono::seconds kCheckWait{2};
 
-/// While it lives, pocketpy's C calls may use kStackBudget bytes of stack below this object
+/// While it lives, pocketpy's C calls may use kStackBudget bytes of stack below where it was made
 /// (s2a_pocketpy.c): deeper, they raise RecursionError instead of crashing the application.
 class StackBase {
 public:
-    StackBase() : previous_(s2a_pocketpy_set_stack_base(&marker_)) {}
+    StackBase() : previous_(s2a_pocketpy_mark_stack_base()) {}
     StackBase(const StackBase&) = delete;
     StackBase& operator=(const StackBase&) = delete;
     StackBase(StackBase&&) = delete;
     StackBase& operator=(StackBase&&) = delete;
-    ~StackBase() { (void)s2a_pocketpy_set_stack_base(previous_); }
+    ~StackBase() { s2a_pocketpy_restore_stack_base(previous_); }
 
 private:
-    char marker_ = 0;
-    const void* previous_;
+    std::uintptr_t previous_;
 };
 
 /// The running program's API and output (valid while pythonMutex() is held by run).

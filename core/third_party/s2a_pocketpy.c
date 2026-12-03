@@ -13,7 +13,7 @@
 //   stopped (s2a_pocketpy_memory_exceeded()).
 // - every call to a C function (list printing, comparison, hash...) checks the C stack (audit
 //   #178): str() or == on a list nested 200 000 times recursed in C until the application crashed.
-//   Past kStackBudget bytes below the base given by s2a_pocketpy_set_stack_base(), the call raises
+//   Past kStackBudget bytes below the base marked by s2a_pocketpy_mark_stack_base(), the call raises
 //   RecursionError instead. In release builds pocketpy calls them through the py_callcfunc macro of
 //   pocketpy.h, replaced below (pocketpy.c includes the header again, guarded, keeping ours).
 //   A few natives are checked there too: a list or text repeated or padded past the memory limit
@@ -61,10 +61,13 @@ bool s2a_pocketpy_timeout(void);
 static const size_t kGcHintBytes = (size_t)32 * 1024 * 1024;
 static const size_t kMemoryCap = (size_t)512 * 1024 * 1024;
 
-/// Before each block: its size, keeping the block aligned for any type.
+/// Before each block: its size, padded to the widest scalar (long double, long long, pointer):
+/// 8 bytes with MSVC and on Apple arm64, 16 on Linux x86_64. pocketpy needs 8.
 typedef union {
     size_t size;
-    max_align_t align;
+    long double alignLongDouble; // max_align_t is missing from MSVC's C headers
+    long long alignLongLong;
+    void* alignPointer;
 } S2aBlockHeader;
 
 static size_t s2aUsed = 0; // bytes held by pocketpy
@@ -150,11 +153,24 @@ static const size_t kStackBudget = (size_t)256 * 1024;
 static uintptr_t s2aStackBase = 0; // 0: no check
 static bool s2aRaising = false;    // making the RecursionError calls C functions too
 
-const void* s2a_pocketpy_set_stack_base(const void* base) {
-    const void* previous = (const void*)s2aStackBase;
-    s2aStackBase = (uintptr_t)base;
+// Where the C stack is now. The frame address, not the address of a local variable: with
+// AddressSanitizer, locals can live on a "fake stack" in the heap, far from the real one.
+#if defined(__GNUC__) || defined(__clang__)
+#define S2A_STACK_HERE() ((uintptr_t)__builtin_frame_address(0))
+#elif defined(_MSC_VER)
+#include <intrin.h>
+#define S2A_STACK_HERE() ((uintptr_t)_AddressOfReturnAddress())
+#else
+#define S2A_STACK_HERE() ((uintptr_t)&(char){0})
+#endif
+
+uintptr_t s2a_pocketpy_mark_stack_base(void) {
+    const uintptr_t previous = s2aStackBase;
+    s2aStackBase = S2A_STACK_HERE();
     return previous;
 }
+
+void s2a_pocketpy_restore_stack_base(uintptr_t previous) { s2aStackBase = previous; }
 
 bool s2a_pocketpy_timeout(void) {
     if (s2a_pocketpy_stopping() && pk_current_vm != NULL) {
@@ -220,8 +236,7 @@ bool s2a_pocketpy_callcfunc(py_CFunction function, int argc, py_Ref argv) {
         s2aExceeded = true;
         return s2a_pocketpy_timeout();
     }
-    char here = 0;
-    const uintptr_t at = (uintptr_t)&here;
+    const uintptr_t at = S2A_STACK_HERE();
     if (s2aStackBase != 0 && !s2aRaising) {
         const uintptr_t used = s2aStackBase > at ? s2aStackBase - at : at - s2aStackBase;
         if (used > kStackBudget) {
