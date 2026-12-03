@@ -51,9 +51,8 @@ function Test-Responsive {
     $p = Get-Process -Id $wizard.ProcessId -ErrorAction SilentlyContinue
     if (-not $p -or $p.MainWindowHandle -eq [IntPtr]::Zero) { return }
     # Only while the build runs: it is the part that froze. Its PID file is in Setup's temporary
-    # folder ({tmp}, audit #205), the folder of the wizard's own program.
-    if (-not $wizard.ExecutablePath) { return }
-    if (-not (Test-Path (Join-Path (Split-Path $wizard.ExecutablePath) 'build.pid'))) { return }
+    # folder ({tmp} = <temp>\is-*.tmp, audit #205).
+    if (-not (Get-ChildItem -Path (Join-Path $env:TEMP 'is-*.tmp\build.pid') -ErrorAction SilentlyContinue)) { return }
     $script:checks++
     if ($p.Responding) {
         $script:notResponding = 0
