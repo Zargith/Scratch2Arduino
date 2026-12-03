@@ -128,6 +128,8 @@ Pour désinstaller : `sudo apt remove scratch2arduino` (ou `sudo dnf remove scra
 sources. Télécharge *Source code* (zip ou tar.gz), décompresse-le, puis dans ce dossier, dans un terminal :
 `./Scratch2Arduino_installer.sh` (ou `./Scratch2Arduino_installer.sh --user` pour l'installer seulement pour
 toi). Le script installe ce qui manque (apt, dnf, pacman ou brew), compile et installe Scratch2Arduino.
+Pour le désinstaller : `./Scratch2Arduino_installer.sh --uninstall` (ajoute `--user` si tu l'as installé avec
+`--user`), même si tu as supprimé le dossier de compilation.
 Dans ce cas, sur Linux, pour pouvoir envoyer les programmes sur la carte, tape une fois
 `sudo usermod -aG dialout $USER` puis ferme ta session et rouvre-la.
 

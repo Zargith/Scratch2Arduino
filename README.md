@@ -157,11 +157,11 @@ them to check them before attaching them to the release.
 ./Scratch2Arduino_installer.sh            # installs missing dependencies (apt / dnf / pacman / brew), builds and installs
 ./Scratch2Arduino_installer.sh --user     # same, for the current user only (~/.local)
 ./Scratch2Arduino_installer.sh --boards esp32,esp8266   # also download optional board packages
-./Scratch2Arduino_installer.sh --uninstall
+./Scratch2Arduino_installer.sh --uninstall   # works without the build folder (add --user if installed with it)
 
 # or, with the dependencies already installed:
 make && sudo make install
-sudo make uninstall
+sudo make uninstall      # without the build folder: sudo make uninstall PREFIX=<prefix used>
 ```
 
 ### Manual build

@@ -78,9 +78,18 @@ as_prefix_owner() {
 # --- Uninstall -------------------------------------------------------------------
 if [ "$UNINSTALL" -eq 1 ]; then
     step "Désinstallation de Scratch2Arduino" "Uninstalling Scratch2Arduino"
-    [ -f "$BUILD_DIR/cmake_uninstall.cmake" ] ||
-        fail "Aucune installation trouvée dans $BUILD_DIR." "No installation found in $BUILD_DIR."
-    as_prefix_owner cmake -P "$BUILD_DIR/cmake_uninstall.cmake"
+    # The copy installed with the program works without the build folder (audit #207).
+    UNINSTALLER=""
+    for candidate in "$PREFIX/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake" \
+        "$PREFIX/share/scratch2arduino/uninstall.cmake"; do
+        if [ -f "$candidate" ]; then UNINSTALLER="$candidate"; break; fi
+    done
+    if [ -z "$UNINSTALLER" ] && [ -f "$BUILD_DIR/install_manifest.txt" ]; then
+        UNINSTALLER="$BUILD_DIR/cmake_uninstall.cmake"
+    fi
+    [ -n "$UNINSTALLER" ] ||
+        fail "Aucune installation trouvée dans $PREFIX ni dans $BUILD_DIR." "No installation found in $PREFIX or in $BUILD_DIR."
+    as_prefix_owner cmake -P "$UNINSTALLER"
     say "Scratch2Arduino a été désinstallé." "Scratch2Arduino has been uninstalled."
     exit 0
 fi
