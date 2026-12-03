@@ -5,6 +5,8 @@
 #include <regex>
 #include <set>
 #include <sstream>
+#include <string_view>
+#include <vector>
 
 namespace s2a::usercode {
 
@@ -146,6 +148,117 @@ std::string blankComments(std::string_view code, bool preprocessor, bool templat
     return out;
 }
 
+/// What the declaration regexes may read of a statement (audit #178): std::regex recurses once per
+/// character it matches, so a long statement (a picture of 1 024 bytes in "My code") overflowed
+/// the stack. Longer statements, even with their values cut, declare nothing usable.
+constexpr std::size_t kMaxStatement = 2000;
+/// Characters kept of a value: enough to see "lambda", "function" or "=>".
+constexpr std::size_t kValueKept = 64;
+
+bool isBracketOpen(char c) { return c == '(' || c == '[' || c == '{'; }
+bool isBracketClose(char c) { return c == ')' || c == ']' || c == '}'; }
+char closing(char open) { return open == '(' ? ')' : (open == '[' ? ']' : (open == '{' ? '}' : open)); }
+
+/// A plain "=" (not "==", "!=", "<=", ">=", "=>", "+=").
+bool isPlainEquals(std::string_view text, std::size_t at) {
+    const char before = at > 0 ? text[at - 1] : ' ';
+    const char after = at + 1 < text.size() ? text[at + 1] : ' ';
+    return after != '=' && after != '>' && std::string_view("=!<>+-*/%&|^:").find(before) == std::string_view::npos;
+}
+
+/// `text` with each value given to a name at the top level ("x = ...") cut to its first
+/// kValueKept characters, its brackets and quotes closed so that the commas still split it right.
+std::string clipValues(std::string_view text) {
+    std::string out;
+    std::vector<char> open; // brackets and quote open in `text`
+    std::vector<char> kept; // ... in the part of the value kept
+    bool inValue = false;
+    bool cut = false;
+    std::size_t length = 0;
+    // Adds `c` unless the value is already long enough; true when added.
+    const auto emit = [&](char c) {
+        if (!inValue) {
+            out += c;
+            return true;
+        }
+        if (!cut && length < kValueKept) {
+            out += c;
+            ++length;
+            return true;
+        }
+        cut = true;
+        return false;
+    };
+    const auto finishValue = [&] {
+        for (auto it = kept.rbegin(); cut && it != kept.rend(); ++it) {
+            out += closing(*it);
+        }
+        inValue = false;
+        cut = false;
+        kept.clear();
+    };
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        const bool quoted = !open.empty() && (open.back() == '"' || open.back() == '\'' || open.back() == '`');
+        if (quoted) {
+            if (c == '\\' && i + 1 < text.size()) {
+                (void)emit(c);
+                (void)emit(text[++i]);
+            } else if (c == open.back()) {
+                open.pop_back();
+                if (emit(c) && inValue && !kept.empty()) {
+                    kept.pop_back();
+                }
+            } else {
+                (void)emit(c);
+            }
+        } else if (open.empty() && c == ',' && inValue) {
+            finishValue();
+            out += c;
+        } else if (open.empty() && !inValue && c == '=' && isPlainEquals(text, i)) {
+            out += c;
+            inValue = true;
+            length = 0;
+        } else if (c == '"' || c == '\'' || c == '`' || isBracketOpen(c)) {
+            open.push_back(c);
+            if (emit(c) && inValue) {
+                kept.push_back(c);
+            }
+        } else if (isBracketClose(c) && !open.empty()) {
+            open.pop_back();
+            if (emit(c) && inValue && !kept.empty()) {
+                kept.pop_back();
+            }
+        } else {
+            (void)emit(c);
+        }
+    }
+    finishValue();
+    return out;
+}
+
+/// "return" followed by a value in a JavaScript function body (by hand: a regex would recurse
+/// over a long run of spaces).
+bool returnsAValue(std::string_view body) {
+    const auto isNameChar = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '$';
+    };
+    constexpr std::string_view kWord = "return";
+    for (std::size_t at = body.find(kWord); at != std::string_view::npos; at = body.find(kWord, at + 1)) {
+        std::size_t next = at + kWord.size();
+        if ((at > 0 && isNameChar(body[at - 1])) || (next < body.size() && isNameChar(body[next]))) {
+            continue; // part of another name ("returned")
+        }
+        while (next < body.size() && std::isspace(static_cast<unsigned char>(body[next])) != 0) {
+            ++next;
+        }
+        if (next < body.size() && body[next] != ';' && body[next] != '}') {
+            return true;
+        }
+    }
+    return false;
+}
+
 struct Statement {
     std::string text; ///< Squeezed.
     int line = 0;
@@ -250,9 +363,13 @@ std::vector<Declaration> cppDeclarations(std::string_view code) {
     std::vector<Declaration> found;
     std::set<std::string> names{"setup", "loop"};
     for (const Statement& statement : topLevel(blankComments(code, true, false), false)) {
+        const std::string clipped = clipValues(statement.text);
+        if (clipped.size() > kMaxStatement) {
+            continue;
+        }
         std::smatch match;
         if (statement.block) {
-            if (!std::regex_match(statement.text, match, function)) {
+            if (!std::regex_match(clipped, match, function)) {
                 continue;
             }
             Declaration declaration;
@@ -278,12 +395,12 @@ std::vector<Declaration> cppDeclarations(std::string_view code) {
             }
             continue;
         }
-        if (!std::regex_match(statement.text, match, variable)) {
+        if (!std::regex_match(clipped, match, variable)) {
             continue;
         }
         const bool constant = match[1].str().find("const") != std::string::npos;
         static const std::regex textType(R"(^(?:(?:static|volatile|const)\s+)*String\s)");
-        const bool text = std::regex_search(statement.text, textType);
+        const bool text = std::regex_search(clipped, textType);
         for (const std::string& part : splitCommas(match[2].str())) {
             std::smatch each;
             if (std::regex_match(part, each, name)) {
@@ -307,20 +424,23 @@ std::vector<Declaration> javascriptDeclarations(std::string_view code) {
     static const std::regex variable(R"(^(let|var|const)\s+(.+)$)");
     static const std::regex name(R"(^([A-Za-z_$][\w$]*)\s*(?:=\s*(.*))?$)");
     static const std::regex parameterName(R"(^([A-Za-z_$][\w$]*)(?:\s*=.*)?$)");
-    static const std::regex returns(R"(\breturn\s*[^\s;}])");
     std::vector<Declaration> found;
     std::set<std::string> names;
     for (const Statement& statement : topLevel(blankComments(code, false, true), true)) {
+        const std::string clipped = clipValues(statement.text);
+        if (clipped.size() > kMaxStatement) {
+            continue;
+        }
         std::smatch match;
         if (statement.block) {
-            if (!std::regex_match(statement.text, match, function)) {
+            if (!std::regex_match(clipped, match, function)) {
                 continue;
             }
             Declaration declaration;
             declaration.kind = Declaration::Kind::Function;
             declaration.name = match[1].str();
             declaration.line = statement.line;
-            declaration.returnsValue = std::regex_search(statement.body, returns);
+            declaration.returnsValue = returnsAValue(statement.body);
             bool usable = true;
             for (const std::string& part : splitCommas(trim(match[2].str()))) {
                 std::smatch argument;
@@ -335,7 +455,7 @@ std::vector<Declaration> javascriptDeclarations(std::string_view code) {
             }
             continue;
         }
-        if (!std::regex_match(statement.text, match, variable)) {
+        if (!std::regex_match(clipped, match, variable)) {
             continue;
         }
         for (const std::string& part : splitCommas(match[2].str())) {
@@ -385,20 +505,21 @@ std::vector<Declaration> pythonDeclarations(std::string_view code) {
     std::set<std::string> names;
     bool inString = false; // inside a """ ... """ string
     for (std::size_t index = 0; index < lines.size(); ++index) {
-        const std::string& line = lines[index];
+        const std::string& raw = lines[index];
         // Triple-quoted strings (docstrings) can hold anything.
         std::size_t quotes = 0;
-        for (std::size_t at = line.find("\"\"\""); at != std::string::npos; at = line.find("\"\"\"", at + 3)) {
+        for (std::size_t at = raw.find("\"\"\""); at != std::string::npos; at = raw.find("\"\"\"", at + 3)) {
             ++quotes;
         }
-        for (std::size_t at = line.find("'''"); at != std::string::npos; at = line.find("'''", at + 3)) {
+        for (std::size_t at = raw.find("'''"); at != std::string::npos; at = raw.find("'''", at + 3)) {
             ++quotes;
         }
+        const std::string line = clipValues(raw);
         const bool wasInString = inString;
         if (quotes % 2 == 1) {
             inString = !inString;
         }
-        if (wasInString || line.empty() || std::isspace(static_cast<unsigned char>(line[0])) != 0 || line[0] == '#') {
+        if (wasInString || line.empty() || line.size() > kMaxStatement || std::isspace(static_cast<unsigned char>(line[0])) != 0 || line[0] == '#') {
             continue;
         }
         std::smatch match;
@@ -470,7 +591,7 @@ std::set<std::string> changedByFunctions(ProgramLanguage language, std::string_v
         std::string line;
         while (std::getline(lines, line)) {
             std::smatch match;
-            if (std::regex_search(line, match, global)) {
+            if (line.size() <= kMaxStatement && std::regex_search(line, match, global)) {
                 for (const std::string& name : splitCommas(match[1].str())) {
                     names.insert(trim(name));
                 }

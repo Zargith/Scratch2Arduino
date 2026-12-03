@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -167,3 +168,38 @@ TEST(UserCode, MarksTheVariablesTheCodeChangesItself) {
                                                    "  if (vitesse === 2) { lampe = 1 - lampe; }\n}\n"),
               (std::vector<std::string>{"lampe~@1", "vitesse@2", "basculer()@3"}));
 }
+
+namespace {
+
+/// `count` numbers separated by commas: the contents of a picture for an OLED screen.
+std::string pictureBytes(int count) {
+    std::string bytes;
+    for (int i = 0; i < count; ++i) {
+        bytes += (i == 0 ? "0x1F" : ", 0x1F");
+    }
+    return bytes;
+}
+
+// Audit 2026-11-24 (#178): the declarations were read with regexes on the whole statement, which
+// recurse once per character: a big picture array in "My code" overflowed the stack.
+TEST(UserCode, ReadsDeclarationsWithBigValues) {
+    const std::vector<std::pair<ProgramLanguage, std::string>> programs{
+        {ProgramLanguage::Cpp, "const byte picture[] = {@};\nint speed = 2, list[] = {@}, size = 3;\nvoid go() {}\n"},
+        {ProgramLanguage::Python, "picture = [@]\nspeed = 2\ndef go():\n    pass\n"},
+        {ProgramLanguage::JavaScript, "const picture = [@];\nlet a = 1, f = (x) => x, b = [@];\nfunction go() {}\n"},
+    };
+    for (const auto& [language, program] : programs) {
+        const auto with = [&program](const std::string& bytes) {
+            std::string code = program;
+            for (auto at = code.find('@'); at != std::string::npos; at = code.find('@', at + bytes.size())) {
+                code.replace(at, 1, bytes);
+            }
+            return code;
+        };
+        const auto expected = summary(language, with(pictureBytes(3)));
+        EXPECT_FALSE(expected.empty());
+        EXPECT_EQ(summary(language, with(pictureBytes(20000))), expected) << with(pictureBytes(3)); // 120 KB values
+    }
+}
+
+} // namespace
