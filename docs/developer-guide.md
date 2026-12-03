@@ -227,7 +227,18 @@ work". Update both languages in the same pull request.
   `share/applications`) always stay. It still needs the build folder (`install_manifest.txt`).
 - **A program never crashes the application**: QuickJS has a memory limit and a stack limit (256 KB,
   below the 1 MB of a Windows thread); a test runs endless recursion in Python and JavaScript on a 512 KB
-  thread. Text from the compiler is read by hand (no `std::regex`, which recurses once per character) and
+  thread. pocketpy (Python) is compiled through `core/third_party/s2a_pocketpy.c`, which counts its
+  memory (a garbage collection is asked for every 32 MB more, the program is stopped above 512 MB:
+  `text.python_memory`; a list or text repeated or padded past the limit, `[0] * 10**9`,
+  `'a'.ljust(10**10)`, `list(range(10**9))`, is refused before it is made, since pocketpy ends the
+  application when malloc fails; `str.format` with a huge width is not checked) and checks the C stack before each call
+  to a C function (`RecursionError` past 256 KB, for `str()` or `==` on data nested very deeply). The
+  stop (Stop button or memory limit) skips every `except`, so `try: ... except: pass` in a loop cannot
+  catch it. `json` and `pickle`, which recurse in C with no limit, and `pkpy.watchdog_begin/end`,
+  which turned Stop off, are replaced by a function that raises `text.python_unavailable`. `detail::pythonTooNestedLine` refuses, before compiling, a
+  statement with more than 400 bracket levels and chained operators (`text.python_too_nested`), which
+  would overflow the compiler's stack; a bracket left open before a `def`, `return`, `while`... line is
+  left to the compiler, which reports the syntax error there. Text from the compiler is read by hand (no `std::regex`, which recurses once per character) and
   numbers without `std::stoi` (it throws). The readers of "My code" (`core/src/usercode.cpp`) cut each
   value after `=` to 64 characters before their regexes, and skip a statement still longer than 2 000
   characters (a picture array of 20 000 bytes crashed them). The converter (`core/src/convert.cpp`)
