@@ -230,7 +230,11 @@ work". Update both languages in the same pull request.
 - **A program never crashes the application**: QuickJS has a memory limit and a stack limit (256 KB,
   below the 1 MB of a Windows thread); a test runs endless recursion in Python and JavaScript on a 512 KB
   thread. Text from the compiler is read by hand (no `std::regex`, which recurses once per character) and
-  numbers without `std::stoi` (it throws).
+  numbers without `std::stoi` (it throws). The readers of "My code" (`core/src/usercode.cpp`) cut each
+  value after `=` to 64 characters before their regexes, and skip a statement still longer than 2 000
+  characters (a picture array of 20 000 bytes crashed them). The converter (`core/src/convert.cpp`)
+  follows at most 100 levels of nesting and keeps expression trees at most 500 deep: deeper, the
+  statement stays as a comment to convert by hand.
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.
 - **The page never chooses a file to read or write**: a path sent by the editor is used only when it is a

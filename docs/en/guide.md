@@ -429,7 +429,8 @@ blocks: they become new blocks.
   your code is **converted**: C++, Python and JavaScript in every direction, even the C++ made from the
   blocks that you did not change (only an empty example is replaced by the one of the new language). Variables, functions,
   if / else, loops and the Arduino functions are translated; what the conversion cannot translate stays as
-  comments, and the message tells which lines to finish by hand.
+  comments, and the message tells which lines to finish by hand (a line with very many brackets or
+  operations in a row too).
 - **Expert mode**: the whole program can also be written as text (*Whole program in C++, Python or
   JavaScript*); *Language help* lists the available functions. In C++, the program starts with "My code",
   then the code of your blocks; in Python or JavaScript, that same code is translated straight into the
