@@ -16,8 +16,9 @@
 //   Past kStackBudget bytes below the base given by s2a_pocketpy_set_stack_base(), the call raises
 //   RecursionError instead. In release builds pocketpy calls them through the py_callcfunc macro of
 //   pocketpy.h, replaced below (pocketpy.c includes the header again, guarded, keeping ours).
-//   A few natives are checked there too: a list or text repeated past the memory limit
-//   ([0] * 10**9) would be allocated in one go, and a failed malloc ends the application.
+//   A few natives are checked there too: a list or text repeated or padded past the memory limit
+//   ([0] * 10**9, 'a'.ljust(10**10), list(range(10**9))) would be made in one go, and a failed
+//   malloc ends the application. Others (str.format with a huge width) are not checked.
 // - its stop cannot be caught (TimeoutError, used only by the watchdog, is replaced below): a loop
 //   with "try: ... except: pass" caught it and ran on past the memory limit. While the program must
 //   stop, the error skips every "except" and "finally" of the running frames.
@@ -160,33 +161,62 @@ bool s2a_pocketpy_timeout(void) {
         for (py_Frame* frame = pk_current_vm->top_frame; frame != NULL; frame = frame->f_back) {
             frame->exc_stack.length = 0; // no handler left: the error ends the program
         }
+        pk_current_vm->watchdog_info.max_reset_time = 1; // and fires again if a C function catches it
     }
     return py_exception(tp_TimeoutError, "watchdog timeout");
 }
 
-/// A list or a text repeated so many times that the result alone passes the memory limit.
-static bool s2a_repeats_too_much(py_CFunction function, int argc, py_Ref argv) {
-    if (argc != 2 || !py_istype(py_arg(1), tp_int)) {
+/// Most repetitions of an empty list or text: pocketpy still loops once per repetition, with
+/// no step where Stop is seen ('' * 2**40 never ended).
+static const py_i64 kMaxEmptyRepeats = (py_i64)1 << 20;
+
+static size_t s2a_room(void) { return s2aUsed < kMemoryCap ? kMemoryCap - s2aUsed : 0; }
+
+/// True when `count` items of `unit` bytes do not fit in the memory left.
+static bool s2a_too_many(py_i64 count, size_t unit) {
+    if (count <= 0) {
         return false;
+    }
+    if (unit == 0) {
+        return count > kMaxEmptyRepeats;
+    }
+    return (uint64_t)count > s2a_room() / unit;
+}
+
+/// A C function that would make, in one go and without a step where the limit is seen, a result
+/// past the memory limit: [0] * 10**9, 'a'.ljust(10**10), list(range(10**9)).
+static bool s2a_makes_too_much(py_CFunction function, int argc, py_Ref argv) {
+    // 3 arguments: ljust(width, pad).
+    if (argc < 2 || argc > 3 || !py_istype(py_arg(1), function == list__new__ ? tp_range : tp_int)) {
+        return false;
+    }
+    if (function == list__new__) {
+        const Range* range = (const Range*)py_touserdata(py_arg(1));
+        if (range->step == 0) {
+            return false;
+        }
+        const py_i64 span = range->step > 0 ? range->stop - range->start : range->start - range->stop;
+        const py_i64 step = range->step > 0 ? range->step : -range->step;
+        return span > 0 && s2a_too_many(span / step + 1, sizeof(py_TValue));
     }
     const py_i64 times = py_toint(py_arg(1));
-    if (times <= 0) {
+    if ((function == list__mul__ || function == list__rmul__) && py_istype(py_arg(0), tp_list)) {
+        return s2a_too_many(times, (size_t)((List*)py_touserdata(py_arg(0)))->length * sizeof(py_TValue));
+    }
+    if (!py_istype(py_arg(0), tp_str)) {
         return false;
     }
-    size_t unit = 0;
-    if (function == list__mul__ || function == list__rmul__) {
-        unit = (size_t)((List*)py_touserdata(py_arg(0)))->length * sizeof(py_TValue);
-    } else if (function == str__mul__ || function == str__rmul__) {
-        unit = (size_t)py_tosv(py_arg(0)).size;
-    } else {
-        return false;
+    if (function == str__mul__ || function == str__rmul__) {
+        return s2a_too_many(times, (size_t)py_tosv(py_arg(0)).size);
     }
-    const size_t room = s2aUsed < kMemoryCap ? kMemoryCap - s2aUsed : 0;
-    return unit != 0 && (uint64_t)times > room / unit;
+    if (function == str_ljust || function == str_rjust || function == str_zfill) {
+        return s2a_too_many(times, 1); // the width, in characters
+    }
+    return false;
 }
 
 bool s2a_pocketpy_callcfunc(py_CFunction function, int argc, py_Ref argv) {
-    if (s2a_repeats_too_much(function, argc, argv)) {
+    if (s2a_makes_too_much(function, argc, argv)) {
         s2aExceeded = true;
         return s2a_pocketpy_timeout();
     }

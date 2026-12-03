@@ -435,17 +435,20 @@ TEST(PythonScript, StopsAHugeRepetitionBeforeMakingIt) {
     host.pins = &pins;
     host.board = s2a::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
-    for (const char* code : {"x = [0] * (10 ** 9)\n", "x = 'a' * (10 ** 10)\n", "x = (10 ** 9) * [0, 1]\n"}) {
+    for (const char* code : {"x = [0] * (10 ** 9)\n", "x = 'a' * (10 ** 10)\n", "x = (10 ** 9) * [0, 1]\n",
+                             "x = '' * (2 ** 40)\n", "x = [] * (2 ** 31 - 1)\n", "x = 'a'.ljust(10 ** 10)\n",
+                             "x = 'a'.rjust(10 ** 10, '-')\n", "x = '1'.zfill(10 ** 10)\n",
+                             "x = list(range(10 ** 9))\n", "x = list(range(10 ** 10, 0, -3))\n"}) {
         const auto error = s2a::script::run(ProgramLanguage::Python, code, host, Language::English);
         ASSERT_TRUE(error.has_value()) << code;
         EXPECT_EQ(error->message, s2a::tr("text.python_memory", Language::English)) << code << error->details;
     }
-    const auto small = s2a::script::run(ProgramLanguage::Python, "x = [0] * 1000\ny = 'ab' * 1000\n", host,
+    const auto small = s2a::script::run(ProgramLanguage::Python, "x = [0] * 1000\ny = 'ab' * 1000 + 'a'.ljust(9) + '1'.zfill(3)\nz = list(range(100))\n", host,
                                         Language::English);
     EXPECT_FALSE(small) << small->message;
 }
 
-// json and pickle recurse in C over nested data with no limit.
+// json and pickle recurse in C over nested data with no limit; pkpy.watchdog_end() turned Stop off.
 TEST(PythonScript, RefusesJsonAndPickle) {
     FakePins pins;
     std::atomic<bool> stop{false};
@@ -454,7 +457,8 @@ TEST(PythonScript, RefusesJsonAndPickle) {
     host.board = s2a::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
     for (const char* code : {"import json\nx = []\nfor i in range(200000):\n    x = [x]\njson.dumps(x)\n",
-                             "import pickle\npickle.dumps([1])\n", "import json\njson.loads('[]')\n"}) {
+                             "import pickle\npickle.dumps([1])\n", "import json\njson.loads('[]')\n",
+                             "import pkpy\npkpy.watchdog_end()\nwhile True:\n    pass\n"}) {
         const auto error = s2a::script::run(ProgramLanguage::Python, code, host, Language::English);
         ASSERT_TRUE(error.has_value()) << code;
         EXPECT_NE(error->message.find(s2a::tr("text.python_unavailable", Language::English)), std::string::npos)

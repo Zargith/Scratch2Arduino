@@ -236,7 +236,7 @@ bool servoWriteFn(int count, py_StackRef argv) {
     });
 }
 
-/// json.dumps/loads and pickle.dumps/loads, replaced (see prepare()).
+/// json.dumps/loads, pickle.dumps/loads and the pkpy watchdog, replaced (see prepare()).
 bool unavailableFn(int /*count*/, py_StackRef /*argv*/) {
     return py_exception(tp_ValueError, "%s", tr("text.python_unavailable", running->language).c_str());
 }
@@ -545,6 +545,11 @@ py_GlobalRef prepare(Running& state, Api& api) {
             py_bindfunc(module, "dumps", unavailableFn);
             py_bindfunc(module, "loads", unavailableFn);
         }
+    }
+    // pkpy.watchdog_end() turned the Stop button off.
+    if (py_GlobalRef pkpy = py_getmodule("pkpy"); pkpy != nullptr) {
+        py_bindfunc(pkpy, "watchdog_begin", unavailableFn);
+        py_bindfunc(pkpy, "watchdog_end", unavailableFn);
     }
     // time.sleep() waits like delay(): Stop must not wait for it to end.
     if (!py_exec("import time\ntime.sleep = lambda seconds: delay(seconds * 1000)\ndel time\n", "<s2a>", EXEC_MODE,
