@@ -138,6 +138,68 @@ TEST(Process, LetsProgramsThatMustFinishRunWhenAskedToStopAll) {
     EXPECT_TRUE(result.value().succeeded());
 }
 
+/// Runs `command` with `canceller` on a thread, cancels after 200 ms and returns what run() gave.
+s2a::Result<s2a::process::Output> runAndCancel(Command command, s2a::process::Canceller& canceller) {
+    command.canceller = &canceller;
+    s2a::Result<s2a::process::Output> result = s2a::Error{s2a::ErrorCode::ProcessFailed, "not run"};
+    std::thread running([&result, &command] { result = s2a::process::run(command); });
+    std::this_thread::sleep_for(200ms);
+    canceller.cancel();
+    running.join();
+    return result;
+}
+
+// Stop in Live mode ends the compile of the firmware instead of waiting for it (audit #181).
+TEST(Process, StopsTheProgramsOfACancelledCanceller) {
+    s2a::process::Canceller canceller;
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = runAndCancel(helper({"sleep", "10000"}), canceller);
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().cancelled);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
+
+    Command later = helper({"echo", "late"});
+    later.mustFinish = true; // even an upload does not start once cancelled
+    later.canceller = &canceller;
+    const auto refused = s2a::process::run(later);
+    ASSERT_TRUE(refused.ok());
+    EXPECT_TRUE(refused.value().cancelled);
+    EXPECT_TRUE(refused.value().out.empty());
+}
+
+TEST(Process, StopsProgramsThatClosedTheirOutputsWhenCancelled) {
+    s2a::process::Canceller canceller;
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = runAndCancel(helper({"quiet-sleep", "10000"}), canceller);
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().cancelled);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
+}
+
+TEST(Process, LetsAStartedProgramThatMustFinishRunWhenCancelled) {
+    s2a::process::Canceller canceller;
+    Command command = helper({"sleep", "600"});
+    command.mustFinish = true;
+    const auto result = runAndCancel(command, canceller);
+    ASSERT_TRUE(result.ok());
+    EXPECT_FALSE(result.value().cancelled);
+    EXPECT_TRUE(result.value().succeeded());
+}
+
+TEST(Process, LeavesTheProgramsOfOtherCancellersRunning) {
+    s2a::process::Canceller other;
+    Command command = helper({"sleep", "600"});
+    command.canceller = &other;
+    s2a::Result<s2a::process::Output> result = s2a::Error{s2a::ErrorCode::ProcessFailed, "not run"};
+    std::thread running([&result, &command] { result = s2a::process::run(command); });
+    std::this_thread::sleep_for(200ms);
+    s2a::process::Canceller canceller;
+    canceller.cancel();
+    running.join();
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().succeeded());
+}
+
 TEST(Process, StillTimesOutProgramsThatClosedTheirOutputs) {
     Command command = helper({"quiet-sleep", "10000"});
     command.timeout = 50ms;

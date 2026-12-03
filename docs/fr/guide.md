@@ -318,7 +318,8 @@ avec "Mon code"), pas pour un programme entier écrit en Python ou en JavaScript
 
 La première fois, Scratch2Arduino propose d'installer sur la carte un petit programme, *S2A live*, qui
 écoute les ordres de l'ordinateur (quelques secondes) : il demande d'abord ton accord, car le programme
-déjà téléversé sur la carte est remplacé (tu pourras le renvoyer avec **Téléverser**). Clique sur **Arrêter** pour quitter le mode Live : les
+déjà téléversé sur la carte est remplacé (tu pourras le renvoyer avec **Téléverser**). **Arrêter** pendant cette
+installation l'interrompt : la carte garde son programme si l'envoi n'avait pas encore commencé. Clique sur **Arrêter** pour quitter le mode Live : les
 sorties de la carte sont éteintes. Pour que la carte fonctionne seule, sans ordinateur, utilise
 **Téléverser**.
 

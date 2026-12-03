@@ -457,7 +457,8 @@ std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, 
     }
     connection.reset(); // no Live firmware yet: install it, then connect again
     std::string details;
-    if (const auto flashed = live::Session::arduinoCliFlasher(board, port)(details); !flashed.ok()) {
+    const process::Canceller never; // a setup dialog: the upload goes to the end
+    if (const auto flashed = live::Session::arduinoCliFlasher(board, port)(details, never); !flashed.ok()) {
         throw failure(flashed.error());
     }
     opened = serial::SerialPort::open(port, live::kBaud);

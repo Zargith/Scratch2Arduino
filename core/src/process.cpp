@@ -6,7 +6,7 @@
 #include <cwchar>
 #include <cwctype>
 #include <mutex>
-#include <set>
+#include <map>
 #include <utility>
 #include <reproc++/run.hpp>
 #include <sstream>
@@ -117,15 +117,21 @@ Environment mergedEnvironment(const std::map<std::string, std::string>& override
     return result;
 }
 
-/// Programs started by run() whose outputs are still read (except those that must finish):
-/// stopAllPrograms() ends them from its own thread. A program leaves the set before run() reaps it, so its id is never reused here.
+/// Programs started by run() whose outputs are still read (except those that must finish), with
+/// their canceller: stopAllPrograms() and Canceller::cancel() end them from their own thread. A
+/// program leaves the map before run() reaps it, so its id is never reused here.
 std::mutex runningMutex;
-std::set<int> runningIds;  // guarded by runningMutex
-bool stoppingAll = false;  // guarded by runningMutex
+std::map<int, const Canceller*> runningIds; // guarded by runningMutex
+bool stoppingAll = false;                    // guarded by runningMutex
 
 bool isStoppingAll() {
     const std::lock_guard<std::mutex> lock(runningMutex);
     return stoppingAll;
+}
+
+/// stopAllPrograms() or the command's canceller asks it to stop.
+bool isStopped(const Command& command) {
+    return (command.canceller != nullptr && command.canceller->cancelled()) || isStoppingAll();
 }
 
 void killProgram(int id) {
@@ -142,26 +148,28 @@ void killProgram(int id) {
 /// Keeps a started program in runningIds while its outputs are read.
 class RunningEntry {
 public:
-    /// False when stopAllPrograms() was called: the program must not run.
+    explicit RunningEntry(const Canceller* canceller) : canceller_(canceller) {}
+    /// False when stopAllPrograms() or the canceller was called: the program must not run.
     bool add(int id) {
         const std::lock_guard<std::mutex> lock(runningMutex);
-        if (stoppingAll) {
+        // The canceller sets its flag before taking the lock: either it is seen here, or
+        // cancel() finds the program in the map.
+        if (stopped()) {
             return false;
         }
         id_ = id;
-        runningIds.insert(id);
+        runningIds.emplace(id, canceller_);
         return true;
     }
-    /// Removes the program; true when stopAllPrograms() may have ended it.
+    /// Removes the program; true when stopAllPrograms() or the canceller may have ended it.
     bool remove() {
         const std::lock_guard<std::mutex> lock(runningMutex);
         if (id_ >= 0) {
             runningIds.erase(id_);
             id_ = -1;
         }
-        return stoppingAll;
+        return stopped();
     }
-    RunningEntry() = default;
     RunningEntry(const RunningEntry&) = delete;
     RunningEntry& operator=(const RunningEntry&) = delete;
     RunningEntry(RunningEntry&&) = delete;
@@ -169,6 +177,10 @@ public:
     ~RunningEntry() { (void)remove(); }
 
 private:
+    /// runningMutex held.
+    [[nodiscard]] bool stopped() const { return stoppingAll || (canceller_ != nullptr && canceller_->cancelled()); }
+
+    const Canceller* canceller_;
     int id_ = -1;
 };
 
@@ -180,8 +192,18 @@ constexpr std::chrono::milliseconds kStopCheckInterval{100};
 void stopAllPrograms() {
     const std::lock_guard<std::mutex> lock(runningMutex);
     stoppingAll = true;
-    for (const int id : runningIds) {
-        killProgram(id);
+    for (const auto& entry : runningIds) {
+        killProgram(entry.first);
+    }
+}
+
+void Canceller::cancel() {
+    cancelled_ = true;
+    const std::lock_guard<std::mutex> lock(runningMutex);
+    for (const auto& [id, canceller] : runningIds) {
+        if (canceller == this) {
+            killProgram(id);
+        }
     }
 }
 
@@ -225,7 +247,8 @@ Result<Output> run(const Command& command) {
     Output output;
     reproc::process process;
     const bool stoppable = !command.mustFinish;
-    if (stoppable && isStoppingAll()) {
+    // A cancelled caller wants nothing more to start, not even a program that must finish.
+    if ((stoppable && isStoppingAll()) || (command.canceller != nullptr && command.canceller->cancelled())) {
         output.cancelled = true;
         return output;
     }
@@ -235,7 +258,7 @@ Result<Output> run(const Command& command) {
         return Error{ErrorCode::ProcessFailed,
                      "cannot start " + command.program.u8string() + ": " + error.message()};
     }
-    RunningEntry running;
+    RunningEntry running(command.canceller);
     if (stoppable) {
         const auto [id, idError] = process.pid();
         if (idError) {
@@ -281,7 +304,7 @@ Result<Output> run(const Command& command) {
         const auto [status, waitError] = process.wait(reproc::milliseconds(step.count()));
         if (!waitError) {
             output.exitCode = status;
-            // Killed by stopAllPrograms() rather than ended on its own.
+            // Killed by stopAllPrograms() or the canceller rather than ended on its own.
             output.cancelled = stopped && status != 0;
             return output;
         }
@@ -290,7 +313,7 @@ Result<Output> run(const Command& command) {
             return Error{ErrorCode::ProcessFailed,
                          "cannot wait for " + command.program.u8string() + ": " + waitError.message()};
         }
-        if (stoppable && isStoppingAll()) {
+        if (stoppable && isStopped(command)) {
             (void)process.stop(options.stop);
             output.cancelled = true;
             return output;

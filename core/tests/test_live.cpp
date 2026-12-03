@@ -1,6 +1,7 @@
 #include "s2a/live.hpp"
 #include "s2a/network.hpp"
 
+#include <atomic>
 #include <deque>
 #include <gtest/gtest.h>
 #include <map>
@@ -1034,7 +1035,7 @@ TEST(Session, RunsUpdatesAndStops) {
             [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
                 return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
             },
-            [&flashes](std::string&) {
+            [&flashes](std::string&, const s2a::process::Canceller&) {
                 ++flashes;
                 return s2a::success();
             });
@@ -1072,7 +1073,7 @@ Session::State startOn(const Project& project, const std::string& port, const st
         [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
             return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
         },
-        [](std::string&) { return s2a::success(); });
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     waitFor([&] {
         const auto state = session.snapshot().state;
         return state == Session::State::Running || state == Session::State::Failed;
@@ -1171,7 +1172,7 @@ TEST(Session, PausesAndRunsOneBlockAtATime) {
         [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
             return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
         },
-        [](std::string&) { return s2a::success(); });
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().runningBlocks == std::vector<std::string>{"w1"}; }));
     session.pause(true);
     ASSERT_TRUE(waitFor([&] { return session.snapshot().paused; }));
@@ -1196,7 +1197,7 @@ TEST(Session, UploadsTheFirmwareWhenTheBoardDoesNotAnswer) {
             return std::unique_ptr<s2a::serial::LineTransport>(
                 std::make_unique<SharedFirmware>(opened++ == 0 ? silent : ready));
         },
-        [&flashes](std::string&) {
+        [&flashes](std::string&, const s2a::process::Canceller&) {
             ++flashes;
             return s2a::success();
         },
@@ -1205,6 +1206,35 @@ TEST(Session, UploadsTheFirmwareWhenTheBoardDoesNotAnswer) {
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }, 140));
     EXPECT_EQ(flashes, 1);
     EXPECT_EQ(opened, 2);
+}
+
+// Audit 2026-11-24 (#181): Stop during the firmware upload ends the compile instead of waiting
+// minutes for it, and the session says it stopped rather than failed.
+TEST(Session, StopCancelsTheFirmwareUpload) {
+    auto silent = std::make_shared<FakeFirmware>();
+    silent->pending.clear();
+    silent->silent = true;
+    std::atomic<bool> flashing{false};
+    std::atomic<bool> sawCancel{false};
+    Session session(
+        blink(), uno(), "/dev/ttyACM0", s2a::Language::English,
+        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(silent));
+        },
+        [&](std::string&, const s2a::process::Canceller& canceller) -> s2a::Status {
+            flashing = true;
+            const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            while (!canceller.cancelled() && std::chrono::steady_clock::now() < giveUp) { // a long compile
+                std::this_thread::sleep_for(milliseconds(10));
+            }
+            sawCancel = canceller.cancelled();
+            return s2a::Error{s2a::ErrorCode::ProcessFailed, "the live firmware does not compile"};
+        },
+        /*mayUploadFirmware=*/true);
+    ASSERT_TRUE(waitFor([&] { return flashing.load(); }, 140));
+    session.stop();
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Stopped; }, 50));
+    EXPECT_TRUE(sawCancel);
 }
 
 /// A board whose bootloader keeps it silent for a while, then answers normally.
@@ -1233,7 +1263,7 @@ TEST(Session, WaitsForASlowBoardBeforeAskingForTheFirmware) {
         [](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
             return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SlowFirmware>());
         },
-        [&flashes](std::string&) {
+        [&flashes](std::string&, const s2a::process::Canceller&) {
             ++flashes;
             return s2a::success();
         });
@@ -1255,7 +1285,7 @@ TEST(Session, ReportsABrokenLinkInsteadOfAskingForTheFirmware) {
         [](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
             return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<BrokenLink>());
         },
-        [](std::string&) { return s2a::success(); });
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 50));
 }
 
@@ -1271,7 +1301,7 @@ TEST(Session, AsksBeforeUploadingTheFirmware) {
         [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
             return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(silent));
         },
-        [&flashes](std::string&) {
+        [&flashes](std::string&, const s2a::process::Canceller&) {
             ++flashes;
             return s2a::success();
         });
@@ -1289,7 +1319,7 @@ TEST(Session, RefusesBlocksWithMistakes) {
             opened = true;
             return s2a::Error{s2a::ErrorCode::PortFailed, "unused"};
         },
-        [](std::string&) { return s2a::success(); });
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().problemBlocks, std::vector<std::string>{"if"});
     EXPECT_FALSE(opened);
@@ -1314,7 +1344,7 @@ TEST(Session, KeepsTheBlocksOffThePinsOfTheBluetoothModule) {
     auto firmware = std::make_shared<FakeFirmware>();
     firmware->module = "13 12 9600"; // the LED of Blink is on pin 13
     Session session(blink(), uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_NE(session.snapshot().message.find("13"), std::string::npos);
     EXPECT_FALSE(session.snapshot().problemBlocks.empty());
@@ -1325,7 +1355,7 @@ TEST(Session, KeepsTheBlocksOffThePinsOfTheBluetoothModule) {
     auto elsewhere = std::make_shared<FakeFirmware>();
     elsewhere->module = "10 11 9600";
     Session running(blink(), uno(), "COM1", s2a::Language::English, sharedOpener(elsewhere),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return running.snapshot().state == Session::State::Running; }));
 }
 
@@ -1339,7 +1369,7 @@ TEST(Session, ShowsTheErrorOutputOfAProgram) {
         project.language = language;
         project.code = code;
         Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                        [](std::string&) { return s2a::success(); });
+                        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; })) << code;
         const auto output = texts(session.snapshot().output);
         ASSERT_GE(output.size(), 3U) << code;
@@ -1358,7 +1388,7 @@ TEST(Session, RunsAPythonProgramUntilStopped) {
     project.code = "print('hello', analogRead(A0))\nwhile True:\n    digitalWrite(13, HIGH)\n    delay(20)\n";
     {
         Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                        [](std::string&) { return s2a::success(); });
+                        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().outputCount == 1; }));
         const auto snapshot = session.snapshot();
         EXPECT_EQ(snapshot.state, Session::State::Running);
@@ -1378,7 +1408,7 @@ TEST(Session, ReportsTheLineOfAJavaScriptError) {
     project.language = s2a::project::ProgramLanguage::JavaScript;
     project.code = "digitalWrite(13, HIGH);\ndigitalWrite(led, LOW);\n";
     Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().errorLine, 2);
     EXPECT_NE(session.snapshot().message.find("Line 2"), std::string::npos) << session.snapshot().message;
@@ -1395,7 +1425,7 @@ TEST(Session, SendsCppProjectsToUpload) {
             opened = true;
             return s2a::Error{s2a::ErrorCode::PortFailed, "unused"};
         },
-        [](std::string&) { return s2a::success(); });
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_NE(session.snapshot().message.find("Upload"), std::string::npos);
     EXPECT_FALSE(opened);
@@ -1412,7 +1442,7 @@ TEST(Session, BlocksCallMyPythonCode) {
                                               "def light(pin):\n    digitalWrite(pin, HIGH)\n    print('on', pin)\n"};
     {
         Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                        [](std::string&) { return s2a::success(); });
+                        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }))
             << session.snapshot().message;
         EXPECT_EQ(texts(session.snapshot().output), std::vector<std::string>{"on 13"});
@@ -1430,7 +1460,7 @@ TEST(Session, ReportsTheLineOfAnErrorInMyCode) {
     project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::JavaScript,
                                               "function oops() {\n  return nothing;\n}\n"};
     Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().errorLine, 2);
     EXPECT_EQ(session.snapshot().errorFile, "user");
@@ -1444,7 +1474,7 @@ TEST(Session, SendsBlocksUsingCppCodeToUpload) {
     project.scripts[0].blocks.push_back(call);
     project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::Cpp, "void f() {}\n"};
     Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(std::make_shared<FakeFirmware>()),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_NE(session.snapshot().message.find("Upload"), std::string::npos);
 }
@@ -1528,7 +1558,7 @@ TEST(Session, LetsTheBluetoothModuleBlockUseItsPins) {
     on.fields = {{"PIN", "10"}, {"STATE", "HIGH"}};
     {
         Session session(withScript({block("hat", "events_when_program_starts"), module, on}), uno(), "COM1",
-                        s2a::Language::English, sharedOpener(firmware), [](std::string&) { return s2a::success(); });
+                        s2a::Language::English, sharedOpener(firmware), [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }));
     }
     const auto& received = firmware->received;

@@ -274,6 +274,10 @@ work". Update both languages in the same pull request.
   by `process::run` (a compile, a query) and makes `run` start no new one; their `Output` has `cancelled`
   set. A `Command` with `mustFinish` (arduino-cli upload, board package or library install, Rosetta
   install) is left to finish: a half-flashed board or a half-installed package would be broken.
+  A caller that must stop its own programs gives them a `process::Canceller` (`Command::canceller`):
+  `Canceller::cancel()` ends them the same way, and `run` then starts none of them, not even a
+  `mustFinish` one. Stop in Live mode uses it while the firmware is uploaded (`Session::stop`): the
+  compile ends at once, an upload already started finishes, and the session ends as Stopped.
   A connection to a board always has a time limit: a call that the system only offers as blocking (the
   Bluetooth `connect()` of Windows) runs through `network::detail::finishBefore`, which stops waiting at
   the deadline and lets its helper thread close the socket when the call returns.
