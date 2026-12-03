@@ -121,7 +121,12 @@ Environment mergedEnvironment(const std::map<std::string, std::string>& override
 /// their canceller: stopAllPrograms() and Canceller::cancel() end them from their own thread. A
 /// program leaves the map before run() reaps it, so its id is never reused here.
 std::mutex runningMutex;
-std::map<int, const Canceller*> runningIds; // guarded by runningMutex
+/// A program in runningIds: its canceller, and whether it was killed to stop it.
+struct RunningProgram {
+    const Canceller* canceller = nullptr;
+    bool killed = false;
+};
+std::map<int, RunningProgram> runningIds; // guarded by runningMutex
 bool stoppingAll = false;                    // guarded by runningMutex
 
 bool isStoppingAll() {
@@ -158,17 +163,23 @@ public:
             return false;
         }
         id_ = id;
-        runningIds.emplace(id, canceller_);
+        runningIds.emplace(id, RunningProgram{canceller_, false});
         return true;
     }
-    /// Removes the program; true when stopAllPrograms() or the canceller may have ended it.
+    /// Removes the program; true when stopAllPrograms() or the canceller killed it (a program
+    /// that failed on its own meanwhile is not reported as stopped).
     bool remove() {
         const std::lock_guard<std::mutex> lock(runningMutex);
-        if (id_ >= 0) {
-            runningIds.erase(id_);
-            id_ = -1;
+        if (id_ < 0) {
+            return killed_;
         }
-        return stopped();
+        const auto found = runningIds.find(id_);
+        if (found != runningIds.end()) {
+            killed_ = found->second.killed;
+            runningIds.erase(found);
+        }
+        id_ = -1;
+        return killed_;
     }
     RunningEntry(const RunningEntry&) = delete;
     RunningEntry& operator=(const RunningEntry&) = delete;
@@ -182,6 +193,7 @@ private:
 
     const Canceller* canceller_;
     int id_ = -1;
+    bool killed_ = false;
 };
 
 /// How often a program that closed its outputs is checked for stopAllPrograms().
@@ -192,17 +204,19 @@ constexpr std::chrono::milliseconds kStopCheckInterval{100};
 void stopAllPrograms() {
     const std::lock_guard<std::mutex> lock(runningMutex);
     stoppingAll = true;
-    for (const auto& entry : runningIds) {
-        killProgram(entry.first);
+    for (auto& [id, program] : runningIds) {
+        killProgram(id);
+        program.killed = true;
     }
 }
 
 void Canceller::cancel() {
     cancelled_ = true;
     const std::lock_guard<std::mutex> lock(runningMutex);
-    for (const auto& [id, canceller] : runningIds) {
-        if (canceller == this) {
+    for (auto& [id, program] : runningIds) {
+        if (program.canceller == this) {
             killProgram(id);
+            program.killed = true;
         }
     }
 }

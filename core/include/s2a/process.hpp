@@ -17,7 +17,9 @@ namespace s2a::process {
 [[nodiscard]] std::filesystem::path environmentPath(const char* name);
 
 /// Stops, from another thread, the programs run() started with it (Stop in Live mode while the
-/// firmware compiles, audit #181). Must outlive the run() calls that use it.
+/// firmware compiles, audit #181). Must outlive the run() calls that use it. One use only: once
+/// cancelled it stays so. Only the program itself is stopped: the compilers arduino-cli started
+/// end on their own a moment later.
 class Canceller {
 public:
     /// Ends the programs of this canceller that are still running (except those with `mustFinish`)
