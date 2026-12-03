@@ -16,5 +16,6 @@ file(WRITE "$ENV{DESTDIR}${s2a_folder}/install_manifest.txt" "${s2a_text}\n")
 # The installed script finds its manifest under DESTDIR when it runs, like the files it lists.
 set(S2A_UNINSTALL_MANIFEST "\$ENV{DESTDIR}${s2a_folder}/install_manifest.txt")
 set(S2A_UNINSTALL_PREFIX "${s2a_prefix}")
+set(S2A_UNINSTALLER_DIR "@S2A_UNINSTALLER_DIR@")
 message(STATUS "Installing: $ENV{DESTDIR}${s2a_folder}/uninstall.cmake")
 configure_file("@CMAKE_BINARY_DIR@/S2AUninstall.cmake.in" "$ENV{DESTDIR}${s2a_folder}/uninstall.cmake" @ONLY)

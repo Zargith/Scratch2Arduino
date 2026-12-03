@@ -13,6 +13,15 @@ if(NOT EXISTS "${manifest}")
 endif()
 
 file(STRINGS "${manifest}" installed_files)
+# The copy of this script and of the manifest written at install time (S2AInstallUninstaller.cmake.in):
+# the build folder's manifest does not list them. Missing for a .deb, .rpm or .dmg.
+foreach(copy IN ITEMS install_manifest.txt uninstall.cmake)
+    set(copy_path "@S2A_UNINSTALL_PREFIX@/@S2A_UNINSTALLER_DIR@/${copy}")
+    if(EXISTS "$ENV{DESTDIR}${copy_path}")
+        list(APPEND installed_files "${copy_path}")
+    endif()
+endforeach()
+list(REMOVE_DUPLICATES installed_files)
 set(folders "")
 foreach(installed_file IN LISTS installed_files)
     set(path "$ENV{DESTDIR}${installed_file}")
