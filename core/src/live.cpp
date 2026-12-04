@@ -1103,8 +1103,8 @@ double Interpreter::evaluate(const Block& block) {
     }
     if (type == "operators_random") {
         const auto [a, b] = both("FROM", "TO");
-        const long low = toLong(std::min(a, b));
-        const long high = toLong(std::max(a, b));
+        const long low = toLong(std::trunc(std::min(a, b))); // truncated, as (long) in the sketch
+        const long high = toLong(std::trunc(std::max(a, b)));
         return static_cast<double>(std::uniform_int_distribution<long>(low, high)(random_));
     }
     if (type == "operators_map") {

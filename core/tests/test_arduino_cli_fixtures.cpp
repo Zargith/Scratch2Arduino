@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -23,6 +24,7 @@ using namespace s2a::toolchain;
 
 std::string readFile(const fs::path& path) {
     std::ifstream file(path, std::ios::binary);
+    EXPECT_TRUE(file.good()) << "missing fixture " << path.u8string();
     std::ostringstream text;
     text << file.rdbuf();
     return text.str();
@@ -34,7 +36,7 @@ Output captured(const std::string& name) {
     Output output;
     output.out = readFile(dir / (name + ".out"));
     output.err = readFile(dir / (name + ".err"));
-    output.exitCode = std::stoi(readFile(dir / (name + ".code")));
+    output.exitCode = static_cast<int>(std::strtol(readFile(dir / (name + ".code")).c_str(), nullptr, 10));
     return output;
 }
 
@@ -50,14 +52,20 @@ const s2a::Board& uno() {
 
 Diagnosis compileDiagnosis(const std::string& name) {
     const auto outcome = replaying(name).compile("/home/eleve/Projets/sketch", uno(), "/build");
-    EXPECT_TRUE(outcome.ok());
+    if (!outcome.ok()) {
+        ADD_FAILURE() << name << ": " << outcome.error().detail;
+        return {};
+    }
     EXPECT_FALSE(outcome.value().success);
     return diagnoseCompile(outcome.value());
 }
 
 Diagnosis uploadDiagnosis(const std::string& name) {
     const auto outcome = replaying(name).upload("/home/eleve/Projets/sketch", uno(), "/build", "/dev/ttyACM0");
-    EXPECT_TRUE(outcome.ok());
+    if (!outcome.ok()) {
+        ADD_FAILURE() << name << ": " << outcome.error().detail;
+        return {};
+    }
     EXPECT_FALSE(outcome.value().success);
     return diagnoseUpload(outcome.value(), "/dev/ttyACM0");
 }
@@ -80,6 +88,7 @@ TEST(ArduinoCliFixtures, ATypoIsACompilerError) {
     EXPECT_EQ(diagnosis.problem, Problem::CompilerError);
     expectMessages(diagnosis);
     const auto outcome = replaying("compile-typo").compile("/s", uno(), "/build");
+    ASSERT_TRUE(outcome.ok());
     const auto messages = parseCompilerMessages(outcome.value().err);
     ASSERT_FALSE(messages.empty());
     EXPECT_EQ(messages.front().line, 1);

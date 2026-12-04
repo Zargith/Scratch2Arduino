@@ -70,9 +70,11 @@ private:
 // A sandbox without /dev/ptmx cannot run these tests: skipped, not failed.
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): GTEST_SKIP must run in the test body
 #define S2A_NEED_PTY(board)                                                                                            \
-    if ((board).port().empty()) {                                                                                      \
-        GTEST_SKIP() << "no pseudo-terminal on this machine";                                                         \
-    }
+    do {                                                                                                               \
+        if ((board).port().empty()) {                                                                                  \
+            GTEST_SKIP() << "no pseudo-terminal on this machine";                                                     \
+        }                                                                                                              \
+    } while (false)
 
 TEST(SerialPortPty, ReadsLinesCutAnywhere) {
     FakeBoardEnd board;
