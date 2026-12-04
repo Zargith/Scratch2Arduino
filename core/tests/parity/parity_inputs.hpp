@@ -14,7 +14,7 @@ inline bool digitalInput(int pin, long long ms) {
 /// Value of an analog input pin at `ms` (0 to 1023): steps of 250 ms, pins shifted. Steps, not a
 /// ramp: the two sides read at about the same time, not at the same microsecond.
 inline int analogInput(int pin, long long ms) {
-    return static_cast<int>((((ms + 125) / 250) * 97 + pin * 100) % 1024);
+    return static_cast<int>((((ms + 125) / 250) * 97 + static_cast<long long>(pin) * 100) % 1024);
 }
 
 /// Distance seen by an ultrasonic sensor at `ms` (cm): near (10) then far (50), 1.5 s each.

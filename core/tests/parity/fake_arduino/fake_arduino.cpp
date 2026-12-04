@@ -109,7 +109,7 @@ unsigned long micros() {
 // The echo is read at once: in Live the firmware measures it, which the interpreter does not wait for.
 unsigned long pulseIn(int /*pin*/, int /*state*/, unsigned long /*timeout*/) {
     advance(kReadUs);
-    return static_cast<unsigned long>(s2a::parity::distanceInput(nowMs()) * 58);
+    return static_cast<unsigned long>(s2a::parity::distanceInput(nowMs())) * 58UL;
 }
 
 void tone(int pin, unsigned int frequency, unsigned long duration) {
@@ -144,7 +144,13 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "usage: %s <milliseconds>\n", argv[0]);
         return 2;
     }
-    limitUs = std::atoll(argv[1]) * 1000;
+    char* end = nullptr;
+    const long long ms = std::strtoll(argv[1], &end, 10);
+    if (end == argv[1] || *end != '\0' || ms <= 0 || ms > 24LL * 3600 * 1000) {
+        std::fprintf(stderr, "%s: not a number of milliseconds\n", argv[1]);
+        return 2;
+    }
+    limitUs = ms * 1000;
     setup();
     for (;;) {
         loop();

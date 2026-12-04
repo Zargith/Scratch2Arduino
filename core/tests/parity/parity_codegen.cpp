@@ -2,10 +2,11 @@
 #include "s2a/codegen.hpp"
 #include "s2a/project.hpp"
 
+#include <exception>
 #include <fstream>
 #include <iostream>
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv) try {
     if (argc != 3) {
         std::cerr << "usage: " << argv[0] << " <project.json> <out.cpp>\n";
         return 2;
@@ -18,4 +19,7 @@ int main(int argc, char** argv) {
     std::ofstream out(argv[2], std::ios::binary);
     out << "#include \"Arduino.h\"\n" << s2a::codegen::generate(project.value()).source;
     return out ? 0 : 1;
+} catch (const std::exception& error) {
+    std::cerr << error.what() << "\n";
+    return 1;
 }

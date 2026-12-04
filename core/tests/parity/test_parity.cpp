@@ -44,6 +44,13 @@ void add(Trace& trace, long long ms, const std::string& channel, const std::stri
     changes.push_back({ms, value});
 }
 
+/// A buzzer stop is written when the tone starts, at its future time: later changes come before it.
+void sortByTime(Trace& trace) {
+    for (auto& [channel, changes] : trace) {
+        std::stable_sort(changes.begin(), changes.end(), [](const Change& a, const Change& b) { return a.ms < b.ms; });
+    }
+}
+
 /// The board as the Live interpreter drives it, with the inputs of parity_inputs.hpp.
 struct RecordingPins final : s2a::live::Pins {
     Trace trace;
@@ -94,6 +101,7 @@ Trace liveTrace(const s2a::project::Project& project) {
             add(pins.trace, ms, "serial", line, true);
         }
     }
+    sortByTime(pins.trace);
     return pins.trace;
 }
 
@@ -122,9 +130,7 @@ Trace sketchTrace(const std::string& example) {
         }
         add(trace, ms, channel, value, channel == "serial");
     }
-    for (auto& [channel, changes] : trace) {
-        std::stable_sort(changes.begin(), changes.end(), [](const Change& a, const Change& b) { return a.ms < b.ms; });
-    }
+    sortByTime(trace);
     return trace;
 }
 
@@ -163,7 +169,9 @@ void expectSame(const std::string& example, const std::set<std::string>& ignored
         };
         const auto a = compared(live);
         const auto b = compared(sketch);
-        const auto where = example + " " + channel + "\n  live:  " + describe(a) + "\n  sketch:" + describe(b);
+        std::string where = example;
+        where.append(" ").append(channel).append("\n  live:  ").append(describe(a));
+        where.append("\n  sketch:").append(describe(b));
         ASSERT_EQ(a.size(), b.size()) << where;
         for (std::size_t i = 0; i < a.size(); ++i) {
             EXPECT_EQ(a[i].value, b[i].value) << where;
