@@ -579,7 +579,7 @@
                       "id": "mstop",
                       "type": "motors_dc_stop",
                       "fields": {
-                        "EN_PIN": "11",
+                        "EN_PIN": "10",
                         "IN1_PIN": "12",
                         "IN2_PIN": "13"
                       }
@@ -597,7 +597,7 @@
                       "id": "mrun",
                       "type": "motors_dc_run",
                       "fields": {
-                        "EN_PIN": "11",
+                        "EN_PIN": "10",
                         "IN1_PIN": "12",
                         "IN2_PIN": "13",
                         "DIRECTION": "FORWARD"
