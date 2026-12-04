@@ -306,7 +306,7 @@ export function App() {
 	);
 	const liveMode = useLiveSession({
 		editor,
-		currentProject: () => currentProject(),
+		currentProject,
 		t,
 		fail,
 		inform: (message) => setStatus({ kind: "info", message }),
