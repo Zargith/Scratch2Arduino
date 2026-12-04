@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <type_traits>
 
 using byte = std::uint8_t;
 using boolean = bool;
@@ -41,8 +42,9 @@ long random(long high);
 long random(long low, long high);
 void randomSeed(unsigned long seed);
 
-template <typename A, typename B> auto min(A a, B b) -> decltype(a < b ? a : b) { return a < b ? a : b; }
-template <typename A, typename B> auto max(A a, B b) -> decltype(a > b ? a : b) { return a > b ? a : b; }
+// By value: decltype(a < b ? a : b) would be a reference to a parameter, dangling once returned.
+template <typename A, typename B> std::common_type_t<A, B> min(A a, B b) { return a < b ? a : b; }
+template <typename A, typename B> std::common_type_t<A, B> max(A a, B b) { return a > b ? a : b; }
 template <typename T, typename L, typename H> T constrain(T value, L low, H high) {
     return value < low ? static_cast<T>(low) : (value > high ? static_cast<T>(high) : value);
 }
