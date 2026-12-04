@@ -4,6 +4,8 @@
 #include "s2a/project.hpp"
 #include "s2a/validator.hpp"
 
+#include "all_blocks_for_board.hpp"
+
 #include <filesystem>
 #include <algorithm>
 #include <fstream>
@@ -17,6 +19,8 @@
 
 namespace fs = std::filesystem;
 using namespace s2a::project;
+using s2a::test::allBlocksFor;
+using s2a::test::Part;
 
 namespace {
 
@@ -131,73 +135,12 @@ TEST(OldProjects, AnOldArchiveStillOpens) {
     EXPECT_EQ(fromZip.value().name, "Tous les blocs");
 }
 
-/// The Pico has no A0 to A5: the LED matrix goes on GP20 / GP21 / GP22, the other pins on its three
-/// analog inputs.
-void renamePicoPins(Block& block) {
-    static const std::map<std::string, std::map<std::string, std::string>> matrix = {
-        {"DIN_PIN", {{"A4", "GP20"}}}, {"CLK_PIN", {{"A5", "GP21"}}}, {"CS_PIN", {{"A3", "GP22"}}}};
-    static const std::map<std::string, std::string> analog = {
-        {"A0", "GP26"}, {"A1", "GP27"}, {"A2", "GP28"}, {"A3", "GP28"}};
-    for (auto& [field, value] : block.fields) {
-        const auto special = matrix.find(field);
-        const bool isPin = field.size() >= 3 && field.compare(field.size() - 3, 3, "PIN") == 0;
-        const auto& renames = special != matrix.end() ? special->second : analog;
-        const auto renamed = renames.find(value);
-        if ((special != matrix.end() || isPin) && renamed != renames.end()) {
-            value = renamed->second;
-        }
-    }
-    for (auto& [name, input] : block.inputs) {
-        if (input.block) {
-            renamePicoPins(*input.block);
-        }
-    }
-    for (auto& [name, stack] : block.statements) {
-        for (Block& child : stack) {
-            renamePicoPins(child);
-        }
-    }
-}
-
-enum class Part { Main, Phone };
-
-/// One part of all-blocks as CI compiles it for a board (tools/ci/all-blocks-for-board.py, same rules):
-/// Main is every script but the one with the phone blocks, Phone that script alone (too big for the
-/// Leonardo in one sketch); the Pico gets its own pin names.
-Project allBlocksFor(const Project& allBlocks, const s2a::Board& board, Part part) {
-    Project adapted = allBlocks;
-    adapted.boardId = board.id;
-    const auto usesPhone = [](const Script& script) {
-        bool found = false;
-        for (const Block& top : script.blocks) {
-            forEachBlock(top, [&](const Block& block) { found = found || block.type.rfind("phone_", 0) == 0; });
-        }
-        return found;
-    };
-    const bool keepPhone = part == Part::Phone;
-    adapted.scripts.erase(std::remove_if(adapted.scripts.begin(), adapted.scripts.end(),
-                                         [&](const Script& script) { return usesPhone(script) != keepPhone; }),
-                          adapted.scripts.end());
-    if (keepPhone) {
-        adapted.variables.clear();
-        adapted.functions.clear();
-    }
-    if (board.id.rfind("pico", 0) == 0) {
-        for (Script& script : adapted.scripts) {
-            for (Block& top : script.blocks) {
-                renamePicoPins(top);
-            }
-        }
-    }
-    return adapted;
-}
-
 // The Uno compiles every example, the other Arduino boards compile all-blocks (.github/workflows/ci.yml):
 // the compile there does not validate, so a block a board cannot take shows here first (audit #200).
 TEST(Examples, AllBlocksIsValidOnEveryBoardCompiledInCi) {
     const auto allBlocks = load(fs::path(S2A_EXAMPLES_DIR) / "all-blocks" / "project.json");
     ASSERT_TRUE(allBlocks.ok());
-    for (const char* id : {"uno", "leonardo", "micro", "nano_every", "uno_r4_minima", "uno_r4_wifi", "pico", "pico_w"}) {
+    for (const char* id : {"uno", "leonardo", "micro", "nano_every", "uno_r4_minima", "uno_r4_wifi", "pico", "pico_w", "esp32", "esp8266"}) {
         const s2a::Board* board = s2a::BoardDatabase::builtin().find(id);
         ASSERT_NE(board, nullptr) << id;
         // The phone part is compiled only on the boards that take the HC-05 / HC-06 module.

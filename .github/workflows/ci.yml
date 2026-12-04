@@ -131,9 +131,20 @@ jobs:
             for project in $(grep -l '"board": "esp32"' examples/projects/*/project.json); do
               "$cli" compile "$project" --board esp32 --lang en --verbose
             done
+            # all-blocks with the pins of the board (tools/ci/all-blocks-for-board.py).
+            all_blocks() {
+              for part in main phone; do
+                mkdir -p "$RUNNER_TEMP/all-blocks-$part-$1"
+                project="$RUNNER_TEMP/all-blocks-$part-$1/project.json"
+                python3 -I tools/ci/all-blocks-for-board.py "$1" "$part" examples/projects/all-blocks/project.json "$project"
+                if [ -f "$project" ]; then compile "$project" --board "$1"; fi
+              done
+            }
+            all_blocks esp32
             "$cli" setup --board esp8266
             "$cli" compile examples/sketches/blink --board esp8266 --lang en --verbose
             "$cli" compile firmware/s2a_live --board esp8266 --lang en --verbose
+            all_blocks esp8266
             # The boards added in 1.3.0: Blink, the Live firmware and the example that uses every block.
             for board in leonardo micro nano_every uno_r4_minima uno_r4_wifi pico pico_w; do
               "$cli" setup --board "$board"
@@ -141,12 +152,7 @@ jobs:
               compile firmware/s2a_live --board "$board"
               # all-blocks adapted to the board, in two parts (too big for the Leonardo in one): see
               # tools/ci/all-blocks-for-board.py and AllBlocksIsValidOnEveryBoardCompiledInCi (test_examples.cpp).
-              for part in main phone; do
-                mkdir -p "$RUNNER_TEMP/all-blocks-$part-$board"
-                project="$RUNNER_TEMP/all-blocks-$part-$board/project.json"
-                python3 -I tools/ci/all-blocks-for-board.py "$board" "$part" examples/projects/all-blocks/project.json "$project"
-                if [ -f "$project" ]; then compile "$project" --board "$board"; fi
-              done
+              all_blocks "$board"
             done
             # Optional board packages: listed with their size, removed with their archives.
             "$cli" board list --lang en

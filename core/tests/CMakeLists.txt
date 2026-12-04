@@ -14,6 +14,7 @@ add_executable(s2a_core_tests
     test_simulator.cpp
     test_network.cpp
     test_wiring.cpp
+    test_wiring_layout.cpp
     test_process.cpp
     test_project.cpp
     test_resources.cpp
