@@ -1669,6 +1669,43 @@ TEST(Interpreter, ClampsHugeNumbersOfTheBlocks) {
     EXPECT_NE(std::find(log.begin(), log.end(), "F4,5=-2000000000"), log.end()) << ::testing::PrintToString(log);
 }
 
+// Infinity minus infinity is not a number: a servo, a repeat and a random fed with it stay
+// within bounds (audit #200).
+TEST(Interpreter, SurvivesNotANumber) {
+    const auto product = [] {
+        Block times = block("", "operators_multiply");
+        times.inputs["NUM1"].value = "1e300";
+        times.inputs["NUM2"].value = "1e300";
+        return times;
+    };
+    const auto notANumber = [&](const char* id) {
+        Block difference = block(id, "operators_subtract");
+        difference.inputs["NUM1"].block = product();
+        difference.inputs["NUM2"].block = product();
+        return difference;
+    };
+    Block servo = block("sv", "motors_servo_write");
+    servo.fields = {{"PIN", "9"}};
+    servo.inputs["ANGLE"].block = notANumber("nan1");
+    Block repeat = block("rp", "control_repeat");
+    repeat.inputs["TIMES"].block = notANumber("nan2");
+    Block random = block("rn", "operators_random");
+    random.inputs["FROM"].block = notANumber("nan3");
+    random.inputs["TO"].value = "3";
+    Block servo2 = block("sv2", "motors_servo_write");
+    servo2.fields = {{"PIN", "10"}};
+    servo2.inputs["ANGLE"].block = random;
+    FakePins pins;
+    Interpreter interpreter(withScript({block("hat", "events_when_program_starts"), servo, repeat, servo2}),
+                            BlockCatalog::builtin(), uno(), pins);
+    for (int i = 0; i < 20 && !interpreter.finished(); ++i) {
+        interpreter.step(milliseconds(10 * i));
+    }
+    EXPECT_TRUE(interpreter.finished());
+    const auto log = pins.take();
+    EXPECT_NE(std::find(log.begin(), log.end(), "S9=0"), log.end()) << ::testing::PrintToString(log);
+}
+
 /// The firmware until the cable is pulled out: then the port fails, as a real one does.
 struct UnpluggableFirmware final : s2a::serial::LineTransport {
     std::shared_ptr<FakeFirmware> firmware;

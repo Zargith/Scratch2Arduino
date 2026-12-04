@@ -97,6 +97,10 @@ Failures that only happen with a board are tested without one: `core/tests/test_
 (garbled lines, a board that stops answering, one unplugged in the middle of a session), and
 `core/tests/test_serial_pty.cpp` runs the real serial port code against a pseudo-terminal pair on Linux
 and macOS (lines cut anywhere, an unplugged board, a path that is not a serial port).
+`core/tests/test_arduino_cli_fixtures.cpp` replays real outputs of the pinned arduino-cli
+(`core/tests/data/arduino-cli-1.5.1/`: compile error, missing library or core, sketch too big, missing
+port, port without permission) through the diagnosis to the fr / en message: capture them again when
+arduino-cli is updated (the README of that folder says how).
 
 Frontend tests run in jsdom. `frontend/src/test/setup.ts` fills what jsdom lacks; `frontend/src/test/app.tsx`
 mounts the whole editor against a fake host (`defaultHost()`, `installHost()`, `mountApp()`) and waits on

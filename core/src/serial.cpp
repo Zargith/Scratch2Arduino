@@ -291,7 +291,11 @@ Result<std::optional<std::string>> SerialPort::readLine(std::chrono::millisecond
         const ssize_t received = ::read(handle_->fd, chunk.data(), chunk.size());
         if (received > 0) {
             buffer_.append(std::string_view(chunk.data(), static_cast<std::size_t>(received)));
-        } else if (received < 0 && errno != EAGAIN && errno != EINTR) {
+        } else if (received == 0) {
+            // Ready but nothing to read: the other end hung up (macOS reports an unplugged
+            // device this way rather than with POLLHUP).
+            return portError(handle_->name, "the board was unplugged");
+        } else if (errno != EAGAIN && errno != EINTR) {
             return portError(handle_->name, std::strerror(errno)); // NOLINT(concurrency-mt-unsafe)
         }
     }

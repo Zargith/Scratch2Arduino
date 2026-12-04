@@ -1,0 +1,7 @@
+{
+  "error": "Failed uploading: uploading error: exit status 1",
+  "output": {
+    "stdout": "",
+    "stderr": "OS error: cannot open port /dev/ttyACM0: Permission denied\nError: unable to open port /dev/ttyACM0 for programmer arduino\n"
+  }
+}

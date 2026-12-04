@@ -17,9 +17,9 @@
 #include <array>
 #include <cctype>
 #include <cmath>
-#include <limits>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <locale>
 #include <sstream>
 #include <map>
@@ -1103,8 +1103,8 @@ double Interpreter::evaluate(const Block& block) {
     }
     if (type == "operators_random") {
         const auto [a, b] = both("FROM", "TO");
-        const auto low = static_cast<long>(std::min(a, b));
-        const auto high = static_cast<long>(std::max(a, b));
+        const long low = toLong(std::min(a, b));
+        const long high = toLong(std::max(a, b));
         return static_cast<double>(std::uniform_int_distribution<long>(low, high)(random_));
     }
     if (type == "operators_map") {
@@ -1328,7 +1328,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
         } else if (type == "pins_analog_write") {
             const double value = number(block, "VALUE");
             if (const int number = pin(block, "PIN", PinMode::Output); number >= 0) {
-                pins_.analogWrite(number, static_cast<int>(std::clamp(value, 0.0, 255.0)));
+                pins_.analogWrite(number, toInt(value, 0, 255));
             }
         } else if (type == "control_wait") {
             const double seconds = number(block, "SECONDS");
@@ -1339,7 +1339,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             if (type == "lights_rgb_mix") {
                 const char* const names[] = {"RED", "GREEN", "BLUE"};
                 for (std::size_t i = 0; i < levels.size(); ++i) {
-                    levels[i] = static_cast<int>(std::clamp(number(block, names[i]), 0.0, 255.0));
+                    levels[i] = toInt(number(block, names[i]), 0, 255);
                 }
             }
             const char* const pins[] = {"RED_PIN", "GREEN_PIN", "BLUE_PIN"};
@@ -1353,8 +1353,8 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             const double seconds = type == "sound_play_tone" ? std::max(0.0, number(block, "SECONDS")) : 0;
             if (const int number = pinNumber(block, "PIN"); number >= 0) {
                 modes_.erase(number); // tone() sets the pin, the firmware lets it go when the sound ends
-                const int hertz = frequency < 31 ? 0 : static_cast<int>(std::min(frequency, 65535.0));
-                const auto duration = static_cast<int>(std::min(seconds * 1000, 3600000.0));
+                const int hertz = frequency < 31 ? 0 : toInt(frequency, 0, 65535);
+                const int duration = toInt(seconds * 1000, 0, 3600000);
                 if (type == "sound_play_tone" && duration == 0) {
                     pins_.tone(number, 0, 0);
                 } else {
@@ -1393,7 +1393,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
         } else if (type == "display_oled_clear") {
             pins_.oledLine(0, {});
         } else if (type == "lights_neopixel_fill" || type == "lights_neopixel_set") {
-            const auto count = static_cast<int>(std::clamp(number(block, "COUNT"), 1.0, 100.0));
+            const auto count = toInt(number(block, "COUNT"), 1, 100);
             const int index = type == "lights_neopixel_set" ? toInt(number(block, "INDEX")) : 0;
             if (const int number = pinNumber(block, "PIN"); number >= 0) {
                 modes_.erase(number);
@@ -1430,7 +1430,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             const double angle = number(block, "ANGLE");
             if (const int number = pinNumber(block, "PIN"); number >= 0) {
                 modes_.erase(number); // the servo owns the pin now
-                pins_.servoWrite(number, static_cast<int>(std::clamp(angle, 0.0, 180.0)));
+                pins_.servoWrite(number, toInt(angle, 0, 180));
             }
         } else if (type == "motors_dc_run" || type == "motors_dc_stop") {
             const bool run = type == "motors_dc_run";
@@ -1442,7 +1442,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             if (en >= 0 && in1 >= 0 && in2 >= 0) {
                 pins_.digitalWrite(in1, run && !backward);
                 pins_.digitalWrite(in2, run && backward);
-                pins_.analogWrite(en, static_cast<int>(speed * 2.55));
+                pins_.analogWrite(en, toInt(speed * 2.55, 0, 255));
             }
         } else if (type == "display_digits_show" || type == "display_digits_clear") {
             const int clk = pinNumber(block, "CLK_PIN");
@@ -1468,7 +1468,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             if (wired) {
                 const double degrees = number(block, "DEGREES");
                 const long steps = toLong(degrees * static_cast<double>(kStepsPerTurn) / 360.0);
-                pins_.stepper(coils, steps, toInt(std::round(number(block, "RPM"))));
+                pins_.stepper(coils, steps, toInt(std::round(number(block, "RPM")))); // round, as the sketch does
             }
         } else if (type == "control_wait_until") {
             if (!condition(block, "CONDITION")) {
@@ -1476,7 +1476,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
                 return;
             }
         } else if (type == "control_repeat") {
-            const auto turns = static_cast<long>(number(block, "TIMES"));
+            const long turns = toLong(std::trunc(number(block, "TIMES")));
             if (turns > 0) {
                 enter("SUBSTACK", turns, true);
             }

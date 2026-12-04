@@ -7,8 +7,11 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <chrono>
 #include <cstdlib>
 #include <fcntl.h>
+#include <optional>
 #include <poll.h>
 #include <string>
 #include <unistd.h>
@@ -21,7 +24,7 @@ using std::chrono::milliseconds;
 class FakeBoardEnd {
 public:
     FakeBoardEnd() {
-        fd_ = posix_openpt(O_RDWR | O_NOCTTY);
+        fd_ = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
         if (fd_ >= 0 && grantpt(fd_) == 0 && unlockpt(fd_) == 0) {
             if (const char* name = ptsname(fd_)) { // NOLINT(concurrency-mt-unsafe): one thread here
                 port_ = name;
@@ -42,10 +45,10 @@ public:
         for (int tries = 0; tries < 100 && data.find('\n') == std::string::npos; ++tries) {
             pollfd ready{fd_, POLLIN, 0};
             if (::poll(&ready, 1, 10) > 0) {
-                char chunk[256];
-                const ssize_t count = ::read(fd_, chunk, sizeof chunk);
+                std::array<char, 256> chunk{};
+                const ssize_t count = ::read(fd_, chunk.data(), chunk.size());
                 if (count > 0) {
-                    data.append(chunk, static_cast<std::size_t>(count));
+                    data.append(chunk.data(), static_cast<std::size_t>(count));
                 }
             }
         }
@@ -64,9 +67,16 @@ private:
     std::string port_;
 };
 
+// A sandbox without /dev/ptmx cannot run these tests: skipped, not failed.
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): GTEST_SKIP must run in the test body
+#define S2A_NEED_PTY(board)                                                                                            \
+    if ((board).port().empty()) {                                                                                      \
+        GTEST_SKIP() << "no pseudo-terminal on this machine";                                                         \
+    }
+
 TEST(SerialPortPty, ReadsLinesCutAnywhere) {
     FakeBoardEnd board;
-    ASSERT_FALSE(board.port().empty());
+    S2A_NEED_PTY(board);
     auto port = s2a::serial::SerialPort::open(board.port(), 115200);
     ASSERT_TRUE(port.ok()) << port.error().detail;
     board.print("S2A li");
@@ -80,6 +90,7 @@ TEST(SerialPortPty, ReadsLinesCutAnywhere) {
 
 TEST(SerialPortPty, SendsLinesEndedByANewline) {
     FakeBoardEnd board;
+    S2A_NEED_PTY(board);
     auto port = s2a::serial::SerialPort::open(board.port(), 115200);
     ASSERT_TRUE(port.ok()) << port.error().detail;
     ASSERT_TRUE(port.value()->writeLine("D 13 1").ok());
@@ -88,6 +99,7 @@ TEST(SerialPortPty, SendsLinesEndedByANewline) {
 
 TEST(SerialPortPty, ReportsAnUnpluggedBoard) {
     FakeBoardEnd board;
+    S2A_NEED_PTY(board);
     auto port = s2a::serial::SerialPort::open(board.port(), 115200);
     ASSERT_TRUE(port.ok()) << port.error().detail;
     board.unplug();
@@ -105,6 +117,7 @@ TEST(SerialPortPty, RefusesWhatIsNotASerialPort) {
     ASSERT_FALSE(notSerial.ok());
     EXPECT_EQ(notSerial.error().code, s2a::ErrorCode::PortFailed);
     FakeBoardEnd board;
+    S2A_NEED_PTY(board);
     EXPECT_FALSE(s2a::serial::SerialPort::open(board.port(), 12345).ok()); // not a standard speed
 }
 
