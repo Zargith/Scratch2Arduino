@@ -9,7 +9,10 @@
 #   3. frontend/dist already in the source tree (the Windows installer ships it prebuilt);
 #   4. otherwise the prebuilt archive published with the release of this version is downloaded,
 #      so building from source does not require Node.js. It is checked against S2A_FRONTEND_SHA256,
-#      or else against the SHA256SUMS.txt published with the same release (audit #176).
+#      or else against the SHA256SUMS.txt published with the same release (audit #176). That list
+#      catches a damaged or swapped download, not a release replaced as a whole: for that, check the
+#      release's attestations (gh attestation verify) or take the hash from a channel you trust.
+#      S2A_FRONTEND_SHA256 stays in the cache: clear it when the version changes.
 include_guard(GLOBAL)
 
 set(S2A_FRONTEND_DIST "" CACHE PATH "Prebuilt frontend folder (with index.html); empty = build it or download it")
@@ -35,27 +38,36 @@ endfunction()
 function(_s2a_frontend_expected_hash out)
     if(S2A_FRONTEND_SHA256)
         string(TOLOWER "${S2A_FRONTEND_SHA256}" hash)
+        set(reason "S2A_FRONTEND_SHA256 is not a SHA-256 (64 hexadecimal digits)")
     else()
-        get_filename_component(release_url "${S2A_FRONTEND_URL}" DIRECTORY)
-        get_filename_component(archive_name "${S2A_FRONTEND_URL}" NAME)
-        string(REPLACE "." "\\." archive_pattern "${archive_name}")
+        # Cut at the last "/" as text: get_filename_component would turn "https://" into "https:/".
+        string(REGEX REPLACE "/[^/]*$" "" release_url "${S2A_FRONTEND_URL}")
+        string(REGEX REPLACE "^.*/" "" archive_name "${S2A_FRONTEND_URL}")
         set(sums "${CMAKE_BINARY_DIR}/frontend-SHA256SUMS.txt")
-        file(DOWNLOAD "${release_url}/SHA256SUMS.txt" "${sums}" STATUS status TLS_VERIFY ON)
+        file(DOWNLOAD "${release_url}/SHA256SUMS.txt" "${sums}" STATUS status TLS_VERIFY ON
+             INACTIVITY_TIMEOUT 60 TIMEOUT 600)
         list(GET status 0 code)
+        list(GET status 1 reason)
         set(hash "")
         if(code EQUAL 0)
-            file(STRINGS "${sums}" lines REGEX " \\*?${archive_pattern}$")
-            if(lines)
-                list(GET lines 0 line)
-                string(REGEX MATCH "^[0-9a-fA-F]+" hash "${line}")
-                string(TOLOWER "${hash}" hash)
-            endif()
+            set(reason "${archive_name} is not listed in ${release_url}/SHA256SUMS.txt")
+            # "<hash>  <name>" or "<hash> *<name>" (sha256sum); the name is compared as text, not as a pattern.
+            file(STRINGS "${sums}" lines)
+            foreach(line IN LISTS lines)
+                string(REGEX REPLACE "\r$" "" line "${line}")
+                if(line MATCHES "^([0-9a-fA-F]+) [ *](.+)$" AND CMAKE_MATCH_2 STREQUAL archive_name)
+                    string(TOLOWER "${CMAKE_MATCH_1}" hash)
+                    break()
+                endif()
+            endforeach()
+        else()
+            set(reason "${release_url}/SHA256SUMS.txt: ${reason}")
         endif()
         file(REMOVE "${sums}")
     endif()
     string(LENGTH "${hash}" length)
     if(NOT length EQUAL 64 OR NOT hash MATCHES "^[0-9a-f]+$")
-        _s2a_frontend_fail("no SHA-256 for ${S2A_FRONTEND_URL} (SHA256SUMS.txt of the release, or -DS2A_FRONTEND_SHA256=<hash>)")
+        _s2a_frontend_fail("no valid SHA-256 for the archive (${reason}); or give it with -DS2A_FRONTEND_SHA256=<hash>")
     endif()
     set(${out} "${hash}" PARENT_SCOPE)
 endfunction()
@@ -107,6 +119,7 @@ else()
         if(NOT EXISTS "${_s2a_frontend_output}/index.html")
             _s2a_frontend_expected_hash(_s2a_hash)
             file(DOWNLOAD "${S2A_FRONTEND_URL}" "${_s2a_archive}" STATUS _s2a_status TLS_VERIFY ON
+                 INACTIVITY_TIMEOUT 60 TIMEOUT 600
                  EXPECTED_HASH "SHA256=${_s2a_hash}")
             list(GET _s2a_status 0 _s2a_code)
             if(NOT _s2a_code EQUAL 0)
