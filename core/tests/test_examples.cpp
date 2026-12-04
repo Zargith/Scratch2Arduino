@@ -159,21 +159,28 @@ void renamePicoPins(Block& block) {
     }
 }
 
-/// all-blocks as CI compiles it for a board (tools/ci/all-blocks-for-board.py, same rules): without
-/// "bluetoothModule" the script with the phone blocks is left out, and the Pico gets its own pin names.
-Project allBlocksFor(const Project& allBlocks, const s2a::Board& board) {
+enum class Part { Main, Phone };
+
+/// One part of all-blocks as CI compiles it for a board (tools/ci/all-blocks-for-board.py, same rules):
+/// Main is every script but the one with the phone blocks, Phone that script alone (too big for the
+/// Leonardo in one sketch); the Pico gets its own pin names.
+Project allBlocksFor(const Project& allBlocks, const s2a::Board& board, Part part) {
     Project adapted = allBlocks;
     adapted.boardId = board.id;
-    if (!board.bluetoothModule) {
-        const auto usesPhone = [](const Script& script) {
-            bool found = false;
-            for (const Block& top : script.blocks) {
-                forEachBlock(top, [&](const Block& block) { found = found || block.type.rfind("phone_", 0) == 0; });
-            }
-            return found;
-        };
-        adapted.scripts.erase(std::remove_if(adapted.scripts.begin(), adapted.scripts.end(), usesPhone),
-                              adapted.scripts.end());
+    const auto usesPhone = [](const Script& script) {
+        bool found = false;
+        for (const Block& top : script.blocks) {
+            forEachBlock(top, [&](const Block& block) { found = found || block.type.rfind("phone_", 0) == 0; });
+        }
+        return found;
+    };
+    const bool keepPhone = part == Part::Phone;
+    adapted.scripts.erase(std::remove_if(adapted.scripts.begin(), adapted.scripts.end(),
+                                         [&](const Script& script) { return usesPhone(script) != keepPhone; }),
+                          adapted.scripts.end());
+    if (keepPhone) {
+        adapted.variables.clear();
+        adapted.functions.clear();
     }
     if (board.id.rfind("pico", 0) == 0) {
         for (Script& script : adapted.scripts) {
@@ -193,11 +200,18 @@ TEST(Examples, AllBlocksIsValidOnEveryBoardCompiledInCi) {
     for (const char* id : {"uno", "leonardo", "micro", "nano_every", "uno_r4_minima", "uno_r4_wifi", "pico", "pico_w"}) {
         const s2a::Board* board = s2a::BoardDatabase::builtin().find(id);
         ASSERT_NE(board, nullptr) << id;
-        const Project project = allBlocksFor(allBlocks.value(), *board);
-        for (const auto& issue : s2a::validation::validate(project, s2a::BlockCatalog::builtin(), board,
-                                                           s2a::Language::English)) {
-            EXPECT_NE(issue.severity, s2a::validation::Severity::Error)
-                << id << ": " << s2a::validation::describe(issue, s2a::Language::English);
+        // The phone part is compiled only on the boards that take the HC-05 / HC-06 module.
+        for (const Part part : {Part::Main, Part::Phone}) {
+            if (part == Part::Phone && !board->bluetoothModule) {
+                continue;
+            }
+            const Project project = allBlocksFor(allBlocks.value(), *board, part);
+            EXPECT_FALSE(project.scripts.empty()) << id;
+            for (const auto& issue : s2a::validation::validate(project, s2a::BlockCatalog::builtin(), board,
+                                                               s2a::Language::English)) {
+                EXPECT_NE(issue.severity, s2a::validation::Severity::Error)
+                    << id << ": " << s2a::validation::describe(issue, s2a::Language::English);
+            }
         }
     }
 }

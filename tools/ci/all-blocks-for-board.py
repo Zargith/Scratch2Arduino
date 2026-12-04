@@ -1,10 +1,12 @@
 """Writes examples/projects/all-blocks adapted to one board, for the CI compile of every block.
 
-Usage: python3 -I tools/ci/all-blocks-for-board.py <board id> <all-blocks project.json> <output project.json>
+Usage: python3 -I tools/ci/all-blocks-for-board.py <board id> <main|phone> <all-blocks project.json> <output project.json>
 
-Same rules as AllBlocksIsValidOnEveryBoardCompiledInCi (core/tests/test_examples.cpp):
-- a board without "bluetoothModule" (resources/boards/<id>.json) cannot take the HC-05 / HC-06
-  module: the script holding the phone blocks is left out;
+all-blocks no longer fits in the 28 KB of the Leonardo and the Micro in one sketch: it is compiled in two
+parts, "main" (every script but the one with the phone blocks) and "phone" (that script alone, only for
+the boards that take the HC-05 / HC-06 module: "bluetoothModule" in resources/boards/<id>.json; for
+the others nothing is written). Same rules as AllBlocksIsValidOnEveryBoardCompiledInCi
+(core/tests/test_examples.cpp). Also:
 - the Pico has no A0 to A5: the LED matrix goes on GP20 / GP21 / GP22, the other pins on its three
   analog inputs (A0 GP26, A1 GP27, A2 and A3 GP28).
 """
@@ -30,12 +32,18 @@ def uses_phone(script):
     return any(b["type"].startswith("phone_") for top in script["blocks"] for b in blocks_of(top))
 
 
-def main(board_id, source, output):
+def main(board_id, part, source, output):
+    if part not in ("main", "phone"):
+        sys.exit(__doc__)
     root = Path(__file__).resolve().parents[2]
     board = json.loads((root / "resources" / "boards" / f"{board_id}.json").read_text(encoding="utf-8"))
     project = json.loads(Path(source).read_text(encoding="utf-8"))
-    if not board.get("bluetoothModule", False):
-        project["scripts"] = [s for s in project["scripts"] if not uses_phone(s)]
+    if part == "phone" and not board.get("bluetoothModule", False):
+        return
+    keep_phone = part == "phone"
+    project["scripts"] = [s for s in project["scripts"] if uses_phone(s) == keep_phone]
+    if keep_phone:
+        project["variables"], project["functions"] = [], []
     if board_id.startswith("pico"):
         for script in project["scripts"]:
             for top in script["blocks"]:
@@ -48,6 +56,6 @@ def main(board_id, source, output):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
     main(*sys.argv[1:])
