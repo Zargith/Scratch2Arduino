@@ -264,7 +264,14 @@ work". Update both languages in the same pull request.
   an unexpected answer" with the function's name, instead of breaking the editor further on.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
-  in a new temporary folder before Windows runs it as administrator.
+  in a new temporary folder before Windows runs it as administrator. A source build without Node.js
+  checks the prebuilt frontend archive against the same list (or `-DS2A_FRONTEND_SHA256=<hash>`,
+  `cmake/S2AFrontend.cmake`), and the release files carry a build provenance attestation
+  (`gh attestation verify <file> -R Zargith/Scratch2Arduino`).
+- **Every downloaded dependency is pinned**: FetchContent archives have a `URL_HASH`, actions are pinned by
+  commit SHA (Dependabot updates them), Inno Setup by version, and every board package of
+  `resources/board-packages.json` has a `version`, the shipped Arduino AVR core included (the seed installs
+  exactly that one).
 - **Accessible to every child**: the page language follows the chosen one (`<html lang>`), a state is never
   told by colour only (the status message has an icon and a title word, Problem, Done or Info; the LEDs of the
   virtual board say "on" or "off" in their name and have an outline when off), text that keeps arriving is a live region (the serial monitor is a `role="log"`).

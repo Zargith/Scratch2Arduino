@@ -65,7 +65,8 @@ Every push to `main` whose CI passes publishes the GitHub release `vX.Y.Z`, wher
 `VERSION` of `CMakeLists.txt`, with `Scratch2Arduino_installer.exe` attached (0.x versions are marked as pre-releases).
 If that tag already exists nothing is published: bump `VERSION` on `dev` before merging into `main` (the
 "Version bumped" job fails a pull request to `main` whose `VERSION` is not above the last release). The
-release is created as a draft, every file is uploaded (with `SHA256SUMS.txt`), then it is published; a run
+release is created as a draft, every file is uploaded (with `SHA256SUMS.txt` and a build provenance
+attestation, `gh attestation verify <file> -R Zargith/Scratch2Arduino`), then it is published; a run
 on `main` is never cancelled by a newer push, and a draft left by a stopped run is replaced.
 Version numbers follow semantic versioning from 0.10.0 on: a release holding only fixes bumps the patch
 number (0.10.1, 0.10.2... as many as needed), a release with new features bumps the minor number (0.11.0).

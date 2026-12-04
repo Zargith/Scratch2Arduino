@@ -1,6 +1,6 @@
 # Windows installer
 
-`Scratch2Arduino_installer.exe` is built with [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php).
+`Scratch2Arduino_installer.exe` is built with [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php) (the CI pins 6.7.1).
 The CI first installs a prebuilt Scratch2Arduino into a folder, then packs it:
 
 ```powershell
@@ -86,6 +86,7 @@ from the sources is built again on update (uncheck the option, choose the simple
 ## The shipped Arduino AVR core
 
 With `-DS2A_BUNDLE_ARDUINO_CORES=arduino:avr`, the build runs the bundled arduino-cli once to download the core
+(the `version` of the package in `resources/board-packages.json`: the build fails if another one gets installed)
 and its tools, and installs their archives and the board indexes in `arduino-seed`, next to `arduino-cli.exe`
 ([`cmake/S2AArduinoSeed.cmake`](../../cmake/S2AArduinoSeed.cmake)). The first time a board needs the core,
 Scratch2Arduino copies them into the user's private arduino-cli folders and installs that exact version without
