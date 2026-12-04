@@ -1,5 +1,8 @@
 // Layout of the wiring diagrams (audit #200): on every example and on a project with a component of
-// each kind, no two parts drawn on top of each other and nothing outside the picture.
+// each kind, no two parts drawn on top of each other and nothing outside the picture. Not checked: a
+// part over the board or the breadboard (drawn outside the parts), wires crossing parts, and the glow
+// of the lights (only seen when they shine on the virtual board).
+#include "all_blocks_for_board.hpp"
 #include "s2a/blocks.hpp"
 #include "s2a/boards.hpp"
 #include "s2a/project.hpp"
@@ -8,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -52,10 +56,12 @@ std::string text(const std::string& attributes, const std::string& name) {
 
 std::optional<double> attribute(const std::string& attributes, const std::string& name) {
     const std::string value = text(attributes, name);
-    if (value.empty()) {
-        return std::nullopt;
+    char* end = nullptr;
+    const double number = std::strtod(value.c_str(), &end);
+    if (value.empty() || *end != '\0') {
+        return std::nullopt; // absent, or not a plain number ("100%")
     }
-    return std::stod(value);
+    return number;
 }
 
 /// The points of a shape: corners of a rect, box of a circle, the points of a line or a polygon.
@@ -98,8 +104,10 @@ Layout read(const std::string& svg) {
             if ((*it)[1].str() == "/") {
                 continue;
             }
-            layout.width = attribute(attributes, "width").value_or(0);
-            layout.height = attribute(attributes, "height").value_or(0);
+            std::istringstream box(text(attributes, "viewBox"));
+            double x = 0;
+            double y = 0;
+            box >> x >> y >> layout.width >> layout.height;
             continue;
         }
         if (tag == "g") {
@@ -152,20 +160,25 @@ void expectReadable(const std::string& name, const std::string& svg) {
     }
 }
 
-std::string diagram(const s2a::project::Project& project) {
-    const s2a::Board& board = *s2a::BoardDatabase::builtin().find(project.boardId);
-    const auto plan = s2a::wiring::plan(project, s2a::BlockCatalog::builtin(), board, s2a::Language::English);
-    return s2a::wiring::svg(plan, board, project.name);
+/// The diagram of a project, checked; every component of it must be found in the drawing.
+void expectReadable(const std::string& name, const s2a::project::Project& project) {
+    const s2a::Board* board = s2a::BoardDatabase::builtin().find(project.boardId);
+    ASSERT_NE(board, nullptr) << name << ": board " << project.boardId;
+    const auto plan = s2a::wiring::plan(project, s2a::BlockCatalog::builtin(), *board, s2a::Language::English);
+    const std::string svg = s2a::wiring::svg(plan, *board, project.name);
+    expectReadable(name, svg);
+    EXPECT_GE(read(svg).parts.size(), plan.components.size()) << name << ": parts missing from the drawing";
 }
 
 TEST(WiringLayout, NoPartOverlapsAnotherAndNothingLeavesThePictureInAnyExample) {
     std::size_t checked = 0;
     for (const auto& entry : fs::directory_iterator(S2A_EXAMPLES_DIR)) {
-        const auto project = s2a::project::load(entry.path() / "project.json");
-        if (!project.ok()) {
+        if (!fs::exists(entry.path() / "project.json")) {
             continue; // not a project folder
         }
-        expectReadable(entry.path().filename().string(), diagram(project.value()));
+        const auto project = s2a::project::load(entry.path() / "project.json");
+        ASSERT_TRUE(project.ok()) << entry.path();
+        expectReadable(entry.path().filename().string(), project.value());
         ++checked;
     }
     EXPECT_GE(checked, 20U);
@@ -187,16 +200,14 @@ TEST(WiringLayout, SeesPartsOnTopOfEachOtherAndShapesOutOfThePicture) {
     EXPECT_NE(layout.outside[0].find("120,10"), std::string::npos);
 }
 
-// all-blocks has a component of each kind: drawn on every board, the busiest diagram there is.
+// all-blocks has a component of each kind: drawn on every board (with its pins, as CI compiles it),
+// the busiest diagram there is.
 TEST(WiringLayout, AComponentOfEachKindGivesAReadableDiagramOnEveryBoard) {
     const auto project = s2a::project::load(fs::path(S2A_EXAMPLES_DIR) / "all-blocks" / "project.json");
     ASSERT_TRUE(project.ok());
     for (const s2a::Board& board : s2a::BoardDatabase::builtin().boards()) {
-        s2a::project::Project onBoard = project.value();
-        onBoard.boardId = board.id;
-        const Layout layout = read(diagram(onBoard));
-        EXPECT_GE(layout.parts.size(), 10U) << board.id << ": the parts were not found in the drawing";
-        expectReadable("all-blocks on " + board.id, diagram(onBoard));
+        const auto onBoard = s2a::test::allBlocksFor(project.value(), board, s2a::test::Part::Main);
+        expectReadable("all-blocks on " + board.id, onBoard);
     }
 }
 
