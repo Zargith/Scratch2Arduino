@@ -139,17 +139,14 @@ jobs:
               "$cli" setup --board "$board"
               compile examples/sketches/blink --board "$board"
               compile firmware/s2a_live --board "$board"
-              project=examples/projects/all-blocks/project.json
-              case "$board" in
-                pico*)
-                  # The Pico has no A4 / A5: the LED matrix goes on GP20 / GP21 / GP22.
-                  mkdir -p "$RUNNER_TEMP/all-blocks-$board"
-                  sed -e 's/"DIN_PIN": "A4"/"DIN_PIN": "GP20"/' -e 's/"CLK_PIN": "A5"/"CLK_PIN": "GP21"/' \
-                      -e 's/"CS_PIN": "A3"/"CS_PIN": "GP22"/' "$project" > "$RUNNER_TEMP/all-blocks-$board/project.json"
-                  project="$RUNNER_TEMP/all-blocks-$board/project.json"
-                  ;;
-              esac
-              compile "$project" --board "$board"
+              # all-blocks adapted to the board, in two parts (too big for the Leonardo in one): see
+              # tools/ci/all-blocks-for-board.py and AllBlocksIsValidOnEveryBoardCompiledInCi (test_examples.cpp).
+              for part in main phone; do
+                mkdir -p "$RUNNER_TEMP/all-blocks-$part-$board"
+                project="$RUNNER_TEMP/all-blocks-$part-$board/project.json"
+                python3 -I tools/ci/all-blocks-for-board.py "$board" "$part" examples/projects/all-blocks/project.json "$project"
+                if [ -f "$project" ]; then compile "$project" --board "$board"; fi
+              done
             done
             # Optional board packages: listed with their size, removed with their archives.
             "$cli" board list --lang en

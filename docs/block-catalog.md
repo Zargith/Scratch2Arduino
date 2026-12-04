@@ -51,7 +51,7 @@ Every block shown by the editors is described in JSON, one file per toolbox cate
 4. When the generated code includes an Arduino library, add its header to `requiredLibraries`
    (`core/src/arduino_cli.cpp`): it is then installed automatically before compiling.
 5. Use it in `examples/projects/all-blocks` (compiled for every board in CI, and round-tripped by the
-   editor tests).
+   editor tests); `core/tests/test_examples.cpp` fails while a catalog block is missing from it.
 6. For a new component, add an example project with its wiring diagram: draw it in
    [`tools/wiring/wiring.py`](../tools/wiring/wiring.py) (`python3 tools/wiring/wiring.py <example>`) and
    describe it in [`examples/README.md`](../examples/README.md).
