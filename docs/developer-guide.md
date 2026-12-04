@@ -33,7 +33,7 @@ frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ hos
 
 | Module | Role |
 |---|---|
-| `project` (+ `archive.cpp`) | Project model, `project.json`, `.s2a` zip read/write, format versioning |
+| `project` (+ `archive.cpp`) | Project model, `project.json`, `.s2a` zip read/write, format versioning (projects of older versions, kept in `core/tests/data/old-projects`, must keep opening: add one there when the format changes) |
 | `blocks` | Loads `blocks/catalog/*.json` (the block catalog) |
 | `boards` | Loads `resources/boards/*.json` (pins, capabilities, FQBN, drawing) |
 | `validator` | Rules run **only** on Check / Upload / Live; returns localized problems tied to block ids |
@@ -130,7 +130,7 @@ The catalog format and its rules are described in [docs/block-catalog.md](block-
 5. **Libraries**: when the generated code includes an Arduino library, add its header to
    `requiredLibraries` (`core/src/arduino_cli.cpp`).
 6. Use it in `examples/projects/all-blocks` (compiled for every board in CI and round-tripped by the
-   frontend tests).
+   frontend tests); `core/tests/test_examples.cpp` fails while a catalog block is missing from it.
 7. Document it in the user guide's block table if it opens a new possibility.
 
 The editor needs no change: the palette, the menus and the tooltips are built from the catalog.

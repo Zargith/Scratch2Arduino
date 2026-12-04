@@ -22,11 +22,12 @@ add_executable(s2a_core_tests
     test_serial.cpp
     test_usercode.cpp
     test_convert.cpp
+    test_examples.cpp
     test_userdata.cpp
     test_validator.cpp
     test_version.cpp
 )
-target_link_libraries(s2a_core_tests PRIVATE s2a::core s2a_miniz GTest::gtest_main)
+target_link_libraries(s2a_core_tests PRIVATE s2a::core s2a_miniz nlohmann_json::nlohmann_json GTest::gtest_main)
 s2a_set_warnings(s2a_core_tests)
 
 # Program driven by test_process.cpp.
@@ -37,6 +38,7 @@ endif()
 add_dependencies(s2a_core_tests s2a_process_helper)
 target_compile_definitions(s2a_core_tests PRIVATE S2A_PROCESS_HELPER="$<TARGET_FILE:s2a_process_helper>"
     S2A_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples/projects"
+    S2A_TESTS_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     S2A_UDEV_RULES="${PROJECT_SOURCE_DIR}/resources/linux/60-scratch2arduino.rules")
 if(S2A_ARDUINO_CLI_EXECUTABLE)
     target_compile_definitions(s2a_core_tests PRIVATE

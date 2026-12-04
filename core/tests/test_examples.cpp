@@ -1,0 +1,129 @@
+// The example projects and the projects saved by older versions (audit #200): what ships keeps
+// round-tripping, every block of the catalog is in all-blocks, and old files still open.
+#include "s2a/blocks.hpp"
+#include "s2a/project.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace s2a::project;
+
+namespace {
+
+std::string readFile(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    std::stringstream content;
+    content << file.rdbuf();
+    return content.str();
+}
+
+std::vector<fs::path> exampleProjects() {
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::directory_iterator(S2A_EXAMPLES_DIR)) {
+        if (fs::exists(entry.path() / "project.json")) {
+            files.push_back(entry.path() / "project.json");
+        }
+    }
+    return files;
+}
+
+/// Types of the blocks of a project ("My code" blocks are named after the user's functions).
+std::set<std::string> blockTypes(const Project& project) {
+    std::set<std::string> types;
+    forEachBlock(project, [&](const Block& block) { types.insert(block.type); });
+    return types;
+}
+
+const fs::path kOldProjects = fs::path(S2A_TESTS_DATA_DIR) / "old-projects";
+
+} // namespace
+
+TEST(Examples, ThereAreExamples) {
+    EXPECT_GE(exampleProjects().size(), 20U);
+}
+
+// Opening and saving an example loses and changes nothing (the examples are laid out by hand,
+// so the JSON documents are compared, not the bytes); the saved form is then stable byte for byte.
+TEST(Examples, EveryExampleRoundTripsWithoutLosingAnything) {
+    for (const fs::path& file : exampleProjects()) {
+        const std::string original = readFile(file);
+        const auto project = fromJson(original);
+        ASSERT_TRUE(project.ok()) << file << ": " << project.error().detail;
+        const std::string saved = toJson(project.value());
+        // Saving may add defaults (an input holding a block gets "value": ""), never drop or change.
+        const auto changes = nlohmann::json::diff(nlohmann::json::parse(original), nlohmann::json::parse(saved));
+        for (const auto& change : changes) {
+            EXPECT_EQ(change.at("op"), "add") << file << ": " << change.dump();
+        }
+        const auto reopened = fromJson(saved);
+        ASSERT_TRUE(reopened.ok()) << file;
+        EXPECT_EQ(toJson(reopened.value()), saved) << file;
+    }
+}
+
+TEST(Examples, EveryExampleRoundTripsThroughAnArchive) {
+    for (const fs::path& file : exampleProjects()) {
+        const auto project = load(file);
+        ASSERT_TRUE(project.ok()) << file;
+        const auto first = toArchive(project.value());
+        ASSERT_TRUE(first.ok()) << file << ": " << first.error().detail;
+        const auto reopened = fromArchive(first.value());
+        ASSERT_TRUE(reopened.ok()) << file << ": " << reopened.error().detail;
+        EXPECT_EQ(toJson(reopened.value()), toJson(project.value())) << file;
+        const auto second = toArchive(reopened.value());
+        ASSERT_TRUE(second.ok()) << file;
+        EXPECT_EQ(second.value(), first.value()) << file << ": a second save gives other bytes";
+    }
+}
+
+// all-blocks is compiled for every board in CI: it must hold every block the toolbox offers.
+TEST(Examples, AllBlocksHoldsEveryBlockOfTheCatalog) {
+    const auto project = load(fs::path(S2A_EXAMPLES_DIR) / "all-blocks" / "project.json");
+    ASSERT_TRUE(project.ok());
+    const std::set<std::string> used = blockTypes(project.value());
+    for (const auto& definition : s2a::BlockCatalog::builtin().blocks()) {
+        // "My code" blocks come from the user's code; the Wi-Fi password needs a Wi-Fi board (all-blocks
+        // is for the Uno): both are covered by test_codegen.cpp, test_live.cpp and test_validator.cpp.
+        if (definition.type.rfind("mycode_", 0) == 0 || definition.type == "phone_wifi_password") {
+            continue;
+        }
+        EXPECT_EQ(used.count(definition.type), 1U) << "all-blocks has no " << definition.type << " block";
+    }
+}
+
+// Projects saved by older versions (copied from the git tags) open, keep their blocks, and are
+// then saved in today's form, which reopens identically.
+TEST(OldProjects, StillOpen) {
+    const auto& catalog = s2a::BlockCatalog::builtin();
+    for (const char* name : {"v0.3.0-all-blocks.json", "v1.0.0-blink-advanced.json"}) {
+        const auto project = load(kOldProjects / name);
+        ASSERT_TRUE(project.ok()) << name << ": " << project.error().detail;
+        const std::set<std::string> types = blockTypes(project.value());
+        EXPECT_FALSE(types.empty()) << name;
+        for (const std::string& type : types) {
+            EXPECT_TRUE(catalog.find(type) != nullptr || type.rfind("mycode_", 0) == 0)
+                << name << ": block type " << type << " is no longer known";
+        }
+        const std::string saved = toJson(project.value());
+        const auto reopened = fromJson(saved);
+        ASSERT_TRUE(reopened.ok()) << name;
+        EXPECT_EQ(toJson(reopened.value()), saved) << name;
+    }
+}
+
+TEST(OldProjects, AnOldArchiveStillOpens) {
+    // v0.3.0-all-blocks.s2a: the v0.3.0 all-blocks project.json in a .s2a zip, as that version saved it.
+    const auto fromZip = load(kOldProjects / "v0.3.0-all-blocks.s2a");
+    ASSERT_TRUE(fromZip.ok()) << fromZip.error().detail;
+    const auto fromText = load(kOldProjects / "v0.3.0-all-blocks.json");
+    ASSERT_TRUE(fromText.ok());
+    EXPECT_EQ(toJson(fromZip.value()), toJson(fromText.value()));
+    EXPECT_EQ(fromZip.value().name, "Tous les blocs");
+}
