@@ -92,8 +92,9 @@ import { isSimPort, SIM_PORT, simParts, usesPhone } from "@/simulation";
 import { SimBoard } from "@/SimBoard";
 import { Simulator } from "@/Simulator";
 import { useSavedColorScheme } from "@/theme/colorScheme";
-import { installRelease } from "@/installUpdate";
-import { findUpdate, platform, type Release, setHostSystem } from "@/updates";
+import { useAutosave } from "@/hooks/useAutosave";
+import { useUpdater } from "@/hooks/useUpdater";
+import { setHostSystem } from "@/updates";
 import { Tour } from "@/tour/Tour";
 import { melodyCode, PROJECT_NAME, steps as tourSteps, type TourContext, type TourStep } from "@/tour/steps";
 import { Tutorials } from "@/Tutorials";
@@ -105,7 +106,6 @@ import { StatusBanner, type Status } from "@/StatusBanner";
 import { codeThumbnail } from "@/thumbnail";
 import { notAppliedHint } from "@/liveUpdate";
 import { choosePort, detectedBoard } from "@/ports";
-import { AutosaveTracker } from "@/autosave";
 import {
 	isScript,
 	isStarterCode,
@@ -131,9 +131,6 @@ import {
 	type UserCode,
 	type WorkspaceState,
 } from "@/project/convert";
-
-/** How often a modified project is copied aside, in case the program is closed without saving. */
-const autosaveInterval = 15_000;
 
 /** Points kept per graph: 30 s at one snapshot every 200 ms. */
 const historyLength = 150;
@@ -278,13 +275,6 @@ export function App() {
 	useSavedColorScheme(settings.theme);
 	/** Installed version, told by the host ("" outside the application). */
 	const [version, setVersion] = useState("");
-	/** A newer release, offered until the user says "Later" (never forced). */
-	const [update, setUpdate] = useState<Release | null>(null);
-	/** "Later" hides the notice; the settings still show the release found (no new check). */
-	const [updateLater, setUpdateLater] = useState(false);
-	/** Windows: the installer is being downloaded, or why it failed. */
-	const [installingUpdate, setInstallingUpdate] = useState(false);
-	const [updateError, setUpdateError] = useState("");
 	/** Mac with an Apple chip without Rosetta: why the board compilers cannot run (null: hidden). */
 	const [rosetta, setRosetta] = useState<string | null>(null);
 	const [installingRosetta, setInstallingRosetta] = useState(false);
@@ -310,23 +300,6 @@ export function App() {
 	const lockedBlocks = useMemo(() => tourLocks.flat(), [tourLocks]);
 	/** Successful checks and uploads: a step of the tutorial waits for one. */
 	const [checks, setChecks] = useState(0);
-	/** Edits made so far, and which of them the host's autosaved copy holds. */
-	const edits = useRef(0);
-	const autosaved = useRef(new AutosaveTracker());
-	/** Autosave calls run one after the other (a save never races with an older autosave). */
-	const autosaving = useRef<Promise<unknown>>(Promise.resolve());
-
-	const markDirty = useCallback(() => {
-		edits.current += 1;
-		setDirty(true);
-	}, []);
-
-	/** The project on screen is saved or replaced: its autosaved copy is no longer needed. */
-	const forgetAutosave = useCallback(() => {
-		autosaved.current.forget(edits.current);
-		if (!hasHost()) return;
-		autosaving.current = autosaving.current.then(() => bridge.autosaveClear()).catch(() => undefined);
-	}, []);
 
 	/** The blocks of the project (still kept while the program is written as text). */
 	const currentBlocks = useCallback(
@@ -344,6 +317,18 @@ export function App() {
 			withLibraries(withUserCode(withProgram(currentBlocks(), program, codeRef.current), userCodeRef.current), projectLibraries),
 		[currentBlocks, program, projectLibraries]
 	);
+
+	const autosave = useAutosave({
+		currentProject,
+		path,
+		t,
+		warn: (message) => setStatus({ kind: "info", message }),
+	});
+	const { noteEdit } = autosave;
+	const markDirty = useCallback(() => {
+		noteEdit();
+		setDirty(true);
+	}, [noteEdit]);
 
 	/** Shows the program of an opened project: its blocks, and its code when written as text. */
 	const loadProgram = useCallback((project: Project) => {
@@ -483,7 +468,9 @@ export function App() {
 		return true;
 	};
 
-	const startup = useRef({ fail, refreshPorts });
+	const updater = useUpdater({ language, t, fail });
+	const { update } = updater;
+	const startup = useRef({ fail, refreshPorts, checkUpdates: updater.check });
 	useEffect(() => {
 		if (!hasHost()) return;
 		void bridge
@@ -500,13 +487,7 @@ export function App() {
 				if (!saved) return;
 				setSettings(saved);
 				// In the background: the editor is usable at once, and no network is no problem.
-				if (saved.checkUpdates) {
-					void findUpdate(info.version)
-						.then((release) => {
-							if (release) setUpdate(release);
-						})
-						.catch(() => undefined);
-				}
+				if (saved.checkUpdates) startup.current.checkUpdates(info.version);
 			})
 			.catch(startup.current.fail);
 		void startup.current.refreshPorts();
@@ -522,7 +503,7 @@ export function App() {
 		setDirty(false);
 		setStatus(null);
 		setExample(null);
-		forgetAutosave();
+		autosave.forget();
 		loadProgram(starterProject(untitled));
 		reload(projectToWorkspace(starterProject(untitled)));
 	};
@@ -539,7 +520,7 @@ export function App() {
 		setDirty(false);
 		setStatus(null);
 		setExample(null);
-		forgetAutosave();
+		autosave.forget();
 		loadProgram(starterProject(projectName));
 		reload(projectToWorkspace(starterProject(projectName)));
 		if (view === "code") void showBlocksView();
@@ -597,7 +578,7 @@ export function App() {
 			loadProgram(opened.project);
 			reload(projectToWorkspace(opened.project));
 			const unknown = unknownBlockTypes(opened.project);
-			forgetAutosave();
+			autosave.forget();
 			setStatus(
 				unknown.length > 0
 					? { kind: "error", message: t("status.unknown_blocks"), details: unknown.join("\n") }
@@ -664,27 +645,26 @@ export function App() {
 	}, []);
 
 	const saveProject = async () => {
-		const savedEdits = edits.current;
 		// No autosave of these edits while the save (and its file dialog) runs: it could land
 		// after the host dropped the autosave, and be offered again at the next start.
-		autosaved.current.started(savedEdits);
+		const savedEdits = autosave.saveStarted();
 		try {
 			const project = currentProject();
-			await autosaving.current; // an older autosave must not land after the save
+			await autosave.settled(); // an older autosave must not land after the save
 			const thumbnail =
 				program === "blocks" ? await editor.current?.thumbnail().catch(() => null) : codeThumbnail(project.code ?? "");
 			const saved = await bridge.save(project, path, language, thumbnail ?? null);
 			if (!saved) return false;
 			setPath(saved);
-			autosaved.current.forget(savedEdits); // the host dropped the autosave
-			if (edits.current === savedEdits) setDirty(false);
+			autosave.saveSucceeded(savedEdits); // the host dropped the autosave
+			if (autosave.edits() === savedEdits) setDirty(false);
 			setStatus({ kind: "success", message: t("status.saved", { path: saved }) });
 			return true;
 		} catch (error) {
 			fail(error);
 			return false;
 		} finally {
-			autosaved.current.released(savedEdits); // saved (forgotten above), cancelled or failed
+			autosave.saveEnded(savedEdits); // saved (forgotten above), cancelled or failed
 		}
 	};
 
@@ -715,32 +695,6 @@ export function App() {
 		unsavedAnswer.current?.(choice);
 		unsavedAnswer.current = null;
 	};
-	const updating = useRef(false);
-	/** Only the Windows installer closes the program; elsewhere the link is just opened. */
-	const installCloses = (download: string) => platform(navigator.userAgent) === "windows" && download.endsWith(".exe");
-	/**
-	 * Windows: the program downloads and starts the installer, then closes (the browser downloads it
-	 * when that fails). Elsewhere the browser downloads the .dmg (or shows the release page).
-	 */
-	const startUpdate = async (release: Release) => {
-		if (!installCloses(release.download)) {
-			await bridge.openUrl(release.download).catch(fail);
-			return;
-		}
-		// A second click while the first is asking or installing does nothing (audit #196).
-		if (updating.current) return;
-		updating.current = true;
-		try {
-			if (!(await readyToClose())) return;
-			setInstallingUpdate(true);
-			setUpdateError("");
-			setUpdateError(await installRelease(release, language, t));
-		} finally {
-			setInstallingUpdate(false);
-			updating.current = false;
-		}
-	};
-
 	// Ctrl+S (Cmd+S on a Mac) saves, wherever the focus is.
 	const saveRef = useRef(saveProject);
 	saveRef.current = saveProject;
@@ -753,31 +707,6 @@ export function App() {
 		};
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
-	}, []);
-
-	// Every few seconds, a modified project is copied aside by the host.
-	const autosaveState = useRef({ currentProject, path, t });
-	autosaveState.current = { currentProject, path, t };
-	useEffect(() => {
-		if (!hasHost()) return;
-		const timer = setInterval(() => {
-			const count = edits.current;
-			const tracker = autosaved.current;
-			if (!tracker.needs(count)) return;
-			tracker.started(count);
-			const { currentProject: snapshot, path: savedPath } = autosaveState.current;
-			const project = snapshot();
-			// Counted as saved only once the host has it: a failed copy is tried again at the next tick.
-			autosaving.current = autosaving.current
-				.then(() => bridge.autosave(project, savedPath))
-				.then(
-					() => tracker.succeeded(count),
-					() => {
-						if (tracker.failed(count)) setStatus({ kind: "info", message: autosaveState.current.t("status.autosave_failed") });
-					}
-				);
-		}, autosaveInterval);
-		return () => clearInterval(timer);
 	}, []);
 
 	// "My blocks" is shared by all projects: read once, then kept in sync with each change.
@@ -872,7 +801,7 @@ export function App() {
 
 	const discardRestore = () => {
 		setRestore(null);
-		if (!dirty) forgetAutosave();
+		if (!dirty) autosave.forget();
 	};
 
 	/** Lets the overlay be painted before a long synchronous step (Blockly building the blocks). */
@@ -1849,10 +1778,10 @@ export function App() {
 				}}
 				onSettings={changeSettings}
 				update={update}
-				onUpdate={setUpdate}
-				installing={installingUpdate}
-				installError={updateError}
-				onInstall={(release) => void startUpdate(release)}
+				onUpdate={updater.setUpdate}
+				installing={updater.installing}
+				installError={updater.installError}
+				onInstall={(release) => void updater.startUpdate(release, readyToClose)}
 				onClose={() => setSettingsShown(false)}
 				onError={fail}
 			/>
@@ -1900,7 +1829,7 @@ export function App() {
 					w={460}
 					style={{
 						position: "fixed",
-						top: update && !updateLater ? 236 : 76,
+						top: update && !updater.later ? 236 : 76,
 						left: "50%",
 						transform: "translateX(-50%)",
 						zIndex: 200,
@@ -1922,7 +1851,7 @@ export function App() {
 					</Group>
 				</Card>
 			)}
-			{update && !updateLater && (
+			{update && !updater.later && (
 				<Card
 					withBorder
 					shadow="md"
@@ -1943,24 +1872,24 @@ export function App() {
 						)}
 					</Text>
 					<Group gap="xs" mt="sm" justify="flex-end">
-						<Button size="xs" variant="subtle" color="gray" onClick={() => setUpdateLater(true)}>
+						<Button size="xs" variant="subtle" color="gray" onClick={() => updater.setLater(true)}>
 							{t("update.later")}
 						</Button>
 						<Button size="xs" variant="light" onClick={() => void bridge.openUrl(update.page).catch(fail)}>
 							{t("update.notes")}
 						</Button>
-						<Button size="xs" loading={installingUpdate} onClick={() => void startUpdate(update)}>
+						<Button size="xs" loading={updater.installing} onClick={() => void updater.startUpdate(update, readyToClose)}>
 							{t(update.download.endsWith(".exe") ? "settings.install_update" : "update.download")}
 						</Button>
 					</Group>
-					{installingUpdate && (
+					{updater.installing && (
 						<Text size="xs" mt="xs">
 							{t("settings.downloading")}
 						</Text>
 					)}
-					{updateError && (
+					{updater.installError && (
 						<Text size="xs" c="red" mt="xs">
-							{updateError}
+							{updater.installError}
 						</Text>
 					)}
 				</Card>
