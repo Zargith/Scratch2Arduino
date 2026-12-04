@@ -17,6 +17,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <limits>
 #include <fstream>
 #include <iomanip>
 #include <locale>
@@ -211,6 +212,21 @@ void phoneBlocks(const Stack& stack, std::vector<std::string>& found) {
     }
 }
 
+/// A number of the blocks or of the board as an int in [low, high]: converting a double out of
+/// the int range is undefined behaviour (a garbled "a 14 99999999999999999999", a huge index).
+int toInt(double value, int low = std::numeric_limits<int>::min(), int high = std::numeric_limits<int>::max()) {
+    if (std::isnan(value)) {
+        return std::clamp(0, low, high);
+    }
+    return static_cast<int>(std::clamp(value, static_cast<double>(low), static_cast<double>(high)));
+}
+
+/// Same, rounded, for the counts of steps and the numbers shown on a display.
+long toLong(double value) {
+    constexpr double kLimit = 2e9; // within long on every platform, far beyond any real use
+    return std::isnan(value) ? 0L : std::lround(std::clamp(value, -kLimit, kLimit));
+}
+
 std::optional<double> parseNumber(const std::string& text) {
     std::string trimmed;
     for (char c : text) {
@@ -333,6 +349,7 @@ namespace {
 
 /// Lines read past before giving up on a board that keeps sending something else than the answer.
 constexpr int kMaxSkippedLines = 16;
+constexpr int kMaxAnalogReading = 4095; ///< 12 bits (ESP32); 1023 on the AVR boards
 
 /// Whether `line` answers `command` (audit #184): the kind of answer the firmware gives to that
 /// command ("ok", or "r <pin> ..." for "R <pin>"...), or an error for it. Anything else is the late
@@ -430,7 +447,7 @@ int LiveLink::analogRead(int pin) {
     }
     const auto space = reply->find_last_of(' ');
     const auto value = parseNumber(space == std::string::npos ? *reply : reply->substr(space + 1));
-    return value ? static_cast<int>(*value) : 0;
+    return value ? toInt(*value, 0, kMaxAnalogReading) : 0;
 }
 
 void LiveLink::tone(int pin, int frequency, int milliseconds) {
@@ -1371,13 +1388,13 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
                                 clear ? std::string() : text(block, "TEXT"));
             }
         } else if (type == "display_oled_print") {
-            const int line = static_cast<int>(parseNumber(field(block, "LINE")).value_or(1));
+            const int line = toInt(parseNumber(field(block, "LINE")).value_or(1));
             pins_.oledLine(std::clamp(line, 1, 8), text(block, "TEXT"));
         } else if (type == "display_oled_clear") {
             pins_.oledLine(0, {});
         } else if (type == "lights_neopixel_fill" || type == "lights_neopixel_set") {
             const auto count = static_cast<int>(std::clamp(number(block, "COUNT"), 1.0, 100.0));
-            const int index = type == "lights_neopixel_set" ? static_cast<int>(number(block, "INDEX")) : 0;
+            const int index = type == "lights_neopixel_set" ? toInt(number(block, "INDEX")) : 0;
             if (const int number = pinNumber(block, "PIN"); number >= 0) {
                 modes_.erase(number);
                 int& length = stripLengths_[number];
@@ -1399,8 +1416,8 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
                         pins_.matrixRow(din, clk, cs, row + 1, rows[row]);
                     }
                 } else {
-                    const auto column = static_cast<int>(number(block, "X"));
-                    const auto row = static_cast<int>(number(block, "Y"));
+                    const int column = toInt(number(block, "X"));
+                    const int row = toInt(number(block, "Y"));
                     if (column >= 1 && column <= 8 && row >= 1 && row <= 8) {
                         const unsigned int bit = 0x80U >> static_cast<unsigned int>(column - 1);
                         const auto current = static_cast<unsigned int>(rows[row - 1]);
@@ -1435,7 +1452,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
                 modes_.erase(dio);
                 pins_.digits(clk, dio,
                              type == "display_digits_clear" ? std::nullopt
-                                                            : std::optional<long>(std::lround(number(block, "VALUE"))));
+                                                            : std::optional<long>(toLong(number(block, "VALUE"))));
             }
         } else if (type == "motors_stepper_turn") {
             std::array<int, 4> coils{};
@@ -1450,8 +1467,8 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             }
             if (wired) {
                 const double degrees = number(block, "DEGREES");
-                const auto steps = std::lround(degrees * static_cast<double>(kStepsPerTurn) / 360.0);
-                pins_.stepper(coils, steps, static_cast<int>(std::lround(number(block, "RPM"))));
+                const long steps = toLong(degrees * static_cast<double>(kStepsPerTurn) / 360.0);
+                pins_.stepper(coils, steps, toInt(std::round(number(block, "RPM"))));
             }
         } else if (type == "control_wait_until") {
             if (!condition(block, "CONDITION")) {

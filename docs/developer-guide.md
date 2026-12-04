@@ -93,6 +93,11 @@ cmake -S . -B build/san -DS2A_BUILD_WEBVIEW=OFF -DCMAKE_BUILD_TYPE=Debug \
 cmake --build build/san && ctest --test-dir build/san
 ```
 
+Failures that only happen with a board are tested without one: `core/tests/test_live.cpp` has fake firmwares
+(garbled lines, a board that stops answering, one unplugged in the middle of a session), and
+`core/tests/test_serial_pty.cpp` runs the real serial port code against a pseudo-terminal pair on Linux
+and macOS (lines cut anywhere, an unplugged board, a path that is not a serial port).
+
 Frontend tests run in jsdom. `frontend/src/test/setup.ts` fills what jsdom lacks; `frontend/src/test/app.tsx`
 mounts the whole editor against a fake host (`defaultHost()`, `installHost()`, `mountApp()`) and waits on
 conditions (`waitUntil`) rather than fixed delays. `mountApp()` replaces `getComputedStyle` with the inline
