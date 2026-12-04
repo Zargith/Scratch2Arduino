@@ -102,6 +102,13 @@ and macOS (lines cut anywhere, an unplugged board, a path that is not a serial p
 port, port without permission) through the diagnosis to the fr / en message: capture them again when
 arduino-cli is updated (the README of that folder says how).
 
+`core/tests/parity/` checks that Live mode and the uploaded program behave alike: the code of some examples
+is generated at build time and built for the computer with a fake Arduino core (`fake_arduino/`, a virtual
+clock that prints every output change), then `s2a_parity_tests` runs each one next to the Live interpreter,
+both reading the same inputs (`parity_inputs.hpp`), and compares the changes of each pin, buzzer, servo and
+serial line, and when they happen. To check another example, add it to `S2A_PARITY_EXAMPLES` in
+`core/tests/CMakeLists.txt` and a `TEST` in `test_parity.cpp` (the fake core may need the functions it uses).
+
 Frontend tests run in jsdom. `frontend/src/test/setup.ts` fills what jsdom lacks; `frontend/src/test/app.tsx`
 mounts the whole editor against a fake host (`defaultHost()`, `installHost()`, `mountApp()`) and waits on
 conditions (`waitUntil`) rather than fixed delays. `mountApp()` replaces `getComputedStyle` with the inline

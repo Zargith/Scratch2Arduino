@@ -50,3 +50,31 @@ endif()
 
 include(GoogleTest)
 gtest_discover_tests(s2a_core_tests)
+
+# Parity of the Live interpreter and the generated sketch (parity/test_parity.cpp): the code of
+# some examples is generated at build time and built with a fake Arduino core.
+set(S2A_PARITY_EXAMPLES blink traffic-light button-led joystick-leds motion-alarm obstacle-alarm parking-barrier
+    distance-alarm servo-potentiometer)
+add_executable(s2a_parity_codegen parity/parity_codegen.cpp)
+target_link_libraries(s2a_parity_codegen PRIVATE s2a::core)
+s2a_set_warnings(s2a_parity_codegen)
+add_executable(s2a_parity_tests parity/test_parity.cpp)
+target_link_libraries(s2a_parity_tests PRIVATE s2a::core GTest::gtest_main)
+s2a_set_warnings(s2a_parity_tests)
+foreach(example IN LISTS S2A_PARITY_EXAMPLES)
+    set(_s2a_source "${CMAKE_CURRENT_BINARY_DIR}/parity/${example}.cpp")
+    add_custom_command(OUTPUT "${_s2a_source}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/parity"
+        COMMAND s2a_parity_codegen "${PROJECT_SOURCE_DIR}/examples/projects/${example}/project.json" "${_s2a_source}"
+        DEPENDS s2a_parity_codegen "${PROJECT_SOURCE_DIR}/examples/projects/${example}/project.json"
+        COMMENT "Generating the Arduino code of ${example} for the parity test")
+    # Generated code, built as the Arduino IDE would: no project warnings.
+    add_executable(s2a_parity_${example} "${_s2a_source}" parity/fake_arduino/fake_arduino.cpp)
+    target_include_directories(s2a_parity_${example} PRIVATE parity/fake_arduino)
+    add_dependencies(s2a_parity_tests s2a_parity_${example})
+endforeach()
+target_compile_definitions(s2a_parity_tests PRIVATE
+    S2A_PARITY_DIR="$<TARGET_FILE_DIR:s2a_parity_blink>"
+    S2A_EXE_SUFFIX="${CMAKE_EXECUTABLE_SUFFIX}"
+    S2A_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples/projects")
+gtest_discover_tests(s2a_parity_tests)

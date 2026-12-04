@@ -30,6 +30,15 @@ namespace s2a::live {
 
 namespace {
 
+/// Time a 28BYJ-48 stepper motor takes to turn by `steps` at `rpm` (clamped to 1-15, as the
+/// firmware and the sketch do); at most an hour. In 64 bits: abs(steps) * 60000 overflowed a 32-bit
+/// long on Windows (audit #184).
+std::chrono::milliseconds stepperMoveTime(long steps, int rpm) {
+    const long long turnMs = std::llabs(static_cast<long long>(steps)) * 60000LL /
+                             (static_cast<long long>(std::clamp(rpm, 1, 15)) * kStepsPerTurn);
+    return std::chrono::milliseconds(std::min(turnMs, 3600LL * 1000LL));
+}
+
 /// The pins of the first "Bluetooth module" block of the running scripts, if any.
 std::optional<BluetoothModule> modulePins(const project::Project& project, const Board& board) {
     const BlockCatalog& catalog = BlockCatalog::builtin();
@@ -461,10 +470,8 @@ void LiveLink::servoWrite(int pin, int angle) {
 
 void LiveLink::stepper(const std::array<int, 4>& pins, long steps, int rpm) {
     // The firmware answers once the motor has turned: wait for the move (plus some margin).
+    const auto move = stepperMoveTime(steps, rpm);
     rpm = std::clamp(rpm, 1, 15);
-    // In 64 bits: abs(steps) * 60000 overflowed a 32-bit long on Windows (audit #184); at most an hour.
-    const long long turnMs = std::llabs(static_cast<long long>(steps)) * 60000LL / (static_cast<long long>(rpm) * kStepsPerTurn);
-    const auto move = milliseconds(std::min(turnMs, 3600LL * 1000LL));
     std::string command = "Q";
     for (const int pin : pins) {
         command += " " + std::to_string(pin);
@@ -1468,7 +1475,12 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             if (wired) {
                 const double degrees = number(block, "DEGREES");
                 const long steps = toLong(degrees * static_cast<double>(kStepsPerTurn) / 360.0);
-                pins_.stepper(coils, steps, toInt(std::round(number(block, "RPM")))); // round, as the sketch does
+                const int rpm = toInt(std::round(number(block, "RPM"))); // round, as the sketch does
+                pins_.stepper(coils, steps, rpm);
+                // The sketch goes on once the motor has turned: so does the script (the time of
+                // this step was taken before the board's answer, a wait after would be cut short).
+                thread.wakeAt = now + stepperMoveTime(steps, rpm);
+                return;
             }
         } else if (type == "control_wait_until") {
             if (!condition(block, "CONDITION")) {

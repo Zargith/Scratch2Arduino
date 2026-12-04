@@ -1,0 +1,21 @@
+// Writes the Arduino code of a project for the parity test: <project.json> <out.cpp>.
+#include "s2a/codegen.hpp"
+#include "s2a/project.hpp"
+
+#include <fstream>
+#include <iostream>
+
+int main(int argc, char** argv) {
+    if (argc != 3) {
+        std::cerr << "usage: " << argv[0] << " <project.json> <out.cpp>\n";
+        return 2;
+    }
+    const auto project = s2a::project::load(argv[1]);
+    if (!project.ok()) {
+        std::cerr << argv[1] << ": " << project.error().detail << "\n";
+        return 1;
+    }
+    std::ofstream out(argv[2], std::ios::binary);
+    out << "#include \"Arduino.h\"\n" << s2a::codegen::generate(project.value()).source;
+    return out ? 0 : 1;
+}
