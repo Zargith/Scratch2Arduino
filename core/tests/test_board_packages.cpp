@@ -91,8 +91,9 @@ TEST(BoardPackages, OnlyArduinoAvrIsShipped) {
         EXPECT_FALSE(package.nameFr.empty());
         EXPECT_FALSE(package.nameEn.empty());
         EXPECT_FALSE(package.boards.empty()) << package.id;
+        // Shipped or downloaded, every core has a pinned version (audit #176).
+        EXPECT_FALSE(package.version.empty()) << package.id << ": every package has a pinned version";
         if (!package.shipped) {
-            EXPECT_FALSE(package.version.empty()) << package.id << ": a downloaded package has a pinned version";
             EXPECT_GT(package.downloadBytes, 0U) << package.id;
             EXPECT_GE(package.diskBytes, package.downloadBytes) << package.id;
         }

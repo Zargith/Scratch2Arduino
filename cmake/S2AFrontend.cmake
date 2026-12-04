@@ -8,13 +8,69 @@
 #   2. pnpm found (Node.js installed): built from frontend/ during the build;
 #   3. frontend/dist already in the source tree (the Windows installer ships it prebuilt);
 #   4. otherwise the prebuilt archive published with the release of this version is downloaded,
-#      so building from source does not require Node.js.
+#      so building from source does not require Node.js. It is checked against S2A_FRONTEND_SHA256,
+#      or else against the SHA256SUMS.txt published with the same release (audit #176). That list
+#      catches a damaged or swapped download, not a release replaced as a whole: for that, check the
+#      release's attestations (gh attestation verify) or take the hash from a channel you trust.
+#      S2A_FRONTEND_SHA256 stays in the cache: clear it when the version changes.
 include_guard(GLOBAL)
 
 set(S2A_FRONTEND_DIST "" CACHE PATH "Prebuilt frontend folder (with index.html); empty = build it or download it")
 set(S2A_FRONTEND_URL
     "https://github.com/Zargith/Scratch2Arduino/releases/download/v${PROJECT_VERSION}/scratch2arduino-frontend-${PROJECT_VERSION}.zip"
     CACHE STRING "Prebuilt frontend archive used when Node.js is not installed")
+set(S2A_FRONTEND_SHA256 "" CACHE STRING "SHA-256 of the archive at S2A_FRONTEND_URL; empty = read from the release's SHA256SUMS.txt")
+
+# Stops the configuration when the prebuilt archive cannot be used, with what to do instead.
+function(_s2a_frontend_fail reason)
+    message(FATAL_ERROR
+        "Éditeur de blocs : Node.js (pnpm) introuvable et l'archive préconstruite n'a pas pu être utilisée.\n"
+        "Block editor: Node.js (pnpm) not found and the prebuilt archive could not be used.\n"
+        "  ${reason}\n"
+        "  (une version pas encore publiée, comme sur dev, n'a pas d'archive /\n"
+        "   a version not released yet, as on dev, has no archive)\n"
+        "  - installe/install Node.js 20+ and pnpm (corepack enable)\n"
+        "  - ou/or -DS2A_FRONTEND_DIST=<folder with index.html>\n"
+        "  - ou/or -DS2A_BUILD_WEBVIEW=OFF")
+endfunction()
+
+# SHA-256 the archive must have: S2A_FRONTEND_SHA256, or its line in the release's SHA256SUMS.txt.
+function(_s2a_frontend_expected_hash out)
+    if(S2A_FRONTEND_SHA256)
+        string(TOLOWER "${S2A_FRONTEND_SHA256}" hash)
+        set(reason "S2A_FRONTEND_SHA256 is not a SHA-256 (64 hexadecimal digits)")
+    else()
+        # Cut at the last "/" as text: get_filename_component would turn "https://" into "https:/".
+        string(REGEX REPLACE "/[^/]*$" "" release_url "${S2A_FRONTEND_URL}")
+        string(REGEX REPLACE "^.*/" "" archive_name "${S2A_FRONTEND_URL}")
+        set(sums "${CMAKE_BINARY_DIR}/frontend-SHA256SUMS.txt")
+        file(DOWNLOAD "${release_url}/SHA256SUMS.txt" "${sums}" STATUS status TLS_VERIFY ON
+             INACTIVITY_TIMEOUT 60 TIMEOUT 600)
+        list(GET status 0 code)
+        list(GET status 1 reason)
+        set(hash "")
+        if(code EQUAL 0)
+            set(reason "${archive_name} is not listed in ${release_url}/SHA256SUMS.txt")
+            # "<hash>  <name>" or "<hash> *<name>" (sha256sum); the name is compared as text, not as a pattern.
+            file(STRINGS "${sums}" lines)
+            foreach(line IN LISTS lines)
+                string(REGEX REPLACE "\r$" "" line "${line}")
+                if(line MATCHES "^([0-9a-fA-F]+) [ *](.+)$" AND CMAKE_MATCH_2 STREQUAL archive_name)
+                    string(TOLOWER "${CMAKE_MATCH_1}" hash)
+                    break()
+                endif()
+            endforeach()
+        else()
+            set(reason "${release_url}/SHA256SUMS.txt: ${reason}")
+        endif()
+        file(REMOVE "${sums}")
+    endif()
+    string(LENGTH "${hash}" length)
+    if(NOT length EQUAL 64 OR NOT hash MATCHES "^[0-9a-f]+$")
+        _s2a_frontend_fail("no valid SHA-256 for the archive (${reason}); or give it with -DS2A_FRONTEND_SHA256=<hash>")
+    endif()
+    set(${out} "${hash}" PARENT_SCOPE)
+endfunction()
 
 set(_s2a_frontend_source "${PROJECT_SOURCE_DIR}/frontend")
 set(_s2a_frontend_output "${CMAKE_BINARY_DIR}/frontend-dist")
@@ -61,17 +117,15 @@ else()
     else()
         set(_s2a_archive "${CMAKE_BINARY_DIR}/scratch2arduino-frontend-${PROJECT_VERSION}.zip")
         if(NOT EXISTS "${_s2a_frontend_output}/index.html")
-            file(DOWNLOAD "${S2A_FRONTEND_URL}" "${_s2a_archive}" STATUS _s2a_status TLS_VERIFY ON)
+            _s2a_frontend_expected_hash(_s2a_hash)
+            file(DOWNLOAD "${S2A_FRONTEND_URL}" "${_s2a_archive}" STATUS _s2a_status TLS_VERIFY ON
+                 INACTIVITY_TIMEOUT 60 TIMEOUT 600
+                 EXPECTED_HASH "SHA256=${_s2a_hash}")
             list(GET _s2a_status 0 _s2a_code)
             if(NOT _s2a_code EQUAL 0)
+                list(GET _s2a_status 1 _s2a_reason)
                 file(REMOVE "${_s2a_archive}")
-                message(FATAL_ERROR
-                    "Éditeur de blocs : Node.js (pnpm) introuvable et l'archive ${S2A_FRONTEND_URL} "
-                    "n'a pas pu être téléchargée.\n"
-                    "Block editor: Node.js (pnpm) not found and the prebuilt archive could not be downloaded.\n"
-                    "  - installe/install Node.js 20+ and pnpm (corepack enable)\n"
-                    "  - ou/or -DS2A_FRONTEND_DIST=<folder with index.html>\n"
-                    "  - ou/or -DS2A_BUILD_WEBVIEW=OFF")
+                _s2a_frontend_fail("${S2A_FRONTEND_URL}: ${_s2a_reason}")
             endif()
             file(ARCHIVE_EXTRACT INPUT "${_s2a_archive}" DESTINATION "${_s2a_frontend_output}")
         endif()

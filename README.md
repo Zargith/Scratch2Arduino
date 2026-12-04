@@ -171,8 +171,9 @@ Prerequisites:
 - CMake >= 3.25 and a C++17 compiler (GCC, Clang or MSVC)
 - WebKitGTK 4.1 + pkg-config on Linux (WebKit on macOS and WebView2 on Windows are built in)
 - Block editor (`frontend/`): Node.js 20+ and pnpm (`corepack enable`) to build it; without them
-  the build downloads the prebuilt editor published with the release of the same version
-  (or point `-DS2A_FRONTEND_DIST=<folder>` at a prebuilt one). On Linux, `zenity` (or `kdialog`) shows the
+  the build downloads the prebuilt editor published with the release of the same version and checks
+  it against the release's `SHA256SUMS.txt` (a version not released yet, as on `dev`, needs Node.js),
+  or point `-DS2A_FRONTEND_DIST=<folder>` at a prebuilt one. On Linux, `zenity` (or `kdialog`) shows the
   open/save dialogs.
 - `arduino-cli` is downloaded by the build
 
