@@ -398,6 +398,26 @@ TEST(Interpreter, TurnsAStepperMotorByDegrees) {
     EXPECT_EQ(pins.take(), (std::vector<std::string>{"Q4,5,6,7=-1024@12"}));
 }
 
+// As in the sketch, a wait after a turn starts once the motor has turned (audit #200): the step's
+// time was taken before the board's answer, so the wait was cut by the time of the move.
+TEST(Interpreter, WaitsAfterAStepperMotorTurnHasEnded) {
+    FakePins pins;
+    Block turn = block("turn", "motors_stepper_turn");
+    turn.fields = {{"IN1_PIN", "4"}, {"IN2_PIN", "5"}, {"IN3_PIN", "6"}, {"IN4_PIN", "7"}};
+    turn.inputs["DEGREES"].value = "90"; // 512 steps at 12 turns a minute: 1250 ms
+    turn.inputs["RPM"].value = "12";
+    Interpreter interpreter(
+        withScript({block("hat", "events_when_program_starts"), turn, wait("w", "1"), led("on", "ON")}),
+        BlockCatalog::builtin(), uno(), pins);
+    interpreter.step(milliseconds(0));
+    EXPECT_EQ(pins.take(), (std::vector<std::string>{"Q4,5,6,7=512@12"}));
+    interpreter.step(milliseconds(1250));
+    interpreter.step(milliseconds(2249));
+    EXPECT_TRUE(pins.take().empty());
+    interpreter.step(milliseconds(2250));
+    EXPECT_EQ(pins.take(), (std::vector<std::string>{"M13O", "D13=1"}));
+}
+
 TEST(Interpreter, CallsFunctionsAndComesBack) {
     FakePins pins;
     Block call = block("call", "functions_call");
@@ -1660,9 +1680,8 @@ TEST(Interpreter, ClampsHugeNumbersOfTheBlocks) {
     FakePins pins;
     Interpreter interpreter(withScript({block("hat", "events_when_program_starts"), stepper, digits, pixel, dot}),
                             BlockCatalog::builtin(), uno(), pins);
-    for (int i = 0; i < 20 && !interpreter.finished(); ++i) {
-        interpreter.step(milliseconds(10 * i));
-    }
+    interpreter.step(milliseconds(0));
+    interpreter.step(std::chrono::hours(1)); // the script waits for the motor, a move of an hour at most
     EXPECT_TRUE(interpreter.finished());
     const auto log = pins.take();
     EXPECT_NE(std::find(log.begin(), log.end(), "Q8,9,10,11=2000000000@2147483647"), log.end()) << ::testing::PrintToString(log);
