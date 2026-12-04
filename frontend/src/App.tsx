@@ -50,7 +50,6 @@ import {
 	isNewerProject,
 	type AutosavedProject,
 	type OpenAnswer,
-	type LiveSnapshot,
 	type BoardPackage,
 	type OpenedProject,
 	type Outcome,
@@ -93,6 +92,7 @@ import { SimBoard } from "@/SimBoard";
 import { Simulator } from "@/Simulator";
 import { useSavedColorScheme } from "@/theme/colorScheme";
 import { useAutosave } from "@/hooks/useAutosave";
+import { useLiveSession } from "@/hooks/useLiveSession";
 import { useUpdater } from "@/hooks/useUpdater";
 import { setHostSystem } from "@/updates";
 import { Tour } from "@/tour/Tour";
@@ -104,7 +104,6 @@ import { hasWifi, isWifiPort, rememberAddress, rememberedAddresses, wifiPort, wi
 import { Sparkline } from "@/Sparkline";
 import { StatusBanner, type Status } from "@/StatusBanner";
 import { codeThumbnail } from "@/thumbnail";
-import { notAppliedHint } from "@/liveUpdate";
 import { choosePort, detectedBoard } from "@/ports";
 import {
 	isScript,
@@ -131,9 +130,6 @@ import {
 	type UserCode,
 	type WorkspaceState,
 } from "@/project/convert";
-
-/** Points kept per graph: 30 s at one snapshot every 200 ms. */
-const historyLength = 150;
 
 /** Name of a text language in messages ("C++", "Python"...). */
 const programName = (program: ProgramLanguage, blocks: string): string =>
@@ -219,8 +215,6 @@ export function App() {
 	const [bluetoothShown, setBluetoothShown] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [status, setStatus] = useState<Status | null>(null);
-	const [live, setLive] = useState(false);
-	const [liveSnapshot, setLiveSnapshot] = useState<LiveSnapshot | null>(null);
 	/** Simulation (Live mode on the virtual board): what it shows, and the components of the blocks. */
 	const [simState, setSimState] = useState<SimState | null>(null);
 	const [simPlan, setSimPlan] = useState<WiringPlan | null>(null);
@@ -234,40 +228,6 @@ export function App() {
 	const [simPhone, setSimPhone] = useState(false);
 	/** The wiring hints of this Live session were closed by the user. */
 	const [wiringClosed, setWiringClosed] = useState(false);
-	/** Step-by-step mode of the Live mode (block programs). */
-	const [livePaused, setLivePaused] = useState(false);
-	/** The output panel opened by itself once in this Live session (at the first printed line). */
-	const outputShown = useRef(false);
-	/** Live message on screen: shown again only when it changes (once closed, it stays closed). */
-	const liveMessage = useRef("");
-	const [variableNames, setVariableNames] = useState<Map<string, string>>(new Map());
-	const liveUpdate = useRef<ReturnType<typeof setTimeout> | null>(null);
-	/** Live mode is starting (the firmware may be uploading): a second click waits (audit #180). */
-	const [liveStarting, setLiveStarting] = useState(false);
-	/** Why the last edit is not on the board yet; the Live status waits until the blocks run. */
-	const notApplied = useRef<string | null>(null);
-	/** Changes at each Live start and stop: an answer for an older session is dropped. */
-	const liveSession = useRef(0);
-	const cancelLiveUpdate = () => {
-		if (liveUpdate.current) clearTimeout(liveUpdate.current);
-		liveUpdate.current = null;
-	};
-	// Live stopped (by the user, an error or the end) or the editor closed: no update is left to send.
-	useEffect(() => {
-		liveSession.current += 1;
-		if (live) return;
-		notApplied.current = null;
-		if (liveUpdate.current) clearTimeout(liveUpdate.current);
-		liveUpdate.current = null;
-	}, [live]);
-	useEffect(
-		() => () => {
-			if (liveUpdate.current) clearTimeout(liveUpdate.current);
-		},
-		[]
-	);
-	/** Last values of each variable ("var:<id>") and sensor ("pin:<label>"), for the graphs. */
-	const history = useRef<Map<string, number[]>>(new Map());
 	const [monitorShown, setMonitorShown] = useState(false);
 	const [galleryShown, setGalleryShown] = useState(false);
 	const [settingsShown, setSettingsShown] = useState(false);
@@ -366,6 +326,22 @@ export function App() {
 		},
 		[t]
 	);
+	const liveMode = useLiveSession({
+		editor,
+		currentProject: () => currentProject(),
+		t,
+		fail,
+		inform: (message) => setStatus({ kind: "info", message }),
+		showOutput: () => setMonitorShown(true),
+		onFailed: (snapshot) => {
+			setStatus({ kind: "error", message: snapshot.message ?? "", details: snapshot.details });
+			editor.current?.highlight(snapshot.problems ?? []);
+			checkRosetta();
+			if (snapshot.line) showProblems([{ line: snapshot.line, message: snapshot.message ?? "", file: snapshot.file }]);
+		},
+		onNeedsFirmware: (message) => setFirmwareAsk(message),
+	});
+	const { live } = liveMode;
 	/** A change made on the virtual board (a button held, a slider moved): stable, the diagram keeps it. */
 	const simInput = useCallback((...input: SimInput) => void bridge.simInput(...input).catch(fail), [fail]);
 
@@ -1074,12 +1050,9 @@ export function App() {
 	// The agreement is for the board that was asked about: another port or board drops the question.
 	useEffect(() => setFirmwareAsk(null), [port, boardId]);
 	const toggleLive = async (mayUploadFirmware = false) => {
-		if (liveStarting) return;
+		if (liveMode.starting) return;
 		if (live) {
-			cancelLiveUpdate(); // an update sent after Stop would reach no session
-			await bridge.liveStop().catch(fail);
-			setLive(false);
-			editor.current?.showRunning([]);
+			await liveMode.stop();
 			return;
 		}
 		if (program === "cpp") {
@@ -1093,109 +1066,22 @@ export function App() {
 		// The virtual board needs no board tools.
 		if (!isSimPort(port) && packageMissing(() => void toggleLive(mayUploadFirmware))) return;
 		showProblems([]);
-		setLiveStarting(true);
-		try {
+		await liveMode.start(async () => {
 			const started = await bridge.liveStart(currentProject(), port, language, mayUploadFirmware);
 			if (!started.ok) {
 				setStatus({ kind: "error", message: started.message ?? "" });
-				return;
+				return false;
 			}
-			setLiveSnapshot(null);
 			setSimState(null);
 			if (isSimPort(port)) refreshSimPlan();
-			setLivePaused(false);
 			setWiringClosed(false);
-			outputShown.current = false;
-			history.current = new Map();
-			setLive(true);
-		} catch (error) {
-			fail(error);
-		} finally {
-			setLiveStarting(false);
-		}
+			return true;
+		});
 	};
 
-	// While Live mode runs: show what the board does.
-	useEffect(() => {
-		if (!live) return;
-		liveMessage.current = "";
-		// Each poll starts once the previous one answered (never two in flight), and the first
-		// failure stops Live with one message instead of repeating it (audit #179, #180).
-		let stopped = false;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const poll = () => {
-			void bridge
-				.liveState()
-				.then((snapshot) => {
-					if (stopped) return; // an answer that arrived after Stop
-					const record = (key: string, value: number) => {
-						const values = history.current.get(key) ?? [];
-						values.push(value);
-						if (values.length > historyLength) values.shift();
-						history.current.set(key, values);
-					};
-					for (const [id, value] of Object.entries(snapshot.variables ?? {})) record(`var:${id}`, value);
-					for (const [pin, value] of Object.entries(snapshot.readings ?? {})) record(`pin:${pin}`, value);
-					setLiveSnapshot(snapshot);
-					// The program printed something (print, printError, an error): show it, once.
-					if ((snapshot.outputCount ?? 0) > 0 && !outputShown.current) {
-						outputShown.current = true;
-						setMonitorShown(true);
-					}
-					setVariableNames(
-						new Map((editor.current?.save().variables ?? []).map((variable) => [variable.id, variable.name] as const))
-					);
-					editor.current?.showRunning(snapshot.running ?? []);
-					if (snapshot.state === "failed") {
-						setStatus({ kind: "error", message: snapshot.message ?? "", details: snapshot.details });
-						editor.current?.highlight(snapshot.problems ?? []);
-						checkRosetta();
-						if (snapshot.line) showProblems([{ line: snapshot.line, message: snapshot.message ?? "", file: snapshot.file }]);
-						setLive(false);
-					} else if (snapshot.state === "needs_firmware") {
-						setLive(false);
-						setFirmwareAsk(snapshot.message ?? "");
-					} else if (snapshot.state === "stopped") {
-						setLive(false);
-					} else {
-						const message = snapshot.paused && snapshot.state === "running" ? t("live.paused") : (snapshot.message ?? "");
-						if (!notApplied.current) {
-							if (message && message !== liveMessage.current) setStatus({ kind: "info", message });
-							liveMessage.current = message;
-						}
-					}
-				})
-				.catch((error: unknown) => {
-					if (stopped) return;
-					stopped = true;
-					void bridge.liveStop().catch(() => undefined); // the board loop stops with the panel
-					setLive(false);
-					fail(error);
-				})
-				.finally(() => {
-					if (!stopped) timer = setTimeout(poll, 200);
-				});
-		};
-		timer = setTimeout(poll, 200);
-		return () => {
-			stopped = true;
-			clearTimeout(timer);
-		};
-		// t: the status follows the language at the next poll anyway.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [live, fail]);
-
-	/** Step-by-step mode: pause or let the blocks run again. */
-	const toggleLivePause = useCallback(() => {
-		const next = !livePaused;
-		setLivePaused(next);
-		void bridge.livePause(next).catch(fail);
-	}, [livePaused, fail]);
-	const liveStep = useCallback(() => {
-		if (livePaused) void bridge.liveStep().catch(fail);
-	}, [livePaused, fail]);
 	/** Shows the step-by-step buttons: a block program (or blocks with "My code") in Live mode. */
 	const canStep = live && program === "blocks";
+	const { togglePause: toggleLivePause, step: liveStep, paused: livePaused, snapshot: liveSnapshot } = liveMode;
 	// F9 pauses or resumes, F10 runs the next block (as in many debuggers).
 	useEffect(() => {
 		if (!canStep) return;
@@ -1219,7 +1105,7 @@ export function App() {
 	const liveRows = [
 		...Object.entries(liveSnapshot?.variables ?? {}).map(([id, value]) => ({
 			key: `var:${id}`,
-			label: variableNames.get(id) ?? id,
+			label: liveMode.variableNames.get(id) ?? id,
 			value,
 		})),
 		...Object.entries(liveSnapshot?.readings ?? {}).map(([pin, value]) => ({
@@ -1446,7 +1332,7 @@ export function App() {
 								aria-label={t(live ? "toolbar.stop_live" : "toolbar.live")}
 								px={compact ? "xs" : undefined}
 								disabled={program === "cpp"}
-								loading={liveStarting}
+								loading={liveMode.starting}
 								onClick={() => void toggleLive()}
 							>
 								{compact ? (
@@ -1581,25 +1467,9 @@ export function App() {
 								if (tourStep !== null) setTourEdits((count) => count + 1);
 								if (!live) return;
 								// Live mode: send the new blocks once the child stops dragging for a moment.
-								if (liveUpdate.current) clearTimeout(liveUpdate.current);
-								liveUpdate.current = setTimeout(() => {
-									liveUpdate.current = null;
-									const session = liveSession.current;
-									void bridge
-										.liveUpdate(currentProject())
-										.then((result) => {
-											if (session !== liveSession.current) return; // Live stopped meanwhile
-											const hint = notAppliedHint(result, t);
-											if (hint && hint !== notApplied.current) setStatus({ kind: "info", message: hint });
-											notApplied.current = hint;
-											// The blocks run again: the next poll shows the Live status again.
-											if (!hint) liveMessage.current = "";
-										})
-										.catch((error: unknown) => {
-											if (session === liveSession.current) fail(error);
-										});
+								liveMode.scheduleUpdate(() => {
 									if (isSimPort(port)) refreshSimPlan();
-								}, 300);
+								});
 							}}
 						/>
 					)}
@@ -1708,7 +1578,7 @@ export function App() {
 									<Text size="sm" truncate style={{ flex: 1 }}>
 										{row.label}
 									</Text>
-									<Sparkline values={history.current.get(row.key) ?? []} label={row.label} />
+									<Sparkline values={liveMode.history(row.key)} label={row.label} />
 									<Code style={{ minWidth: 56, textAlign: "right" }}>
 										{Number.isInteger(row.value) ? row.value : row.value.toFixed(2)}
 									</Code>
