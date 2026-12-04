@@ -1,0 +1,229 @@
+import { type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+
+import { bridge, type LiveSnapshot } from "@/bridge";
+import type { EditorHandle } from "@/Editor";
+import type { MessageKey } from "@/i18n";
+import { notAppliedHint } from "@/liveUpdate";
+import type { Project } from "@/project/convert";
+
+/** Points kept per graph: 30 s at one snapshot every 200 ms. */
+const historyLength = 150;
+/** Time between two questions to the board (the next one starts once the previous one answered). */
+const pollInterval = 200;
+/** Edited blocks are sent once the child stops dragging for this long. */
+const updateDelay = 300;
+
+interface LiveSessionOptions {
+	editor: RefObject<EditorHandle | null>;
+	currentProject: () => Project;
+	t: (key: MessageKey) => string;
+	fail: (error: unknown) => void;
+	/** Shows an information in the status banner. */
+	inform: (message: string) => void;
+	/** The program printed its first line in this session: the output panel opens. */
+	showOutput: () => void;
+	/** The program failed on the board (Live mode has stopped). */
+	onFailed: (snapshot: LiveSnapshot) => void;
+	/** The board needs the Live firmware (Live mode has stopped): `message` explains why. */
+	onNeedsFirmware: (message: string) => void;
+}
+
+export interface LiveSession {
+	live: boolean;
+	/** Last state told by the board (null before the first answer). */
+	snapshot: LiveSnapshot | null;
+	/** Step-by-step mode: the blocks wait for the next step. */
+	paused: boolean;
+	/** Live mode is starting (the firmware may be uploading): a second click waits (audit #180). */
+	starting: boolean;
+	/** Names of the variables of the blocks, by id. */
+	variableNames: Map<string, string>;
+	/** Last values of each variable ("var:<id>") and sensor ("pin:<label>"), for the graphs. */
+	history: (key: string) => number[];
+	/** Runs `begin` (true when the board started), then shows the new session. */
+	start: (begin: () => Promise<boolean>) => Promise<void>;
+	/** Stops Live mode on the board. */
+	stop: () => Promise<void>;
+	/** Sends the edited blocks to the board after a short delay; `sent` runs when they leave. */
+	scheduleUpdate: (sent: () => void) => void;
+	togglePause: () => void;
+	step: () => void;
+}
+
+/** Live mode: the blocks run on the board, which tells what it does several times a second. */
+export function useLiveSession(options: LiveSessionOptions): LiveSession {
+	const { editor, fail } = options;
+	const [live, setLive] = useState(false);
+	const [snapshot, setSnapshot] = useState<LiveSnapshot | null>(null);
+	const [paused, setPaused] = useState(false);
+	const [starting, setStarting] = useState(false);
+	const [variableNames, setVariableNames] = useState<Map<string, string>>(new Map());
+	const history = useRef<Map<string, number[]>>(new Map());
+	/** The output panel opened by itself once in this Live session (at the first printed line). */
+	const outputShown = useRef(false);
+	/** Live message on screen: shown again only when it changes (once closed, it stays closed). */
+	const liveMessage = useRef("");
+	/** Why the last edit is not on the board yet; the Live status waits until the blocks run. */
+	const notApplied = useRef<string | null>(null);
+	const pendingUpdate = useRef<ReturnType<typeof setTimeout> | null>(null);
+	/** Changes at each Live start and stop: an answer for an older session is dropped. */
+	const session = useRef(0);
+
+	const cancelUpdate = useCallback(() => {
+		if (pendingUpdate.current) clearTimeout(pendingUpdate.current);
+		pendingUpdate.current = null;
+	}, []);
+	// Live stopped (by the user, an error or the end) or the editor closed: no update is left to send.
+	useEffect(() => {
+		session.current += 1;
+		if (live) return;
+		notApplied.current = null;
+		cancelUpdate();
+	}, [live, cancelUpdate]);
+	useEffect(() => cancelUpdate, [cancelUpdate]);
+
+	/** One answer of the board: graphs, running blocks, output, and the end of the session. */
+	const received = useEffectEvent((next: LiveSnapshot) => {
+		const record = (key: string, value: number) => {
+			const values = history.current.get(key) ?? [];
+			values.push(value);
+			if (values.length > historyLength) values.shift();
+			history.current.set(key, values);
+		};
+		for (const [id, value] of Object.entries(next.variables ?? {})) record(`var:${id}`, value);
+		for (const [pin, value] of Object.entries(next.readings ?? {})) record(`pin:${pin}`, value);
+		setSnapshot(next);
+		// The program printed something (print, printError, an error): show it, once.
+		if ((next.outputCount ?? 0) > 0 && !outputShown.current) {
+			outputShown.current = true;
+			options.showOutput();
+		}
+		setVariableNames(
+			new Map((editor.current?.save().variables ?? []).map((variable) => [variable.id, variable.name] as const))
+		);
+		editor.current?.showRunning(next.running ?? []);
+		if (next.state === "failed") {
+			setLive(false);
+			options.onFailed(next);
+		} else if (next.state === "needs_firmware") {
+			setLive(false);
+			options.onNeedsFirmware(next.message ?? "");
+		} else if (next.state === "stopped") {
+			setLive(false);
+		} else {
+			// The status follows the language at the next poll.
+			const message = next.paused && next.state === "running" ? options.t("live.paused") : (next.message ?? "");
+			if (!notApplied.current) {
+				if (message && message !== liveMessage.current) options.inform(message);
+				liveMessage.current = message;
+			}
+		}
+	});
+	const lost = useEffectEvent((error: unknown) => {
+		void bridge.liveStop().catch(() => undefined); // the board loop stops with the panel
+		setLive(false);
+		fail(error);
+	});
+
+	// While Live mode runs: show what the board does.
+	useEffect(() => {
+		if (!live) return;
+		liveMessage.current = "";
+		// Each poll starts once the previous one answered (never two in flight), and the first
+		// failure stops Live with one message instead of repeating it (audit #179, #180).
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const poll = () => {
+			void bridge
+				.liveState()
+				.then((next) => {
+					if (!stopped) received(next); // else an answer that arrived after Stop
+				})
+				.catch((error: unknown) => {
+					if (stopped) return;
+					stopped = true;
+					lost(error);
+				})
+				.finally(() => {
+					if (!stopped) timer = setTimeout(poll, pollInterval);
+				});
+		};
+		timer = setTimeout(poll, pollInterval);
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
+	}, [live]);
+
+	const start = async (begin: () => Promise<boolean>) => {
+		if (starting) return;
+		setStarting(true);
+		try {
+			if (!(await begin())) return;
+			setSnapshot(null);
+			setPaused(false);
+			outputShown.current = false;
+			history.current = new Map();
+			setLive(true);
+		} catch (error) {
+			fail(error);
+		} finally {
+			setStarting(false);
+		}
+	};
+
+	const stop = async () => {
+		cancelUpdate(); // an update sent after Stop would reach no session
+		await bridge.liveStop().catch(fail);
+		setLive(false);
+		editor.current?.showRunning([]);
+	};
+
+	const scheduleUpdate = (sent: () => void) => {
+		cancelUpdate();
+		pendingUpdate.current = setTimeout(() => {
+			pendingUpdate.current = null;
+			const current = session.current;
+			void bridge
+				.liveUpdate(options.currentProject())
+				.then((result) => {
+					if (current !== session.current) return; // Live stopped meanwhile
+					const hint = notAppliedHint(result, options.t);
+					if (hint && hint !== notApplied.current) options.inform(hint);
+					notApplied.current = hint;
+					// The blocks run again: the next poll shows the Live status again.
+					if (!hint) liveMessage.current = "";
+				})
+				.catch((error: unknown) => {
+					if (current === session.current) fail(error);
+				});
+			sent();
+		}, updateDelay);
+	};
+
+	/** Step-by-step mode: pause or let the blocks run again. */
+	const togglePause = useCallback(() => {
+		const next = !paused;
+		setPaused(next);
+		void bridge.livePause(next).catch(fail);
+	}, [paused, fail]);
+	const step = useCallback(() => {
+		if (paused) void bridge.liveStep().catch(fail);
+	}, [paused, fail]);
+
+	const values = useCallback((key: string) => history.current.get(key) ?? [], []);
+
+	return {
+		live,
+		snapshot,
+		paused,
+		starting,
+		variableNames,
+		history: values,
+		start,
+		stop,
+		scheduleUpdate,
+		togglePause,
+		step,
+	};
+}

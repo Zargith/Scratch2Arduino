@@ -18,6 +18,11 @@ frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ hos
 - **`frontend/`** is the block editor: React 19 + Mantine (theme copied from `tools-react-components`),
   `scratch-blocks` / Blockly 12. It is built with pnpm + Vite into one offline bundle the app loads from
   disk. It never does the real work: it converts the workspace to a project and calls the host.
+  `src/App.tsx` lays out the editor; the parts with a life of their own are hooks in `src/hooks/`:
+  `useProjectIO` (open, save, recent projects, the autosaved copy offered at start-up, the question
+  before closing), `useAutosave` (the copy taken every 15 s), `useLiveSession` (Live mode: polling the
+  board, sending edited blocks, step by step) and `useUpdater` (update check and install). They read the
+  latest values of the editor through `useEffectEvent` rather than `eslint-disable` comments.
 - **`apps/webview/`** is the native application: a [webview](https://github.com/webview/webview) window
   that loads the bundle (`src/main.cpp`). The `s2a_*` functions, mirrored by `frontend/src/bridge.ts`,
   live in the `s2a_bridge` library (`bridge/bridge.cpp`), which only sees the window through
