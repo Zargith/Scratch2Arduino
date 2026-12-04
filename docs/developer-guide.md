@@ -169,7 +169,9 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
    `short` label for the drawing) - and an optional `note`.
 2. Set `"component": "<id>"` on the catalog blocks that use it.
 3. Check the drawing: `s2a-cli wiring <project.json> --svg out.svg`; extend `core/src/wiring_svg.cpp` if
-   the part needs its own picture, and add tests in `core/tests/test_wiring.cpp`.
+   the part needs its own picture, and add tests in `core/tests/test_wiring.cpp`. `core/tests/test_wiring_layout.cpp`
+   draws every example, and all-blocks on every board, and fails when two parts are drawn on top of each other
+   or a shape leaves the picture: use the part in all-blocks so that it is checked there.
 
 ### Add a board
 

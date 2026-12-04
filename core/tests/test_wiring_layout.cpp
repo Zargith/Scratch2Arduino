@@ -117,7 +117,7 @@ Layout read(const std::string& svg) {
         const auto shape = points(tag, attributes);
         for (const auto& [x, y] : shape) {
             if (x < 0 || y < 0 || x > layout.width || y > layout.height) {
-                layout.outside.push_back("<" + tag + attributes + ">");
+                layout.outside.push_back(std::string("<").append(tag).append(attributes).append(">"));
                 break;
             }
         }
