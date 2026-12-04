@@ -47,14 +47,9 @@ import {
 	bridge,
 	hasHost,
 	HostMissingError,
-	isNewerProject,
-	type AutosavedProject,
-	type OpenAnswer,
 	type BoardPackage,
-	type OpenedProject,
 	type Outcome,
 	type Port,
-	type RecentProject,
 	type Settings as SavedSettings,
 	type SimInput,
 	type SimState,
@@ -91,14 +86,14 @@ import { isSimPort, SIM_PORT, simParts, usesPhone } from "@/simulation";
 import { SimBoard } from "@/SimBoard";
 import { Simulator } from "@/Simulator";
 import { useSavedColorScheme } from "@/theme/colorScheme";
-import { useAutosave } from "@/hooks/useAutosave";
 import { useLiveSession } from "@/hooks/useLiveSession";
+import { useProjectIO } from "@/hooks/useProjectIO";
 import { useUpdater } from "@/hooks/useUpdater";
 import { setHostSystem } from "@/updates";
 import { Tour } from "@/tour/Tour";
 import { melodyCode, PROJECT_NAME, steps as tourSteps, type TourContext, type TourStep } from "@/tour/steps";
 import { Tutorials } from "@/Tutorials";
-import { UnsavedChanges, type UnsavedChoice } from "@/UnsavedChanges";
+import { UnsavedChanges } from "@/UnsavedChanges";
 import { WifiDialog } from "@/WifiDialog";
 import { hasWifi, isWifiPort, rememberAddress, rememberedAddresses, wifiPort, wifiPorts } from "@/wifi";
 import { Sparkline } from "@/Sparkline";
@@ -119,7 +114,6 @@ import { detectLanguage, translate, type MessageKey } from "@/i18n";
 import {
 	emptyProject,
 	projectToWorkspace,
-	unknownBlockTypes,
 	withProgram,
 	withLibraries,
 	withUserCode,
@@ -200,8 +194,6 @@ export function App() {
 	const afterPackage = useRef<(() => void) | null>(null);
 	/** Narrow window: the Live, Check and Upload buttons show only their icon so that nothing overflows. */
 	const compact = useMediaQuery("(max-width: 1600px)") ?? false;
-	const [path, setPath] = useState("");
-	const [dirty, setDirty] = useState(false);
 	const [ports, setPorts] = useState<Port[]>([]);
 	const [port, setPort] = useState<string | null>(null);
 	/** The chosen port and board, read by the port detection (which keeps a stable identity). */
@@ -243,14 +235,12 @@ export function App() {
 	/** The example being edited: its wiring diagram stays one click away. */
 	const [example, setExample] = useState<Example | null>(null);
 	const [wiringShown, setWiringShown] = useState(false);
-	const [recent, setRecent] = useState<RecentProject[]>([]);
 	const [library, setLibrary] = useState<SavedGroup[]>([]);
 	const [libraryShown, setLibraryShown] = useState(false);
 	/** Arduino libraries of the project (library manager), installed by the Build when missing. */
 	const [projectLibraries, setProjectLibraries] = useState<ProjectLibrary[]>([]);
 	const [librariesShown, setLibrariesShown] = useState(false);
 	/** Unsaved work found at start-up, offered back to the user. */
-	const [restore, setRestore] = useState<AutosavedProject | null>(null);
 	/** Interactive tutorial: the step shown, null when it is closed. */
 	const [tourStep, setTourStep] = useState<number | null>(null);
 	/** Changes of the blocks, counted while the tutorial is open (its steps look at the project). */
@@ -277,18 +267,6 @@ export function App() {
 			withLibraries(withUserCode(withProgram(currentBlocks(), program, codeRef.current), userCodeRef.current), projectLibraries),
 		[currentBlocks, program, projectLibraries]
 	);
-
-	const autosave = useAutosave({
-		currentProject,
-		path,
-		t,
-		warn: (message) => setStatus({ kind: "info", message }),
-	});
-	const { noteEdit } = autosave;
-	const markDirty = useCallback(() => {
-		noteEdit();
-		setDirty(true);
-	}, [noteEdit]);
 
 	/** Shows the program of an opened project: its blocks, and its code when written as text. */
 	const loadProgram = useCallback((project: Project) => {
@@ -342,6 +320,18 @@ export function App() {
 		onNeedsFirmware: (message) => setFirmwareAsk(message),
 	});
 	const { live } = liveMode;
+	const projectIO = useProjectIO({
+		currentProject,
+		thumbnail: async (project) =>
+			program === "blocks" ? ((await editor.current?.thumbnail().catch(() => null)) ?? null) : codeThumbnail(project.code ?? ""),
+		display: (project) => displayProject(project),
+		onFirstStart: () => setTutorialPage(docsHome),
+		language,
+		t,
+		fail,
+		setStatus,
+	});
+	const { path, dirty, markDirty, readyToClose } = projectIO;
 	/** A change made on the virtual board (a button held, a slider moved): stable, the diagram keeps it. */
 	const simInput = useCallback((...input: SimInput) => void bridge.simInput(...input).catch(fail), [fail]);
 
@@ -470,33 +460,29 @@ export function App() {
 	}, []);
 
 	const newProject = () => {
-		if (dirty && !window.confirm(t("confirm.new"))) return;
+		if (!projectIO.mayReplace()) return;
 		setGalleryShown(false);
 		const untitled = t("project.untitled");
 		initialValues.current = {};
 		setName(untitled);
-		setPath("");
-		setDirty(false);
+		projectIO.reset();
 		setStatus(null);
 		setExample(null);
-		autosave.forget();
 		loadProgram(starterProject(untitled));
 		reload(projectToWorkspace(starterProject(untitled)));
 	};
 
 	/** Starts the interactive tutorial on a new project (the current one is kept if the user says no). */
 	const startTour = () => {
-		if (dirty && !window.confirm(t("confirm.new"))) return;
+		if (!projectIO.mayReplace()) return;
 		setGalleryShown(false);
 		setTutorialPage(null);
 		const projectName = PROJECT_NAME[language];
 		initialValues.current = {};
 		setName(projectName);
-		setPath("");
-		setDirty(false);
+		projectIO.reset();
 		setStatus(null);
 		setExample(null);
-		autosave.forget();
 		loadProgram(starterProject(projectName));
 		reload(projectToWorkspace(starterProject(projectName)));
 		if (view === "code") void showBlocksView();
@@ -534,156 +520,23 @@ export function App() {
 	};
 
 	const openExample = (chosen: Example) => {
-		if (dirty && !window.confirm(t("confirm.new"))) return;
+		if (!projectIO.mayReplace()) return;
 		setGalleryShown(false);
 		const project = exampleProject(chosen, language);
-		showOpened({ path: "", project });
+		projectIO.showOpened({ path: "", project });
 		setExample(chosen);
 		setStatus({ kind: "success", message: t("status.example_opened", { name: project.name }) });
 	};
 
-	const showOpened = (opened: OpenedProject) => {
-		initialValues.current = Object.fromEntries(
-				opened.project.variables.map((variable) => [variable.id, variable.initialValue])
-			);
-			setName(opened.project.name);
-			setBoardId(findBoard(opened.project.board) ? opened.project.board : defaultBoardId);
-			setPath(opened.path);
-			setDirty(false);
-			setExample(null);
-			loadProgram(opened.project);
-			reload(projectToWorkspace(opened.project));
-			const unknown = unknownBlockTypes(opened.project);
-			autosave.forget();
-			setStatus(
-				unknown.length > 0
-					? { kind: "error", message: t("status.unknown_blocks"), details: unknown.join("\n") }
-					: { kind: "success", message: t("status.opened", { path: opened.name ?? opened.path }) }
-			);
+	/** Puts a project in the editor: its name, board, blocks and code. */
+	const displayProject = (project: Project) => {
+		initialValues.current = Object.fromEntries(project.variables.map((variable) => [variable.id, variable.initialValue]));
+		setName(project.name);
+		setBoardId(findBoard(project.board) ? project.board : defaultBoardId);
+		setExample(null);
+		loadProgram(project);
+		reload(projectToWorkspace(project));
 	};
-
-	/**
-	 * Shows a project the host opened. When this version cannot read all of it (made with a newer
-	 * version, or blocks it does not know), the user chooses first: part of it may be lost (audit
-	 * #188). False when the user kept the current project.
-	 */
-	const showAnswer = async (answer: OpenAnswer): Promise<boolean> => {
-		let opened: OpenedProject;
-		if (isNewerProject(answer)) {
-			if (!window.confirm(t("confirm.newer_project"))) return false;
-			opened = await bridge.openAnyway(language);
-		} else {
-			if (unknownBlockTypes(answer.project).length > 0 && !window.confirm(t("confirm.newer_project"))) return false;
-			opened = answer;
-		}
-		showOpened(opened);
-		return true;
-	};
-
-	const openProject = async () => {
-		try {
-			const opened = await bridge.open(language);
-			if (opened) await showAnswer(opened);
-		} catch (error) {
-			fail(error);
-		}
-	};
-
-	// A project dropped on the program's icon (or a double-clicked .s2a file) opens at start-up.
-	const showAnswerRef = useRef(showAnswer);
-	showAnswerRef.current = showAnswer;
-	useEffect(() => {
-		if (!hasHost()) return;
-		// The autosave is read first: opening the startup project forgets it.
-		const found = bridge.autosaved().catch(() => null);
-		void found
-			.then(() => bridge.startupProject(language))
-			.then(async (opened) => {
-				if (!opened) return "none";
-				// Declined (a project from a newer version): the autosave can still be offered.
-				return (await showAnswerRef.current(opened)) ? "opened" : "declined";
-			})
-			.catch((error: unknown) => {
-				fail(error);
-				return "failed";
-			})
-			.then(async (startup) => {
-				const projectGiven = startup !== "none";
-				const saved = await found;
-				// The project given at start-up replaced the autosave: offering the old copy over it
-				// would let a save destroy the project just opened (audit #170).
-				if (saved && startup !== "opened") setRestore(saved);
-				// First start (no project given, nothing to recover, no recent project): the tutorials.
-				else if (!projectGiven && (await bridge.recent().catch(() => null))?.length === 0) setTutorialPage(docsHome);
-			});
-		// Once, when the editor starts.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
-
-	const saveProject = async () => {
-		// No autosave of these edits while the save (and its file dialog) runs: it could land
-		// after the host dropped the autosave, and be offered again at the next start.
-		const savedEdits = autosave.saveStarted();
-		try {
-			const project = currentProject();
-			await autosave.settled(); // an older autosave must not land after the save
-			const thumbnail =
-				program === "blocks" ? await editor.current?.thumbnail().catch(() => null) : codeThumbnail(project.code ?? "");
-			const saved = await bridge.save(project, path, language, thumbnail ?? null);
-			if (!saved) return false;
-			setPath(saved);
-			autosave.saveSucceeded(savedEdits); // the host dropped the autosave
-			if (autosave.edits() === savedEdits) setDirty(false);
-			setStatus({ kind: "success", message: t("status.saved", { path: saved }) });
-			return true;
-		} catch (error) {
-			fail(error);
-			return false;
-		} finally {
-			autosave.saveEnded(savedEdits); // saved (forgotten above), cancelled or failed
-		}
-	};
-
-	/** Asked before the update installer closes Scratch2Arduino: save, ignore or cancel. */
-	const [unsavedAsked, setUnsavedAsked] = useState(false);
-	const unsavedAnswer = useRef<((choice: UnsavedChoice) => void) | null>(null);
-	/** The question being asked: a second call waits for the same answer instead of replacing it (audit #196). */
-	const closing = useRef<Promise<boolean> | null>(null);
-	/** True when Scratch2Arduino may close now (nothing to save, saved, or changes ignored). */
-	const readyToClose = (): Promise<boolean> => {
-		if (!dirty) return Promise.resolve(true);
-		if (closing.current) return closing.current;
-		const asked = (async () => {
-			const choice = await new Promise<UnsavedChoice>((resolve) => {
-				unsavedAnswer.current = resolve;
-				setUnsavedAsked(true);
-			});
-			if (choice === "cancel") return false;
-			return choice === "discard" || (await saveProject());
-		})().finally(() => {
-			closing.current = null;
-		});
-		closing.current = asked;
-		return asked;
-	};
-	const answerUnsaved = (choice: UnsavedChoice) => {
-		setUnsavedAsked(false);
-		unsavedAnswer.current?.(choice);
-		unsavedAnswer.current = null;
-	};
-	// Ctrl+S (Cmd+S on a Mac) saves, wherever the focus is.
-	const saveRef = useRef(saveProject);
-	saveRef.current = saveProject;
-	useEffect(() => {
-		const onKey = (event: KeyboardEvent) => {
-			if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
-				event.preventDefault();
-				void saveRef.current();
-			}
-		};
-		document.addEventListener("keydown", onKey);
-		return () => document.removeEventListener("keydown", onKey);
-	}, []);
 
 	// "My blocks" is shared by all projects: read once, then kept in sync with each change.
 	useEffect(() => {
@@ -740,44 +593,6 @@ export function App() {
 		} catch (error) {
 			fail(error);
 		}
-	};
-
-	const loadRecent = async () => {
-		if (!hasHost()) return;
-		try {
-			setRecent(await bridge.recent());
-		} catch {
-			setRecent([]);
-		}
-	};
-
-	const openRecent = async (recentPath: string) => {
-		if (dirty && !window.confirm(t("confirm.new"))) return;
-		try {
-			await showAnswer(await bridge.openRecent(recentPath, language));
-		} catch (error) {
-			fail(error);
-		}
-	};
-
-	const acceptRestore = () => {
-		if (!restore) return;
-		const { project } = restore;
-		setRestore(null);
-		initialValues.current = Object.fromEntries(project.variables.map((variable) => [variable.id, variable.initialValue]));
-		setName(project.name);
-		setBoardId(findBoard(project.board) ? project.board : defaultBoardId);
-		setPath(restore.path);
-		setExample(null);
-		markDirty(); // still to be saved: the copy stays until then
-		loadProgram(project);
-		reload(projectToWorkspace(project));
-		setStatus({ kind: "success", message: t("status.restored", { name: project.name }) });
-	};
-
-	const discardRestore = () => {
-		setRestore(null);
-		if (!dirty) autosave.forget();
 	};
 
 	/** Lets the overlay be painted before a long synchronous step (Blockly building the blocks). */
@@ -1169,11 +984,11 @@ export function App() {
 							</ActionIcon>
 						</Tooltip>
 						<Tooltip label={t("toolbar.open")}>
-							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.open")} onClick={() => void openProject()}>
+							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.open")} onClick={() => void projectIO.open()}>
 								<IconFolderOpen size={18} />
 							</ActionIcon>
 						</Tooltip>
-						<Menu position="bottom-start" onOpen={() => void loadRecent()} withinPortal>
+						<Menu position="bottom-start" onOpen={() => void projectIO.loadRecent()} withinPortal>
 							<Tooltip label={t("toolbar.recent")}>
 								<Menu.Target>
 									<ActionIcon variant="default" size="lg" aria-label={t("toolbar.recent")}>
@@ -1183,11 +998,11 @@ export function App() {
 							</Tooltip>
 							<Menu.Dropdown maw={420}>
 								<Menu.Label>{t("toolbar.recent")}</Menu.Label>
-								{recent.length === 0 && <Menu.Item disabled>{t("recent.none")}</Menu.Item>}
-								{recent.map((entry) => (
+								{projectIO.recent.length === 0 && <Menu.Item disabled>{t("recent.none")}</Menu.Item>}
+								{projectIO.recent.map((entry) => (
 									<Menu.Item
 										key={entry.path}
-										onClick={() => void openRecent(entry.path)}
+										onClick={() => void projectIO.openRecent(entry.path)}
 										leftSection={
 											entry.thumbnail ? (
 												<img src={entry.thumbnail} alt="" width={64} height={40} style={{ objectFit: "contain" }} />
@@ -1207,7 +1022,7 @@ export function App() {
 							</Menu.Dropdown>
 						</Menu>
 						<Tooltip label={`${t("toolbar.save")} (${shortcut("S")})`}>
-							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.save")} onClick={() => void saveProject()}>
+							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.save")} onClick={() => void projectIO.save()}>
 								<IconDeviceFloppy size={18} />
 							</ActionIcon>
 						</Tooltip>
@@ -1672,7 +1487,7 @@ export function App() {
 					setPackageAsked(null);
 				}}
 			/>
-			<UnsavedChanges opened={unsavedAsked} t={t} onChoice={answerUnsaved} />
+			<UnsavedChanges opened={projectIO.unsavedAsked} t={t} onChoice={projectIO.answerUnsaved} />
 			<Modal opened={firmwareAsk !== null} onClose={() => setFirmwareAsk(null)} title={t("live.firmware_title")} centered>
 				<Text size="sm" mb="md">
 					{firmwareAsk}
@@ -1778,19 +1593,19 @@ export function App() {
 				}}
 				onClose={() => setGalleryShown(false)}
 			/>
-			<Modal opened={restore !== null} onClose={discardRestore} title={t("restore.title")} centered>
+			<Modal opened={projectIO.restore !== null} onClose={projectIO.discardRestore} title={t("restore.title")} centered>
 				<Text mb="md">
-					{restore &&
+					{projectIO.restore &&
 						t("restore.message", {
-							name: restore.project.name,
-							time: new Date(restore.savedAt * 1000).toLocaleString(language),
+							name: projectIO.restore.project.name,
+							time: new Date(projectIO.restore.savedAt * 1000).toLocaleString(language),
 						})}
 				</Text>
 				<Group justify="flex-end">
-					<Button variant="default" onClick={discardRestore}>
+					<Button variant="default" onClick={projectIO.discardRestore}>
 						{t("restore.discard")}
 					</Button>
-					<Button onClick={acceptRestore} data-autofocus>
+					<Button onClick={projectIO.acceptRestore} data-autofocus>
 						{t("restore.accept")}
 					</Button>
 				</Group>

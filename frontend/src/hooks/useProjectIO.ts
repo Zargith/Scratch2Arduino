@@ -1,0 +1,276 @@
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+
+import {
+	bridge,
+	hasHost,
+	isNewerProject,
+	type AutosavedProject,
+	type OpenAnswer,
+	type OpenedProject,
+	type RecentProject,
+} from "@/bridge";
+import type { Language } from "@/catalog";
+import type { MessageKey } from "@/i18n";
+import { unknownBlockTypes, type Project } from "@/project/convert";
+import type { Status } from "@/StatusBanner";
+import type { UnsavedChoice } from "@/UnsavedChanges";
+import { useAutosave } from "@/hooks/useAutosave";
+
+interface ProjectIOOptions {
+	/** The project on screen. */
+	currentProject: () => Project;
+	/** Picture of the project shown by the file browser (null when there is none). */
+	thumbnail: (project: Project) => Promise<string | null>;
+	/** Puts a project in the editor (name, board, blocks, code). */
+	display: (project: Project) => void;
+	/** First start: no project given, nothing to recover and no recent project. */
+	onFirstStart: () => void;
+	language: Language;
+	t: (key: MessageKey, params?: Record<string, string>) => string;
+	fail: (error: unknown) => void;
+	setStatus: (status: Status | null) => void;
+}
+
+export interface ProjectIO {
+	/** Where the project is saved ("" when it never was). */
+	path: string;
+	/** The project changed since it was opened or saved. */
+	dirty: boolean;
+	/** Counts an edit of the project. */
+	markDirty: () => void;
+	/** True when the project on screen may be replaced (nothing to lose, or the user agreed). */
+	mayReplace: () => boolean;
+	/** A new project replaces the one on screen: no file, nothing to save, no autosaved copy. */
+	reset: () => void;
+	/** Shows a project the host opened, read without loss. */
+	showOpened: (opened: OpenedProject) => void;
+	open: () => Promise<void>;
+	/** True when saved. */
+	save: () => Promise<boolean>;
+	recent: RecentProject[];
+	loadRecent: () => Promise<void>;
+	openRecent: (recentPath: string) => Promise<void>;
+	/** An autosaved copy left by a program that did not close normally, offered once at start-up. */
+	restore: AutosavedProject | null;
+	acceptRestore: () => void;
+	discardRestore: () => void;
+	/** Asked before the update installer closes Scratch2Arduino: save, ignore or cancel. */
+	unsavedAsked: boolean;
+	/** True when Scratch2Arduino may close now (nothing to save, saved, or changes ignored). */
+	readyToClose: () => Promise<boolean>;
+	answerUnsaved: (choice: UnsavedChoice) => void;
+}
+
+/** The project's file: open, save, recent projects, the autosaved copy, and the questions before losing changes. */
+export function useProjectIO(options: ProjectIOOptions): ProjectIO {
+	const { currentProject, display, language, t, fail, setStatus } = options;
+	const [path, setPath] = useState("");
+	const [dirty, setDirty] = useState(false);
+	const [recent, setRecent] = useState<RecentProject[]>([]);
+	const [restore, setRestore] = useState<AutosavedProject | null>(null);
+	const autosave = useAutosave({
+		currentProject,
+		path,
+		t,
+		warn: (message) => setStatus({ kind: "info", message }),
+	});
+	const { noteEdit } = autosave;
+
+	const markDirty = useCallback(() => {
+		noteEdit();
+		setDirty(true);
+	}, [noteEdit]);
+
+	const mayReplace = () => !dirty || window.confirm(t("confirm.new"));
+
+	const reset = () => {
+		setPath("");
+		setDirty(false);
+		autosave.forget();
+	};
+
+	const showOpened = (opened: OpenedProject) => {
+		setPath(opened.path);
+		setDirty(false);
+		display(opened.project);
+		const unknown = unknownBlockTypes(opened.project);
+		autosave.forget();
+		setStatus(
+			unknown.length > 0
+				? { kind: "error", message: t("status.unknown_blocks"), details: unknown.join("\n") }
+				: { kind: "success", message: t("status.opened", { path: opened.name ?? opened.path }) }
+		);
+	};
+
+	/**
+	 * Shows a project the host opened. When this version cannot read all of it (made with a newer
+	 * version, or blocks it does not know), the user chooses first: part of it may be lost (audit
+	 * #188). False when the user kept the current project.
+	 */
+	const showAnswer = async (answer: OpenAnswer): Promise<boolean> => {
+		let opened: OpenedProject;
+		if (isNewerProject(answer)) {
+			if (!window.confirm(t("confirm.newer_project"))) return false;
+			opened = await bridge.openAnyway(language);
+		} else {
+			if (unknownBlockTypes(answer.project).length > 0 && !window.confirm(t("confirm.newer_project"))) return false;
+			opened = answer;
+		}
+		showOpened(opened);
+		return true;
+	};
+
+	const open = async () => {
+		try {
+			const opened = await bridge.open(language);
+			if (opened) await showAnswer(opened);
+		} catch (error) {
+			fail(error);
+		}
+	};
+
+	// A project dropped on the program's icon (or a double-clicked .s2a file) opens at start-up.
+	const startupProject = useEffectEvent(() => bridge.startupProject(language));
+	const showStartupAnswer = useEffectEvent((answer: OpenAnswer) => showAnswer(answer));
+	const startupFailed = useEffectEvent((error: unknown) => fail(error));
+	const firstStart = useEffectEvent(() => options.onFirstStart());
+	useEffect(() => {
+		if (!hasHost()) return;
+		// The autosave is read first: opening the startup project forgets it.
+		const found = bridge.autosaved().catch(() => null);
+		void found
+			.then(() => startupProject())
+			.then(async (opened) => {
+				if (!opened) return "none";
+				// Declined (a project from a newer version): the autosave can still be offered.
+				return (await showStartupAnswer(opened)) ? "opened" : "declined";
+			})
+			.catch((error: unknown) => {
+				startupFailed(error);
+				return "failed";
+			})
+			.then(async (startup) => {
+				const projectGiven = startup !== "none";
+				const saved = await found;
+				// The project given at start-up replaced the autosave: offering the old copy over it
+				// would let a save destroy the project just opened (audit #170).
+				if (saved && startup !== "opened") setRestore(saved);
+				else if (!projectGiven && (await bridge.recent().catch(() => null))?.length === 0) firstStart();
+			});
+	}, []);
+
+	const save = async () => {
+		// No autosave of these edits while the save (and its file dialog) runs: it could land
+		// after the host dropped the autosave, and be offered again at the next start.
+		const savedEdits = autosave.saveStarted();
+		try {
+			const project = currentProject();
+			await autosave.settled(); // an older autosave must not land after the save
+			const thumbnail = await options.thumbnail(project);
+			const saved = await bridge.save(project, path, language, thumbnail);
+			if (!saved) return false;
+			setPath(saved);
+			autosave.saveSucceeded(savedEdits); // the host dropped the autosave
+			if (autosave.edits() === savedEdits) setDirty(false);
+			setStatus({ kind: "success", message: t("status.saved", { path: saved }) });
+			return true;
+		} catch (error) {
+			fail(error);
+			return false;
+		} finally {
+			autosave.saveEnded(savedEdits); // saved (forgotten above), cancelled or failed
+		}
+	};
+
+	// Ctrl+S (Cmd+S on a Mac) saves, wherever the focus is.
+	const saveFromKeyboard = useEffectEvent(() => void save());
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+				event.preventDefault();
+				saveFromKeyboard();
+			}
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, []);
+
+	const loadRecent = async () => {
+		if (!hasHost()) return;
+		try {
+			setRecent(await bridge.recent());
+		} catch {
+			setRecent([]);
+		}
+	};
+
+	const openRecent = async (recentPath: string) => {
+		if (!mayReplace()) return;
+		try {
+			await showAnswer(await bridge.openRecent(recentPath, language));
+		} catch (error) {
+			fail(error);
+		}
+	};
+
+	const acceptRestore = () => {
+		if (!restore) return;
+		const { project } = restore;
+		setRestore(null);
+		setPath(restore.path);
+		markDirty(); // still to be saved: the copy stays until then
+		display(project);
+		setStatus({ kind: "success", message: t("status.restored", { name: project.name }) });
+	};
+
+	const discardRestore = () => {
+		setRestore(null);
+		if (!dirty) autosave.forget();
+	};
+
+	const [unsavedAsked, setUnsavedAsked] = useState(false);
+	const unsavedAnswer = useRef<((choice: UnsavedChoice) => void) | null>(null);
+	/** The question being asked: a second call waits for the same answer instead of replacing it (audit #196). */
+	const closing = useRef<Promise<boolean> | null>(null);
+	const readyToClose = (): Promise<boolean> => {
+		if (!dirty) return Promise.resolve(true);
+		if (closing.current) return closing.current;
+		const asked = (async () => {
+			const choice = await new Promise<UnsavedChoice>((resolve) => {
+				unsavedAnswer.current = resolve;
+				setUnsavedAsked(true);
+			});
+			if (choice === "cancel") return false;
+			return choice === "discard" || (await save());
+		})().finally(() => {
+			closing.current = null;
+		});
+		closing.current = asked;
+		return asked;
+	};
+	const answerUnsaved = (choice: UnsavedChoice) => {
+		setUnsavedAsked(false);
+		unsavedAnswer.current?.(choice);
+		unsavedAnswer.current = null;
+	};
+
+	return {
+		path,
+		dirty,
+		markDirty,
+		mayReplace,
+		reset,
+		showOpened,
+		open,
+		save,
+		recent,
+		loadRecent,
+		openRecent,
+		restore,
+		acceptRestore,
+		discardRestore,
+		unsavedAsked,
+		readyToClose,
+		answerUnsaved,
+	};
+}
