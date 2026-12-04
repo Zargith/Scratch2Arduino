@@ -267,6 +267,7 @@ Status SerialPort::writeLine(std::string_view line) {
 
 Result<std::optional<std::string>> SerialPort::readLine(std::chrono::milliseconds timeout) {
     const auto deadline = Clock::now() + timeout;
+    int emptyReads = 0;
     for (;;) {
         if (auto line = buffer_.take()) {
             return line;
@@ -291,7 +292,13 @@ Result<std::optional<std::string>> SerialPort::readLine(std::chrono::millisecond
         const ssize_t received = ::read(handle_->fd, chunk.data(), chunk.size());
         if (received > 0) {
             buffer_.append(std::string_view(chunk.data(), static_cast<std::size_t>(received)));
-        } else if (received < 0 && errno != EAGAIN && errno != EINTR) {
+        } else if (received == 0) {
+            // Ready but nothing to read, twice in a row: the other end hung up (macOS can report an
+            // unplugged device this way rather than with POLLHUP). Once may be a spurious wake.
+            if (++emptyReads >= 2) {
+                return portError(handle_->name, "the board was unplugged");
+            }
+        } else if (errno != EAGAIN && errno != EINTR) {
             return portError(handle_->name, std::strerror(errno)); // NOLINT(concurrency-mt-unsafe)
         }
     }

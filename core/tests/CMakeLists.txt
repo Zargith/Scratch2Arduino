@@ -1,6 +1,7 @@
 # GoogleTest is found (or downloaded) by the top-level CMakeLists.txt, for every test target.
 add_executable(s2a_core_tests
     test_arduino_cli.cpp
+    test_arduino_cli_fixtures.cpp
     test_board_packages.cpp
     test_blocks.cpp
     test_boards.cpp
@@ -20,6 +21,7 @@ add_executable(s2a_core_tests
     test_rosetta.cpp
     test_script.cpp
     test_serial.cpp
+    test_serial_pty.cpp
     test_usercode.cpp
     test_convert.cpp
     test_examples.cpp

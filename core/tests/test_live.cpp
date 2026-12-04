@@ -1581,4 +1581,188 @@ TEST(LiveLink, PassesThePhoneMessages) {
     EXPECT_FALSE(link.takeError().has_value());
 }
 
+// --- Failures in the middle of a session (audit #200) ----------------------------------------
+
+/// The firmware, with noise on the line before each answer (a loose cable, another program
+/// writing to the port), as long as `noise` is set.
+struct NoisyFirmware final : s2a::serial::LineTransport {
+    FakeFirmware firmware;
+    int noise = 0; ///< Garbled lines before each answer.
+    int queued = 0;
+    s2a::Status writeLine(std::string_view line) override {
+        queued = noise;
+        return firmware.writeLine(line);
+    }
+    s2a::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
+        if (queued > 0) {
+            --queued;
+            return std::optional<std::string>(std::string("\x01\xff#r 2 garbage") + std::to_string(queued));
+        }
+        return firmware.readLine(timeout);
+    }
+};
+
+TEST(LiveLink, SkipsGarbledLinesBeforeTheAnswer) {
+    NoisyFirmware noisy;
+    s2a::live::LiveLink link(noisy);
+    ASSERT_TRUE(link.handshake().ok());
+    noisy.noise = 3;
+    EXPECT_EQ(link.analogRead(14), 512);
+    EXPECT_TRUE(link.digitalRead(2));
+    EXPECT_FALSE(link.takeError().has_value());
+}
+
+TEST(LiveLink, GivesUpWhenOnlyNoiseArrives) {
+    NoisyFirmware noisy;
+    s2a::live::LiveLink link(noisy);
+    ASSERT_TRUE(link.handshake().ok());
+    noisy.noise = 1000;
+    EXPECT_EQ(link.analogRead(14), 0);
+    const auto error = link.takeError();
+    ASSERT_TRUE(error.has_value());
+    EXPECT_EQ(error->code, s2a::ErrorCode::BoardNotResponding);
+    // Further commands are not sent while the error is not taken: the session stops on it.
+    noisy.noise = 0;
+    EXPECT_EQ(link.analogRead(14), 512);
+}
+
+TEST(LiveLink, ReadsCutAnswersAsZero) {
+    FakeFirmware firmware;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.silent = true;
+    for (const char* answer : {"a 14", "a 14 ", "a 14 abc", "a 14 99999999999999999999"}) {
+        firmware.pending.emplace_back(answer);
+        const int value = link.analogRead(14);
+        EXPECT_GE(value, 0) << answer;
+        EXPECT_LE(value, 4095) << answer;
+        (void)link.takeError();
+    }
+}
+
+// Numbers far beyond what an int holds (typed by a child, or the result of a division by zero)
+// are clamped, not converted with undefined behaviour (audit #200).
+TEST(Interpreter, ClampsHugeNumbersOfTheBlocks) {
+    Block stepper = block("st", "motors_stepper_turn");
+    stepper.fields = {{"IN1_PIN", "8"}, {"IN2_PIN", "9"}, {"IN3_PIN", "10"}, {"IN4_PIN", "11"}};
+    stepper.inputs["DEGREES"].value = "1e300";
+    stepper.inputs["RPM"].value = "1e30";
+    Block digits = block("dg", "display_digits_show");
+    digits.fields = {{"CLK_PIN", "4"}, {"DIO_PIN", "5"}};
+    digits.inputs["VALUE"].value = "-1e300";
+    Block pixel = block("px", "lights_neopixel_set");
+    pixel.fields = {{"PIN", "6"}};
+    pixel.inputs["INDEX"].value = "1e30";
+    Block dot = block("mx", "display_matrix_set");
+    dot.fields = {{"DIN_PIN", "12"}, {"CLK_PIN", "11"}, {"CS_PIN", "10"}, {"STATE", "ON"}};
+    dot.inputs["X"].value = "1e30";
+    dot.inputs["Y"].value = "-1e30";
+    FakePins pins;
+    Interpreter interpreter(withScript({block("hat", "events_when_program_starts"), stepper, digits, pixel, dot}),
+                            BlockCatalog::builtin(), uno(), pins);
+    for (int i = 0; i < 20 && !interpreter.finished(); ++i) {
+        interpreter.step(milliseconds(10 * i));
+    }
+    EXPECT_TRUE(interpreter.finished());
+    const auto log = pins.take();
+    EXPECT_NE(std::find(log.begin(), log.end(), "Q8,9,10,11=2000000000@2147483647"), log.end()) << ::testing::PrintToString(log);
+    EXPECT_NE(std::find(log.begin(), log.end(), "F4,5=-2000000000"), log.end()) << ::testing::PrintToString(log);
+}
+
+// Infinity minus infinity is not a number: a servo, a repeat and a random fed with it stay
+// within bounds (audit #200).
+TEST(Interpreter, SurvivesNotANumber) {
+    const auto product = [] {
+        Block times = block("", "operators_multiply");
+        times.inputs["NUM1"].value = "1e300";
+        times.inputs["NUM2"].value = "1e300";
+        return times;
+    };
+    const auto notANumber = [&](const char* id) {
+        Block difference = block(id, "operators_subtract");
+        difference.inputs["NUM1"].block = product();
+        difference.inputs["NUM2"].block = product();
+        return difference;
+    };
+    Block servo = block("sv", "motors_servo_write");
+    servo.fields = {{"PIN", "9"}};
+    servo.inputs["ANGLE"].block = notANumber("nan1");
+    Block repeat = block("rp", "control_repeat");
+    repeat.inputs["TIMES"].block = notANumber("nan2");
+    Block random = block("rn", "operators_random");
+    random.inputs["FROM"].block = notANumber("nan3");
+    random.inputs["TO"].value = "3";
+    Block servo2 = block("sv2", "motors_servo_write");
+    servo2.fields = {{"PIN", "10"}};
+    servo2.inputs["ANGLE"].block = random;
+    FakePins pins;
+    Interpreter interpreter(withScript({block("hat", "events_when_program_starts"), servo, repeat, servo2}),
+                            BlockCatalog::builtin(), uno(), pins);
+    for (int i = 0; i < 20 && !interpreter.finished(); ++i) {
+        interpreter.step(milliseconds(10 * i));
+    }
+    EXPECT_TRUE(interpreter.finished());
+    const auto log = pins.take();
+    EXPECT_NE(std::find(log.begin(), log.end(), "S9=0"), log.end()) << ::testing::PrintToString(log);
+}
+
+/// The firmware until the cable is pulled out: then the port fails, as a real one does.
+struct UnpluggableFirmware final : s2a::serial::LineTransport {
+    std::shared_ptr<FakeFirmware> firmware;
+    std::shared_ptr<std::atomic<bool>> unplugged;
+    UnpluggableFirmware(std::shared_ptr<FakeFirmware> shared, std::shared_ptr<std::atomic<bool>> flag)
+        : firmware(std::move(shared)), unplugged(std::move(flag)) {}
+    s2a::Status writeLine(std::string_view line) override {
+        if (*unplugged) {
+            return s2a::Error{s2a::ErrorCode::PortFailed, "the board was unplugged"};
+        }
+        return firmware->writeLine(line);
+    }
+    s2a::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
+        if (*unplugged) {
+            return s2a::Error{s2a::ErrorCode::PortFailed, "the board was unplugged"};
+        }
+        return firmware->readLine(timeout);
+    }
+};
+
+TEST(Session, StopsWithAMessageWhenTheBoardIsUnpluggedWhileRunning) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    auto unplugged = std::make_shared<std::atomic<bool>>(false);
+    Session session(
+        blink("0.05"), uno(), "COM1", s2a::Language::English,
+        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
+        },
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
+    ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
+    *unplugged = true;
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 50));
+    EXPECT_FALSE(session.snapshot().message.empty());
+    EXPECT_FALSE(session.active());
+}
+
+TEST(Session, RunsAgainOnceTheBoardIsPluggedBackIn) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    auto unplugged = std::make_shared<std::atomic<bool>>(false);
+    const auto opener = [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+        if (*unplugged) {
+            return s2a::Error{s2a::ErrorCode::PortFailed, "no such port"};
+        }
+        return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
+    };
+    const auto noFlash = [](std::string&, const s2a::process::Canceller&) { return s2a::success(); };
+    {
+        *unplugged = true; // started while the board is still out
+        Session session(blink("0.05"), uno(), "COM1", s2a::Language::English, opener, noFlash);
+        ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 50));
+    }
+    *unplugged = false;
+    firmware->pending.assign({std::string(s2a::live::kHello)}); // the board greets again when plugged in
+    Session session(blink("0.05"), uno(), "COM1", s2a::Language::English, opener, noFlash);
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
+    ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
+}
+
 } // namespace

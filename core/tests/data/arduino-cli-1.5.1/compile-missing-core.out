@@ -1,0 +1,8 @@
+{
+  "compiler_out": "",
+  "compiler_err": "",
+  "builder_result": null,
+  "upload_result": {},
+  "success": false,
+  "error": "Error during build: Platform 'arduino:avr' not found: platform not installed\nTry running `arduino-cli core install arduino:avr`"
+}
