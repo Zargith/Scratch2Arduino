@@ -9,6 +9,8 @@ the others nothing is written). Same rules as AllBlocksIsValidOnEveryBoardCompil
 (core/tests/test_examples.cpp). Also:
 - the Pico has no A0 to A5: the LED matrix goes on GP20 / GP21 / GP22, the other pins on its three
   analog inputs (A0 GP26, A1 GP27, A2 and A3 GP28).
+- the ESP32 and the ESP8266 name their pins otherwise and have fewer: every pin gets one with the same
+  abilities (PWM, analog input), some shared (ESP_PINS).
 """
 import json
 import sys
@@ -16,6 +18,14 @@ from pathlib import Path
 
 PICO_MATRIX_PINS = {"DIN_PIN": {"A4": "GP20"}, "CLK_PIN": {"A5": "GP21"}, "CS_PIN": {"A3": "GP22"}}
 PICO_ANALOG_PINS = {"A0": "GP26", "A1": "GP27", "A2": "GP28", "A3": "GP28"}
+ESP_PINS = {
+    "esp32": {"2": "4", "3": "5", "4": "13", "5": "14", "6": "15", "7": "16", "8": "17", "9": "18",
+              "10": "19", "11": "2", "12": "23", "13": "25", "A0": "32", "A1": "33", "A2": "26",
+              "A3": "27", "A4": "21", "A5": "22"},
+    "esp8266": {"2": "D0", "3": "D1", "4": "D2", "5": "D3", "6": "D4", "7": "D5", "8": "D6", "9": "D7",
+                "10": "D8", "11": "D5", "12": "D6", "13": "D7", "A0": "A0", "A1": "A0", "A2": "D5",
+                "A3": "D6", "A4": "D7", "A5": "D8"},
+}
 
 
 def blocks_of(block):
@@ -52,6 +62,14 @@ def main(board_id, part, source, output):
                     for name, value in fields.items():
                         renames = PICO_MATRIX_PINS.get(name, PICO_ANALOG_PINS if name.endswith("PIN") else {})
                         fields[name] = renames.get(value, value)
+    if board_id in ESP_PINS:
+        for script in project["scripts"]:
+            for top in script["blocks"]:
+                for block in blocks_of(top):
+                    fields = block.get("fields", {})
+                    for name, value in fields.items():
+                        if name.endswith("PIN"):
+                            fields[name] = ESP_PINS[board_id].get(value, value)
     Path(output).write_text(json.dumps(project, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

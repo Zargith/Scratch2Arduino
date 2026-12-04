@@ -159,11 +159,45 @@ void renamePicoPins(Block& block) {
     }
 }
 
+/// The ESP boards name their pins otherwise and have fewer: every pin of all-blocks gets one with the
+/// same abilities (PWM, analog input), some shared (a warning of the wiring view, not an error).
+const std::map<std::string, std::map<std::string, std::string>>& espPins() {
+    static const std::map<std::string, std::map<std::string, std::string>> pins = {
+        {"esp32",
+         {{"2", "4"}, {"3", "5"}, {"4", "13"}, {"5", "14"}, {"6", "15"}, {"7", "16"}, {"8", "17"}, {"9", "18"},
+          {"10", "19"}, {"11", "2"}, {"12", "23"}, {"13", "25"}, {"A0", "32"}, {"A1", "33"}, {"A2", "26"},
+          {"A3", "27"}, {"A4", "21"}, {"A5", "22"}}},
+        {"esp8266",
+         {{"2", "D0"}, {"3", "D1"}, {"4", "D2"}, {"5", "D3"}, {"6", "D4"}, {"7", "D5"}, {"8", "D6"}, {"9", "D7"},
+          {"10", "D8"}, {"11", "D5"}, {"12", "D6"}, {"13", "D7"}, {"A0", "A0"}, {"A1", "A0"}, {"A2", "D5"},
+          {"A3", "D6"}, {"A4", "D7"}, {"A5", "D8"}}}};
+    return pins;
+}
+
+void renamePins(Block& block, const std::map<std::string, std::string>& renames) {
+    for (auto& [field, value] : block.fields) {
+        const bool isPin = field.size() >= 3 && field.compare(field.size() - 3, 3, "PIN") == 0;
+        if (const auto renamed = renames.find(value); isPin && renamed != renames.end()) {
+            value = renamed->second;
+        }
+    }
+    for (auto& [name, input] : block.inputs) {
+        if (input.block) {
+            renamePins(*input.block, renames);
+        }
+    }
+    for (auto& [name, stack] : block.statements) {
+        for (Block& child : stack) {
+            renamePins(child, renames);
+        }
+    }
+}
+
 enum class Part { Main, Phone };
 
 /// One part of all-blocks as CI compiles it for a board (tools/ci/all-blocks-for-board.py, same rules):
 /// Main is every script but the one with the phone blocks, Phone that script alone (too big for the
-/// Leonardo in one sketch); the Pico gets its own pin names.
+/// Leonardo in one sketch); the Pico and the ESP boards get their own pin names.
 Project allBlocksFor(const Project& allBlocks, const s2a::Board& board, Part part) {
     Project adapted = allBlocks;
     adapted.boardId = board.id;
@@ -189,6 +223,13 @@ Project allBlocksFor(const Project& allBlocks, const s2a::Board& board, Part par
             }
         }
     }
+    if (const auto esp = espPins().find(board.id); esp != espPins().end()) {
+        for (Script& script : adapted.scripts) {
+            for (Block& top : script.blocks) {
+                renamePins(top, esp->second);
+            }
+        }
+    }
     return adapted;
 }
 
@@ -197,7 +238,7 @@ Project allBlocksFor(const Project& allBlocks, const s2a::Board& board, Part par
 TEST(Examples, AllBlocksIsValidOnEveryBoardCompiledInCi) {
     const auto allBlocks = load(fs::path(S2A_EXAMPLES_DIR) / "all-blocks" / "project.json");
     ASSERT_TRUE(allBlocks.ok());
-    for (const char* id : {"uno", "leonardo", "micro", "nano_every", "uno_r4_minima", "uno_r4_wifi", "pico", "pico_w"}) {
+    for (const char* id : {"uno", "leonardo", "micro", "nano_every", "uno_r4_minima", "uno_r4_wifi", "pico", "pico_w", "esp32", "esp8266"}) {
         const s2a::Board* board = s2a::BoardDatabase::builtin().find(id);
         ASSERT_NE(board, nullptr) << id;
         // The phone part is compiled only on the boards that take the HC-05 / HC-06 module.
