@@ -219,6 +219,8 @@ Type: files; Name: "{app}\build-output.txt"
 Type: files; Name: "{app}\build.exit"
 Type: files; Name: "{app}\build.pid"
 Type: dirifempty; Name: "{app}"
+Type: dirifempty; Name: "{commonappdata}\Scratch2Arduino\setup"
+Type: dirifempty; Name: "{commonappdata}\Scratch2Arduino"
 
 [Code]
 const
@@ -246,7 +248,7 @@ var
   FollowedLine: Integer;     // first visible line the last time the output followed the new lines
   BuildCancelled: Boolean;
   SavedCancelClick: TNotifyEvent;
-  BoardInstalled: array of Boolean; // by package, found when the wizard starts
+  BoardInstalled: array of Boolean; // by package, set by FindInstalledBoards
   BoardsCancelled: Boolean;
   ModePage: TInputOptionWizardPage;  // simple (0) or advanced (1) installation
   BoardSummary: TNewStaticText;      // above the tasks list: sizes of the ticked boards
@@ -348,16 +350,87 @@ begin
   end;
 end;
 
+// Text inside single quotes of a PowerShell command: a quote is doubled. PowerShell also reads the
+// typographic quotes (U+2018 to U+201B, as in a user name) as single quotes: they are doubled too.
+function PsQuoted(const S: String): String;
+begin
+  Result := S;
+  StringChangeEx(Result, '''', '''''', True);
+  StringChangeEx(Result, #$2018, #$2018#$2018, True);
+  StringChangeEx(Result, #$2019, #$2019#$2019, True);
+  StringChangeEx(Result, #$201A, #$201A#$201A, True);
+  StringChangeEx(Result, #$201B, #$201B#$201B, True);
+  Result := '''' + Result + '''';
+end;
+
+// A name no other account can guess, for the files shared with a process of the user: the name of
+// Setup's own temporary folder ("is-XXXXX.tmp"), random and in the administrator's profile.
+function RandomTag(): String;
+begin
+  Result := ChangeFileExt(ExtractFileName(RemoveBackslash(ExpandConstant('{tmp}'))), '');
+end;
+
+// A folder as Windows writes it: "C:\..." with a drive letter.
+// Not a folder of Windows, of the programs or shared by every account.
+function LooksLikeLocalFolder(const Dir: String): Boolean;
+begin
+  Result := (Length(Dir) >= 3) and (Dir[2] = ':') and (Dir[3] = '\') and (Pos('%', Dir) = 0) and DirExists(Dir) and
+            (Pos(Lowercase(AddBackslash(ExpandConstant('{win}'))), Lowercase(AddBackslash(Dir))) <> 1) and
+            (Pos(Lowercase(AddBackslash(ExpandConstant('{commonpf}'))), Lowercase(AddBackslash(Dir))) <> 1) and
+            (Pos(Lowercase(AddBackslash(ExpandConstant('{commonappdata}'))), Lowercase(AddBackslash(Dir))) <> 1);
+end;
+
+// LOCALAPPDATA of the user who started the installer. When another administrator typed the
+// password, {localappdata} is the administrator's folder, while the boards are downloaded by (and
+// for) the user (audit #205). Inno Setup cannot read the output of a program run as that user:
+// the program writes the folder to a file with a random name in ProgramData, written by the user.
+var
+  OriginalLocalAppData: String;
+  OriginalUserFound: Boolean; // False: OriginalLocalAppData is {localappdata}, maybe not the user's
+
+function UserLocalAppData(): String;
+var
+  QueryFile: String;
+  Lines: TArrayOfString;
+  ResultCode: Integer;
+begin
+  if OriginalLocalAppData = '' then
+  begin
+    OriginalLocalAppData := ExpandConstant('{localappdata}');
+    QueryFile := ExpandConstant('{commonappdata}\Scratch2Arduino\setup\user-') + RandomTag() + '.txt';
+    ForceDirectories(ExtractFileDir(QueryFile));
+    if ExecAsOriginalUser('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' +
+         'Set-Content -LiteralPath ' + PsQuoted(QueryFile) + ' -Value $env:LOCALAPPDATA -Encoding UTF8"',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) and
+       LoadStringsFromLockedFile(QueryFile, Lines) and (GetArrayLength(Lines) > 0) and
+       LooksLikeLocalFolder(Trim(Lines[0])) then
+    begin
+      OriginalLocalAppData := RemoveBackslashUnlessRoot(Trim(Lines[0]));
+      OriginalUserFound := True;
+    end
+    else
+      // Also a redirected (\\server\...) LOCALAPPDATA: the old behaviour, the administrator's folder.
+      Log('LOCALAPPDATA of the user who started setup not found or refused: using ' + OriginalLocalAppData);
+    DeleteFile(QueryFile);
+    Log('Boards folder of: ' + OriginalLocalAppData);
+  end;
+  Result := OriginalLocalAppData;
+end;
+
 // Where Scratch2Arduino's arduino-cli keeps the boards (toolchain::Directories::defaults()).
 function BoardPackagesFolder(): String;
 begin
-  Result := ExpandConstant('{localappdata}\Scratch2Arduino\arduino\data\packages\');
+  Result := UserLocalAppData() + '\Scratch2Arduino\arduino\data\packages\';
 end;
 
+// Run when the boards are first needed (tasks page, or the end of a silent install), not when the
+// wizard opens: it asks the user's folder to a PowerShell (UserLocalAppData).
 procedure FindInstalledBoards();
 var
   I: Integer;
 begin
+  if GetArrayLength(BoardInstalled) = BoardTaskCount() then
+    Exit;
   SetArrayLength(BoardInstalled, BoardTaskCount());
   for I := 0 to BoardTaskCount() - 1 do
     BoardInstalled[I] := HasSubfolder(BoardPackagesFolder() + BoardPackageDir(I));
@@ -386,6 +459,7 @@ var
 begin
   if BoardSummary = nil then
     Exit;
+  FindInstalledBoards();
   DownloadMB := 0;
   DiskMB := 0;
   for I := 0 to BoardTaskCount() - 1 do
@@ -403,7 +477,7 @@ begin
   else
   begin
     // The boards go into the user's folder (BoardPackagesFolder), usually on C:.
-    if not GetSpaceOnDisk64(ExpandConstant('{localappdata}'), FreeBytes, TotalBytes) then
+    if not GetSpaceOnDisk64(UserLocalAppData(), FreeBytes, TotalBytes) then
       FreeBytes := -1;
     if FreeBytes < 0 then
       Text := FmtMessage(CustomMessage('BoardsChosen'), [FormatMB(DownloadMB), FormatMB(DiskMB), '?'])
@@ -432,6 +506,7 @@ var
 begin
   if BoardTaskCount() = 0 then
     Exit;
+  FindInstalledBoards();
   Item := TaskItem(CustomMessage('BoardPackages'));
   if Item >= 0 then
     WizardForm.TasksList.ItemSubItem[Item] := CustomMessage('BoardSizesHeader');
@@ -600,7 +675,6 @@ begin
   BuildOutput.WordWrap := False;
   BuildOutput.Font.Name := 'Consolas';
   BuildOutput.Font.Size := 8;
-  FindInstalledBoards();
   CreateBoardSummary();
   // Right after the language: simple or advanced installation.
   ModePage := CreateInputOptionPage(wpWelcome, CustomMessage('ModeTitle'), CustomMessage('ModeSubtitle'),
@@ -775,9 +849,11 @@ begin
   Result := True;
 end;
 
+// In Setup's own temporary folder: the advanced mode may install into a folder other accounts can
+// write to, and a PID planted there would be stopped by taskkill as administrator (audit #205).
 function BuildPidFile(): String;
 begin
-  Result := ExpandConstant('{app}\build.pid');
+  Result := ExpandConstant('{tmp}\build.pid');
 end;
 
 // Cancel while the build runs: Inno Setup only checks its own Cancel between two copied files,
@@ -806,8 +882,8 @@ var
   Succeeded: Boolean;
 begin
   LogFile := ExpandConstant('{app}\install-log.txt');
-  DisplayFile := ExpandConstant('{app}\build-output.txt');
-  ExitFile := ExpandConstant('{app}\build.exit');
+  DisplayFile := ExpandConstant('{tmp}\build-output.txt');
+  ExitFile := ExpandConstant('{tmp}\build.exit');
   if PreviousDir <> '' then
     WizardForm.StatusLabel.Caption := CustomMessage('Updating')
   else
@@ -871,10 +947,10 @@ begin
       DownloadTemporaryFile('https://go.microsoft.com/fwlink/p/?LinkId=2124703', 'MicrosoftEdgeWebview2Setup.exe', '', nil);
       // Through PowerShell, so that the window keeps working while it runs (see RunWatched).
       Params := '-NoProfile -ExecutionPolicy Bypass -Command "' +
-        'Set-Content -LiteralPath ''' + ExpandConstant('{tmp}\webview2.pid') + ''' -Value $PID; ' +
+        'Set-Content -LiteralPath ' + PsQuoted(ExpandConstant('{tmp}\webview2.pid')) + ' -Value $PID; ' +
         '$p = Start-Process -FilePath ''' + ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe') + ''' ' +
         '-ArgumentList ''/silent'',''/install'' -Wait -PassThru; ' +
-        'Set-Content -LiteralPath ''' + ExpandConstant('{tmp}\webview2.exit') + ''' -Value $p.ExitCode; ' +
+        'Set-Content -LiteralPath ' + PsQuoted(ExpandConstant('{tmp}\webview2.exit')) + ' -Value $p.ExitCode; ' +
         'exit $p.ExitCode"';
       if not RunWatched(Params, ExpandConstant('{tmp}\webview2.pid'), '', ExpandConstant('{tmp}\webview2.exit'),
                         False, ResultCode) or not WebView2Installed() then
@@ -887,10 +963,25 @@ begin
   end;
 end;
 
-// Files of the board download: written by a process of the user (not elevated), read here.
+// Files of the board download: written by a process of the user (not elevated), read here. In the
+// user's own folder, with a random part in their names: another account cannot write a PID there
+// for the Cancel button to stop (audit #205).
+var
+  BoardsTag: String;
+
+function BoardsFolder(): String;
+begin
+  Result := UserLocalAppData() + '\Scratch2Arduino\setup\';
+  if not OriginalUserFound then
+    // Folder unknown: a folder every account can write to, so the user's download can still report.
+    Result := ExpandConstant('{commonappdata}\Scratch2Arduino\setup\');
+end;
+
 function BoardsFile(const Name: String): String;
 begin
-  Result := ExpandConstant('{commonappdata}\Scratch2Arduino\setup\') + Name;
+  if BoardsTag = '' then
+    BoardsTag := RandomTag();
+  Result := BoardsFolder() + BoardsTag + '-' + Name;
 end;
 
 // Cancel while the boards download: only the download stops, Scratch2Arduino stays installed.
@@ -905,8 +996,9 @@ begin
   BoardsCancelled := True;
   WizardForm.CancelButton.Enabled := False;
   Pid := ReadNumberFile(BoardsFile('boards.pid'));
+  // As the user, like the download: whatever the file says, it stops nothing that user could not.
   if Pid > 0 then
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/PID ' + IntToStr(Pid) + ' /T /F', '', SW_HIDE,
+    ExecAsOriginalUser(ExpandConstant('{sys}\taskkill.exe'), '/PID ' + IntToStr(Pid) + ' /T /F', '', SW_HIDE,
          ewNoWait, ResultCode);
 end;
 
@@ -918,6 +1010,7 @@ var
   Succeeded: Boolean;
 begin
   Ids := '';
+  FindInstalledBoards();
   for I := 0 to BoardTaskCount() - 1 do
     if BoardInstalled[I] then
       Log('Board package already installed: ' + BoardPackageId(I))
@@ -926,7 +1019,6 @@ begin
   if (Ids = '') or not BinaryExists('s2a-cli.exe') then
     Exit;
   Log('Board packages to install:' + Ids);
-  ForceDirectories(ExpandConstant('{commonappdata}\Scratch2Arduino\setup'));
   WizardForm.StatusLabel.Caption := CustomMessage('InstallingBoards');
   WizardForm.FilenameLabel.Caption := '';
   BuildCaption.Visible := True;
@@ -935,11 +1027,13 @@ begin
   // UTF-8 both ways: the French messages of s2a-cli keep their accents.
   Params := '-NoProfile -ExecutionPolicy Bypass -Command "' +
     '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ' +
-    'Set-Content -LiteralPath ''' + BoardsFile('boards.pid') + ''' -Value $PID; ' +
-    '& ''' + ExpandConstant('{app}\bin\s2a-cli.exe') + ''' board install' + Ids + ' --lang ' + Copy(ActiveLanguage(), 1, 2) + ' 2>&1 | ' +
-    'ForEach-Object { Add-Content -LiteralPath ''' + BoardsFile('boards-output.txt') + ''' -Value ([string]$_) -Encoding UTF8 }; ' +
+    // Created by the user: Setup, elevated, creates nothing in a folder named by that user's process.
+    'New-Item -ItemType Directory -Force -Path ' + PsQuoted(RemoveBackslash(BoardsFolder())) + ' | Out-Null; ' +
+    'Set-Content -LiteralPath ' + PsQuoted(BoardsFile('boards.pid')) + ' -Value $PID; ' +
+    '& ' + PsQuoted(ExpandConstant('{app}\bin\s2a-cli.exe')) + ' board install' + Ids + ' --lang ' + Copy(ActiveLanguage(), 1, 2) + ' 2>&1 | ' +
+    'ForEach-Object { Add-Content -LiteralPath ' + PsQuoted(BoardsFile('boards-output.txt')) + ' -Value ([string]$_) -Encoding UTF8 }; ' +
     '$code = $LASTEXITCODE; ' +
-    'Set-Content -LiteralPath ''' + BoardsFile('boards.exit') + ''' -Value $code; exit $code"';
+    'Set-Content -LiteralPath ' + PsQuoted(BoardsFile('boards.exit')) + ' -Value $code; exit $code"';
   BoardsCancelled := False;
   FollowedLine := 0;
   SavedCancelClick := WizardForm.CancelButton.OnClick;
