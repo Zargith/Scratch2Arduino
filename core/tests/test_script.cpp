@@ -21,7 +21,7 @@ using s2a::project::ProgramLanguage;
 using namespace std::chrono_literals;
 
 /// Waits (at most 10 s) for `condition`: tests start on a signal, not after a fixed delay (#202).
-template <typename Condition> bool waitUntil(Condition condition) {
+template <typename Condition> [[nodiscard]] bool waitUntil(Condition condition) {
     const auto giveUp = std::chrono::steady_clock::now() + 10s;
     while (!condition()) {
         if (std::chrono::steady_clock::now() > giveUp) {

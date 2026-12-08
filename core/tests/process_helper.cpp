@@ -7,6 +7,7 @@
 //   process_helper sleep <ms>           sleeps
 //   process_helper quiet-sleep <ms>     closes stdout and stderr, then sleeps
 //   process_helper mark <file> <command...>  creates <file> (the test knows it started), then runs <command>
+//                                            (quiet-sleep: once its outputs are closed)
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -58,15 +59,24 @@ std::vector<std::string> utf8Arguments(int argc, char* argv[]) {
 
 int main(int argc, char* argv[]) {
     std::vector<std::string> args = utf8Arguments(argc, argv);
+    std::string mark;
     if (args.size() > 3 && args[1] == "mark") {
-        std::ofstream(std::filesystem::u8path(args[2])) << "started";
+        mark = args[2];
         args.erase(args.begin() + 1, args.begin() + 3);
     }
+    const auto markStarted = [&mark] {
+        if (!mark.empty()) {
+            std::ofstream(std::filesystem::u8path(mark)) << "started";
+        }
+    };
     argc = static_cast<int>(args.size());
     if (argc < 2) {
         return 2;
     }
     const std::string& command = args[1];
+    if (command != "quiet-sleep") {
+        markStarted();
+    }
     if (command == "exit" && argc > 2) {
         return std::stoi(args[2]);
     }
@@ -92,6 +102,7 @@ int main(int argc, char* argv[]) {
     if (command == "quiet-sleep" && argc > 2) {
         std::fclose(stdout); // NOLINT(cppcoreguidelines-owning-memory)
         std::fclose(stderr); // NOLINT(cppcoreguidelines-owning-memory)
+        markStarted();       // started for the test once in the state it checks (#202 review)
         std::this_thread::sleep_for(std::chrono::milliseconds(std::stoi(args[2])));
         return 0;
     }

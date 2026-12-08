@@ -114,6 +114,8 @@ both reading the same inputs (`parity_inputs.hpp`), and compares the changes of 
 serial line, and when they happen. To check another example, add it to `S2A_PARITY_EXAMPLES` in
 `core/tests/CMakeLists.txt` and a `TEST` in `test_parity.cpp` (the fake core may need the functions it uses).
 
+C++ tests follow the same rule: a test that stops a running program waits until the program has started (a file it creates or a line it prints), not for a fixed delay, so a slow runner does not make it flaky.
+
 Frontend tests run in jsdom. `frontend/src/test/setup.ts` fills what jsdom lacks; `frontend/src/test/app.tsx`
 mounts the whole editor against a fake host (`defaultHost()`, `installHost()`, `mountApp()`) and waits on
 conditions (`waitUntil`) rather than fixed delays. `mountApp()` replaces `getComputedStyle` with the inline
