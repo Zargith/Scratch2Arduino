@@ -261,6 +261,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Validate block catalogs
         run: pipx run check-jsonschema --schemafile blocks/schema/catalog.schema.json blocks/catalog/*.json
+      - name: Wiring picture tool (tools/wiring, its tests draw an example)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/wiring"
+          "$RUNNER_TEMP/wiring/bin/pip" install --quiet -r tools/wiring/requirements.txt
+          "$RUNNER_TEMP/wiring/bin/python" -I -m unittest discover -s tools/wiring -v
 
   version:
     name: Version bumped (PR to main)

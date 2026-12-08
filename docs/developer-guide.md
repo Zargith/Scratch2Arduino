@@ -223,8 +223,13 @@ issue first.
 1. Build it in the editor and save it, or write `examples/projects/<id>/project.json`.
 2. Add its card to `examples/projects/gallery.json`, in the learner progression order (variants share
    one card).
-3. Draw its breadboard picture in `tools/wiring/wiring.py` (one function, registered in `EXAMPLES`):
-   `uvx --from pillow python tools/wiring/wiring.py <id>` writes `wiring.png`. Look at it.
+3. Give it a breadboard picture, `wiring.png`, made by `tools/wiring/wiring.py` (Pillow 10.1 or newer:
+   `pip install -r tools/wiring/requirements.txt`). Either the core draws it from the blocks (the
+   editor's Wiring view): add the id to `CORE_DRAWN` in `tools/wiring/from_core.py`, it needs a built
+   `s2a-cli` and Firefox; or draw it by hand: one function in `wiring.py`, registered in `EXAMPLES`.
+   Then `python3 tools/wiring/wiring.py <id>` writes `wiring.png` (`--list` gives the names, `--out
+   <folder>` writes elsewhere). Look at it. Tests: `python3 -m unittest discover -s tools/wiring`
+   (every `wiring.png` must come from one of the two).
 4. Projects are written in French. If it has variable or function names, texts typed in blocks (screen,
    phone words) or a **My code** file, write `examples/projects/<id>/en.json`: `names` and `texts` map each
    French name or text to its English one, `code` holds the whole My code file in English (with the same
