@@ -53,5 +53,6 @@ Every block shown by the editors is described in JSON, one file per toolbox cate
 5. Use it in `examples/projects/all-blocks` (compiled for every board in CI, and round-tripped by the
    editor tests); `core/tests/test_examples.cpp` fails while a catalog block is missing from it.
 6. For a new component, add an example project with its wiring diagram: draw it in
-   [`tools/wiring/wiring.py`](../tools/wiring/wiring.py) (`python3 tools/wiring/wiring.py <example>`) and
+   [`tools/wiring/wiring.py`](../tools/wiring/wiring.py) (`python3 tools/wiring/wiring.py <example>`; or let
+   the core draw it, see "Add an example project" in the [developer guide](developer-guide.md)) and
    describe it in [`examples/README.md`](../examples/README.md).

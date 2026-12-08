@@ -4,20 +4,29 @@
 Breadboard-style pictures, in the spirit of Tinkercad: an Arduino Uno, a breadboard, the
 components and coloured jumper wires going to the pins used by the blocks of each example.
 
-    python3 tools/wiring/wiring.py            # every example
-    python3 tools/wiring/wiring.py thermometer
+    python3 tools/wiring/wiring.py              # every example drawn here
+    python3 tools/wiring/wiring.py thermometer  # one example
+    python3 tools/wiring/wiring.py --list       # the names it knows
 
-Needs Pillow (`pip install pillow`, or `uvx --from pillow python tools/wiring/wiring.py`).
+Needs Pillow 10.1 or newer (`pip install -r tools/wiring/requirements.txt`, or
+`uvx --with-requirements tools/wiring/requirements.txt python tools/wiring/wiring.py`).
 When an example changes its pins, update its function at the end of this file and run it again.
+
+The examples of from_core.CORE_DRAWN have no function here: their picture is the core drawing
+(`s2a-cli wiring --svg`), the one of the editor's Wiring view. Name them to redraw them; it needs a
+built s2a-cli and Firefox (see from_core.py).
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+import from_core
 
 ROOT = Path(__file__).resolve().parents[2]
 SCALE = 2  # drawn twice as big, then reduced: smooth edges
@@ -1086,14 +1095,50 @@ def phone_lamp(c: Canvas):
 BOARD_NAMES = {"uno": "Arduino Uno", "esp32": "ESP32 DevKit"}
 
 
-def main(names: list[str]) -> int:
-    for name in names or list(EXAMPLES):
-        folder = ROOT / "examples" / "projects" / name
-        project = json.loads((folder / "project.json").read_text(encoding="utf-8"))
-        canvas = Canvas(project["name"] + " - " + BOARD_NAMES.get(project.get("board", "uno"), "Arduino Uno"))
-        EXAMPLES[name](canvas)
-        canvas.save(folder / "wiring.png")
-        print((folder / "wiring.png").relative_to(ROOT))
+def draw(name: str, target: Path) -> None:
+    """Draws example `name` with its function of this file."""
+    project = json.loads((ROOT / "examples" / "projects" / name / "project.json").read_text(encoding="utf-8"))
+    canvas = Canvas(project["name"] + " - " + BOARD_NAMES.get(project.get("board", "uno"), "Arduino Uno"))
+    EXAMPLES[name](canvas)
+    canvas.save(target)
+
+
+def arguments(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Draws the wiring diagrams of the example projects.")
+    parser.add_argument("names", nargs="*", metavar="example",
+                        help="examples to draw (default: every example drawn by this file)")
+    parser.add_argument("--list", action="store_true", help="print the names of the examples and stop")
+    parser.add_argument("--out", type=Path, help="write the pictures to this folder instead of the examples")
+    parser.add_argument("--s2a-cli", help="s2a-cli to draw the core examples (default: the newest build)")
+    parser.add_argument("--firefox", help="Firefox to turn their SVG into a PNG")
+    options = parser.parse_args(argv)
+    unknown = [name for name in options.names if name not in EXAMPLES and name not in from_core.CORE_DRAWN]
+    if unknown:
+        parser.error(f"unknown example: {', '.join(unknown)} (see --list)")
+    return options
+
+
+def main(argv: list[str]) -> int:
+    options = arguments(argv)
+    if options.list:
+        print("\n".join(sorted(EXAMPLES)))
+        print("\n".join(name + "\t(core drawing)" for name in from_core.CORE_DRAWN))
+        return 0
+    if options.out:
+        options.out.mkdir(parents=True, exist_ok=True)
+    for name in options.names or list(EXAMPLES):
+        folder = options.out or ROOT / "examples" / "projects" / name
+        target = folder / (name + ".png" if options.out else "wiring.png")
+        if name in EXAMPLES:
+            draw(name, target)
+        else:
+            try:
+                from_core.render(name, target, from_core.find_s2a_cli(options.s2a_cli),
+                                 from_core.find_firefox(options.firefox))
+            except from_core.ToolMissing as missing:
+                print(f"{name}: {missing}", file=sys.stderr)
+                return 1
+        print(target.relative_to(ROOT) if target.is_relative_to(ROOT) else target)
     return 0
 
 

@@ -399,6 +399,12 @@ and GND.
 
 Les schémas sont dessinés par [`tools/wiring/wiring.py`](../tools/wiring/wiring.py) (Python + Pillow) :
 quand un exemple change de broches, mets à jour sa fonction dans ce script puis lance
-`python3 tools/wiring/wiring.py <exemple>`.
+`python3 tools/wiring/wiring.py <exemple>`. Les exemples Compte à rebours, Joystick et LED, Alarme de
+mouvement, Détecteur d'obstacle et Barrière de parking n'ont pas de fonction : leur schéma est celui que le
+core dessine à partir des blocs (vue *Câblage*), et la même commande le refait (il faut `s2a-cli` compilé et
+Firefox).
 The diagrams are drawn by [`tools/wiring/wiring.py`](../tools/wiring/wiring.py) (Python + Pillow): when an
 example changes its pins, update its function in that script and run `python3 tools/wiring/wiring.py <example>`.
+Countdown, Joystick and LEDs, Motion alarm, Obstacle detector and Parking barrier have no function: their
+diagram is the one the core draws from the blocks (*Wiring* view), and the same command redraws it (it needs
+a built `s2a-cli` and Firefox).
