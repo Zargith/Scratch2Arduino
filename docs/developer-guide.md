@@ -129,7 +129,9 @@ The core-only build downloads `arduino-cli` next to `s2a-cli`
 CI (`.github/workflows/ci.yml`) builds and tests the three OS with warnings as errors, runs the core tests under
 ASan and UBSan, runs clang-tidy on the core, validates the block catalogs against their JSON schema, lints,
 type-checks and tests the frontend, compiles every example and the firmware for every board, and
-builds both installers.
+builds both installers. To keep it fast, it caches the pnpm store, ccache (Linux and macOS builds) and,
+on Linux, the board archives (keyed on the versions in `resources/board-packages.json`: changing one
+downloads them again). A stale compiler cache is harmless: ccache checks every input.
 
 Working with Claude Code: [Claude Code setup](claude-code.md) lists the review agents and skills the
 project uses, and the hooks in `.claude/` that require them before a pull request. It also explains
