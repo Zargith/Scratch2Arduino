@@ -1,0 +1,3 @@
+{
+	"code": "# My code (Python): it runs on the computer, in Live mode.\n# The function sos() becomes a \"sos\" block in the My code family.\n\nshort = 150  # length of a dot, in milliseconds\n\n\ndef flash(length):\n    digitalWrite(LED_BUILTIN, HIGH)\n    delay(length)\n    digitalWrite(LED_BUILTIN, LOW)\n    delay(short)\n\n\ndef sos():\n    for length in (short, short, short, 3 * short, 3 * short, 3 * short, short, short, short):\n        flash(length)\n"
+}

@@ -223,8 +223,13 @@ issue first.
    one card).
 3. Draw its breadboard picture in `tools/wiring/wiring.py` (one function, registered in `EXAMPLES`):
    `uvx --from pillow python tools/wiring/wiring.py <id>` writes `wiring.png`. Look at it.
-4. Describe it in `examples/README.md` (parts and pins table).
-5. `pnpm test` (frontend) checks that every folder has a card and that the editor opens it; CI compiles it.
+4. Projects are written in French. If it has variable or function names, texts typed in blocks (screen,
+   phone words) or a **My code** file, write `examples/projects/<id>/en.json`: `names` and `texts` map each
+   French name or text to its English one, `code` holds the whole My code file in English (with the same
+   English names). The editor applies it when it opens the example in English.
+5. Describe it in `examples/README.md` (parts and pins table).
+6. `pnpm test` (frontend) checks that every folder has a card and that the editor opens it, and that an
+   example opened in English keeps no French name, text or My code comment; CI compiles it.
 
 ### Write or update a tutorial
 
