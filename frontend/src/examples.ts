@@ -92,17 +92,24 @@ export interface ExampleTranslation {
 
 const translationFiles = import.meta.glob<ExampleTranslation>("../../examples/projects/*/en.json", { eager: true, import: "default" });
 
-/** English versions of the examples, by example id. */
-export const exampleTranslations: Readonly<Record<string, ExampleTranslation>> = Object.fromEntries(
+/** English versions of the examples, by example id (examples without French words have none). */
+export const exampleTranslations: Readonly<Partial<Record<string, ExampleTranslation>>> = Object.fromEntries(
 	Object.entries(translationFiles).map(([path, translation]) => [path.split("/").at(-2) ?? "", translation])
 );
 
+/** The translation of `value` in `table`, or `value` itself (own keys only: no "constructor"...). */
+const lookup = (table: Readonly<Record<string, string>>, value: string): string => (Object.hasOwn(table, value) ? (table[value] ?? value) : value);
+
+/** Blocks whose NAME field holds a name: a function input, a My code function or variable. */
+const namedBlock = (type: string): boolean => type === "functions_parameter" || type.startsWith("mycode_");
+
 function translateBlock(block: ProjectBlock, names: Record<string, string>, texts: Record<string, string>): ProjectBlock {
-	const rename = (value: string) => names[value] ?? value;
+	const renames = namedBlock(block.type);
 	return {
 		...block,
-		// NAME holds the name of a function input or of a My code function or variable.
-		...(block.fields ? { fields: Object.fromEntries(Object.entries(block.fields).map(([key, value]) => [key, key === "NAME" ? rename(value) : value])) } : {}),
+		...(block.fields
+			? { fields: Object.fromEntries(Object.entries(block.fields).map(([key, value]) => [key, renames && key === "NAME" ? lookup(names, value) : value])) }
+			: {}),
 		...(block.inputs
 			? {
 					inputs: Object.fromEntries(
@@ -110,7 +117,7 @@ function translateBlock(block: ProjectBlock, names: Record<string, string>, text
 							key,
 							{
 								...input,
-								...(input.value !== undefined ? { value: texts[input.value] ?? input.value } : {}),
+								...(input.value !== undefined ? { value: lookup(texts, input.value) } : {}),
 								...(input.block ? { block: translateBlock(input.block, names, texts) } : {}),
 							},
 						])
@@ -127,7 +134,7 @@ function translateBlock(block: ProjectBlock, names: Record<string, string>, text
 function translateProject(project: Project, translation: ExampleTranslation): Project {
 	const names = translation.names ?? {};
 	const texts = translation.texts ?? {};
-	const rename = (name: string) => names[name] ?? name;
+	const rename = (name: string) => lookup(names, name);
 	return {
 		...project,
 		variables: project.variables.map((variable) => ({ ...variable, name: rename(variable.name) })),

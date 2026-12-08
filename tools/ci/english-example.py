@@ -12,9 +12,14 @@ import sys
 from pathlib import Path
 
 
+def named_block(block_type):
+    """Blocks whose NAME field holds a name: a function input, a My code function or variable."""
+    return block_type == "functions_parameter" or block_type.startswith("mycode_")
+
+
 def translate_block(block, names, texts):
     for key, value in block.get("fields", {}).items():
-        if key == "NAME":
+        if key == "NAME" and named_block(block.get("type", "")):
             block["fields"][key] = names.get(value, value)
     for item in block.get("inputs", {}).values():
         if "value" in item:

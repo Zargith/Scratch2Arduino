@@ -88,7 +88,15 @@ describe("examples in English (#210)", () => {
 			.map((block) => block.fields?.NAME ?? "");
 	const textValues = (project: Project) =>
 		blocksOf(project).flatMap((block) => Object.values(block.inputs ?? {}).map((input) => input.value ?? ""));
-	const accented = /[à-ÿ]/i;
+	const accented = /[à-öø-ÿ]/i;
+	const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const namesOf = (project: Project) => [
+		...project.variables.map((variable) => variable.name),
+		...(project.functions ?? []).flatMap((fn) => [fn.name, ...(fn.parameters ?? [])]),
+		...myCodeNames(project),
+	];
+	/** Names and texts written the same way in French and English: kept as they are on purpose. */
+	const shared = new Set(["", "angle", "distance", "fahrenheit", "flash", "i", "ok", "ok : stop", "Record", "record", "score", "sos", "stop", "temperature", "Temperature (F)"]);
 
 	it("names the functions, variables and texts in English and keeps French in French", () => {
 		const robot = byId("remote-robot");
@@ -113,16 +121,17 @@ describe("examples in English (#210)", () => {
 	it("leaves no French name, text or comment in any example opened in English", () => {
 		for (const example of examples) {
 			const project = exampleProject(example, "en");
-			const names = [
-				...project.variables.map((variable) => variable.name),
-				...(project.functions ?? []).flatMap((fn) => [fn.name, ...(fn.parameters ?? [])]),
-				...myCodeNames(project),
-			];
-			for (const name of [...names, ...textValues(project)]) expect(name, example.id).not.toMatch(accented);
+			const french = exampleProject(example, "fr");
+			// Same blocks in the same order: an English value equal to its French one was not translated.
+			const pairs = [...namesOf(project).map((name, index) => [name, namesOf(french)[index]]), ...textValues(project).map((text, index) => [text, textValues(french)[index]])];
+			for (const [english, source] of pairs) {
+				expect(english, example.id).not.toMatch(accented);
+				if (english === source && !/^-?[\d.,]+$/.test(english ?? "")) expect(shared, `${example.id}: "${english}" is not translated`).toContain(english);
+			}
 			expect(project.userCode?.code ?? "", example.id).not.toMatch(accented);
 			expect(project.userCode?.code ?? "", example.id).not.toMatch(/Mon code/);
 			// Every My code block still finds its function or variable in the English code.
-			for (const name of myCodeNames(project)) expect(project.userCode?.code, `${example.id}: ${name}`).toMatch(new RegExp(`\\b${name}\\b`));
+			for (const name of myCodeNames(project)) expect(project.userCode?.code, `${example.id}: ${name}`).toMatch(new RegExp(`\\b${escape(name)}\\b`));
 		}
 	});
 
@@ -132,9 +141,10 @@ describe("examples in English (#210)", () => {
 			if (!english) continue;
 			const french = example.project;
 			const frenchNames = [
-				...french.variables.map((variable) => variable.name),
-				...(french.functions ?? []).map((fn) => fn.name),
-				...myCodeNames(french),
+				...namesOf(french),
+				...blocksOf(french)
+					.filter((block) => block.type === "functions_parameter")
+					.map((block) => block.fields?.NAME ?? ""),
 			];
 			for (const name of Object.keys(english.names ?? {})) expect(frenchNames, `${example.id}: ${name}`).toContain(name);
 			for (const text of Object.keys(english.texts ?? {})) expect(textValues(french), `${example.id}: ${text}`).toContain(text);

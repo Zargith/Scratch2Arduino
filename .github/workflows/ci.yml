@@ -131,8 +131,9 @@ jobs:
             for project in $(grep -l '"board": "esp32"' examples/projects/*/project.json); do
               "$cli" compile "$project" --board esp32 --lang en --verbose
             done
-            # The English My code of the examples (en.json, #210), on the example's own board.
-            for english in $(grep -l '"code"' examples/projects/*/en.json); do
+            # The English My code of the examples (en.json, #210), on the example's own board. Linux
+            # only: the French projects already check every board, this checks the English code.
+            for english in $(grep -l '^\s*"code":' examples/projects/*/en.json); do
               example="$(dirname "$english")"
               project="$RUNNER_TEMP/english-$(basename "$example")/project.json"
               python3 -I tools/ci/english-example.py "$example" "$project"
