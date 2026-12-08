@@ -401,16 +401,20 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
         return networkError(ErrorCode::BluetoothUnsupported, address, "Bluetooth cannot be used");
     }
     const auto bytes = addressBytes(*checked);
-    ErrorCode failed = ErrorCode::BluetoothUnsupported;
-    std::string failure = "Bluetooth connections are not supported on this computer";
 #if defined(__linux__)
+    // No time left for a first try: nobody answered.
+    ErrorCode failed = ErrorCode::BluetoothFailed;
+    std::string failure = "no answer";
     // The serial service of the ESP32 is on channel 1, or the next ones when that one is taken.
     const auto deadline = Clock::now() + timeout;
     for (std::uint8_t channel = 1; channel <= 3 && Clock::now() < deadline; ++channel) {
         const Native native = ::socket(kAfBluetooth, SOCK_STREAM, kBtProtoRfcomm);
         if (native == kInvalid) {
-            failed = ErrorCode::BluetoothOff;
-            failure = "Bluetooth is off or missing (" + describe(lastError()) + ")";
+            const int error = lastError();
+            // No Bluetooth in the system (kernel, container): only the cable works here.
+            const bool unsupported = error == EAFNOSUPPORT || error == EPROTONOSUPPORT;
+            failed = unsupported ? ErrorCode::BluetoothUnsupported : ErrorCode::BluetoothOff;
+            failure = "Bluetooth is off or missing (" + describe(error) + ")";
             break;
         }
         failed = ErrorCode::BluetoothFailed;
@@ -428,6 +432,7 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
         }
     }
 #elif defined(_WIN32)
+    const ErrorCode failed = ErrorCode::BluetoothFailed;
     // connect() blocks: whether the Microsoft stack supports a non-blocking RFCOMM connect is not
     // verified on hardware, so it runs on a helper thread and the caller (Live start, which Stop and
     // closing the window wait for) stops waiting at the timeout; the socket is closed when it returns.
@@ -459,12 +464,13 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
         socket->host = *checked;
         return std::unique_ptr<SocketConnection>(new SocketConnection(std::move(socket)));
     }
-    failed = ErrorCode::BluetoothFailed;
-    failure = describe(*connected == 0 ? lastError() : *connected);
+    const std::string failure = describe(*connected == 0 ? lastError() : *connected);
     closeNative(native);
 #else
     (void)timeout;
     (void)bytes;
+    const ErrorCode failed = ErrorCode::BluetoothUnsupported;
+    const std::string failure = "Bluetooth connections are not supported on this computer";
 #endif
     return networkError(failed, *checked, failure);
 }
