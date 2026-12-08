@@ -20,6 +20,18 @@ using s2a::live::PinMode;
 using s2a::project::ProgramLanguage;
 using namespace std::chrono_literals;
 
+/// Waits (at most 10 s) for `condition`: tests start on a signal, not after a fixed delay (#202).
+template <typename Condition> bool waitUntil(Condition condition) {
+    const auto giveUp = std::chrono::steady_clock::now() + 10s;
+    while (!condition()) {
+        if (std::chrono::steady_clock::now() > giveUp) {
+            return false;
+        }
+        std::this_thread::sleep_for(5ms);
+    }
+    return true;
+}
+
 /// Pins that log what the program does; the clock advances with delay() (no real waiting).
 struct FakePins final : s2a::live::Pins {
     std::vector<std::string> log;
@@ -185,10 +197,7 @@ TEST_P(Script, StopsAnEndlessLoopWithoutDelay) {
     std::atomic<bool> looping{false};
     host.print = [&looping](const std::string& /*line*/) { looping = true; };
     std::thread stopper([this, &looping] {
-        const auto deadline = std::chrono::steady_clock::now() + 10s;
-        while (!looping && std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::sleep_for(5ms);
-        }
+        (void)waitUntil([&looping] { return looping.load(); });
         stop = true;
     });
     const auto started = std::chrono::steady_clock::now();
@@ -216,8 +225,14 @@ TEST_P(Script, StopsALoopWithoutDelayWhenTheBoardIsLost) {
 // program ran in Live mode (hours). It now answers within a few seconds.
 TEST_P(Script, ChecksWhileAProgramRuns) {
     host.sleep = nullptr;
-    std::thread program([this] { (void)run(python() ? "while True:\n    delay(10)\n" : "while (true) { delay(10); }\n"); });
-    std::this_thread::sleep_for(300ms); // the program holds its interpreter
+    std::atomic<bool> running{false};
+    host.print = [&running](const std::string& /*line*/) { running = true; };
+    std::thread program([this] {
+        (void)run(python() ? "print('running')\nwhile True:\n    delay(10)\n"
+                           : "print('running');\nwhile (true) { delay(10); }\n");
+    });
+    // Checked once the program holds its interpreter (it printed), not after a fixed delay (#202).
+    EXPECT_TRUE(waitUntil([&running] { return running.load(); })) << "the program did not start";
     const auto started = std::chrono::steady_clock::now();
     const auto checked = s2a::script::check(GetParam(), python() ? "x = (\n" : "let x = (;\n", Language::English);
     const auto waited = std::chrono::steady_clock::now() - started;
@@ -295,14 +310,18 @@ TEST_P(Script, ReportsCodeNestedTooDeeply) {
 
 TEST_P(Script, StopsALongDelay) {
     host.sleep = nullptr;
-    std::thread stopper([this] {
-        std::this_thread::sleep_for(100ms);
+    // Stopped once the program reached the delay (it printed), not after a fixed delay (#202).
+    std::atomic<int> lines{0};
+    host.print = [&lines](const std::string& /*line*/) { ++lines; };
+    std::thread stopper([this, &lines] {
+        (void)waitUntil([&lines] { return lines > 0; });
         stop = true;
     });
     const auto started = std::chrono::steady_clock::now();
-    EXPECT_FALSE(run(python() ? "delay(60000)\nprint('too late')\n" : "delay(60000); print('too late');\n"));
+    EXPECT_FALSE(run(python() ? "print('waiting')\ndelay(60000)\nprint('too late')\n"
+                              : "print('waiting'); delay(60000); print('too late');\n"));
     stopper.join();
-    EXPECT_TRUE(printed.empty());
+    EXPECT_EQ(lines, 1); // "waiting", not "too late"
     EXPECT_LT(std::chrono::steady_clock::now() - started, 5s);
 }
 
@@ -415,13 +434,16 @@ TEST(PythonScript, StopsAProgramThatCatchesTheStop) {
     host.pins = &pins;
     host.board = s2a::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
-    std::thread pressStop([&stop] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    // Stop pressed once the program runs (it printed), not after a fixed delay (#202).
+    std::atomic<bool> running{false};
+    host.print = [&running](const std::string& /*line*/) { running = true; };
+    std::thread pressStop([&stop, &running] {
+        (void)waitUntil([&running] { return running.load(); });
         stop = true;
     });
     const auto error = s2a::script::run(ProgramLanguage::Python,
-                                        "while True:\n    try:\n        while True:\n            pass\n"
-                                        "    except:\n        pass\n",
+                                        "print('running')\nwhile True:\n    try:\n        while True:\n"
+                                        "            pass\n    except:\n        pass\n",
                                         host, Language::English);
     pressStop.join();
     EXPECT_FALSE(error) << error->message; // stopped, as Stop always is: without an error
