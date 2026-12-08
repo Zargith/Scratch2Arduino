@@ -551,6 +551,11 @@ While typing in a slot (a number, a text, the project name), these keys act on t
 | "This module is not available in Scratch2Arduino" (Python) | `json` and `pickle` cannot be used: keep your values in lists and variables. |
 | "Scratch2Arduino cannot open its window" at start-up | On Windows, install Microsoft Edge WebView2 (the link is in the message), then start again. On Linux, install the WebKitGTK package (`libwebkit2gtk-4.1`). |
 | "The board does not answer" | Unplug the board, plug it back in, choose its port again, then try again. Check that the right board is chosen (Uno, Nano...). |
+| "The computer's Bluetooth is off or missing" | Switch Bluetooth on in the computer's settings (or plug in a Bluetooth adapter), then click *Look for boards* again. |
+| "Bluetooth needs the bluez package" (Linux) | Install it (`sudo apt install bluez`), then try again. |
+| "The board cannot be reached over Bluetooth" | The board must be on, close to the computer and running the Live program (name S2A-...); an HC-05 / HC-06 module must first be paired with the computer. |
+| "The board's address cannot be found on the network" (Wi-Fi) | Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network "S2A-..."). |
+| "The connection with the board was lost" (Wi-Fi, Bluetooth) | The board went off or too far away: check it, then start the Live mode again. |
 | The first upload is slow | Normal: the board's tools are downloaded once (Internet needed). |
 | The program is sent but nothing happens | Open the *Wiring diagram* and compare it with your circuit: an LED the wrong way round (long leg = +), a wire in the wrong breadboard column, a missing GND... |
 | An LED does not light | It may be the wrong way round, or without a resistor (it may have burnt out). Try it with the block *set pin ... to HIGH* alone. |

@@ -30,6 +30,18 @@ std::string_view errorMessageKey(ErrorCode code) noexcept {
         return "error.board_not_responding";
     case ErrorCode::NetworkFailed:
         return "error.network_failed";
+    case ErrorCode::AddressNotFound:
+        return "error.address_not_found";
+    case ErrorCode::ConnectionLost:
+        return "error.connection_lost";
+    case ErrorCode::BluetoothFailed:
+        return "error.bluetooth_failed";
+    case ErrorCode::BluetoothOff:
+        return "error.bluetooth_off";
+    case ErrorCode::BluetoothToolMissing:
+        return "error.bluetooth_tool_missing";
+    case ErrorCode::BluetoothUnsupported:
+        return "error.bluetooth_unsupported";
     case ErrorCode::WrongBoardPassword:
         return "error.wrong_board_password";
     case ErrorCode::ToolCannotRun:

@@ -59,7 +59,8 @@ struct BluetoothDevice {
 [[nodiscard]] std::vector<BluetoothDevice> parseBluetoothctlDevices(std::string_view output);
 
 /// Looks for the boards around the computer for about `duration` (and the ones already paired).
-/// Fails with NetworkFailed when Bluetooth is off or missing.
+/// Fails with BluetoothOff when Bluetooth is off or missing, BluetoothToolMissing without bluetoothctl
+/// (Linux), BluetoothFailed when the search itself fails.
 [[nodiscard]] Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds duration);
 
 /// A line connection over a socket: TCP (Wi-Fi) or RFCOMM (Bluetooth).

@@ -25,6 +25,12 @@
     "port_failed": "Impossible d'utiliser le port de la carte. Vérifie le câble, et qu'aucun autre programme (moniteur série, Arduino IDE) n'utilise la carte.",
     "board_not_responding": "La carte ne répond pas. Débranche-la, rebranche-la, puis réessaie.",
     "network_failed": "Impossible de joindre la carte par le Wi-Fi. Vérifie que la carte est allumée et que l'ordinateur est sur le même réseau qu'elle (ou sur son propre réseau \"S2A-...\", mot de passe scratch2arduino, ou celui du bloc \"mot de passe du Wi-Fi de la carte\").",
+    "address_not_found": "L'adresse de la carte est introuvable sur le réseau. Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau \"S2A-...\").",
+    "connection_lost": "La connexion avec la carte a été coupée. Vérifie que la carte est toujours allumée et pas trop loin, puis recommence.",
+    "bluetooth_failed": "Impossible de joindre la carte par le Bluetooth. Vérifie qu'elle est allumée, près de l'ordinateur et qu'elle a le programme Live (son nom commence par S2A-), ou que le module HC-05 / HC-06 est appairé avec l'ordinateur.",
+    "bluetooth_off": "Le Bluetooth de l'ordinateur est éteint ou absent. Allume-le (ou branche un adaptateur Bluetooth), puis réessaie.",
+    "bluetooth_tool_missing": "Le Bluetooth a besoin du paquet bluez (il donne la commande bluetoothctl). Installe-le, par exemple avec : sudo apt install bluez, puis réessaie.",
+    "bluetooth_unsupported": "Cet ordinateur ne peut pas ouvrir de connexion Bluetooth. Branche plutôt la carte avec le câble USB.",
     "wrong_board_password": "La carte a un autre mot de passe Wi-Fi que celui de ce projet. Mets dans le projet le bloc \"mot de passe du Wi-Fi de la carte\" avec le bon mot de passe, ou branche la carte en USB et lance le mode Live une fois : elle prend alors celui du projet (scratch2arduino sans le bloc).",
     "rosetta_missing": "Les outils de cette carte ont besoin de Rosetta, un composant d'Apple pour les Mac à puce Apple (M1, M2, M3, M4). Clique sur \"Installer Rosetta\" (macOS demande ton mot de passe), puis réessaie.",
     "tool_wrong_cpu": "Les outils de cette carte n'existent pas pour le processeur de cet ordinateur. Essaie avec une autre carte ou un autre ordinateur."
@@ -222,7 +228,6 @@
     "sim_upload": "La carte virtuelle ne reçoit pas de programme : clique sur Live pour faire tourner tes blocs dessus, ou choisis le port USB d'une vraie carte pour l'envoyer.",
     "sim_monitor": "La carte virtuelle n'a pas de moniteur série : en mode Live, ce que les blocs écrivent s'affiche dans le panneau Live.",
     "bluetooth_no_firmware": "La carte ne répond pas par le Bluetooth. Vérifie qu'elle est allumée et près de l'ordinateur. La première fois, branche-la avec le câble USB et lance le mode Live : le programme Live y sera installé, avec le Bluetooth.",
-    "bluetooth_off": "Impossible de chercher les cartes Bluetooth : le Bluetooth de l'ordinateur est peut-être éteint. Allume-le, puis réessaie.",
     "phone_bluetooth": "Les blocs Téléphone ont besoin du Bluetooth de la carte pour le téléphone : lance le mode Live par le câble USB ou par le Wi-Fi.",
     "module_pins": "Les broches {rx} et {tx} sont prises par le module Bluetooth (HC-05 / HC-06) : les blocs en surbrillance doivent utiliser d'autres broches, ou le module doit être branché sur d'autres broches (bouton Bluetooth)."
   },

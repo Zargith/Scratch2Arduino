@@ -25,6 +25,12 @@
     "port_failed": "The board's port cannot be used. Check the cable, and that no other program (serial monitor, Arduino IDE) is using the board.",
     "board_not_responding": "The board does not answer. Unplug it, plug it back in, then try again.",
     "network_failed": "The board cannot be reached over Wi-Fi. Check that the board is on and that the computer is on the same network (or on the board's own network \"S2A-...\", password scratch2arduino, or the one of the \"board's Wi-Fi password\" block).",
+    "address_not_found": "The board's address cannot be found on the network. Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network \"S2A-...\").",
+    "connection_lost": "The connection with the board was lost. Check that the board is still on and not too far away, then start again.",
+    "bluetooth_failed": "The board cannot be reached over Bluetooth. Check that it is on, close to the computer and runs the Live program (its name starts with S2A-), or that the HC-05 / HC-06 module is paired with the computer.",
+    "bluetooth_off": "The computer's Bluetooth is off or missing. Switch it on (or plug in a Bluetooth adapter), then try again.",
+    "bluetooth_tool_missing": "Bluetooth needs the bluez package (it gives the bluetoothctl command). Install it, for example with: sudo apt install bluez, then try again.",
+    "bluetooth_unsupported": "This computer cannot open Bluetooth connections. Connect the board with the USB cable instead.",
     "wrong_board_password": "The board has another Wi-Fi password than this project. Put the \"board's Wi-Fi password\" block in the project with the right password, or plug the board in with USB and start the Live mode once: it then takes the project's one (scratch2arduino without the block).",
     "rosetta_missing": "This board's tools need Rosetta, an Apple component for Macs with an Apple chip (M1, M2, M3, M4). Click \"Install Rosetta\" (macOS asks for your password), then try again.",
     "tool_wrong_cpu": "This board's tools do not exist for this computer's processor. Try another board or another computer."
@@ -222,7 +228,6 @@
     "sim_upload": "The virtual board takes no program: click Live to run your blocks on it, or choose the USB port of a real board to send it.",
     "sim_monitor": "The virtual board has no serial monitor: in Live mode, what the blocks write is shown in the Live panel.",
     "bluetooth_no_firmware": "The board does not answer over Bluetooth. Check that it is switched on and near the computer. The first time, plug it in with the USB cable and start the Live mode: the Live program is installed on it, with Bluetooth.",
-    "bluetooth_off": "Bluetooth boards cannot be searched for: the computer's Bluetooth may be off. Switch it on, then try again.",
     "phone_bluetooth": "The Phone blocks need the board's Bluetooth for the phone: start the Live mode over the USB cable or Wi-Fi.",
     "module_pins": "Pins {rx} and {tx} are used by the Bluetooth module (HC-05 / HC-06): the highlighted blocks must use other pins, or the module must be wired to other pins (Bluetooth button)."
   },

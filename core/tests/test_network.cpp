@@ -18,10 +18,11 @@ namespace {
 
 using std::chrono::milliseconds;
 
-/// A board on this computer: listens on a free port, greets, answers "ok" to each line.
+/// A board on this computer: listens on a free port, greets, answers "ok" to each line (or, with
+/// `hangUp`, closes the connection right after greeting).
 class FakeBoard {
 public:
-    FakeBoard() {
+    explicit FakeBoard(bool hangUp = false) : hangUp_(hangUp) {
         listener_ = ::socket(AF_INET, SOCK_STREAM, 0);
         sockaddr_in address{};
         address.sin_family = AF_INET;
@@ -51,7 +52,7 @@ private:
         const std::string hello = std::string(s2a::live::kHello) + "\r\n";
         ::send(client, hello.data(), hello.size(), 0);
         char chunk[64];
-        for (;;) {
+        while (!hangUp_) {
             const auto count = ::recv(client, chunk, sizeof(chunk), 0);
             if (count <= 0) {
                 break;
@@ -65,6 +66,7 @@ private:
         ::close(client);
     }
 
+    bool hangUp_ = false;
     int listener_ = -1;
     int port_ = 0;
     std::thread thread_;
@@ -92,10 +94,22 @@ TEST(SocketConnection, SpeaksTheLineProtocolWithABoard) {
     }
 }
 
-TEST(SocketConnection, ReportsABoardThatCannotBeReached) {
+TEST(SocketConnection, ReportsAnAddressThatDoesNotExist) {
+    // Its own message (#210): "the address was not found", not "the board does not answer".
     const auto opened = s2a::network::SocketConnection::openTcp("host.invalid", 3333, milliseconds(500));
     ASSERT_FALSE(opened.ok());
-    EXPECT_EQ(opened.error().code, s2a::ErrorCode::NetworkFailed);
+    EXPECT_EQ(opened.error().code, s2a::ErrorCode::AddressNotFound);
+}
+
+TEST(SocketConnection, ReportsABoardThatClosesTheConnection) {
+    FakeBoard board(/*hangUp=*/true);
+    auto opened = s2a::network::SocketConnection::openTcp("127.0.0.1", board.port(), milliseconds(2000));
+    ASSERT_TRUE(opened.ok()) << opened.error().detail;
+    auto& connection = *opened.value();
+    ASSERT_TRUE(connection.readLine(milliseconds(2000)).ok()); // the greeting
+    const auto lost = connection.readLine(milliseconds(2000));
+    ASSERT_FALSE(lost.ok());
+    EXPECT_EQ(lost.error().code, s2a::ErrorCode::ConnectionLost);
 }
 
 } // namespace
@@ -177,11 +191,16 @@ TEST(Bluetooth, KeepsTheBoardsListedByBluetoothctl) {
 TEST(Bluetooth, ReportsABoardThatCannotBeReached) {
     const auto malformed = s2a::network::SocketConnection::openBluetooth("not an address", std::chrono::milliseconds(500));
     ASSERT_FALSE(malformed.ok());
-    EXPECT_EQ(malformed.error().code, s2a::ErrorCode::NetworkFailed);
+    // A Bluetooth message, not the Wi-Fi one (#210).
+    EXPECT_EQ(malformed.error().code, s2a::ErrorCode::BluetoothFailed);
 #ifndef _WIN32 // on Windows, connecting to a missing device can take several seconds
     const auto absent = s2a::network::SocketConnection::openBluetooth("00:00:00:00:00:01", std::chrono::milliseconds(500));
     ASSERT_FALSE(absent.ok());
-    EXPECT_EQ(absent.error().code, s2a::ErrorCode::NetworkFailed);
+    // Without a Bluetooth adapter (CI), the computer's Bluetooth is "off"; with one, nobody answers.
+    const auto code = absent.error().code;
+    EXPECT_TRUE(code == s2a::ErrorCode::BluetoothOff || code == s2a::ErrorCode::BluetoothFailed ||
+                code == s2a::ErrorCode::BluetoothUnsupported)
+        << absent.error().detail;
 #endif
 }
 

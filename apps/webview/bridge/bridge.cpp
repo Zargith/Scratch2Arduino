@@ -1685,7 +1685,8 @@ void Bridge::bind() {
                 const auto found = network::findBluetoothBoards(std::chrono::seconds(8));
                 if (!found.ok()) {
                     return Json{{"ok", false},
-                                {"message", tr("live.bluetooth_off", language)},
+                                // Its own message: Bluetooth off, bluez missing... (#210).
+                                {"message", tr(errorMessageKey(found.error().code), language)},
                                 {"details", found.error().detail}}
                         .dump(-1, ' ', false, Json::error_handler_t::replace);
                 }

@@ -288,7 +288,7 @@ int Cli::bluetooth() const {
     print("cli.bluetooth_searching");
     const auto found = s2a::network::findBluetoothBoards(std::chrono::seconds(8));
     if (!found.ok()) {
-        print("live.bluetooth_off");
+        print(s2a::errorMessageKey(found.error().code)); // Bluetooth off, bluez missing... (#210)
         if (options_.verbose) {
             std::cerr << found.error().detail << '\n';
         }
