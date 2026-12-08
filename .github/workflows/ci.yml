@@ -22,6 +22,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Usually 10 to 20 minutes: a stuck download fails the job instead of blocking it for hours.
     timeout-minutes: 60
+    env:
+      # ccache (Linux, macOS): unchanged files are not compiled again on the next run (audit #204).
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
     strategy:
       fail-fast: false
       matrix:
@@ -40,11 +44,19 @@ jobs:
         run: |
           sudo apt-get update
           # rpm: rpmbuild for the .rpm package (the .deb uses dpkg-shlibdeps from dpkg-dev).
-          sudo apt-get install -y cmake ninja-build pkg-config libwebkit2gtk-4.1-dev rpm dpkg-dev
+          sudo apt-get install -y cmake ninja-build pkg-config libwebkit2gtk-4.1-dev rpm dpkg-dev ccache
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
-        run: brew install ninja
+        run: brew install ninja ccache
+
+      # The compiler cache of the last run of this OS (any branch), updated at the end of the job.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os != 'Windows'
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.os }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.os }}-
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
@@ -72,7 +84,12 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             packaging=(-DCMAKE_INSTALL_PREFIX=/usr -DS2A_INSTALL_UDEV_RULES=ON)
           fi
-          cmake -S . -B build "${generator[@]}" -DCMAKE_BUILD_TYPE=Release \
+          # ccache on Linux and macOS (Ninja); MSVC builds without it.
+          launcher=()
+          if [ "$RUNNER_OS" != Windows ]; then
+            launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+          fi
+          cmake -S . -B build "${generator[@]}" "${launcher[@]}" -DCMAKE_BUILD_TYPE=Release \
             -DS2A_BUILD_TESTS=ON -DS2A_WARNINGS_AS_ERRORS=$werror "${packaging[@]}"
 
       - name: Build
@@ -86,6 +103,15 @@ jobs:
         run: |
           cmake --install build --config Release --prefix "$RUNNER_TEMP/s2a"
           find "$RUNNER_TEMP/s2a" -maxdepth 3 | head -n 50
+
+      # The board archives (ESP32, RP2040... about 1 GB, versions pinned in board-packages.json): taken
+      # from the cache instead of downloaded on every run; arduino-cli checks their checksums (audit #204).
+      - name: Restore the board archives (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/Scratch2Arduino/arduino/downloads
+          key: arduino-downloads-${{ runner.os }}-${{ hashFiles('resources/board-packages.json') }}
 
       - name: Compile Blink, the Live firmware and the example projects for every board with the installed s2a-cli
         shell: bash
@@ -163,19 +189,34 @@ jobs:
               # tools/ci/all-blocks-for-board.py and AllBlocksIsValidOnEveryBoardCompiledInCi (test_examples.cpp).
               all_blocks "$board"
             done
-            # Optional board packages: listed with their size, removed with their archives.
-            "$cli" board list --lang en
-            data="$HOME/.local/share/Scratch2Arduino/arduino"
-            "$cli" board remove esp8266 --lang en
-            if ls "$data/data/packages/esp8266/hardware/esp8266/"* >/dev/null 2>&1; then
-              echo "::error::the ESP8266 boards are still installed"; exit 1
-            fi
-            if ls "$data/downloads/packages/" | grep -q '^esp8266-'; then
-              echo "::error::the ESP8266 archive was not removed"; exit 1
-            fi
-            if "$cli" board remove arduino-avr --lang en; then
-              echo "::error::the shipped boards were removed"; exit 1
-            fi
+          fi
+
+      # Saved before the next step removes the ESP8266 archive.
+      - name: Save the board archives (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/Scratch2Arduino/arduino/downloads
+          key: arduino-downloads-${{ runner.os }}-${{ hashFiles('resources/board-packages.json') }}
+        # Already saved by an earlier run with the same key: nothing to do.
+        continue-on-error: true
+
+      - name: Remove an optional board package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cli="$RUNNER_TEMP/s2a/bin/s2a-cli"
+          # Optional board packages: listed with their size, removed with their archives.
+          "$cli" board list --lang en
+          data="$HOME/.local/share/Scratch2Arduino/arduino"
+          "$cli" board remove esp8266 --lang en
+          if ls "$data/data/packages/esp8266/hardware/esp8266/"* >/dev/null 2>&1; then
+            echo "::error::the ESP8266 boards are still installed"; exit 1
+          fi
+          if ls "$data/downloads/packages/" | grep -q '^esp8266-'; then
+            echo "::error::the ESP8266 archive was not removed"; exit 1
+          fi
+          if "$cli" board remove arduino-avr --lang en; then
+            echo "::error::the shipped boards were removed"; exit 1
           fi
 
       - name: Packages (.deb and .rpm on Linux, .dmg on macOS)
@@ -261,6 +302,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Validate block catalogs
         run: pipx run check-jsonschema --schemafile blocks/schema/catalog.schema.json blocks/catalog/*.json
+      - name: Wiring picture tool (tools/wiring, its tests draw an example)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/wiring"
+          "$RUNNER_TEMP/wiring/bin/pip" install --quiet -r tools/wiring/requirements.txt
+          "$RUNNER_TEMP/wiring/bin/python" -I -m unittest discover -s tools/wiring -v
 
   version:
     name: Version bumped (PR to main)

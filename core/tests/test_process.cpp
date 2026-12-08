@@ -99,45 +99,6 @@ TEST(Process, StartsNoProgramOnceStoppingAll) {
     EXPECT_EQ(out, "again\n");
 }
 
-/// Runs `command` on a thread, calls stopAllPrograms() after 200 ms and returns what run() gave.
-s2a::Result<s2a::process::Output> runAndStopAll(const Command& command) {
-    s2a::Result<s2a::process::Output> result = s2a::Error{s2a::ErrorCode::ProcessFailed, "not run"};
-    std::thread running([&result, &command] { result = s2a::process::run(command); });
-    std::this_thread::sleep_for(200ms);
-    s2a::process::stopAllPrograms();
-    running.join();
-    s2a::process::allowPrograms();
-    return result;
-}
-
-// Closing the app stops the programs still running (a long compile) instead of waiting for them (audit #167).
-TEST(Process, StopsRunningProgramsWhenAskedToStopAll) {
-    const auto start = std::chrono::steady_clock::now();
-    const auto result = runAndStopAll(helper({"sleep", "10000"}));
-    ASSERT_TRUE(result.ok());
-    EXPECT_TRUE(result.value().cancelled);
-    EXPECT_FALSE(result.value().succeeded());
-    EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
-}
-
-TEST(Process, StopsProgramsThatClosedTheirOutputsWhenAskedToStopAll) {
-    const auto start = std::chrono::steady_clock::now();
-    const auto result = runAndStopAll(helper({"quiet-sleep", "10000"}));
-    ASSERT_TRUE(result.ok());
-    EXPECT_TRUE(result.value().cancelled);
-    EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
-}
-
-// An upload or a package install stopped halfway would break the board or the install.
-TEST(Process, LetsProgramsThatMustFinishRunWhenAskedToStopAll) {
-    Command command = helper({"sleep", "600"});
-    command.mustFinish = true;
-    const auto result = runAndStopAll(command);
-    ASSERT_TRUE(result.ok());
-    EXPECT_FALSE(result.value().cancelled);
-    EXPECT_TRUE(result.value().succeeded());
-}
-
 /// `args` for the helper, which first creates a file telling that it started.
 struct Marked {
     std::filesystem::path file;
@@ -163,6 +124,46 @@ bool started(const Marked& program) {
         std::this_thread::sleep_for(10ms);
     }
     return true;
+}
+
+/// Runs `program` on a thread, calls stopAllPrograms() once it started and returns what run() gave
+/// (once it started, not after a fixed delay: on a slow runner the program may not have started, #202).
+s2a::Result<s2a::process::Output> runAndStopAll(const Marked& program) {
+    s2a::Result<s2a::process::Output> result = s2a::Error{s2a::ErrorCode::ProcessFailed, "not run"};
+    std::thread running([&result, &program] { result = s2a::process::run(program.command); });
+    EXPECT_TRUE(started(program));
+    s2a::process::stopAllPrograms();
+    running.join();
+    s2a::process::allowPrograms();
+    return result;
+}
+
+// Closing the app stops the programs still running (a long compile) instead of waiting for them (audit #167).
+TEST(Process, StopsRunningProgramsWhenAskedToStopAll) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = runAndStopAll(marked("stop_all", {"sleep", "10000"}));
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().cancelled);
+    EXPECT_FALSE(result.value().succeeded());
+    EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
+}
+
+TEST(Process, StopsProgramsThatClosedTheirOutputsWhenAskedToStopAll) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = runAndStopAll(marked("stop_all_quiet", {"quiet-sleep", "10000"}));
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().cancelled);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
+}
+
+// An upload or a package install stopped halfway would break the board or the install.
+TEST(Process, LetsProgramsThatMustFinishRunWhenAskedToStopAll) {
+    Marked program = marked("stop_all_finish", {"sleep", "600"});
+    program.command.mustFinish = true;
+    const auto result = runAndStopAll(program);
+    ASSERT_TRUE(result.ok());
+    EXPECT_FALSE(result.value().cancelled);
+    EXPECT_TRUE(result.value().succeeded());
 }
 
 /// Runs `program` with `canceller` on a thread, cancels once it started and returns what run() gave.
