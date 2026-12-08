@@ -294,6 +294,11 @@ work". Update both languages in the same pull request.
   `bridge.ts` (the project itself only loosely, with `isProject`: the core reads and checks it in full);
   an answer of another shape becomes a `HostAnswerError`, shown as "The application sent
   an unexpected answer" with the function's name, instead of breaking the editor further on.
+- **Only the bundled script runs in the page**: the build adds a Content-Security-Policy to
+  `dist/index.html` (`frontend/src/csp.ts`, plugin in `vite.config.ts`) whose `script-src` holds only the
+  SHA-256 hash of the inlined bundle: HTML injected by mistake (an `onerror` attribute, a `<script>`)
+  cannot run code and reach the bridge. A new network call, image source or font needs its origin added
+  there. The webview's own scripts (bridge functions, answers) are not concerned.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
   in a new temporary folder before Windows runs it as administrator. A source build without Node.js
