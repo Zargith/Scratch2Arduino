@@ -87,8 +87,7 @@
                 "type": "mycode_value",
                 "fields": {
                   "NAME": "record"
-                },
-                "inputs": {}
+                }
               }
             }
           }
@@ -295,8 +294,7 @@
                             "type": "mycode_value",
                             "fields": {
                               "NAME": "record"
-                            },
-                            "inputs": {}
+                            }
                           }
                         }
                       }

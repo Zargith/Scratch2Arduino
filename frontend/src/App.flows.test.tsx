@@ -42,6 +42,21 @@ afterEach(async () => {
 });
 
 describe("App flows", () => {
+	it("shows a message, not a broken editor, when the host sends a damaged project", async () => {
+		installHost({
+			...defaultHost(),
+			s2a_startup_project: async () => ({ path: "/projets/test.s2a", project: { format: "autre" } }) as never,
+		});
+
+		mounted = await mountApp();
+		// The start-up chain keeps the language of the first render (before the settings): fr or en.
+		const shown = () => ["fr", "en"].some((language) => mounted?.text().includes(translate(language as "fr" | "en", "status.host_answer")));
+		await waitUntil(shown, "the message about the answer");
+
+		expect(mounted.text()).toContain("s2a_startup_project");
+		expect(mounted.errors).toEqual([]);
+	});
+
 	// CLAUDE.md: "The interface must not throw errors when the user is building his project, but
 	// only when the user is trying to build/run it."
 	it("says nothing about a broken program until Check, then shows the faulty block", async () => {
@@ -88,6 +103,75 @@ describe("App flows", () => {
 		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null);
 		expect(mounted.text()).toContain("Robot perdu");
 		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
+	// Audit #188: a project this version cannot read entirely opens only once the user accepted.
+	const lostCopy = async () => ({ project: project("Copie gardée"), path: "", savedAt: 1_764_000_000 });
+	/** The question was asked, in the system language (the host's language arrives later at start-up). */
+	const expectNewerQuestion = (confirm: { mock: { calls: unknown[][] } }) =>
+		expect([translate("fr", "confirm.newer_project"), translate("en", "confirm.newer_project")]).toContain(confirm.mock.calls[0]?.[0]);
+
+	it("opens a project from a newer version once the user accepts that part of it may be lost", async () => {
+		const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+		const openAnyway = vi.fn(async () => ({
+			path: "/projets/futur.s2a",
+			name: "/projets/futur.s2a",
+			project: project("Futur", { id: "future-led", type: "pins_builtin_led", fields: { STATE: "ON" } }),
+		}));
+		installHost({
+			...defaultHost(),
+			s2a_startup_project: async () => ({ newer: true, name: "/projets/futur.s2a" }),
+			s2a_open_anyway: openAnyway,
+		});
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("future-led") != null, "the project opened anyway");
+		expectNewerQuestion(confirm);
+		expect(openAnyway).toHaveBeenCalledTimes(1);
+	}, 60_000);
+
+	it("keeps the current project when the user refuses a project from a newer version", async () => {
+		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+		const openAnyway = vi.fn();
+		installHost({
+			...defaultHost(),
+			s2a_autosaved: lostCopy,
+			s2a_startup_project: async () => ({ newer: true, name: "/projets/futur.s2a" }),
+			s2a_open_anyway: openAnyway,
+		});
+		mounted = await mountApp();
+		// Nothing was opened, so the autosave is offered (it is not, over an opened project).
+		await waitUntil(() => mounted!.text().includes("Copie gardée"), "the autosave offered");
+		expectNewerQuestion(confirm);
+		expect(openAnyway).not.toHaveBeenCalled();
+	}, 60_000);
+
+	it("still offers the autosave when a project from a newer version cannot be opened after all", async () => {
+		vi.spyOn(window, "confirm").mockReturnValue(true);
+		installHost({
+			...defaultHost(),
+			s2a_autosaved: lostCopy,
+			s2a_startup_project: async () => ({ newer: true, name: "/projets/futur.s2a" }),
+			s2a_open_anyway: async () => {
+				throw new Error("illisible");
+			},
+		});
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.text().includes("Copie gardée"), "the autosave offered");
+	}, 60_000);
+
+	it("asks before showing a project with blocks this version does not know", async () => {
+		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+		installHost({
+			...defaultHost(),
+			s2a_autosaved: lostCopy,
+			s2a_startup_project: startupProject(
+				project("Futur", { id: "known-led", type: "pins_builtin_led", fields: { STATE: "ON" } }, { id: "x", type: "block_from_the_future" })
+			),
+		});
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.text().includes("Copie gardée"), "the autosave offered");
+		expectNewerQuestion(confirm);
+		expect(mounted.workspace()?.getBlockById("known-led")).toBeFalsy();
 	}, 60_000);
 
 	it("does not offer the autosave over a project given at start-up", async () => {

@@ -1,6 +1,7 @@
 #include "s2a/live.hpp"
 #include "s2a/network.hpp"
 
+#include <atomic>
 #include <deque>
 #include <gtest/gtest.h>
 #include <map>
@@ -397,6 +398,26 @@ TEST(Interpreter, TurnsAStepperMotorByDegrees) {
     EXPECT_EQ(pins.take(), (std::vector<std::string>{"Q4,5,6,7=-1024@12"}));
 }
 
+// As in the sketch, a wait after a turn starts once the motor has turned (audit #200): the step's
+// time was taken before the board's answer, so the wait was cut by the time of the move.
+TEST(Interpreter, WaitsAfterAStepperMotorTurnHasEnded) {
+    FakePins pins;
+    Block turn = block("turn", "motors_stepper_turn");
+    turn.fields = {{"IN1_PIN", "4"}, {"IN2_PIN", "5"}, {"IN3_PIN", "6"}, {"IN4_PIN", "7"}};
+    turn.inputs["DEGREES"].value = "90"; // 512 steps at 12 turns a minute: 1250 ms
+    turn.inputs["RPM"].value = "12";
+    Interpreter interpreter(
+        withScript({block("hat", "events_when_program_starts"), turn, wait("w", "1"), led("on", "ON")}),
+        BlockCatalog::builtin(), uno(), pins);
+    interpreter.step(milliseconds(0));
+    EXPECT_EQ(pins.take(), (std::vector<std::string>{"Q4,5,6,7=512@12"}));
+    interpreter.step(milliseconds(1250));
+    interpreter.step(milliseconds(2249));
+    EXPECT_TRUE(pins.take().empty());
+    interpreter.step(milliseconds(2250));
+    EXPECT_EQ(pins.take(), (std::vector<std::string>{"M13O", "D13=1"}));
+}
+
 TEST(Interpreter, CallsFunctionsAndComesBack) {
     FakePins pins;
     Block call = block("call", "functions_call");
@@ -701,6 +722,8 @@ struct FakeFirmware final : s2a::serial::LineTransport {
     std::string joined; ///< Address on the home network ("" while not joined).
     std::string phoneSays; ///< Next message of the phone ("" for none).
     std::string module = "-"; ///< HC-05 / HC-06 module settings: "<rx> <tx> <baud>", "-" for none.
+    std::string boardPassword{s2a::live::kDefaultBoardPassword}; ///< Of its own Wi-Fi network (V, Z).
+    bool usb = true; ///< False: reached over Bluetooth or Wi-Fi, where the firmware refuses V.
 
     s2a::Status writeLine(std::string_view line) override {
         received.emplace_back(line);
@@ -728,6 +751,13 @@ struct FakeFirmware final : s2a::serial::LineTransport {
             pending.push_back("k " + module);
         } else if (command == "J") {
             module = line.size() > 2 ? std::string(line.substr(2)) : "-";
+            pending.emplace_back("ok");
+        } else if (command == "Z") {
+            pending.emplace_back(line == "Z " + boardPassword ? "ok" : "! password");
+        } else if (command == "V" && !usb) {
+            pending.emplace_back("! usb");
+        } else if (command == "V") {
+            boardPassword = line.size() > 2 ? std::string(line.substr(2)) : std::string(s2a::live::kDefaultBoardPassword);
             pending.emplace_back("ok");
         } else if (command == "I") {
             pending.push_back(joined.empty() ? "i S2A-1A2B 192.168.4.1 -" : "i S2A-1A2B 192.168.4.1 " + joined);
@@ -761,6 +791,39 @@ TEST(LiveLink, SetsUpTheWifiOfAnEsp32) {
     EXPECT_EQ(firmware.received.back(), "W Box dela maison\tmotde passe");
     firmware.joined = "192.168.1.42";
     EXPECT_EQ(link.networkState().value().address, "192.168.1.42");
+}
+
+TEST(LiveLink, SetsAndGivesThePasswordOfTheBoardsNetwork) {
+    FakeFirmware firmware;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    ASSERT_TRUE(link.setBoardPassword("robot-de-lea").ok());
+    EXPECT_EQ(firmware.received.back(), "V robot-de-lea");
+    ASSERT_TRUE(link.setBoardPassword("").ok()); // back to the default one
+    EXPECT_EQ(firmware.received.back(), "V");
+    EXPECT_FALSE(link.setBoardPassword("court").ok()); // never sent: the board would refuse it
+    firmware.usb = false;
+    const auto refused = link.setBoardPassword("robot-de-lea"); // a Bluetooth serial port: not USB
+    ASSERT_TRUE(refused.ok());
+    EXPECT_FALSE(refused.value());
+    EXPECT_EQ(firmware.received.back(), "V robot-de-lea");
+
+    EXPECT_TRUE(link.unlock("scratch2arduino").ok());
+    const auto wrong = link.unlock("autre-mot-de-passe");
+    ASSERT_FALSE(wrong.ok());
+    EXPECT_EQ(wrong.error().code, s2a::ErrorCode::WrongBoardPassword);
+}
+
+TEST(LiveLink, KnowsWhatABoardPasswordCanBe) {
+    using s2a::live::isBoardPassword;
+    EXPECT_TRUE(isBoardPassword("scratch2arduino"));
+    EXPECT_TRUE(isBoardPassword("12345678"));
+    EXPECT_TRUE(isBoardPassword("mot de passe !"));
+    EXPECT_TRUE(isBoardPassword(std::string(63, 'a')));
+    EXPECT_FALSE(isBoardPassword("1234567"));           // WPA2: 8 at least
+    EXPECT_FALSE(isBoardPassword(std::string(64, 'a'))); // 63 at most
+    EXPECT_FALSE(isBoardPassword("éléphant-rose"));     // printable ASCII only
+    EXPECT_FALSE(isBoardPassword("tab\there!"));
 }
 
 TEST(LiveLink, SavesTheBluetoothModuleOnTheBoard) {
@@ -850,7 +913,11 @@ struct RestartingFirmware final : s2a::serial::LineTransport {
             pending.pop_front();
             return std::optional<std::string>(line);
         }
-        if (silentReads > 0 && --silentReads == 0) {
+        const bool lastSilentRead = silentReads == 1;
+        if (silentReads > 0) {
+            --silentReads;
+        }
+        if (lastSilentRead) {
             return std::optional<std::string>(std::string(s2a::live::kHello)); // the firmware starts
         }
         return std::optional<std::string>();
@@ -865,6 +932,54 @@ TEST(LiveLink, WaitsForABoardThatRestartsWhenThePortOpens) {
     link.setMode(6, PinMode::Input);
     EXPECT_FALSE(link.takeError().has_value()) << "the first command must reach the started firmware";
     EXPECT_EQ(firmware.received.back(), "M 6 I");
+}
+
+// Audit #184: a late answer (to a command that timed out) must not be taken for the answer of the
+// next command, which would shift every answer after it.
+TEST(LiveLink, SkipsLateAnswersOfEarlierCommands) {
+    FakeFirmware firmware;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.pending.emplace_back("ok");      // late answer of a write
+    firmware.pending.emplace_back("a 2 300"); // late answer of a read of another pin
+    EXPECT_TRUE(link.digitalRead(13));        // "r 13 1", not "ok"
+    firmware.pending.emplace_back("r 13 1");  // late answer of a read
+    EXPECT_EQ(link.analogRead(0), 512);       // "a 0 512", not "r 13 1"
+    firmware.pending.emplace_back("a 0 512");
+    link.digitalWrite(13, true); // skips the late read answer, then takes its own "ok"
+    EXPECT_TRUE(firmware.pending.empty());
+    EXPECT_FALSE(link.takeError().has_value());
+}
+
+TEST(LiveLink, AnErrorAnswersTheCommandInProgress) {
+    FakeFirmware firmware;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.silent = true;
+    firmware.pending.emplace_back("! R 13");
+    EXPECT_FALSE(link.digitalRead(13)); // refused by the board: no value, and no shift
+    firmware.silent = false;
+    firmware.pending.emplace_back("! A 0");  // late refusal of an earlier analog read
+    EXPECT_TRUE(link.digitalRead(13));       // not taken for this read's answer
+    firmware.pending.emplace_back("! locked");
+    firmware.silent = true;
+    EXPECT_FALSE(link.digitalRead(13));      // a general error answers the command in progress
+    firmware.silent = false;
+    firmware.pending.clear();
+    EXPECT_EQ(link.analogRead(0), 512);
+    EXPECT_FALSE(link.takeError().has_value());
+}
+
+TEST(LiveLink, GivesUpOnABoardThatOnlySendsOtherAnswers) {
+    FakeFirmware firmware;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.silent = true;
+    for (int i = 0; i < 100; ++i) {
+        firmware.pending.emplace_back("ok");
+    }
+    EXPECT_FALSE(link.digitalRead(13));
+    EXPECT_TRUE(link.takeError().has_value()) << "no endless wait on a board that answers something else";
 }
 
 TEST(LiveLink, DrivesComponents) {
@@ -940,7 +1055,7 @@ TEST(Session, RunsUpdatesAndStops) {
             [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
                 return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
             },
-            [&flashes](std::string&) {
+            [&flashes](std::string&, const s2a::process::Canceller&) {
                 ++flashes;
                 return s2a::success();
             });
@@ -957,6 +1072,119 @@ TEST(Session, RunsUpdatesAndStops) {
     EXPECT_EQ(received.back(), "X"); // outputs switched off when Live mode ends
 }
 
+namespace {
+const s2a::Board& esp32() {
+    return *s2a::BoardDatabase::builtin().find("esp32");
+}
+
+Project withBoardPassword(Project project, const std::string& password) {
+    Block setting = block("pw", "phone_wifi_password");
+    setting.fields["PASSWORD"] = password;
+    project.scripts.front().blocks.insert(project.scripts.front().blocks.begin() + 1, setting);
+    project.boardId = "esp32";
+    return project;
+}
+
+/// Runs a Live session of `project` on `port` against `firmware` until it runs or fails.
+Session::State startOn(const Project& project, const std::string& port, const std::shared_ptr<FakeFirmware>& firmware,
+                       std::string* message = nullptr) {
+    Session session(
+        project, esp32(), port, s2a::Language::English,
+        [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+        },
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    waitFor([&] {
+        const auto state = session.snapshot().state;
+        return state == Session::State::Running || state == Session::State::Failed;
+    });
+    if (message != nullptr) {
+        *message = session.snapshot().message;
+    }
+    return session.snapshot().state;
+}
+} // namespace
+
+TEST(Session, GivesTheBoardThePasswordOfItsNetworkOverUsb) {
+    // Audit #175: the board's own network takes the project's password when Live starts over USB.
+    auto firmware = std::make_shared<FakeFirmware>();
+    EXPECT_EQ(startOn(withBoardPassword(blink(), "robot-de-lea"), "/dev/ttyUSB0", firmware), Session::State::Running);
+    EXPECT_EQ(firmware->boardPassword, "robot-de-lea");
+    EXPECT_EQ(std::count(firmware->received.begin(), firmware->received.end(), "Z robot-de-lea"), 0);
+
+    // Without the block: back to the default one.
+    EXPECT_EQ(startOn(blink(), "/dev/ttyUSB0", firmware), Session::State::Running);
+    EXPECT_EQ(firmware->boardPassword, "scratch2arduino");
+}
+
+TEST(Session, GivesThePasswordBeforeDrivingTheBoardOverWifi) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    firmware->boardPassword = "robot-de-lea";
+    EXPECT_EQ(startOn(withBoardPassword(blink(), "robot-de-lea"), "wifi:192.168.4.1", firmware), Session::State::Running);
+    const auto& received = firmware->received;
+    const auto unlocked = std::find(received.begin(), received.end(), "Z robot-de-lea");
+    ASSERT_NE(unlocked, received.end());
+    EXPECT_EQ(std::count(received.begin(), received.end(), "V robot-de-lea"), 0); // never changed over Wi-Fi
+    EXPECT_EQ(std::find_if(received.begin(), unlocked, [](const std::string& line) { return line.rfind("D ", 0) == 0; }),
+              unlocked); // nothing driven before the password
+
+    // Another password on the board: a clear message instead of a board that does not answer.
+    auto other = std::make_shared<FakeFirmware>();
+    other->boardPassword = "autre-mot-de-passe";
+    std::string message;
+    EXPECT_EQ(startOn(blink(), "wifi:192.168.4.1", other, &message), Session::State::Failed);
+    EXPECT_NE(message.find("another Wi-Fi password"), std::string::npos) << message;
+}
+
+TEST(Session, GivesThePasswordOverBluetoothToo) {
+    // The ESP32's Bluetooth link asks for the password as well; a Bluetooth serial port that looks
+    // like a USB one is refused V and gives the password instead.
+    for (const char* port : {"bt:24:6F:28:AA:BB:CC", "/dev/ttyUSB0"}) {
+        auto firmware = std::make_shared<FakeFirmware>();
+        firmware->usb = false;
+        firmware->boardPassword = "robot-de-lea";
+        std::string message;
+        EXPECT_EQ(startOn(withBoardPassword(blink(), "robot-de-lea"), port, firmware, &message), Session::State::Running)
+            << port << ": " << message;
+        EXPECT_EQ(std::count(firmware->received.begin(), firmware->received.end(), "Z robot-de-lea"), 1) << port;
+    }
+}
+
+TEST(Session, DrivesNothingWhenThePasswordIsWrong) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    firmware->boardPassword = "autre-mot-de-passe";
+    EXPECT_EQ(startOn(blink(), "wifi:192.168.4.1", firmware), Session::State::Failed);
+    for (const std::string& line : firmware->received) {
+        EXPECT_TRUE(line == "?" || line.rfind("Z ", 0) == 0 || line == "X") << line;
+    }
+}
+
+TEST(Session, ChecksAPasswordTypedInTheCode) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    Project project = blink();
+    project.boardId = "esp32";
+    project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::JavaScript, "boardWifiPassword(\"abc\");\n"};
+    std::string message;
+    EXPECT_EQ(startOn(project, "/dev/ttyUSB0", firmware, &message), Session::State::Failed);
+    EXPECT_NE(message.find("boardWifiPassword"), std::string::npos) << message;
+    EXPECT_TRUE(firmware->received.empty()); // checked before the board is even opened
+
+    // A call in a comment does not count.
+    project.userCode->code = "// boardWifiPassword(\"abc\");\nboardWifiPassword('robot-de-lea');\n";
+    EXPECT_EQ(startOn(project, "/dev/ttyUSB0", firmware), Session::State::Running);
+    EXPECT_EQ(firmware->boardPassword, "robot-de-lea");
+}
+
+TEST(Session, ReadsTheBoardPasswordOfAPythonProgram) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    Project project = blink();
+    project.boardId = "esp32";
+    project.language = s2a::project::ProgramLanguage::Python;
+    project.code = "boardWifiPassword( 'robot-de-lea' )\nwhile True:\n    delay(100)\n";
+    startOn(project, "/dev/ttyUSB0", firmware);
+    EXPECT_EQ(firmware->boardPassword, "robot-de-lea");
+}
+
 TEST(Session, PausesAndRunsOneBlockAtATime) {
     auto firmware = std::make_shared<FakeFirmware>();
     Session session(
@@ -964,7 +1192,7 @@ TEST(Session, PausesAndRunsOneBlockAtATime) {
         [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
             return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
         },
-        [](std::string&) { return s2a::success(); });
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().runningBlocks == std::vector<std::string>{"w1"}; }));
     session.pause(true);
     ASSERT_TRUE(waitFor([&] { return session.snapshot().paused; }));
@@ -989,7 +1217,7 @@ TEST(Session, UploadsTheFirmwareWhenTheBoardDoesNotAnswer) {
             return std::unique_ptr<s2a::serial::LineTransport>(
                 std::make_unique<SharedFirmware>(opened++ == 0 ? silent : ready));
         },
-        [&flashes](std::string&) {
+        [&flashes](std::string&, const s2a::process::Canceller&) {
             ++flashes;
             return s2a::success();
         },
@@ -998,6 +1226,35 @@ TEST(Session, UploadsTheFirmwareWhenTheBoardDoesNotAnswer) {
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }, 140));
     EXPECT_EQ(flashes, 1);
     EXPECT_EQ(opened, 2);
+}
+
+// Audit 2026-11-24 (#181): Stop during the firmware upload ends the compile instead of waiting
+// minutes for it, and the session says it stopped rather than failed.
+TEST(Session, StopCancelsTheFirmwareUpload) {
+    auto silent = std::make_shared<FakeFirmware>();
+    silent->pending.clear();
+    silent->silent = true;
+    std::atomic<bool> flashing{false};
+    std::atomic<bool> sawCancel{false};
+    Session session(
+        blink(), uno(), "/dev/ttyACM0", s2a::Language::English,
+        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(silent));
+        },
+        [&](std::string&, const s2a::process::Canceller& canceller) -> s2a::Status {
+            flashing = true;
+            const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            while (!canceller.cancelled() && std::chrono::steady_clock::now() < giveUp) { // a long compile
+                std::this_thread::sleep_for(milliseconds(10));
+            }
+            sawCancel = canceller.cancelled();
+            return s2a::Error{s2a::ErrorCode::ProcessFailed, "the live firmware does not compile"};
+        },
+        /*mayUploadFirmware=*/true);
+    ASSERT_TRUE(waitFor([&] { return flashing.load(); }, 140));
+    session.stop();
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Stopped; }, 50));
+    EXPECT_TRUE(sawCancel);
 }
 
 /// A board whose bootloader keeps it silent for a while, then answers normally.
@@ -1026,7 +1283,7 @@ TEST(Session, WaitsForASlowBoardBeforeAskingForTheFirmware) {
         [](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
             return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SlowFirmware>());
         },
-        [&flashes](std::string&) {
+        [&flashes](std::string&, const s2a::process::Canceller&) {
             ++flashes;
             return s2a::success();
         });
@@ -1048,7 +1305,7 @@ TEST(Session, ReportsABrokenLinkInsteadOfAskingForTheFirmware) {
         [](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
             return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<BrokenLink>());
         },
-        [](std::string&) { return s2a::success(); });
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 50));
 }
 
@@ -1064,7 +1321,7 @@ TEST(Session, AsksBeforeUploadingTheFirmware) {
         [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
             return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(silent));
         },
-        [&flashes](std::string&) {
+        [&flashes](std::string&, const s2a::process::Canceller&) {
             ++flashes;
             return s2a::success();
         });
@@ -1082,7 +1339,7 @@ TEST(Session, RefusesBlocksWithMistakes) {
             opened = true;
             return s2a::Error{s2a::ErrorCode::PortFailed, "unused"};
         },
-        [](std::string&) { return s2a::success(); });
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().problemBlocks, std::vector<std::string>{"if"});
     EXPECT_FALSE(opened);
@@ -1090,13 +1347,14 @@ TEST(Session, RefusesBlocksWithMistakes) {
 
 std::vector<std::string> texts(const std::vector<Session::OutputLine>& lines) {
     std::vector<std::string> result;
+    result.reserve(lines.size());
     for (const auto& line : lines) {
         result.push_back((line.error ? "! " : "") + line.text);
     }
     return result;
 }
 
-Session::Opener sharedOpener(std::shared_ptr<FakeFirmware> firmware) {
+Session::Opener sharedOpener(const std::shared_ptr<FakeFirmware>& firmware) {
     return [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
         return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
     };
@@ -1106,7 +1364,7 @@ TEST(Session, KeepsTheBlocksOffThePinsOfTheBluetoothModule) {
     auto firmware = std::make_shared<FakeFirmware>();
     firmware->module = "13 12 9600"; // the LED of Blink is on pin 13
     Session session(blink(), uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_NE(session.snapshot().message.find("13"), std::string::npos);
     EXPECT_FALSE(session.snapshot().problemBlocks.empty());
@@ -1117,7 +1375,7 @@ TEST(Session, KeepsTheBlocksOffThePinsOfTheBluetoothModule) {
     auto elsewhere = std::make_shared<FakeFirmware>();
     elsewhere->module = "10 11 9600";
     Session running(blink(), uno(), "COM1", s2a::Language::English, sharedOpener(elsewhere),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return running.snapshot().state == Session::State::Running; }));
 }
 
@@ -1131,7 +1389,7 @@ TEST(Session, ShowsTheErrorOutputOfAProgram) {
         project.language = language;
         project.code = code;
         Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                        [](std::string&) { return s2a::success(); });
+                        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; })) << code;
         const auto output = texts(session.snapshot().output);
         ASSERT_GE(output.size(), 3U) << code;
@@ -1150,7 +1408,7 @@ TEST(Session, RunsAPythonProgramUntilStopped) {
     project.code = "print('hello', analogRead(A0))\nwhile True:\n    digitalWrite(13, HIGH)\n    delay(20)\n";
     {
         Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                        [](std::string&) { return s2a::success(); });
+                        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().outputCount == 1; }));
         const auto snapshot = session.snapshot();
         EXPECT_EQ(snapshot.state, Session::State::Running);
@@ -1170,7 +1428,7 @@ TEST(Session, ReportsTheLineOfAJavaScriptError) {
     project.language = s2a::project::ProgramLanguage::JavaScript;
     project.code = "digitalWrite(13, HIGH);\ndigitalWrite(led, LOW);\n";
     Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().errorLine, 2);
     EXPECT_NE(session.snapshot().message.find("Line 2"), std::string::npos) << session.snapshot().message;
@@ -1187,7 +1445,7 @@ TEST(Session, SendsCppProjectsToUpload) {
             opened = true;
             return s2a::Error{s2a::ErrorCode::PortFailed, "unused"};
         },
-        [](std::string&) { return s2a::success(); });
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_NE(session.snapshot().message.find("Upload"), std::string::npos);
     EXPECT_FALSE(opened);
@@ -1204,7 +1462,7 @@ TEST(Session, BlocksCallMyPythonCode) {
                                               "def light(pin):\n    digitalWrite(pin, HIGH)\n    print('on', pin)\n"};
     {
         Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                        [](std::string&) { return s2a::success(); });
+                        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }))
             << session.snapshot().message;
         EXPECT_EQ(texts(session.snapshot().output), std::vector<std::string>{"on 13"});
@@ -1222,7 +1480,7 @@ TEST(Session, ReportsTheLineOfAnErrorInMyCode) {
     project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::JavaScript,
                                               "function oops() {\n  return nothing;\n}\n"};
     Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().errorLine, 2);
     EXPECT_EQ(session.snapshot().errorFile, "user");
@@ -1236,7 +1494,7 @@ TEST(Session, SendsBlocksUsingCppCodeToUpload) {
     project.scripts[0].blocks.push_back(call);
     project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::Cpp, "void f() {}\n"};
     Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(std::make_shared<FakeFirmware>()),
-                    [](std::string&) { return s2a::success(); });
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_NE(session.snapshot().message.find("Upload"), std::string::npos);
 }
@@ -1320,7 +1578,7 @@ TEST(Session, LetsTheBluetoothModuleBlockUseItsPins) {
     on.fields = {{"PIN", "10"}, {"STATE", "HIGH"}};
     {
         Session session(withScript({block("hat", "events_when_program_starts"), module, on}), uno(), "COM1",
-                        s2a::Language::English, sharedOpener(firmware), [](std::string&) { return s2a::success(); });
+                        s2a::Language::English, sharedOpener(firmware), [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }));
     }
     const auto& received = firmware->received;
@@ -1341,6 +1599,189 @@ TEST(LiveLink, PassesThePhoneMessages) {
     link.phoneSend(std::string(99, 'a') + "é"); // cut at 100 bytes, not inside the "é"
     EXPECT_EQ(firmware.received.back(), "Y " + std::string(99, 'a'));
     EXPECT_FALSE(link.takeError().has_value());
+}
+
+// --- Failures in the middle of a session (audit #200) ----------------------------------------
+
+/// The firmware, with noise on the line before each answer (a loose cable, another program
+/// writing to the port), as long as `noise` is set.
+struct NoisyFirmware final : s2a::serial::LineTransport {
+    FakeFirmware firmware;
+    int noise = 0; ///< Garbled lines before each answer.
+    int queued = 0;
+    s2a::Status writeLine(std::string_view line) override {
+        queued = noise;
+        return firmware.writeLine(line);
+    }
+    s2a::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
+        if (queued > 0) {
+            --queued;
+            return std::optional<std::string>(std::string("\x01\xff#r 2 garbage") + std::to_string(queued));
+        }
+        return firmware.readLine(timeout);
+    }
+};
+
+TEST(LiveLink, SkipsGarbledLinesBeforeTheAnswer) {
+    NoisyFirmware noisy;
+    s2a::live::LiveLink link(noisy);
+    ASSERT_TRUE(link.handshake().ok());
+    noisy.noise = 3;
+    EXPECT_EQ(link.analogRead(14), 512);
+    EXPECT_TRUE(link.digitalRead(2));
+    EXPECT_FALSE(link.takeError().has_value());
+}
+
+TEST(LiveLink, GivesUpWhenOnlyNoiseArrives) {
+    NoisyFirmware noisy;
+    s2a::live::LiveLink link(noisy);
+    ASSERT_TRUE(link.handshake().ok());
+    noisy.noise = 1000;
+    EXPECT_EQ(link.analogRead(14), 0);
+    const auto error = link.takeError();
+    ASSERT_TRUE(error.has_value());
+    EXPECT_EQ(error->code, s2a::ErrorCode::BoardNotResponding);
+    // Further commands are not sent while the error is not taken: the session stops on it.
+    noisy.noise = 0;
+    EXPECT_EQ(link.analogRead(14), 512);
+}
+
+TEST(LiveLink, ReadsCutAnswersAsZero) {
+    FakeFirmware firmware;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.silent = true;
+    for (const char* answer : {"a 14", "a 14 ", "a 14 abc", "a 14 99999999999999999999"}) {
+        firmware.pending.emplace_back(answer);
+        const int value = link.analogRead(14);
+        EXPECT_GE(value, 0) << answer;
+        EXPECT_LE(value, 4095) << answer;
+        (void)link.takeError();
+    }
+}
+
+// Numbers far beyond what an int holds (typed by a child, or the result of a division by zero)
+// are clamped, not converted with undefined behaviour (audit #200).
+TEST(Interpreter, ClampsHugeNumbersOfTheBlocks) {
+    Block stepper = block("st", "motors_stepper_turn");
+    stepper.fields = {{"IN1_PIN", "8"}, {"IN2_PIN", "9"}, {"IN3_PIN", "10"}, {"IN4_PIN", "11"}};
+    stepper.inputs["DEGREES"].value = "1e300";
+    stepper.inputs["RPM"].value = "1e30";
+    Block digits = block("dg", "display_digits_show");
+    digits.fields = {{"CLK_PIN", "4"}, {"DIO_PIN", "5"}};
+    digits.inputs["VALUE"].value = "-1e300";
+    Block pixel = block("px", "lights_neopixel_set");
+    pixel.fields = {{"PIN", "6"}};
+    pixel.inputs["INDEX"].value = "1e30";
+    Block dot = block("mx", "display_matrix_set");
+    dot.fields = {{"DIN_PIN", "12"}, {"CLK_PIN", "11"}, {"CS_PIN", "10"}, {"STATE", "ON"}};
+    dot.inputs["X"].value = "1e30";
+    dot.inputs["Y"].value = "-1e30";
+    FakePins pins;
+    Interpreter interpreter(withScript({block("hat", "events_when_program_starts"), stepper, digits, pixel, dot}),
+                            BlockCatalog::builtin(), uno(), pins);
+    interpreter.step(milliseconds(0));
+    interpreter.step(std::chrono::hours(1)); // the script waits for the motor, a move of an hour at most
+    EXPECT_TRUE(interpreter.finished());
+    const auto log = pins.take();
+    EXPECT_NE(std::find(log.begin(), log.end(), "Q8,9,10,11=2000000000@2147483647"), log.end()) << ::testing::PrintToString(log);
+    EXPECT_NE(std::find(log.begin(), log.end(), "F4,5=-2000000000"), log.end()) << ::testing::PrintToString(log);
+}
+
+// Infinity minus infinity is not a number: a servo, a repeat and a random fed with it stay
+// within bounds (audit #200).
+TEST(Interpreter, SurvivesNotANumber) {
+    const auto product = [] {
+        Block times = block("", "operators_multiply");
+        times.inputs["NUM1"].value = "1e300";
+        times.inputs["NUM2"].value = "1e300";
+        return times;
+    };
+    const auto notANumber = [&](const char* id) {
+        Block difference = block(id, "operators_subtract");
+        difference.inputs["NUM1"].block = product();
+        difference.inputs["NUM2"].block = product();
+        return difference;
+    };
+    Block servo = block("sv", "motors_servo_write");
+    servo.fields = {{"PIN", "9"}};
+    servo.inputs["ANGLE"].block = notANumber("nan1");
+    Block repeat = block("rp", "control_repeat");
+    repeat.inputs["TIMES"].block = notANumber("nan2");
+    Block random = block("rn", "operators_random");
+    random.inputs["FROM"].block = notANumber("nan3");
+    random.inputs["TO"].value = "3";
+    Block servo2 = block("sv2", "motors_servo_write");
+    servo2.fields = {{"PIN", "10"}};
+    servo2.inputs["ANGLE"].block = random;
+    FakePins pins;
+    Interpreter interpreter(withScript({block("hat", "events_when_program_starts"), servo, repeat, servo2}),
+                            BlockCatalog::builtin(), uno(), pins);
+    for (int i = 0; i < 20 && !interpreter.finished(); ++i) {
+        interpreter.step(milliseconds(10 * i));
+    }
+    EXPECT_TRUE(interpreter.finished());
+    const auto log = pins.take();
+    EXPECT_NE(std::find(log.begin(), log.end(), "S9=0"), log.end()) << ::testing::PrintToString(log);
+}
+
+/// The firmware until the cable is pulled out: then the port fails, as a real one does.
+struct UnpluggableFirmware final : s2a::serial::LineTransport {
+    std::shared_ptr<FakeFirmware> firmware;
+    std::shared_ptr<std::atomic<bool>> unplugged;
+    UnpluggableFirmware(std::shared_ptr<FakeFirmware> shared, std::shared_ptr<std::atomic<bool>> flag)
+        : firmware(std::move(shared)), unplugged(std::move(flag)) {}
+    s2a::Status writeLine(std::string_view line) override {
+        if (*unplugged) {
+            return s2a::Error{s2a::ErrorCode::PortFailed, "the board was unplugged"};
+        }
+        return firmware->writeLine(line);
+    }
+    s2a::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
+        if (*unplugged) {
+            return s2a::Error{s2a::ErrorCode::PortFailed, "the board was unplugged"};
+        }
+        return firmware->readLine(timeout);
+    }
+};
+
+TEST(Session, StopsWithAMessageWhenTheBoardIsUnpluggedWhileRunning) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    auto unplugged = std::make_shared<std::atomic<bool>>(false);
+    Session session(
+        blink("0.05"), uno(), "COM1", s2a::Language::English,
+        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
+        },
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
+    ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
+    *unplugged = true;
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 50));
+    EXPECT_FALSE(session.snapshot().message.empty());
+    EXPECT_FALSE(session.active());
+}
+
+TEST(Session, RunsAgainOnceTheBoardIsPluggedBackIn) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    auto unplugged = std::make_shared<std::atomic<bool>>(false);
+    const auto opener = [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+        if (*unplugged) {
+            return s2a::Error{s2a::ErrorCode::PortFailed, "no such port"};
+        }
+        return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
+    };
+    const auto noFlash = [](std::string&, const s2a::process::Canceller&) { return s2a::success(); };
+    {
+        *unplugged = true; // started while the board is still out
+        Session session(blink("0.05"), uno(), "COM1", s2a::Language::English, opener, noFlash);
+        ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 50));
+    }
+    *unplugged = false;
+    firmware->pending.assign({std::string(s2a::live::kHello)}); // the board greets again when plugged in
+    Session session(blink("0.05"), uno(), "COM1", s2a::Language::English, opener, noFlash);
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
+    ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
 }
 
 } // namespace

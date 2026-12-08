@@ -457,7 +457,8 @@ std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, 
     }
     connection.reset(); // no Live firmware yet: install it, then connect again
     std::string details;
-    if (const auto flashed = live::Session::arduinoCliFlasher(board, port)(details); !flashed.ok()) {
+    const process::Canceller never; // a setup dialog: the upload goes to the end
+    if (const auto flashed = live::Session::arduinoCliFlasher(board, port)(details, never); !flashed.ok()) {
         throw failure(flashed.error());
     }
     opened = serial::SerialPort::open(port, live::kBaud);
@@ -553,17 +554,26 @@ template <typename Handler> void Bridge::bindSync(const std::string& name, Handl
         });
 }
 
-std::string Bridge::openedJson(const fs::path& path, Language language) {
-    auto loaded = project::load(path);
+std::string Bridge::openedJson(const fs::path& path, Language language, bool acceptNewer) {
+    auto loaded = project::load(path, project::ReadOptions{acceptNewer});
+    if (!loaded.ok() && loaded.error().code == ErrorCode::UnsupportedVersion && !acceptNewer) {
+        // Made with a newer version: the editor asks the user before opening it anyway (audit #188).
+        {
+            const std::lock_guard<std::mutex> lock(userMutex_);
+            newerFile_ = path;
+        }
+        return Json{{"newer", true}, {"name", path.u8string()}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+    }
     if (!loaded.ok()) {
         throw UserError{tr(errorMessageKey(loaded.error().code), language)};
     }
     {
         const std::lock_guard<std::mutex> lock(userMutex_);
         (void)user_.addRecentProject(path); // a convenience: never a reason to fail
+        newerFile_.clear(); // a project opened: an earlier "open anyway" no longer applies
     }
     // A project.json (an example) is never overwritten: the first save asks for a .s2a file.
-    const std::string savePath = path.extension() == ".s2a" ? path.u8string() : std::string{};
+    const std::string savePath = detail::hasProjectExtension(path) ? path.u8string() : std::string{};
     return Json{{"path", savePath}, {"name", path.u8string()}, {"project", Json::parse(project::toJson(loaded.value()))}}
         .dump(-1, ' ', false, Json::error_handler_t::replace);
 }
@@ -719,7 +729,7 @@ void Bridge::bind() {
                 const Language language = languageArg(args, 2, language_);
                 const std::string name = stringArg(args, 0);
                 const std::string encoded = stringArg(args, 1);
-                constexpr std::size_t kMaxEncodedImage = 64U * 1024U * 1024U; // a diagram is far smaller
+                constexpr std::size_t kMaxEncodedImage = std::size_t{64} * 1024 * 1024; // a diagram is far smaller
                 if (encoded.size() > kMaxEncodedImage) {
                     throw UserError{tr(errorMessageKey(ErrorCode::WriteFailed), language)};
                 }
@@ -783,8 +793,15 @@ void Bridge::bind() {
                         project.thumbnail = std::move(thumbnail);
                     }
                 }
+                // The page names the file only for a project it opened or saved: any other file
+                // (or a path it made up) goes through the dialog (audit #177).
                 fs::path path = fs::u8path(stringArg(args, 1));
-                if (path.empty()) {
+                bool known = false;
+                if (!path.empty()) {
+                    const std::lock_guard<std::mutex> lock(userMutex_);
+                    known = user_.isRecentProject(path);
+                }
+                if (!detail::isSavableWithoutAsking(path, known)) {
                     const fs::path suggestion =
                         projectsDirectory() / (codegen::identifier(project.name.empty() ? "projet" : project.name) + ".s2a");
                     path = chooseSaveFile(tr("webview.save_title", language), suggestion,
@@ -942,6 +959,24 @@ void Bridge::bind() {
                 return openedJson(path, language);
             });
         });
+    // Opens the project found to come from a newer version, once the user accepted that part of it
+    // may be lost (audit #188). Only that file: the page gives no path.
+    window_.bind(
+        "s2a_open_anyway",
+        [this](const std::string& id, const std::string& request) {
+            async(id, [request, this]() {
+                const Language language = languageArg(Json::parse(request), 0, language_);
+                fs::path path;
+                {
+                    const std::lock_guard<std::mutex> lock(userMutex_);
+                    path = newerFile_; // forgotten once a project opens (openedJson), not before
+                }
+                if (path.empty()) {
+                    throw UserError{tr(errorMessageKey(ErrorCode::FileNotFound), language)};
+                }
+                return openedJson(path, language, true);
+            });
+        });
     // Copy of the project being edited, kept until it is saved: (project, path where it was saved).
     window_.bind(
         "s2a_autosave",
@@ -971,7 +1006,7 @@ void Bridge::bind() {
                 }
                 // Saving goes back to the original file only when it is a .s2a one.
                 const fs::path& original = autosaved->originalPath;
-                const std::string path = original.extension() == ".s2a" ? original.u8string() : std::string{};
+                const std::string path = detail::hasProjectExtension(original) ? original.u8string() : std::string{};
                 return Json{{"project", Json::parse(project::toJson(autosaved->project))},
                             {"path", path},
                             {"savedAt", autosaved->savedAt}}
@@ -1650,7 +1685,8 @@ void Bridge::bind() {
                 const auto found = network::findBluetoothBoards(std::chrono::seconds(8));
                 if (!found.ok()) {
                     return Json{{"ok", false},
-                                {"message", tr("live.bluetooth_off", language)},
+                                // Its own message: Bluetooth off, bluez missing... (#210).
+                                {"message", tr(errorMessageKey(found.error().code), language)},
                                 {"details", found.error().detail}}
                         .dump(-1, ' ', false, Json::error_handler_t::replace);
                 }

@@ -13,7 +13,7 @@ std::string base64Decode(std::string_view text) {
     static constexpr std::string_view kAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string bytes;
     unsigned int buffer = 0;
-    int bits = 0;
+    unsigned int bits = 0;
     for (const char c : text) {
         const auto value = kAlphabet.find(c);
         if (value == std::string_view::npos) {
@@ -72,4 +72,19 @@ bool isProjectPage(const std::string& url) {
                std::string_view("/:.-_~%?=&#+").find(c) != std::string_view::npos;
     });
 }
+bool hasProjectExtension(const std::filesystem::path& path) {
+    std::string extension = path.extension().u8string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return extension == ".s2a";
+}
+
+bool isSavableWithoutAsking(const std::filesystem::path& path, bool isRecent) {
+    if (!isRecent || !path.is_absolute() || !hasProjectExtension(path)) {
+        return false;
+    }
+    return std::none_of(path.begin(), path.end(),
+                        [](const std::filesystem::path& part) { return part == "." || part == ".."; });
+}
+
 } // namespace s2a::webview::detail

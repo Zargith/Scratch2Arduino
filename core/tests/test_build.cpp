@@ -268,7 +268,7 @@ TEST_F(Build, PointsCompilerErrorsAtLinesOfTheTypedSketch) {
     EXPECT_EQ(result.problems[0].line, 6);
     EXPECT_EQ(result.problems[0].column, 3);
     EXPECT_NE(result.problems[0].message.find("\"digitalWrit\" is unknown"), std::string::npos) << result.problems[0].message;
-    EXPECT_NE(result.problems[1].message.find(";"), std::string::npos);
+    EXPECT_NE(result.problems[1].message.find(';'), std::string::npos);
     EXPECT_NE(result.message.find("2 error(s). Line 6"), std::string::npos) << result.message;
 }
 

@@ -157,11 +157,11 @@ them to check them before attaching them to the release.
 ./Scratch2Arduino_installer.sh            # installs missing dependencies (apt / dnf / pacman / brew), builds and installs
 ./Scratch2Arduino_installer.sh --user     # same, for the current user only (~/.local)
 ./Scratch2Arduino_installer.sh --boards esp32,esp8266   # also download optional board packages
-./Scratch2Arduino_installer.sh --uninstall
+./Scratch2Arduino_installer.sh --uninstall   # works without the build folder (add --user if installed with it)
 
 # or, with the dependencies already installed:
 make && sudo make install
-sudo make uninstall
+sudo make uninstall      # without the build folder: sudo make uninstall PREFIX=<prefix used>
 ```
 
 ### Manual build
@@ -171,8 +171,9 @@ Prerequisites:
 - CMake >= 3.25 and a C++17 compiler (GCC, Clang or MSVC)
 - WebKitGTK 4.1 + pkg-config on Linux (WebKit on macOS and WebView2 on Windows are built in)
 - Block editor (`frontend/`): Node.js 20+ and pnpm (`corepack enable`) to build it; without them
-  the build downloads the prebuilt editor published with the release of the same version
-  (or point `-DS2A_FRONTEND_DIST=<folder>` at a prebuilt one). On Linux, `zenity` (or `kdialog`) shows the
+  the build downloads the prebuilt editor published with the release of the same version and checks
+  it against the release's `SHA256SUMS.txt` (a version not released yet, as on `dev`, needs Node.js),
+  or point `-DS2A_FRONTEND_DIST=<folder>` at a prebuilt one. On Linux, `zenity` (or `kdialog`) shows the
   open/save dialogs.
 - `arduino-cli` is downloaded by the build
 
@@ -335,8 +336,10 @@ Scratch2Arduino refuse with a message asking to update instead of opening them e
 
 With an ESP32 or an ESP8266, the Live mode also works without the cable. Start it once over USB: the *S2A live*
 firmware is installed with Wi-Fi. The board then creates its own network **S2A-xxxx** (password
-`scratch2arduino`): connect the computer to it and choose **Wi-Fi - the board's network** in the port
-list. To keep the Internet on the computer, open the **Wi-Fi** button (shown for an ESP32 or an ESP8266), type the
+`scratch2arduino`, or the one of the **board's Wi-Fi password** block, which the board takes when Live
+starts over USB): connect the computer to it and choose **Wi-Fi - the board's network** in the port
+list. Over Wi-Fi the app gives that password before driving the board, and the board never lets a
+computer change its networks without the cable. To keep the Internet on the computer, open the **Wi-Fi** button (shown for an ESP32 or an ESP8266), type the
 home or school network and its password and send them to the board over USB: it remembers them, joins
 that network at every start, and its address is added to the port list. Programs are still uploaded
 with the cable. If the computer goes away, the board switches its outputs off.
@@ -401,7 +404,8 @@ name, attach blocks under **define <name>**, then use **call <name>** anywhere (
 The blocks of the function run, then the program goes on after the call. A function does not run on its
 own at start-up, and it cannot call itself (Check explains why). In the Arduino code, each function
 becomes a C++ function. Example: [`traffic-light`](examples/projects/traffic-light/project.json), with the
-functions *feu vert*, *feu orange* and *feu rouge*.
+functions *feu vert*, *feu orange* and *feu rouge* (*green light*, *orange light* and *red light* when
+the editor is in English).
 
 A function can have up to 4 **inputs**: numbers given by each call (for instance *biper (fois) (durée)*,
 "beep (times) (length)"). Add them in the function window (**Make a function**, or right-click *define* or
@@ -433,7 +437,7 @@ once installed, or in the folder given by the `S2A_FRONTEND_DIR` environment var
 
 ## Project files
 
-A project is a single **`.s2a`** file (a zip archive) containing `project.json` (blocks, board, variables, format version, version of Scratch2Arduino that saved it), the code typed by the user in its own files (`my_code.cpp`, `.py` or `.js` for "My code" beside the blocks, `program.cpp`, `.py` or `.js` for a program written as text), a `thumbnail.png` shown in the recent projects list, and any assets under `assets/`. It can be exported, shared and re-imported. Saving the same project twice gives identical bytes, and newer format versions are refused with a clear message instead of being misread. Saved **My blocks** live in the user's data folder (`library.json`, next to the recent projects list and the autosaved copy of the project being edited) and can be exported to a `.s2ablocks` file and imported on another computer. That folder is `%APPDATA%\Scratch2Arduino` on Windows, `~/Library/Application Support/Scratch2Arduino` on macOS and `~/.config/scratch2arduino` on Linux (`S2A_USER_DIR` replaces it).
+A project is a single **`.s2a`** file (a zip archive) containing `project.json` (blocks, board, variables, format version, version of Scratch2Arduino that saved it), the code typed by the user in its own files (`my_code.cpp`, `.py` or `.js` for "My code" beside the blocks, `program.cpp`, `.py` or `.js` for a program written as text), a `thumbnail.png` shown in the recent projects list, and any assets under `assets/`. It can be exported, shared and re-imported. Saving the same project twice gives identical bytes. A project this version cannot read entirely (a newer format version, a top-level part of `project.json` it does not know, or blocks it does not know) is never read silently: the editor warns that part or all of it may be lost and opens it only if the user accepts. Saved **My blocks** live in the user's data folder (`library.json`, next to the recent projects list and the autosaved copy of the project being edited) and can be exported to a `.s2ablocks` file and imported on another computer. That folder is `%APPDATA%\Scratch2Arduino` on Windows, `~/Library/Application Support/Scratch2Arduino` on macOS and `~/.config/scratch2arduino` on Linux (`S2A_USER_DIR` replaces it).
 
 ```json
 {
@@ -484,7 +488,8 @@ example and of the Live firmware for each board), but only part of it has run on
 **Not tested yet** (help welcome: [report a problem](https://github.com/Zargith/Scratch2Arduino/issues/new/choose)
 or tell us it works):
 
-- boards: Arduino Nano, ESP32 (USB upload, Live over Wi-Fi and Bluetooth), ESP8266, and the boards added in 1.3.0
+- boards: Arduino Nano, ESP32 (USB upload, Live over Wi-Fi and Bluetooth, and the board's Wi-Fi password: firmware
+  protocol 11), ESP8266, and the boards added in 1.3.0
   (Leonardo, Micro, Nano Every, Uno R4 Minima / WiFi, Raspberry Pi Pico / Pico W: upload and Live over USB);
 - Linux and macOS with a real board (serial ports, drivers, Bluetooth pairing on a Mac; Mac testers found the
   missing Rosetta and the macOS system ports offered as boards, fixed in 1.3.2), the Intel Mac `.dmg`;

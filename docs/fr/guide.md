@@ -128,6 +128,8 @@ Pour désinstaller : `sudo apt remove scratch2arduino` (ou `sudo dnf remove scra
 sources. Télécharge *Source code* (zip ou tar.gz), décompresse-le, puis dans ce dossier, dans un terminal :
 `./Scratch2Arduino_installer.sh` (ou `./Scratch2Arduino_installer.sh --user` pour l'installer seulement pour
 toi). Le script installe ce qui manque (apt, dnf, pacman ou brew), compile et installe Scratch2Arduino.
+Pour le désinstaller : `./Scratch2Arduino_installer.sh --uninstall` (ajoute `--user` si tu l'as installé avec
+`--user`), même si tu as supprimé le dossier de compilation.
 Dans ce cas, sur Linux, pour pouvoir envoyer les programmes sur la carte, tape une fois
 `sudo usermod -aG dialout $USER` puis ferme ta session et rouvre-la.
 
@@ -318,7 +320,8 @@ avec "Mon code"), pas pour un programme entier écrit en Python ou en JavaScript
 
 La première fois, Scratch2Arduino propose d'installer sur la carte un petit programme, *S2A live*, qui
 écoute les ordres de l'ordinateur (quelques secondes) : il demande d'abord ton accord, car le programme
-déjà téléversé sur la carte est remplacé (tu pourras le renvoyer avec **Téléverser**). Clique sur **Arrêter** pour quitter le mode Live : les
+déjà téléversé sur la carte est remplacé (tu pourras le renvoyer avec **Téléverser**). **Arrêter** pendant cette
+installation l'interrompt : la carte garde son programme si l'envoi n'avait pas encore commencé. Clique sur **Arrêter** pour quitter le mode Live : les
 sorties de la carte sont éteintes. Pour que la carte fonctionne seule, sans ordinateur, utilise
 **Téléverser**.
 
@@ -450,7 +453,8 @@ côté des blocs : elles deviennent de nouveaux blocs.
   expert) et ton code est **converti** : C++, Python et JavaScript dans tous les sens, même le C++ fait à
   partir des blocs que tu n'as pas modifié (seul un exemple vide est remplacé par celui du nouveau langage). Les variables, les
   fonctions, les si / sinon, les boucles et les fonctions Arduino sont traduits ; ce que la conversion ne
-  sait pas traduire reste en commentaires, et le message dit quelles lignes reprendre à la main.
+  sait pas traduire reste en commentaires, et le message dit quelles lignes reprendre à la main (une ligne
+  avec énormément de parenthèses ou d'opérations à la suite aussi).
 - **Mode expert** : tout le programme peut aussi être écrit en texte (*Programme entier en C++, Python
   ou JavaScript*) ; *Aide du langage* rappelle les fonctions disponibles. En C++, le programme commence
   avec "Mon code", puis le code de tes blocs ; en Python ou en JavaScript, ce même code est traduit
@@ -496,6 +500,9 @@ son nom et propose des bibliothèques qui pourraient la contenir.
   `.py` ou `.js`).
 - **Ouvrir** relit un `.s2a`. Sous Windows, un double-clic sur un `.s2a` l'ouvre aussi, et on peut
   déposer un projet sur l'icône de Scratch2Arduino.
+  Un projet fait avec une version plus récente de Scratch2Arduino peut contenir des blocs ou des réglages
+  que ta version ne connaît pas : elle te prévient qu'une partie du projet, ou tout, peut être perdue, et
+  ne l'ouvre que si tu acceptes. Pour ne rien perdre, mets plutôt Scratch2Arduino à jour.
 - **Projets récents** (l'horloge) rouvre les derniers projets, chacun avec une image de ses blocs ou de son code.
 - **Sauvegarde automatique** : toutes les 15 secondes, une copie de secours est gardée. Si le logiciel
   ou l'ordinateur s'arrête, Scratch2Arduino propose au démarrage suivant de **récupérer** le projet.
@@ -509,7 +516,13 @@ Une carte ESP32 ou ESP8266 peut être commandée en mode Live **sans câble** :
 
 - **Wi-Fi** (ESP32, ESP8266) : lance une fois le mode Live par le câble USB. La carte crée ensuite son
   propre réseau **S2A-xxxx** (mot de passe `scratch2arduino`) : connecte l'ordinateur à ce réseau et
-  choisis le port **Wi-Fi - réseau de la carte**. Le bouton **Wi-Fi** permet aussi de lui faire rejoindre
+  choisis le port **Wi-Fi - réseau de la carte**. Pour choisir un autre mot de passe (pour que personne
+  autour ne puisse commander ton robot), mets le bloc **mot de passe du Wi-Fi de la carte** (famille
+  Téléphone) sous "quand le programme démarre", avec 8 à 63 lettres, chiffres ou signes (sans accents),
+  et lance une fois le mode Live par le câble USB : la carte le prend. Connecte ensuite l'ordinateur à
+  "S2A-..." avec ce mot de passe. En Python ou en JavaScript, écris `boardWifiPassword("...")`. Le mode
+  Live par le Bluetooth l'utilise aussi. Le mot de passe est enregistré dans le projet : quelqu'un à qui
+  tu donnes le projet peut le lire. Le bouton **Wi-Fi** permet aussi de lui faire rejoindre
   le réseau de la maison ou de l'école (l'ordinateur garde alors Internet).
 - **Bluetooth** (ESP32) : lance une fois le mode Live par le câble USB, puis bouton **Bluetooth** ->
   **Chercher les cartes** -> choisis ta carte "S2A-...". Sur Mac, connecte d'abord "S2A-..." dans
@@ -564,8 +577,16 @@ Quand tu tapes dans une case (un nombre, un texte, le nom du projet), ces touche
 | macOS : la liste des ports montre `/dev/cu.debug-console` ou `Bluetooth-Incoming-Port` | Ces ports appartiennent à macOS, pas à une carte : passe à la version 1.3.2 ou plus récente, qui les cache. Sans carte branchée, choisis *Carte virtuelle*. |
 | "Impossible d'utiliser le port de la carte" | Un autre programme utilise la carte : ferme l'Arduino IDE ou un autre moniteur série, puis réessaie. |
 | "Un programme Python tourne déjà en mode Live" (Vérifier) | Arrête le mode Live (bouton Stop), puis vérifie de nouveau. |
+| "Ce programme utilise trop de mémoire" (Python) | Une liste ou un texte grandit sans fin dans une boucle : vide-le, ou ne garde que ses dernières valeurs. |
+| "Cette ligne est trop imbriquée" (Python) | Découpe la ligne en plusieurs lignes, avec des variables pour les parties intérieures. |
+| "Ce module n'est pas disponible dans Scratch2Arduino" (Python) | `json` et `pickle` ne peuvent pas être utilisés : garde tes valeurs dans des listes et des variables. |
 | "Scratch2Arduino ne peut pas ouvrir sa fenêtre" au démarrage | Sous Windows, installe Microsoft Edge WebView2 (le lien est dans le message), puis relance. Sous Linux, installe le paquet WebKitGTK (`libwebkit2gtk-4.1`). |
 | "La carte ne répond pas" | Débranche la carte, rebranche-la, choisis de nouveau son port, puis réessaie. Vérifie que la bonne carte est choisie (Uno, Nano...). |
+| "Le Bluetooth de l'ordinateur est éteint ou absent" | Allume le Bluetooth dans les réglages de l'ordinateur (ou branche un adaptateur Bluetooth), puis clique de nouveau sur *Chercher les cartes*. |
+| "Le Bluetooth a besoin du paquet bluez" (Linux) | Installe-le (`sudo apt install bluez`), puis réessaie. |
+| "Impossible de joindre la carte par le Bluetooth" | La carte doit être allumée, près de l'ordinateur et avoir le programme Live (nom S2A-...) ; un module HC-05 / HC-06 doit d'abord être appairé avec l'ordinateur. |
+| "L'adresse de la carte est introuvable sur le réseau" (Wi-Fi) | Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau "S2A-..."). |
+| "La connexion avec la carte a été coupée" (Wi-Fi, Bluetooth) | La carte s'est éteinte ou est trop loin : vérifie-la, puis relance le mode Live. |
 | Le premier téléversement est long | Normal : les outils de la carte se téléchargent une seule fois (il faut Internet). |
 | Le programme est envoyé mais rien ne se passe | Ouvre le *Schéma de câblage* et compare avec ton montage : une LED montée à l'envers (patte longue = +), un fil dans la mauvaise colonne de la platine, un GND oublié... |
 | Une LED ne s'allume pas | Elle est peut-être à l'envers, ou sans résistance (elle a pu griller). Essaie-la avec le bloc *mettre la broche ... à l'état HAUT* tout seul. |

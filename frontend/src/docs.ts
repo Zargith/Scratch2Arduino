@@ -6,6 +6,7 @@ import { Marked, type Tokens } from "marked";
 
 import type { Language } from "@/catalog";
 import { examples } from "@/examples";
+import { safeHtml } from "@/sanitize";
 
 /** A page, by its path inside docs/<language>: "README.md", "guide.md", "tutorials/01-blink.md". */
 export type DocPath = string;
@@ -96,6 +97,9 @@ export function pictureUrl(href: string): string {
 	return examples.find((example) => example.id === id)?.wiring ?? "";
 }
 
+const escapeAttribute = (text: string) =>
+	text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 const markdown = new Marked({
 	gfm: true,
 	walkTokens(token) {
@@ -104,10 +108,22 @@ const markdown = new Marked({
 			image.href = pictureUrl(image.href);
 		}
 	},
+	renderer: {
+		// marked 15 leaves the quotes of the alt text as they are: "Ma sonnette" cut the description.
+		image({ href, title, text }) {
+			const titled = title ? ` title="${escapeAttribute(title)}"` : "";
+			return `<img src="${escapeAttribute(href)}" alt="${escapeAttribute(text)}"${titled}>`;
+		},
+	},
 });
 
-/** The page as HTML (the bundled Markdown is ours: no user text goes through it). */
-export function renderDoc(language: Language, path: DocPath): string {
+/** The page as HTML straight from marked, before sanitizing (for the tests). */
+export function docMarkup(language: Language, path: DocPath): string {
 	const source = docSource(language, path) ?? docSource(language, docsHome) ?? "";
 	return markdown.parse(source, { async: false });
+}
+
+/** The page as HTML, sanitized (the bundled Markdown is ours, but it is inserted as markup). */
+export function renderDoc(language: Language, path: DocPath): string {
+	return safeHtml(docMarkup(language, path));
 }

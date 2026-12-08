@@ -31,7 +31,7 @@ std::size_t indexOf(Language language) noexcept {
 
 void flatten(const Json& node, const std::string& prefix, std::map<std::string, std::string, std::less<>>& out) {
     for (const auto& [name, value] : node.items()) {
-        const std::string key = prefix.empty() ? name : prefix + "." + name;
+        const std::string key = prefix.empty() ? name : std::string(prefix).append(".").append(name);
         if (value.is_object()) {
             flatten(value, key, out);
         } else if (value.is_string()) {

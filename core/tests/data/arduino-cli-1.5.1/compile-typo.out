@@ -1,0 +1,8 @@
+{
+  "compiler_out": "",
+  "compiler_err": "/home/eleve/Projets/typo/typo.ino: In function 'void setup()':\n/home/eleve/Projets/typo/typo.ino:1:16: error: 'pinMod' was not declared in this scope\n void setup() { pinMod(13, OUTPUT); }\n                ^~~~~~\n/home/eleve/Projets/typo/typo.ino:1:16: note: suggested alternative: 'pinMode'\n void setup() { pinMod(13, OUTPUT); }\n                ^~~~~~\n                pinMode\n",
+  "builder_result": {},
+  "upload_result": {},
+  "success": false,
+  "error": "Error during build: exit status 1"
+}

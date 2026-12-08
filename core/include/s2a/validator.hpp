@@ -46,6 +46,8 @@ enum class Rule {
     UserCodeOwned,      ///< Setting a variable that the functions of "My code" change themselves.
     TooManyInputs,      ///< A function with more inputs than project::kMaxFunctionParameters.
     FunctionTooBig,     ///< Scripts side by side: a call that writes out too many blocks (nested calls).
+    NoWifi,             ///< The "board's Wi-Fi password" block on a board without Wi-Fi.
+    BoardPassword,      ///< A board's Wi-Fi password that is not 8 to 63 printable ASCII characters.
     Count,              ///< Not a rule: the number of rules (keep it last, tests loop up to it).
 };
 

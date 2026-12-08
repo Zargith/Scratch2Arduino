@@ -256,6 +256,7 @@ const fr = {
 	"status.no_port": "Branche ta carte Arduino puis choisis son port avant de téléverser.",
 	"status.no_host": "Cette action n'est possible que dans l'application Scratch2Arduino.",
 	"status.error": "Une erreur inattendue s'est produite : {message}",
+	"status.host_answer": "L'application a envoyé une réponse inattendue. Réessaie, et si ça recommence, redémarre Scratch2Arduino.",
 	"gallery.title": "Nouveau projet",
 	"gallery.blank": "Projet vide",
 	"gallery.blank_description": "Juste un bloc \"quand le programme démarre\" : à toi de jouer !",
@@ -327,6 +328,8 @@ const fr = {
 		"Une erreur inattendue s'est produite. Tes projets enregistrés ne sont pas touchés. Clique sur \"Recommencer\" pour rouvrir l'éditeur ; si cela recommence, envoie les détails ci-dessous aux développeurs.",
 	"crash.restart": "Recommencer",
 	"confirm.new": "Commencer un nouveau projet ? Les modifications non enregistrées seront perdues.",
+	"confirm.newer_project":
+		"Ce projet a été fait avec une version plus récente de Scratch2Arduino, que cette version ne sait pas lire en entier. Si tu l'ouvres ici, une partie du projet ou tout le projet peut être perdu (surtout si tu l'enregistres ensuite). Pour l'ouvrir sans rien perdre, mets Scratch2Arduino à jour. L'ouvrir quand même ?",
 	"mycode.empty": "Écrire mon code...",
 	"view.label": "Vue",
 	"view.blocks": "Blocs",
@@ -363,7 +366,7 @@ const fr = {
 	"program.help_script":
 		"Ton programme tourne sur l'ordinateur et pilote la carte en direct : branche-la, choisis son port et clique sur \"Live\" (\"Arrêter\" le stoppe, même dans une boucle sans fin). \"Vérifier\" relit le programme sans le lancer. Fonctions disponibles :",
 	"program.help_functions":
-		"pinMode(broche, OUTPUT | INPUT | INPUT_PULLUP)\ndigitalWrite(broche, HIGH | LOW)\ndigitalRead(broche) -> HIGH ou LOW\nanalogRead(A0) -> 0 à 1023\nanalogWrite(broche ~, 0 à 255)\ndelay(millisecondes)    millis()\ntone(broche, fréquence[, durée])    noTone(broche)\nservoWrite(broche, angle de 0 à 180)\nprint(...) -> moniteur série et panneau Live\nprintError(...) -> la même chose, en rouge (pour déboguer)",
+		"pinMode(broche, OUTPUT | INPUT | INPUT_PULLUP)\ndigitalWrite(broche, HIGH | LOW)\ndigitalRead(broche) -> HIGH ou LOW\nanalogRead(A0) -> 0 à 1023\nanalogWrite(broche ~, 0 à 255)\ndelay(millisecondes)    millis()\ntone(broche, fréquence[, durée])    noTone(broche)\nservoWrite(broche, angle de 0 à 180)\nboardWifiPassword(\"mot de passe\") -> Wi-Fi de la carte (ESP32, ESP8266)\nprint(...) -> moniteur série et panneau Live\nprintError(...) -> la même chose, en rouge (pour déboguer)",
 	"program.help_loop": "Tu peux aussi écrire des fonctions setup() et loop(), comme sur Arduino.",
 	"status.program_cpp_from_blocks":
 		"Mode C++ : ton code commence avec Mon code puis le programme de tes blocs. Modifie-le, puis \"Vérifier\" ou \"Téléverser\".",
@@ -638,6 +641,7 @@ const en: Record<MessageKey, string> = {
 	"status.no_port": "Plug in your Arduino board, then pick its port before uploading.",
 	"status.no_host": "This action only works in the Scratch2Arduino application.",
 	"status.error": "Something unexpected went wrong: {message}",
+	"status.host_answer": "The application sent an unexpected answer. Try again, and if it happens again, restart Scratch2Arduino.",
 	"gallery.title": "New project",
 	"gallery.blank": "Blank project",
 	"gallery.blank_description": "Just a \"when the program starts\" block: your turn!",
@@ -708,6 +712,8 @@ const en: Record<MessageKey, string> = {
 		"Something unexpected went wrong. Your saved projects are not affected. Click \"Start again\" to reopen the editor; if it happens again, send the details below to the developers.",
 	"crash.restart": "Start again",
 	"confirm.new": "Start a new project? Unsaved changes will be lost.",
+	"confirm.newer_project":
+		"This project was made with a newer Scratch2Arduino, which this version cannot read entirely. If you open it here, part or all of the project may be lost (especially if you save it afterwards). To open it without losing anything, update Scratch2Arduino. Open it anyway?",
 	"mycode.empty": "Write my code...",
 	"view.label": "View",
 	"view.blocks": "Blocks",
@@ -744,7 +750,7 @@ const en: Record<MessageKey, string> = {
 	"program.help_script":
 		"Your program runs on the computer and drives the board live: plug it in, choose its port and click \"Live\" (\"Stop\" stops it, even in an endless loop). \"Check\" reads the program without running it. Available functions:",
 	"program.help_functions":
-		"pinMode(pin, OUTPUT | INPUT | INPUT_PULLUP)\ndigitalWrite(pin, HIGH | LOW)\ndigitalRead(pin) -> HIGH or LOW\nanalogRead(A0) -> 0 to 1023\nanalogWrite(pin ~, 0 to 255)\ndelay(milliseconds)    millis()\ntone(pin, frequency[, duration])    noTone(pin)\nservoWrite(pin, angle from 0 to 180)\nprint(...) -> serial monitor and Live panel\nprintError(...) -> the same, in red (to debug)",
+		"pinMode(pin, OUTPUT | INPUT | INPUT_PULLUP)\ndigitalWrite(pin, HIGH | LOW)\ndigitalRead(pin) -> HIGH or LOW\nanalogRead(A0) -> 0 to 1023\nanalogWrite(pin ~, 0 to 255)\ndelay(milliseconds)    millis()\ntone(pin, frequency[, duration])    noTone(pin)\nservoWrite(pin, angle from 0 to 180)\nboardWifiPassword(\"password\") -> the board's Wi-Fi (ESP32, ESP8266)\nprint(...) -> serial monitor and Live panel\nprintError(...) -> the same, in red (to debug)",
 	"program.help_loop": "You can also write setup() and loop() functions, as on an Arduino.",
 	"status.program_cpp_from_blocks":
 		"C++ mode: your code starts with My code, then the program of your blocks. Change it, then \"Check\" or \"Upload\".",

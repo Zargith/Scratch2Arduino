@@ -29,9 +29,15 @@ cmake --build --preset core-only && ctest --preset core-only
 
 `./Scratch2Arduino_installer.sh --help` and `make help` list the other options.
 
+With [Claude Code](https://code.claude.com/docs), start it at the root of the repository: `.claude/`
+brings the review agents, the hooks and the rules the project uses
+([Claude Code setup](docs/claude-code.md)).
+
 ## Conventions
 
-- C++17, formatted with the repository's `.clang-format`; `.clang-tidy` describes the static checks.
+- C++17, formatted with the repository's `.clang-format`; `.clang-tidy` describes the static checks, and CI
+  fails on compiler warnings and on the bug-finding checks of `tools/ci/clang-tidy-gate.yml`.
+- Frontend: `pnpm lint` (ESLint with the React hooks rules) must pass, like `pnpm typecheck` and `pnpm test`.
 - Code, comments, commit messages and developer docs in English; user-facing strings in French **and** English.
 - The editor must never raise errors while the user is building a project: validation happens on Build/Run only,
   with friendly messages.
@@ -59,7 +65,8 @@ Every push to `main` whose CI passes publishes the GitHub release `vX.Y.Z`, wher
 `VERSION` of `CMakeLists.txt`, with `Scratch2Arduino_installer.exe` attached (0.x versions are marked as pre-releases).
 If that tag already exists nothing is published: bump `VERSION` on `dev` before merging into `main` (the
 "Version bumped" job fails a pull request to `main` whose `VERSION` is not above the last release). The
-release is created as a draft, every file is uploaded (with `SHA256SUMS.txt`), then it is published; a run
+release is created as a draft, every file is uploaded (with `SHA256SUMS.txt` and a build provenance
+attestation, `gh attestation verify <file> -R Zargith/Scratch2Arduino`), then it is published; a run
 on `main` is never cancelled by a newer push, and a draft left by a stopped run is replaced.
 Version numbers follow semantic versioning from 0.10.0 on: a release holding only fixes bumps the patch
 number (0.10.1, 0.10.2... as many as needed), a release with new features bumps the minor number (0.11.0).

@@ -2,6 +2,7 @@
 
 #include "s2a/result.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -14,6 +15,21 @@ namespace s2a::process {
 /// Path held by the environment variable `name`, or empty. Read in UTF-16 on Windows: getenv gives
 /// the ANSI code page, which spoils a user name with an accent (audit #187).
 [[nodiscard]] std::filesystem::path environmentPath(const char* name);
+
+/// Stops, from another thread, the programs run() started with it (Stop in Live mode while the
+/// firmware compiles, audit #181). Must outlive the run() calls that use it. One use only: once
+/// cancelled it stays so. Only the program itself is stopped: the compilers arduino-cli started
+/// end on their own a moment later.
+class Canceller {
+public:
+    /// Ends the programs of this canceller that are still running (except those with `mustFinish`)
+    /// and makes run() start none of them any more, `mustFinish` ones included. Thread-safe.
+    void cancel();
+    [[nodiscard]] bool cancelled() const noexcept { return cancelled_.load(); }
+
+private:
+    std::atomic<bool> cancelled_{false};
+};
 
 /// An external program to run (arduino-cli, ...).
 struct Command {
@@ -28,6 +44,8 @@ struct Command {
     /// Left running by stopAllPrograms(): stopping it halfway would break something (an upload,
     /// a board package or library install).
     bool mustFinish = false;
+    /// Optional: lets another thread stop this program (see Canceller).
+    const Canceller* canceller = nullptr;
 };
 
 struct Output {
@@ -35,7 +53,7 @@ struct Output {
     std::string out; ///< Everything written to stdout.
     std::string err; ///< Everything written to stderr.
     bool timedOut = false;
-    /// Stopped by stopAllPrograms() (the app is closing), or never started for that reason.
+    /// Stopped by stopAllPrograms() (the app is closing) or by its Canceller, or never started for that reason.
     bool cancelled = false;
 
     [[nodiscard]] bool succeeded() const noexcept { return !timedOut && !cancelled && exitCode == 0; }

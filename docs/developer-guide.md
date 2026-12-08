@@ -18,6 +18,11 @@ frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ hos
 - **`frontend/`** is the block editor: React 19 + Mantine (theme copied from `tools-react-components`),
   `scratch-blocks` / Blockly 12. It is built with pnpm + Vite into one offline bundle the app loads from
   disk. It never does the real work: it converts the workspace to a project and calls the host.
+  `src/App.tsx` lays out the editor; the parts with a life of their own are hooks in `src/hooks/`:
+  `useProjectIO` (open, save, recent projects, the autosaved copy offered at start-up, the question
+  before closing), `useAutosave` (the copy taken every 15 s), `useLiveSession` (Live mode: polling the
+  board, sending edited blocks, step by step) and `useUpdater` (update check and install). They read the
+  latest values of the editor through `useEffectEvent` rather than `eslint-disable` comments.
 - **`apps/webview/`** is the native application: a [webview](https://github.com/webview/webview) window
   that loads the bundle (`src/main.cpp`). The `s2a_*` functions, mirrored by `frontend/src/bridge.ts`,
   live in the `s2a_bridge` library (`bridge/bridge.cpp`), which only sees the window through
@@ -33,7 +38,7 @@ frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ hos
 
 | Module | Role |
 |---|---|
-| `project` (+ `archive.cpp`) | Project model, `project.json`, `.s2a` zip read/write, format versioning |
+| `project` (+ `archive.cpp`) | Project model, `project.json`, `.s2a` zip read/write, format versioning (projects of older versions, kept in `core/tests/data/old-projects`, must keep opening: add one there when the format changes) |
 | `blocks` | Loads `blocks/catalog/*.json` (the block catalog) |
 | `boards` | Loads `resources/boards/*.json` (pins, capabilities, FQBN, drawing) |
 | `validator` | Rules run **only** on Check / Upload / Live; returns localized problems tied to block ids |
@@ -58,7 +63,9 @@ frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ hos
 - **Live**: `s2a_live_start` validates, then `live::Session` connects to the port, checks the firmware
   greeting (`kHello`, uploads `firmware/s2a_live` when it is missing or older) and runs the
   `Interpreter`; each edit sends the new project (`s2a_live_update`); the frontend polls
-  `s2a_live_state` for the running blocks, variables and sensor values.
+  `s2a_live_state` for the running blocks, variables and sensor values. `LiveLink::request` takes
+  as the answer only a line of the kind its command gets (`ok`, `r <pin> ...` for `R <pin>`...) or
+  an error (`! ...`): the late answer of a command that timed out is skipped, not taken for the next one.
 
 ## 2. Build and test
 
@@ -67,7 +74,19 @@ cmake --preset core-only && cmake --build --preset core-only && ctest --preset c
 cmake --preset debug && cmake --build --preset debug                                      # the app (WebKitGTK 4.1 on Linux)
 
 cd frontend && pnpm install && pnpm test && pnpm dev   # editor in a browser (host calls report they need the app)
+cd frontend && pnpm lint && pnpm typecheck              # ESLint (React hooks rules) and TypeScript, as in CI
 ```
+
+CI fails on any compiler warning (`-DS2A_WARNINGS_AS_ERRORS=ON`, `/WX` with MSVC) and on the clang-tidy checks
+of `tools/ci/clang-tidy-gate.yml` (the bug-finding families: `bugprone-*`, `performance-*`). The wider
+`.clang-tidy` at the root is a guide for editors, not a gate. To run the gate locally (the version CI uses):
+
+```bash
+cmake -S . -B build/tidy -DS2A_BUILD_WEBVIEW=OFF -DS2A_BUILD_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+pipx run clang-tidy==23.1.4 -p build/tidy --config-file=tools/ci/clang-tidy-gate.yml core/src/live.cpp
+```
+
+A `// NOLINTNEXTLINE(check-name): reason` is fine for a false positive; say why on the same line.
 
 To catch memory errors and undefined behaviour (a time computation that overflowed in the Live handshake
 was only found this way), run the core tests under the sanitizers from time to time:
@@ -79,6 +98,22 @@ cmake -S . -B build/san -DS2A_BUILD_WEBVIEW=OFF -DCMAKE_BUILD_TYPE=Debug \
 cmake --build build/san && ctest --test-dir build/san
 ```
 
+Failures that only happen with a board are tested without one: `core/tests/test_live.cpp` has fake firmwares
+(garbled lines, a board that stops answering, one unplugged in the middle of a session), and
+`core/tests/test_serial_pty.cpp` runs the real serial port code against a pseudo-terminal pair on Linux
+and macOS (lines cut anywhere, an unplugged board, a path that is not a serial port).
+`core/tests/test_arduino_cli_fixtures.cpp` replays real outputs of the pinned arduino-cli
+(`core/tests/data/arduino-cli-1.5.1/`: compile error, missing library or core, sketch too big, missing
+port, port without permission) through the diagnosis to the fr / en message: capture them again when
+arduino-cli is updated (the README of that folder says how).
+
+`core/tests/parity/` checks that Live mode and the uploaded program behave alike: the code of some examples
+is generated at build time and built for the computer with a fake Arduino core (`fake_arduino/`, a virtual
+clock that prints every output change), then `s2a_parity_tests` runs each one next to the Live interpreter,
+both reading the same inputs (`parity_inputs.hpp`), and compares the changes of each pin, buzzer, servo and
+serial line, and when they happen. To check another example, add it to `S2A_PARITY_EXAMPLES` in
+`core/tests/CMakeLists.txt` and a `TEST` in `test_parity.cpp` (the fake core may need the functions it uses).
+
 Frontend tests run in jsdom. `frontend/src/test/setup.ts` fills what jsdom lacks; `frontend/src/test/app.tsx`
 mounts the whole editor against a fake host (`defaultHost()`, `installHost()`, `mountApp()`) and waits on
 conditions (`waitUntil`) rather than fixed delays. `mountApp()` replaces `getComputedStyle` with the inline
@@ -89,9 +124,15 @@ Flows of the whole editor go in `App.flows.test.tsx`.
 
 The core-only build downloads `arduino-cli` next to `s2a-cli`
 (`build/core-only/tools/s2a-cli/`), so `s2a-cli compile <project.json> --board uno` compiles locally.
-CI (`.github/workflows/ci.yml`) builds and tests the three OS, runs the core tests under ASan and UBSan,
-validates the block catalogs against their JSON schema, runs the frontend tests, compiles every example and the firmware for every board, and
+CI (`.github/workflows/ci.yml`) builds and tests the three OS with warnings as errors, runs the core tests under
+ASan and UBSan, runs clang-tidy on the core, validates the block catalogs against their JSON schema, lints,
+type-checks and tests the frontend, compiles every example and the firmware for every board, and
 builds both installers.
+
+Working with Claude Code: [Claude Code setup](claude-code.md) lists the review agents and skills the
+project uses, and the hooks in `.claude/` that require them before a pull request. It also explains
+the `graphify` knowledge graph of the repository (`graphify-out/`, ignored by git), which Claude Code
+queries to understand the code and the documentation.
 
 ## 3. Recipes
 
@@ -112,7 +153,7 @@ The catalog format and its rules are described in [docs/block-catalog.md](block-
 5. **Libraries**: when the generated code includes an Arduino library, add its header to
    `requiredLibraries` (`core/src/arduino_cli.cpp`).
 6. Use it in `examples/projects/all-blocks` (compiled for every board in CI and round-tripped by the
-   frontend tests).
+   frontend tests); `core/tests/test_examples.cpp` fails while a catalog block is missing from it.
 7. Document it in the user guide's block table if it opens a new possibility.
 
 The editor needs no change: the palette, the menus and the tooltips are built from the catalog.
@@ -122,7 +163,8 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
 1. Bind it in `Bridge::bind()` (`apps/webview/bridge/bridge.cpp`): `bindSync` for a quick answer,
    `window_.bind` + `async` for slow work (dialogs, arduino-cli), `bindPortCall` when it uses the
    board's port. Throw `UserError` for a message the child should read.
-2. Add it to `HostFunctions` and `bridge` in `frontend/src/bridge.ts`.
+2. Add it to `HostFunctions` and `bridge` in `frontend/src/bridge.ts`. When its answer carries a
+   project or a state the editor builds on, check it there (`frontend/src/payloads.ts`).
 3. Test it in `apps/webview/bridge/tests/test_bridge.cpp` (`window_.call("s2a_...", args)`). The
    contract test fails while a function is in one file and not the other.
 
@@ -134,7 +176,9 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
    `short` label for the drawing) - and an optional `note`.
 2. Set `"component": "<id>"` on the catalog blocks that use it.
 3. Check the drawing: `s2a-cli wiring <project.json> --svg out.svg`; extend `core/src/wiring_svg.cpp` if
-   the part needs its own picture, and add tests in `core/tests/test_wiring.cpp`.
+   the part needs its own picture, and add tests in `core/tests/test_wiring.cpp`. `core/tests/test_wiring_layout.cpp`
+   draws every example, and all-blocks on every board, and fails when two parts are drawn on top of each other
+   or a shape leaves the picture: use the part in all-blocks so that it is checked there.
 
 ### Add a board
 
@@ -181,8 +225,13 @@ issue first.
    one card).
 3. Draw its breadboard picture in `tools/wiring/wiring.py` (one function, registered in `EXAMPLES`):
    `uvx --from pillow python tools/wiring/wiring.py <id>` writes `wiring.png`. Look at it.
-4. Describe it in `examples/README.md` (parts and pins table).
-5. `pnpm test` (frontend) checks that every folder has a card and that the editor opens it; CI compiles it.
+4. Projects are written in French. If it has variable or function names, texts typed in blocks (screen,
+   phone words) or a **My code** file, write `examples/projects/<id>/en.json`: `names` and `texts` map each
+   French name or text to its English one, `code` holds the whole My code file in English (with the same
+   English names). The editor applies it when it opens the example in English.
+5. Describe it in `examples/README.md` (parts and pins table).
+6. `pnpm test` (frontend) checks that every folder has a card and that the editor opens it, and that an
+   example opened in English keeps no French name, text or My code comment; CI compiles it.
 
 ### Write or update a tutorial
 
@@ -205,13 +254,44 @@ work". Update both languages in the same pull request.
   except set (Winsock reports a refused connect there); each address gets its share of the time.
 - **Uninstall leaves nothing of ours**: `cmake/S2AUninstall.cmake.in` removes the installed files, then
   the folders below the prefix that name Scratch2Arduino once they are empty; shared folders (`bin`,
-  `share/applications`) always stay. It still needs the build folder (`install_manifest.txt`).
+  `share/applications`) always stay. `cmake --install` also installs it with a copy of the manifest
+  (`share/scratch2arduino/uninstall.cmake`, inside the `.app` on macOS; `cmake/S2AInstallUninstaller.cmake.in`),
+  so `make uninstall` and `Scratch2Arduino_installer.sh --uninstall` work once the build folder is deleted.
 - **A program never crashes the application**: QuickJS has a memory limit and a stack limit (256 KB,
   below the 1 MB of a Windows thread); a test runs endless recursion in Python and JavaScript on a 512 KB
-  thread. Text from the compiler is read by hand (no `std::regex`, which recurses once per character) and
-  numbers without `std::stoi` (it throws).
+  thread. pocketpy (Python) is compiled through `core/third_party/s2a_pocketpy.c`, which counts its
+  memory (a garbage collection is asked for every 32 MB more, the program is stopped above 512 MB:
+  `text.python_memory`; a list or text repeated or padded past the limit, `[0] * 10**9`,
+  `'a'.ljust(10**10)`, `list(range(10**9))`, is refused before it is made, since pocketpy ends the
+  application when malloc fails; `str.format` with a huge width is not checked) and checks the C stack before each call
+  to a C function (`RecursionError` past 256 KB, for `str()` or `==` on data nested very deeply). The
+  stop (Stop button or memory limit) skips every `except`, so `try: ... except: pass` in a loop cannot
+  catch it. `json` and `pickle`, which recurse in C with no limit, and `pkpy.watchdog_begin/end`,
+  which turned Stop off, are replaced by a function that raises `text.python_unavailable`. `detail::pythonTooNestedLine` refuses, before compiling, a
+  statement with more than 400 bracket levels and chained operators (`text.python_too_nested`), which
+  would overflow the compiler's stack; a bracket left open before a `def`, `return`, `while`... line is
+  left to the compiler, which reports the syntax error there. Text from the compiler is read by hand (no `std::regex`, which recurses once per character) and
+  numbers without `std::stoi` (it throws). The readers of "My code" (`core/src/usercode.cpp`) cut each
+  value after `=` to 64 characters before their regexes, and skip a statement still longer than 2 000
+  characters (a picture array of 20 000 bytes crashed them). The converter (`core/src/convert.cpp`)
+  follows at most 100 levels of nesting and keeps expression trees at most 500 deep: deeper, the
+  statement stays as a comment to convert by hand.
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.
+- **The page never chooses a file to read or write**: a path sent by the editor is used only when it is a
+  recent project (`s2a_open_recent`, and `s2a_save` for a `.s2a` file, `detail::isSavableWithoutAsking`:
+  an absolute path without `.` or `..`); any other file goes through a native dialog, so a bug in the
+  page cannot overwrite a file. A project restored from the autosave whose file left the 10 recent
+  projects is saved through the dialog the first time.
+- **No markup reaches the page unsanitized**: what goes through `dangerouslySetInnerHTML` (the
+  documentation rendered by `marked`, the simulator's board drawing) is cleaned by DOMPurify first
+  (`frontend/src/sanitize.ts`: `safeHtml`, `safeSvg`), even though both come from us today. Text shown
+  to the user goes through React (escaped); never build HTML from a project or library string.
+- **The page checks what the host answers**: answers that carry a project or the Live state go
+  through `frontend/src/payloads.ts` (`checkOpened`, `checkAutosaved`, `checkLiveSnapshot`) in
+  `bridge.ts` (the project itself only loosely, with `isProject`: the core reads and checks it in full);
+  an answer of another shape becomes a `HostAnswerError`, shown as "The application sent
+  an unexpected answer" with the function's name, instead of breaking the editor further on.
 - **Only the bundled script runs in the page**: the build adds a Content-Security-Policy to
   `dist/index.html` (`frontend/src/csp.ts`, plugin in `vite.config.ts`) whose `script-src` holds only the
   SHA-256 hash of the inlined bundle: HTML injected by mistake (an `onerror` attribute, a `<script>`)
@@ -219,7 +299,17 @@ work". Update both languages in the same pull request.
   there. The webview's own scripts (bridge functions, answers) are not concerned.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
-  in a new temporary folder before Windows runs it as administrator.
+  in a new temporary folder before Windows runs it as administrator. A source build without Node.js
+  checks the prebuilt frontend archive against the same list (or `-DS2A_FRONTEND_SHA256=<hash>`,
+  `cmake/S2AFrontend.cmake`). That list proves the download is intact, not who made it: the release
+  files and `SHA256SUMS.txt` carry a build provenance attestation for that
+  (`gh attestation verify <file> -R Zargith/Scratch2Arduino`).
+- **Every downloaded dependency is pinned**: FetchContent archives have a `URL_HASH`, actions are pinned by
+  commit SHA (Dependabot updates them), Inno Setup by version, and every board package of
+  `resources/board-packages.json` has a `version`, the shipped Arduino AVR core included (the seed installs
+  exactly that one). A computer without the seed (macOS, or a build without it) installs that version from
+  Arduino's index the first time: bump the pins by hand when a new core is wanted, and check that the
+  version is still in the index (`arduino-cli core search arduino:avr --all`).
 - **Accessible to every child**: the page language follows the chosen one (`<html lang>`), a state is never
   told by colour only (the status message has an icon and a title word, Problem, Done or Info; the LEDs of the
   virtual board say "on" or "off" in their name and have an outline when off), text that keeps arriving is a live region (the serial monitor is a `role="log"`).
@@ -246,6 +336,14 @@ work". Update both languages in the same pull request.
   by `process::run` (a compile, a query) and makes `run` start no new one; their `Output` has `cancelled`
   set. A `Command` with `mustFinish` (arduino-cli upload, board package or library install, Rosetta
   install) is left to finish: a half-flashed board or a half-installed package would be broken.
+  A caller that must stop its own programs gives them a `process::Canceller` (`Command::canceller`):
+  `Canceller::cancel()` ends them the same way, and `run` then starts none of them, not even a
+  `mustFinish` one. Stop in Live mode uses it while the firmware is uploaded (`Session::stop`): the
+  compile stops at once (arduino-cli is killed; the compilers it started end on their own), an
+  upload already started finishes, and the session ends as Stopped.
+  A connection to a board always has a time limit: a call that the system only offers as blocking (the
+  Bluetooth `connect()` of Windows) runs through `network::detail::finishBefore`, which stops waiting at
+  the deadline and lets its helper thread close the socket when the call returns.
 - **No question is left unanswered**: one question at a time in the editor (`frontend/src/promptSlot.ts`):
   showing another one answers the open one with "cancel". A second request while one is asked (unsaved
   changes before an update) waits for the same answer, and module-level handlers are only cleared by the

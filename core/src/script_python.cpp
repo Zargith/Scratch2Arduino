@@ -4,12 +4,26 @@
 #include <charconv>
 #include <pocketpy.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <ctime>
 #include <limits>
 #include <chrono>
 #include <mutex>
 #include <regex>
+#include <string_view>
+#include <vector>
+
+// Limits added to pocketpy by core/third_party/s2a_pocketpy.c (audit #178).
+extern "C" {
+bool s2a_pocketpy_stopping(void);
+bool s2a_pocketpy_memory_exceeded(void);
+void s2a_pocketpy_reset_memory_limit(void);
+std::uintptr_t s2a_pocketpy_mark_stack_base(void);
+void s2a_pocketpy_restore_stack_base(std::uintptr_t previous);
+}
 
 namespace {
 
@@ -21,11 +35,16 @@ std::atomic<const std::atomic<bool>*> stopFlag{nullptr};
 /// pocketpy's clock (see core/third_party/s2a_pocketpy.c): the real one, or the end of time when
 /// the program must stop, which trips the watchdog at the next step of the interpreter.
 extern "C" std::clock_t s2a_pocketpy_clock(void) {
-    const std::atomic<bool>* stop = stopFlag.load();
-    if (stop != nullptr && stop->load()) {
+    if (s2a_pocketpy_stopping()) {
         return std::numeric_limits<std::clock_t>::max();
     }
     return std::clock();
+}
+
+/// Stop pressed, or the program used too much memory (see core/third_party/s2a_pocketpy.c).
+extern "C" bool s2a_pocketpy_stopping(void) {
+    const std::atomic<bool>* stop = stopFlag.load();
+    return (stop != nullptr && stop->load()) || s2a_pocketpy_memory_exceeded();
 }
 
 namespace s2a::script::detail {
@@ -35,7 +54,7 @@ namespace {
 constexpr const char* kFileName = "main.py";
 /// Watchdog deadline, renewed at every call to the API: only Stop is meant to trip it, but a
 /// program computing for an hour without touching the board ends too.
-constexpr py_i64 kWatchdogMs = 3600 * 1000;
+constexpr py_i64 kWatchdogMs = py_i64{3600} * 1000;
 
 /// pocketpy has one interpreter per process: one Python program at a time.
 std::timed_mutex& pythonMutex() {
@@ -45,6 +64,21 @@ std::timed_mutex& pythonMutex() {
 
 /// How long Check waits for a Python program to free the interpreter (it may run for hours).
 constexpr std::chrono::seconds kCheckWait{2};
+
+/// While it lives, pocketpy's C calls may use kStackBudget bytes of stack below where it was made
+/// (s2a_pocketpy.c): deeper, they raise RecursionError instead of crashing the application.
+class StackBase {
+public:
+    StackBase() : previous_(s2a_pocketpy_mark_stack_base()) {}
+    StackBase(const StackBase&) = delete;
+    StackBase& operator=(const StackBase&) = delete;
+    StackBase(StackBase&&) = delete;
+    StackBase& operator=(StackBase&&) = delete;
+    ~StackBase() { s2a_pocketpy_restore_stack_base(previous_); }
+
+private:
+    std::uintptr_t previous_;
+};
 
 /// The running program's API and output (valid while pythonMutex() is held by run).
 struct Running {
@@ -185,6 +219,15 @@ bool noToneFn(int count, py_StackRef argv) {
     });
 }
 
+/// boardWifiPassword("..."): read from the code when the Live mode starts (live.cpp), nothing to do here.
+bool boardWifiPasswordFn(int count, py_StackRef /*argv*/) {
+    return guarded([&] {
+        argc(count, 1, 1);
+        py_newnone(py_retval());
+        return true;
+    });
+}
+
 bool servoWriteFn(int count, py_StackRef argv) {
     return guarded([&] {
         argc(count, 2, 2);
@@ -192,6 +235,11 @@ bool servoWriteFn(int count, py_StackRef argv) {
         py_newnone(py_retval());
         return true;
     });
+}
+
+/// json.dumps/loads, pickle.dumps/loads and the pkpy watchdog, replaced (see prepare()).
+bool unavailableFn(int /*count*/, py_StackRef /*argv*/) {
+    return py_exception(tp_ValueError, "%s", tr("text.python_unavailable", running->language).c_str());
 }
 
 /// The native half of printError(): one line, already joined by the Python half (see prepare()).
@@ -232,6 +280,7 @@ void bindApi(py_Ref module, const Api& api) {
     py_bindfunc(module, "tone", toneFn);
     py_bindfunc(module, "noTone", noToneFn);
     py_bindfunc(module, "servoWrite", servoWriteFn);
+    py_bindfunc(module, "boardWifiPassword", boardWifiPasswordFn);
     py_bindfunc(module, "_s2a_error_line", errorLineFn);
     for (const auto& [name, value] : api.constants()) {
         py_Ref slot = py_pushtmp();
@@ -278,7 +327,9 @@ ScriptError takeError(Language language) {
     }
     std::smatch match;
     static const std::regex undefined(R"(name '(.+)' is not defined)");
-    if (type == "NameError" && std::regex_search(text, match, undefined)) {
+    if (type == "TimeoutError" && s2a_pocketpy_memory_exceeded()) {
+        error.message = tr("text.python_memory", language);
+    } else if (type == "NameError" && std::regex_search(text, match, undefined)) {
         error.message = tr("text.unknown_name", language, {{"name", match[1].str()}});
     } else if (type == "IndentationError") {
         error.message = tr("text.python_indentation", language);
@@ -297,13 +348,172 @@ ScriptError takeError(Language language) {
 
 } // namespace
 
+namespace {
+
+/// Bracket levels plus operators chained without a comma, at most, in one statement: the compiler
+/// recurses for each (100 to 200 bytes of stack); 5 000 crashed it on a 512 KB thread. 400 keeps
+/// it far below the C stack budget, and far above what a program written by hand needs.
+constexpr int kMaxNesting = 400;
+
+bool isWordChar(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
+           static_cast<unsigned char>(c) >= 0x80;
+}
+
+/// Words that the compiler handles like operators.
+bool isOperatorWord(std::string_view word) {
+    static constexpr std::array<std::string_view, 9> kWords{"not", "and", "or", "if", "else", "lambda", "in", "is", "await"};
+    for (const auto known : kWords) {
+        if (word == known) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Index after the string starting at `start` (a quote), counting the lines it spans.
+std::size_t skipString(std::string_view code, std::size_t start, int& line) {
+    const char quote = code[start];
+    const auto tripleAt = [&](std::size_t at) {
+        return at + 2 < code.size() && code[at] == quote && code[at + 1] == quote && code[at + 2] == quote;
+    };
+    const bool triple = tripleAt(start);
+    std::size_t i = start + (triple ? 3 : 1);
+    while (i < code.size()) {
+        const char c = code[i];
+        if (c == '\\') {
+            if (i + 1 < code.size() && code[i + 1] == '\n') {
+                ++line;
+            }
+            i += i + 2 < code.size() && code[i + 1] == '\r' && code[i + 2] == '\n' ? 1 : 2; // \ CR LF: LF next
+            continue;
+        }
+        if (c == '\n') {
+            ++line;
+            if (!triple) {
+                return i; // unterminated: the compiler reports it
+            }
+        }
+        if (c == quote && (!triple || tripleAt(i))) {
+            return i + (triple ? 3 : 1);
+        }
+        ++i;
+    }
+    return i;
+}
+
+/// Statements that can never be inside brackets: one starting a line while brackets are still
+/// open means a bracket was forgotten. The compiler stops at that line and reports it.
+bool startsAStatement(std::string_view code, std::size_t at) {
+    while (at < code.size() && (code[at] == ' ' || code[at] == '\t')) {
+        ++at;
+    }
+    static constexpr std::array<std::string_view, 8> kWords{"def", "class", "import", "return",
+                                                            "while", "try", "with", "elif"};
+    std::size_t end = at;
+    while (end < code.size() && isWordChar(code[end])) {
+        ++end;
+    }
+    const std::string_view word = code.substr(at, end - at);
+    return std::find(kWords.begin(), kWords.end(), word) != kWords.end();
+}
+
+} // namespace
+
+int pythonTooNestedLine(std::string_view code) {
+    std::vector<int> chains{0}; // operators since the last comma, per open bracket
+    int chained = 0;            // sum of chains
+    int line = 1;
+    const auto deeper = [&](int count) {
+        chains.back() += count;
+        chained += count;
+        return static_cast<int>(chains.size()) - 1 + chained > kMaxNesting;
+    };
+    std::size_t i = 0;
+    while (i < code.size()) {
+        const char c = code[i];
+        if (c == '\n') {
+            ++line;
+            if (chains.size() == 1) { // end of the statement
+                chains[0] = 0;
+                chained = 0;
+            } else if (startsAStatement(code, i + 1)) {
+                return 0; // a bracket left open: a syntax error the compiler reports there
+            }
+            ++i;
+        } else if (c == '#') {
+            while (i < code.size() && code[i] != '\n') {
+                ++i;
+            }
+        } else if (c == '\'' || c == '"') {
+            i = skipString(code, i, line);
+        } else if (c == '\\' && i + 1 < code.size() && code[i + 1] == '\n') {
+            ++line; // the statement goes on
+            i += 2;
+        } else if (c == '\\' && i + 2 < code.size() && code[i + 1] == '\r' && code[i + 2] == '\n') {
+            ++line;
+            i += 3;
+        } else if (isWordChar(c)) {
+            const std::size_t start = i;
+            while (i < code.size() && isWordChar(code[i])) {
+                ++i;
+            }
+            if (isOperatorWord(code.substr(start, i - start)) && deeper(1)) {
+                return line;
+            }
+        } else if (c == '(' || c == '[' || c == '{') {
+            chains.push_back(0); // one level more
+            if (deeper(0)) {
+                return line;
+            }
+            ++i;
+        } else if (c == ')' || c == ']' || c == '}') {
+            if (chains.size() > 1) {
+                chained -= chains.back();
+                chains.pop_back();
+            }
+            ++i;
+        } else if (c == ',' || c == ';') {
+            chained -= chains.back();
+            chains.back() = 0;
+            ++i;
+        } else {
+            const std::string_view operators = "+-*/%&|^~<>=!@.:";
+            if (operators.find(c) != std::string_view::npos && deeper(1)) {
+                return line;
+            }
+            ++i;
+        }
+    }
+    return 0;
+}
+
+namespace {
+
+/// The error for code nested too deeply, if it is.
+std::optional<ScriptError> tooNested(const std::string& code, Language language) {
+    const int line = pythonTooNestedLine(code);
+    if (line == 0) {
+        return std::nullopt;
+    }
+    return ScriptError{line, tr("text.python_too_nested", language),
+                       "a statement is nested more than " + std::to_string(kMaxNesting) + " levels deep"};
+}
+
+} // namespace
+
 std::optional<ScriptError> checkPython(const std::string& code, Language language) {
     std::unique_lock<std::timed_mutex> lock(pythonMutex(), std::defer_lock);
     if (!lock.try_lock_for(kCheckWait)) { // audit #182: Check used to wait until Live was stopped
         return ScriptError{0, tr("text.python_busy", language), "the Python interpreter is used by a running program"};
     }
+    if (auto nested = tooNested(code, language)) {
+        return nested;
+    }
+    const StackBase stack;
     initialize();
     py_resetvm();
+    s2a_pocketpy_reset_memory_limit();
     if (!py_compile(code.c_str(), kFileName, EXEC_MODE, false)) {
         return takeError(language);
     }
@@ -316,6 +526,7 @@ namespace {
 py_GlobalRef prepare(Running& state, Api& api) {
     initialize();
     py_resetvm();
+    s2a_pocketpy_reset_memory_limit();
     running = &state;
     py_callbacks()->print = printCallback;
     py_callbacks()->getchr = noInput;
@@ -326,6 +537,20 @@ py_GlobalRef prepare(Running& state, Api& api) {
     if (!py_exec("def printError(*values):\n    _s2a_error_line(' '.join([str(v) for v in values]))\n", "<s2a>",
                  EXEC_MODE, nullptr)) {
         py_clearexc(nullptr);
+    }
+    // json and pickle recurse in C over nested data with no limit (audit #178): a list nested
+    // 200 000 times crashed the application. Programs for the board do not need them.
+    for (const char* name : {"json", "pickle"}) {
+        py_GlobalRef module = py_getmodule(name);
+        if (module != nullptr) {
+            py_bindfunc(module, "dumps", unavailableFn);
+            py_bindfunc(module, "loads", unavailableFn);
+        }
+    }
+    // pkpy.watchdog_end() turned the Stop button off.
+    if (py_GlobalRef pkpy = py_getmodule("pkpy"); pkpy != nullptr) {
+        py_bindfunc(pkpy, "watchdog_begin", unavailableFn);
+        py_bindfunc(pkpy, "watchdog_end", unavailableFn);
     }
     // time.sleep() waits like delay(): Stop must not wait for it to end.
     if (!py_exec("import time\ntime.sleep = lambda seconds: delay(seconds * 1000)\ndel time\n", "<s2a>", EXEC_MODE,
@@ -376,6 +601,7 @@ public:
         : Module(std::move(api)), lock_(pythonMutex()), language_(language) {
         state_.api = api_.get();
         state_.language = language;
+        const StackBase stack;
         main_ = prepare(state_, *api_);
     }
     PythonModule(const PythonModule&) = delete;
@@ -386,6 +612,11 @@ public:
 
     /// Runs the top-level statements of the code.
     bool start(const std::string& code, std::optional<ScriptError>& error) {
+        if (auto nested = detail::tooNested(code, language_)) {
+            error = std::move(nested);
+            return false;
+        }
+        const StackBase stack;
         if (py_exec(code.c_str(), kFileName, EXEC_MODE, nullptr)) {
             return true;
         }
@@ -406,6 +637,7 @@ public:
             fail({0, tr("validation.usercode_missing", language_, {{"name", name}}), {}});
             return 0;
         }
+        const StackBase stack;
         py_watchdog_begin(kWatchdogMs);
         py_Ref function = py_pushtmp();
         py_assign(function, found);
@@ -468,7 +700,11 @@ std::unique_ptr<Module> loadPython(const std::string& code, std::unique_ptr<Api>
 }
 
 std::optional<ScriptError> runPython(const std::string& code, Api& api, Language language) {
+    if (auto nested = tooNested(code, language)) {
+        return nested;
+    }
     const std::lock_guard<std::timed_mutex> lock(pythonMutex());
+    const StackBase stack;
     Running state;
     state.api = &api;
     state.language = language;

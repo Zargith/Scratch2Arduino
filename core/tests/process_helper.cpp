@@ -6,10 +6,12 @@
 //   process_helper pwd                  prints the working directory
 //   process_helper sleep <ms>           sleeps
 //   process_helper quiet-sleep <ms>     closes stdout and stderr, then sleeps
+//   process_helper mark <file> <command...>  creates <file> (the test knows it started), then runs <command>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -55,12 +57,16 @@ std::vector<std::string> utf8Arguments(int argc, char* argv[]) {
 } // namespace
 
 int main(int argc, char* argv[]) {
-    const std::vector<std::string> args = utf8Arguments(argc, argv);
+    std::vector<std::string> args = utf8Arguments(argc, argv);
+    if (args.size() > 3 && args[1] == "mark") {
+        std::ofstream(std::filesystem::u8path(args[2])) << "started";
+        args.erase(args.begin() + 1, args.begin() + 3);
+    }
     argc = static_cast<int>(args.size());
     if (argc < 2) {
         return 2;
     }
-    const std::string command = args[1];
+    const std::string& command = args[1];
     if (command == "exit" && argc > 2) {
         return std::stoi(args[2]);
     }

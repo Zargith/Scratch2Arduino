@@ -32,7 +32,12 @@ struct ScriptError;
 namespace s2a::live {
 
 inline constexpr int kBaud = 115200;
-inline constexpr std::string_view kHello = "S2A 10";
+inline constexpr std::string_view kHello = "S2A 11";
+/// Password of the board's own Wi-Fi network "S2A-xxxx" until a "board's Wi-Fi password" block sets
+/// another one (audit #175): a computer gives it before driving the board over Wi-Fi.
+inline constexpr std::string_view kDefaultBoardPassword = "scratch2arduino";
+/// Whether `password` can protect the board's network: 8 to 63 printable ASCII characters (WPA2).
+[[nodiscard]] bool isBoardPassword(std::string_view password);
 /// Steps of a turn of a 28BYJ-48 stepper motor driven two coils at a time (blocks give degrees).
 inline constexpr long kStepsPerTurn = 2048; ///< Changes with the protocol: an older firmware is uploaded again.
 
@@ -157,6 +162,13 @@ public:
     [[nodiscard]] std::optional<std::string> phoneMessage() override;
     void phoneSend(const std::string& text) override;
     void phoneModule(int rx, int tx) override;
+    /// Over USB: saves the password of the board's own Wi-Fi network (ESP32 / ESP8266) on the board,
+    /// "" for the default one (the network restarts when it changes). False when the board refuses it
+    /// because the link is not USB (a Bluetooth serial port): unlock() is then the way.
+    [[nodiscard]] Result<bool> setBoardPassword(const std::string& password);
+    /// Over Wi-Fi: gives the password of the board's network, which the firmware asks before any
+    /// command. An error (WrongBoardPassword) when the board has another one.
+    [[nodiscard]] Status unlock(const std::string& password);
 
     /// First communication error since the last call (the board was unplugged...), if any.
     [[nodiscard]] std::optional<Error> takeError();
@@ -310,7 +322,8 @@ class Session {
 public:
     using Opener = std::function<Result<std::unique_ptr<serial::LineTransport>>(const std::string& port)>;
     /// Uploads the Live firmware; empty when it cannot be done (Wi-Fi: it needs the USB cable).
-    using Flasher = std::function<Status(std::string& details)>;
+    /// Stop cancels the canceller: the programs it runs (compile) end, and no other starts (#181).
+    using Flasher = std::function<Status(std::string& details, const process::Canceller& canceller)>;
 
     /// NeedsFirmware: the board does not run the Live firmware and the user has not agreed yet to
     /// replace its program with it (audit #181).
@@ -351,6 +364,8 @@ public:
     ~Session();
 
     void update(project::Project project);
+    /// Also stops the firmware upload: a compile ends at once, an upload or install already
+    /// started finishes (stopping it halfway would break the board or the install).
     void stop();
     /// Step-by-step mode (block programs; a Python or JavaScript program ignores it).
     void pause(bool paused);
@@ -388,6 +403,7 @@ private:
     Snapshot snapshot_;
     std::optional<project::Project> pending_;
     std::atomic<bool> stopping_{false};
+    process::Canceller canceller_; ///< Stops the programs of the firmware upload.
     std::atomic<bool> paused_{false};
     std::atomic<int> steps_{0}; ///< "Next block" clicks not yet given to the interpreter.
     std::thread thread_;

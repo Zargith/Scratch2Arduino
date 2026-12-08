@@ -124,6 +124,8 @@ To uninstall: `sudo apt remove scratch2arduino` (or `sudo dnf remove scratch2ard
 sources. Download *Source code* (zip or tar.gz), unpack it, then in that folder, in a terminal:
 `./Scratch2Arduino_installer.sh` (or `./Scratch2Arduino_installer.sh --user` to install it for yourself only).
 The script installs what is missing (apt, dnf, pacman or brew), builds and installs Scratch2Arduino.
+To uninstall it: `./Scratch2Arduino_installer.sh --uninstall` (add `--user` if you installed it with `--user`),
+even if you deleted the build folder.
 In that case, on Linux, to be allowed to send programs to the board, type once
 `sudo usermod -aG dialout $USER`, then log out and back in.
 
@@ -302,7 +304,8 @@ JavaScript.
 
 The first time, Scratch2Arduino offers to install a small program on the board, *S2A live*, which listens
 to the computer's orders (a few seconds): it asks first, because the program already uploaded to the board
-is replaced (you can send it again with **Upload**). Click **Stop** to leave Live mode: the board's outputs are switched
+is replaced (you can send it again with **Upload**). **Stop** during this install stops it: the board keeps its
+program if the sending had not started yet. Click **Stop** to leave Live mode: the board's outputs are switched
 off. For the board to work on its own, without the computer, use **Upload**.
 
 **Without a board: the virtual board**. No board at hand? Choose the **Virtual board (no hardware)**
@@ -412,7 +415,7 @@ blocks: they become new blocks.
 3. Go back to the **Blocks** view: the **My code** category holds a block per function (with slots for its
    numbers), a block for a function's result, and blocks to read or change each variable (numbers, and
    `String` texts in C++). A constant, or a variable your code changes itself in one of its functions (its
-   state, like `lampe` of a switch), only has a block to read it: a block changing it would disturb your
+   state, like `lamp` of a switch), only has a block to read it: a block changing it would disturb your
    code.
 
 - In **C++**, your code is compiled with the blocks: *Check* and *Upload* work as usual.
@@ -426,7 +429,8 @@ blocks: they become new blocks.
   your code is **converted**: C++, Python and JavaScript in every direction, even the C++ made from the
   blocks that you did not change (only an empty example is replaced by the one of the new language). Variables, functions,
   if / else, loops and the Arduino functions are translated; what the conversion cannot translate stays as
-  comments, and the message tells which lines to finish by hand.
+  comments, and the message tells which lines to finish by hand (a line with very many brackets or
+  operations in a row too).
 - **Expert mode**: the whole program can also be written as text (*Whole program in C++, Python or
   JavaScript*); *Language help* lists the available functions. In C++, the program starts with "My code",
   then the code of your blocks; in Python or JavaScript, that same code is translated straight into the
@@ -469,6 +473,9 @@ libraries that may contain it.
   ("My code" in `my_code.cpp`, `.py` or `.js`; a program written as text in `program.cpp`, `.py` or `.js`).
 - **Open** reads a `.s2a` back. On Windows, double-clicking a `.s2a` opens it too, and a project can be
   dropped on the Scratch2Arduino icon.
+  A project made with a newer Scratch2Arduino may hold blocks or settings your version does not know: it
+  warns you that part or all of the project may be lost, and opens it only if you accept. To lose
+  nothing, update Scratch2Arduino instead.
 - **Recent projects** (the clock) reopens the latest projects, each with a picture of its blocks or code.
 - **Autosave**: every 15 seconds a backup copy is kept. If the application or the computer stops,
   Scratch2Arduino offers to **recover** the project at the next start. If the copy cannot be written
@@ -482,7 +489,12 @@ An ESP32 or ESP8266 board can be driven in Live mode **without a cable**:
 
 - **Wi-Fi** (ESP32, ESP8266): start Live mode once over the USB cable. The board then creates its own
   **S2A-xxxx** network (password `scratch2arduino`): connect the computer to it and choose the port
-  **Wi-Fi - the board's network**. The **Wi-Fi** button can also make it join the home or school network
+  **Wi-Fi - the board's network**. To choose another password (so that nobody nearby can drive your
+  robot), put the **board's Wi-Fi password** block (Phone family) under "when the program starts", with
+  8 to 63 letters, digits or signs (no accents), and start Live once over USB: the board takes it. Then
+  connect the computer to "S2A-..." with that password. In Python or JavaScript, write
+  `boardWifiPassword("...")`. The Live mode over Bluetooth uses it too. The password is saved in the
+  project: someone you give the project to can read it. The **Wi-Fi** button can also make it join the home or school network
   (the computer then keeps its Internet).
 - **Bluetooth** (ESP32): start Live mode once over the USB cable, then **Bluetooth** button -> **Look for
   boards** -> choose your "S2A-..." board. On a Mac, first connect "S2A-..." in *System Settings > Bluetooth*.
@@ -534,8 +546,16 @@ While typing in a slot (a number, a text, the project name), these keys act on t
 | macOS: the port list shows `/dev/cu.debug-console` or `Bluetooth-Incoming-Port` | These ports belong to macOS, not to a board: update to 1.3.2 or newer, which hides them. With no board plugged in, choose *Virtual board*. |
 | "The board's port cannot be used" | Another program uses the board: close the Arduino IDE or another serial monitor, then try again. |
 | "A Python program is already running in Live mode" (Check) | Stop the Live mode (Stop button), then check again. |
+| "This program uses too much memory" (Python) | A list or a text grows without end in a loop: empty it, or keep only its last values. |
+| "This line is nested too deeply" (Python) | Split the line into several lines, with variables for the inner parts. |
+| "This module is not available in Scratch2Arduino" (Python) | `json` and `pickle` cannot be used: keep your values in lists and variables. |
 | "Scratch2Arduino cannot open its window" at start-up | On Windows, install Microsoft Edge WebView2 (the link is in the message), then start again. On Linux, install the WebKitGTK package (`libwebkit2gtk-4.1`). |
 | "The board does not answer" | Unplug the board, plug it back in, choose its port again, then try again. Check that the right board is chosen (Uno, Nano...). |
+| "The computer's Bluetooth is off or missing" | Switch Bluetooth on in the computer's settings (or plug in a Bluetooth adapter), then click *Look for boards* again. |
+| "Bluetooth needs the bluez package" (Linux) | Install it (`sudo apt install bluez`), then try again. |
+| "The board cannot be reached over Bluetooth" | The board must be on, close to the computer and running the Live program (name S2A-...); an HC-05 / HC-06 module must first be paired with the computer. |
+| "The board's address cannot be found on the network" (Wi-Fi) | Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network "S2A-..."). |
+| "The connection with the board was lost" (Wi-Fi, Bluetooth) | The board went off or too far away: check it, then start the Live mode again. |
 | The first upload is slow | Normal: the board's tools are downloaded once (Internet needed). |
 | The program is sent but nothing happens | Open the *Wiring diagram* and compare it with your circuit: an LED the wrong way round (long leg = +), a wire in the wrong breadboard column, a missing GND... |
 | An LED does not light | It may be the wrong way round, or without a resistor (it may have burnt out). Try it with the block *set pin ... to HIGH* alone. |

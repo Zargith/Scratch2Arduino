@@ -30,7 +30,7 @@ inline constexpr std::string_view kAssetsPrefix = "assets/";
 /// Picture of the project shown in the recent projects list (PNG, optional).
 inline constexpr std::string_view kThumbnailEntry = "thumbnail.png";
 /// Largest thumbnail kept: a bigger one is refused on save and ignored on open.
-inline constexpr std::size_t kMaxThumbnailSize = 512U * 1024U;
+inline constexpr std::size_t kMaxThumbnailSize = std::size_t{512} * 1024;
 
 /// Nullable owning pointer with value semantics (deep copy). Lets Block contain blocks.
 template <typename T> class Box {
@@ -206,8 +206,17 @@ template <typename Visitor> void forEachBlock(const Project& project, Visitor&& 
 /// always gives the same bytes (sorted keys, 2-space indentation, final newline).
 [[nodiscard]] std::string toJson(const Project& project);
 
+/// How a reader treats a project made with a newer Scratch2Arduino (audit #188).
+struct ReadOptions {
+    /// False: a newer format version, or a part this version does not know (a top-level key added
+    /// later), gives ErrorCode::UnsupportedVersion, so that nothing is lost silently at the next
+    /// save. True (the user accepted the loss): what this version understands is read, the rest
+    /// is left out.
+    bool acceptNewer = false;
+};
+
 /// Parses project.json, upgrading older format versions. Only the structure is checked.
-[[nodiscard]] Result<Project> fromJson(std::string_view json);
+[[nodiscard]] Result<Project> fromJson(std::string_view json, ReadOptions options = {});
 
 // --- .s2a archives ---------------------------------------------------------------------
 
@@ -220,7 +229,7 @@ template <typename Visitor> void forEachBlock(const Project& project, Visitor&& 
 [[nodiscard]] Result<std::string> toArchive(const Project& project);
 
 /// Reads a .s2a archive from memory.
-[[nodiscard]] Result<Project> fromArchive(std::string_view bytes);
+[[nodiscard]] Result<Project> fromArchive(std::string_view bytes, ReadOptions options = {});
 
 /// Saves a .s2a file. Writes a temporary file first, so an existing project is never left
 /// half-written.
@@ -232,6 +241,6 @@ template <typename Visitor> void forEachBlock(const Project& project, Visitor&& 
 
 /// Opens a .s2a file.
 /// Reads a .s2a archive, or a bare project.json (as in examples/projects).
-[[nodiscard]] Result<Project> load(const std::filesystem::path& path);
+[[nodiscard]] Result<Project> load(const std::filesystem::path& path, ReadOptions options = {});
 
 } // namespace s2a::project

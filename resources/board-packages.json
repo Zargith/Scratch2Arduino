@@ -1,10 +1,11 @@
 {
-  "$comment": "Board packages: one arduino-cli platform each. Only the shipped one comes with the application; the others are installed on request (installer, settings of the application, s2a-cli board install). version: the version installed (empty: the shipped or latest one). estimate: bytes to download and bytes on the disk once installed, measured on Windows and Linux, shown while the board index is not downloaded yet (see docs/developer-guide.md).",
+  "$comment": "Board packages: one arduino-cli platform each. Only the shipped one comes with the application; the others are installed on request (installer, settings of the application, s2a-cli board install). version: the version installed, and for the shipped package the version the installation ships (empty: the latest one). estimate: bytes to download and bytes on the disk once installed, measured on Windows and Linux, shown while the board index is not downloaded yet (see docs/developer-guide.md).",
   "packages": [
     {
       "id": "arduino-avr",
       "name": { "fr": "Cartes Arduino AVR", "en": "Arduino AVR boards" },
       "platform": "arduino:avr",
+      "version": "1.8.8",
       "shipped": true,
       "estimate": { "download": 60000000, "disk": 260000000 }
     },

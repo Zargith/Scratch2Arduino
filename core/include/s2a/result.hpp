@@ -24,7 +24,14 @@ enum class ErrorCode {
     PortFailed,         ///< The serial port cannot be opened or used.
     BoardNotResponding, ///< The board does not answer the Live protocol.
     NetworkFailed,      ///< The board cannot be reached over Wi-Fi.
+    AddressNotFound,    ///< Over Wi-Fi, the board's address is not found on the network (#210).
+    ConnectionLost,     ///< A Wi-Fi or Bluetooth connection was cut (#210).
+    BluetoothFailed,    ///< The board cannot be reached over Bluetooth (#210).
+    BluetoothOff,       ///< The computer's Bluetooth is off or missing (#210).
+    BluetoothToolMissing, ///< Linux: bluetoothctl (package bluez) is missing (#210).
+    BluetoothUnsupported, ///< This computer cannot open Bluetooth connections (#210).
     ToolCannotRun,      ///< A board tool is built for another processor (Rosetta missing on Apple chips).
+    WrongBoardPassword, ///< Over Wi-Fi, the board's own network has another password (audit #175).
 };
 
 /// Translation key of the user-facing message for `code` (e.g. "error.file_not_found").
@@ -32,7 +39,7 @@ enum class ErrorCode {
 
 struct Error {
     ErrorCode code;
-    std::string detail; ///< Technical detail in English, for logs and bug reports.
+    std::string detail; ///< Technical detail in English, for logs and bug reports (advice goes in the message).
 };
 
 /// Either a value or an Error. Used instead of exceptions for anything that depends on user files.

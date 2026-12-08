@@ -23,8 +23,7 @@
                 "type": "mycode_call",
                 "fields": {
                   "NAME": "surveillerBouton"
-                },
-                "inputs": {}
+                }
               },
               {
                 "id": "if",

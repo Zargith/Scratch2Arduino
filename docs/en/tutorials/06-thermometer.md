@@ -54,7 +54,7 @@ The round **temperature** and **humidity** blocks are in **Sensors**: drag them 
 
 ## Advanced version: with code
 
-Choose **Advanced: C++ (I2C screen)** in the gallery: **My code** converts the temperature to degrees Fahrenheit (`fahrenheit()`) and tells whether the air is pleasant (`confort()`, between 19 and 24 °C and between 40 and 60 % humidity). Change the limits to suit your room.
+Choose **Advanced: C++ (I2C screen)** in the gallery: **My code** converts the temperature to degrees Fahrenheit (`fahrenheit()`) and tells whether the air is pleasant (`comfort()`, between 19 and 24 °C and between 40 and 60 % humidity). Change the limits to suit your room.
 
 ## Challenges
 

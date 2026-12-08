@@ -1,4 +1,5 @@
 #include "s2a/live.hpp"
+#include "s2a/simulator.hpp"
 
 #include "s2a/script.hpp"
 #include "s2a/usercode.hpp"
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <locale>
 #include <sstream>
 #include <map>
@@ -27,6 +29,15 @@
 namespace s2a::live {
 
 namespace {
+
+/// Time a 28BYJ-48 stepper motor takes to turn by `steps` at `rpm` (clamped to 1-15, as the
+/// firmware and the sketch do); at most an hour. In 64 bits: abs(steps) * 60000 overflowed a 32-bit
+/// long on Windows (audit #184).
+std::chrono::milliseconds stepperMoveTime(long steps, int rpm) {
+    const long long turnMs = std::llabs(static_cast<long long>(steps)) * 60000LL /
+                             (static_cast<long long>(std::clamp(rpm, 1, 15)) * kStepsPerTurn);
+    return std::chrono::milliseconds(std::min(turnMs, 3600LL * 1000LL));
+}
 
 /// The pins of the first "Bluetooth module" block of the running scripts, if any.
 std::optional<BluetoothModule> modulePins(const project::Project& project, const Board& board) {
@@ -56,6 +67,74 @@ std::optional<BluetoothModule> modulePins(const project::Project& project, const
         });
     }
     return found;
+}
+
+/// The text of the first boardWifiPassword("...") (or '...') call of `code`, read by hand (no
+/// std::regex on user code: it recurses once per character).
+std::optional<std::string> passwordCall(const std::string& code) {
+    constexpr std::string_view kName = "boardWifiPassword";
+    for (auto at = code.find(kName); at != std::string::npos; at = code.find(kName, at + 1)) {
+        // Not in a comment of its line (# in Python, // in C++ and JavaScript), nor a C++ definition.
+        const auto lineStart = code.rfind('\n', at);
+        const std::string before = code.substr(lineStart == std::string::npos ? 0 : lineStart + 1,
+                                               at - (lineStart == std::string::npos ? 0 : lineStart + 1));
+        if (before.find('#') != std::string::npos || before.find("//") != std::string::npos ||
+            before.find("void") != std::string::npos) {
+            continue;
+        }
+        std::size_t i = at + kName.size();
+        const auto skipSpaces = [&code, &i] {
+            while (i < code.size() && (code[i] == ' ' || code[i] == '\t')) {
+                ++i;
+            }
+        };
+        skipSpaces();
+        if (i >= code.size() || code[i] != '(') {
+            continue;
+        }
+        ++i;
+        skipSpaces();
+        if (i >= code.size() || (code[i] != '"' && code[i] != '\'')) {
+            continue;
+        }
+        const char quote = code[i];
+        const auto end = code.find_first_of(std::string(1, quote) + "\n", i + 1);
+        if (end != std::string::npos && code[end] == quote) {
+            return code.substr(i + 1, end - i - 1);
+        }
+    }
+    return std::nullopt;
+}
+
+/// The password of the board's own Wi-Fi network the project asks for (audit #175): the first
+/// "board's Wi-Fi password" block of the running scripts, else a boardWifiPassword("...") call of its
+/// Python or JavaScript code; "" for the default one.
+std::string projectBoardPassword(const project::Project& project) {
+    const BlockCatalog& catalog = BlockCatalog::builtin();
+    std::string found;
+    for (const project::Script& script : project.scripts) {
+        const BlockDefinition* first = script.blocks.empty() ? nullptr : catalog.find(script.blocks.front().type);
+        if (first == nullptr || first->shape != BlockShape::Hat) {
+            continue;
+        }
+        project::forEachBlock(script.blocks, [&found](const project::Block& block) {
+            if (found.empty() && block.type == "phone_wifi_password") {
+                const auto field = block.fields.find("PASSWORD");
+                found = field != block.fields.end() ? field->second : std::string();
+            }
+        });
+    }
+    if (!found.empty()) {
+        return found;
+    }
+    for (const std::string* code : {&project.code, project.userCode ? &project.userCode->code : nullptr}) {
+        if (code != nullptr) {
+            if (auto password = passwordCall(*code)) {
+                return *password;
+            }
+        }
+    }
+    return {};
 }
 
 /// The blocks of the running scripts (loose blocks are ignored) that use one of `numbers`: through
@@ -127,7 +206,8 @@ constexpr std::size_t kMaxFrames = 200;
 /// Ids of the phone blocks of `stack` (and of the blocks inside them).
 void phoneBlocks(const Stack& stack, std::vector<std::string>& found) {
     for (const Block& block : stack) {
-        if (block.type.rfind("phone_", 0) == 0) {
+        // The board's Wi-Fi password is in the Phone family, but needs no phone.
+        if (block.type.rfind("phone_", 0) == 0 && block.type != "phone_wifi_password") {
             found.push_back(block.id);
         }
         for (const auto& [name, input] : block.inputs) {
@@ -139,6 +219,21 @@ void phoneBlocks(const Stack& stack, std::vector<std::string>& found) {
             phoneBlocks(inner, found);
         }
     }
+}
+
+/// A number of the blocks or of the board as an int in [low, high]: converting a double out of
+/// the int range is undefined behaviour (a garbled "a 14 99999999999999999999", a huge index).
+int toInt(double value, int low = std::numeric_limits<int>::min(), int high = std::numeric_limits<int>::max()) {
+    if (std::isnan(value)) {
+        return std::clamp(0, low, high);
+    }
+    return static_cast<int>(std::clamp(value, static_cast<double>(low), static_cast<double>(high)));
+}
+
+/// Same, rounded, for the counts of steps and the numbers shown on a display.
+long toLong(double value) {
+    constexpr double kLimit = 2e9; // within long on every platform, far beyond any real use
+    return std::isnan(value) ? 0L : std::lround(std::clamp(value, -kLimit, kLimit));
 }
 
 std::optional<double> parseNumber(const std::string& text) {
@@ -220,7 +315,7 @@ Status LiveLink::handshake(milliseconds timeout, const std::atomic<bool>* cancel
         if (!line.ok()) {
             return line.error();
         }
-        if (line.value() && *line.value() == kHello) {
+        if (const auto& got = line.value(); got && *got == kHello) {
             auto confirmed = confirm();
             if (!confirmed.ok()) {
                 return confirmed.error();
@@ -252,12 +347,54 @@ Result<bool> LiveLink::confirm() {
         if (!line.ok()) {
             return line.error();
         }
-        if (line.value() && *line.value() == kHello) {
+        if (const auto& got = line.value(); got && *got == kHello) {
             return true;
         }
     }
     return false;
 }
+
+namespace {
+
+/// Lines read past before giving up on a board that keeps sending something else than the answer.
+constexpr int kMaxSkippedLines = 16;
+constexpr int kMaxAnalogReading = 4095; ///< 12 bits (ESP32); 1023 on the AVR boards
+
+/// Whether `line` answers `command` (audit #184): the kind of answer the firmware gives to that
+/// command ("ok", or "r <pin> ..." for "R <pin>"...), or an error for it. Anything else is the late
+/// answer of an earlier command that timed out. A late "ok" cannot be told from the next "ok": it
+/// is taken by the next command that answers "ok", and skipped by the next read (R, A, U, H...).
+bool answers(const std::string& command, const std::string& line) {
+    const char letter = command.empty() ? '\0' : command.front();
+    if (!line.empty() && line.front() == '!') {
+        // "! <command>" echoes a refused command: it answers only a command of that letter. The
+        // other errors ("! usb", "! locked", "! too long"...) answer the command in progress.
+        const bool echo = line.size() >= 3 && line[1] == ' ' && std::isupper(static_cast<unsigned char>(line[2])) != 0 &&
+                          (line.size() == 3 || line[3] == ' ');
+        return !echo || line[2] == letter;
+    }
+    const auto kind = std::string(1, static_cast<char>(std::tolower(static_cast<unsigned char>(letter))));
+    switch (letter) {
+    case 'R':
+    case 'A':
+    case 'U':
+    case 'H': { // "r <pin> <value>": the same pin as asked
+        std::istringstream words(command);
+        std::string ignored;
+        std::string pin;
+        words >> ignored >> pin;
+        return line.rfind(kind + " " + pin + " ", 0) == 0;
+    }
+    case 'I':
+    case 'B':
+    case 'K': // "i ...", "b" or "b <text>", "k ..." or "k -"
+        return line == kind || line.rfind(kind + " ", 0) == 0;
+    default: // every other command answers "ok"
+        return line == "ok";
+    }
+}
+
+} // namespace
 
 std::optional<std::string> LiveLink::request(const std::string& command, milliseconds timeout) {
     if (error_) {
@@ -267,8 +404,15 @@ std::optional<std::string> LiveLink::request(const std::string& command, millise
         error_ = sent.error();
         return std::nullopt;
     }
-    for (;;) {
-        auto line = transport_.readLine(timeout);
+    // One deadline for the answer: lines skipped on the way do not give the board more time.
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    for (int skipped = 0;; ++skipped) {
+        const auto left = std::chrono::duration_cast<milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (skipped > kMaxSkippedLines || (skipped > 0 && left <= milliseconds(0))) {
+            error_ = Error{ErrorCode::BoardNotResponding, "no answer to " + command + " among the lines received"};
+            return std::nullopt;
+        }
+        auto line = transport_.readLine(std::max(left, milliseconds(1)));
         if (!line.ok()) {
             error_ = line.error();
             return std::nullopt;
@@ -277,8 +421,11 @@ std::optional<std::string> LiveLink::request(const std::string& command, millise
             error_ = Error{ErrorCode::BoardNotResponding, "no answer to " + command};
             return std::nullopt;
         }
-        if (*line.value() == kHello) {
+        if (line.value().value_or(std::string()) == kHello) {
             continue; // the board restarted: its greeting is not an answer
+        }
+        if (!answers(command, line.value().value_or(std::string()))) {
+            continue; // the late answer of an earlier command: not this one's (audit #184)
         }
         return line.value();
     }
@@ -309,7 +456,7 @@ int LiveLink::analogRead(int pin) {
     }
     const auto space = reply->find_last_of(' ');
     const auto value = parseNumber(space == std::string::npos ? *reply : reply->substr(space + 1));
-    return value ? static_cast<int>(*value) : 0;
+    return value ? toInt(*value, 0, kMaxAnalogReading) : 0;
 }
 
 void LiveLink::tone(int pin, int frequency, int milliseconds) {
@@ -323,10 +470,8 @@ void LiveLink::servoWrite(int pin, int angle) {
 
 void LiveLink::stepper(const std::array<int, 4>& pins, long steps, int rpm) {
     // The firmware answers once the motor has turned: wait for the move (plus some margin).
+    const auto move = stepperMoveTime(steps, rpm);
     rpm = std::clamp(rpm, 1, 15);
-    // In 64 bits: abs(steps) * 60000 overflowed a 32-bit long on Windows (audit #184); at most an hour.
-    const long long turnMs = std::llabs(static_cast<long long>(steps)) * 60000LL / (static_cast<long long>(rpm) * kStepsPerTurn);
-    const auto move = milliseconds(std::min(turnMs, 3600LL * 1000LL));
     std::string command = "Q";
     for (const int pin : pins) {
         command += " " + std::to_string(pin);
@@ -365,7 +510,7 @@ std::optional<std::pair<double, double>> LiveLink::dht(int pin, int model) {
     if (words.fail() || temperature == -9999 || humidity == -9999) {
         return std::nullopt;
     }
-    return std::pair{temperature / 10.0, humidity / 10.0};
+    return std::pair{static_cast<double>(temperature) / 10.0, static_cast<double>(humidity) / 10.0};
 }
 
 namespace {
@@ -399,7 +544,7 @@ void LiveLink::pixels(int pin, int count, int index, int red, int green, int blu
 
 void LiveLink::matrixRow(int din, int clk, int cs, int row, int bits) {
     (void)request("G " + std::to_string(din) + " " + std::to_string(clk) + " " + std::to_string(cs) + " " +
-                  std::to_string(std::clamp(row, 1, 8)) + " " + std::to_string(bits & 0xFF));
+                  std::to_string(std::clamp(row, 1, 8)) + " " + std::to_string(static_cast<unsigned int>(bits) & 0xFFU));
 }
 
 void LiveLink::reset() {
@@ -417,6 +562,37 @@ std::optional<std::string> LiveLink::phoneMessage() {
 void LiveLink::phoneModule(int rx, int tx) {
     // Saved on the board too: the same link serves the Live mode over Bluetooth later.
     (void)request("J " + std::to_string(rx) + " " + std::to_string(tx) + " 9600", milliseconds(1000));
+}
+
+Result<bool> LiveLink::setBoardPassword(const std::string& password) {
+    // Taken over USB only: the firmware answers "! usb" over Wi-Fi and Bluetooth.
+    if (!password.empty() && !isBoardPassword(password)) {
+        return Error{ErrorCode::WrongBoardPassword, "not a board password (8 to 63 printable ASCII characters)"};
+    }
+    const auto answer = request(password.empty() ? std::string("V") : "V " + password, milliseconds(3000));
+    if (answer && *answer == "ok") {
+        return true;
+    }
+    if (answer && *answer == "! usb") {
+        return false;
+    }
+    return takeError().value_or(Error{ErrorCode::BoardNotResponding, "no answer to V"});
+}
+
+Status LiveLink::unlock(const std::string& password) {
+    const auto answer = request("Z " + password, milliseconds(2000));
+    if (answer && *answer == "ok") {
+        return success();
+    }
+    if (answer && *answer == "! password") {
+        return Error{ErrorCode::WrongBoardPassword, "the board's Wi-Fi password is another one"};
+    }
+    return takeError().value_or(Error{ErrorCode::BoardNotResponding, "no answer to Z"});
+}
+
+bool isBoardPassword(std::string_view password) {
+    return password.size() >= 8 && password.size() <= 63 &&
+           std::all_of(password.begin(), password.end(), [](char c) { return c >= 0x20 && c <= 0x7E; });
 }
 
 void LiveLink::phoneSend(const std::string& text) {
@@ -658,7 +834,8 @@ std::vector<WiringHint> checkWiring(const project::Project& project, const Block
         const Pin* found = board.findPin(pin);
         return found != nullptr ? found->label : std::to_string(pin);
     };
-    const auto hint = [&](const CheckedInput& input, const char* key, TranslationParams params) {
+    const auto hint = [&](const CheckedInput& input, const char* key,
+                          const TranslationParams& params) {
         hints.push_back({tr(key, language, params), input.blockIds});
     };
 
@@ -750,6 +927,7 @@ std::vector<double> Interpreter::userArguments(const Block& block) {
     std::vector<double> arguments;
     const auto found = userParameters_.find(field(block, std::string(usercode::kNameField)));
     const std::size_t count = found != userParameters_.end() ? found->second : 0;
+    arguments.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
         arguments.push_back(number(block, "ARG" + std::to_string(i + 1)));
     }
@@ -932,8 +1110,8 @@ double Interpreter::evaluate(const Block& block) {
     }
     if (type == "operators_random") {
         const auto [a, b] = both("FROM", "TO");
-        const auto low = static_cast<long>(std::min(a, b));
-        const auto high = static_cast<long>(std::max(a, b));
+        const long low = toLong(std::trunc(std::min(a, b))); // truncated, as (long) in the sketch
+        const long high = toLong(std::trunc(std::max(a, b)));
         return static_cast<double>(std::uniform_int_distribution<long>(low, high)(random_));
     }
     if (type == "operators_map") {
@@ -1092,7 +1270,11 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
         }
         Frame& frame = thread.frames.back();
         if (frame.index >= frame.stack->size()) {
-            if (!frame.owner.empty() && (frame.remaining < 0 || --frame.remaining > 0)) {
+            const bool forever = frame.remaining < 0;
+            if (!frame.owner.empty() && !forever) {
+                --frame.remaining; // a counted loop: one turn done
+            }
+            if (!frame.owner.empty() && (forever || frame.remaining > 0)) {
                 frame.index = 0;
                 return; // a loop gives way at the end of each turn
             }
@@ -1153,7 +1335,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
         } else if (type == "pins_analog_write") {
             const double value = number(block, "VALUE");
             if (const int number = pin(block, "PIN", PinMode::Output); number >= 0) {
-                pins_.analogWrite(number, static_cast<int>(std::clamp(value, 0.0, 255.0)));
+                pins_.analogWrite(number, toInt(value, 0, 255));
             }
         } else if (type == "control_wait") {
             const double seconds = number(block, "SECONDS");
@@ -1164,7 +1346,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             if (type == "lights_rgb_mix") {
                 const char* const names[] = {"RED", "GREEN", "BLUE"};
                 for (std::size_t i = 0; i < levels.size(); ++i) {
-                    levels[i] = static_cast<int>(std::clamp(number(block, names[i]), 0.0, 255.0));
+                    levels[i] = toInt(number(block, names[i]), 0, 255);
                 }
             }
             const char* const pins[] = {"RED_PIN", "GREEN_PIN", "BLUE_PIN"};
@@ -1178,8 +1360,8 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             const double seconds = type == "sound_play_tone" ? std::max(0.0, number(block, "SECONDS")) : 0;
             if (const int number = pinNumber(block, "PIN"); number >= 0) {
                 modes_.erase(number); // tone() sets the pin, the firmware lets it go when the sound ends
-                const int hertz = frequency < 31 ? 0 : static_cast<int>(std::min(frequency, 65535.0));
-                const auto duration = static_cast<int>(std::min(seconds * 1000, 3600000.0));
+                const int hertz = frequency < 31 ? 0 : toInt(frequency, 0, 65535);
+                const int duration = toInt(seconds * 1000, 0, 3600000);
                 if (type == "sound_play_tone" && duration == 0) {
                     pins_.tone(number, 0, 0);
                 } else {
@@ -1213,13 +1395,13 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
                                 clear ? std::string() : text(block, "TEXT"));
             }
         } else if (type == "display_oled_print") {
-            const int line = static_cast<int>(parseNumber(field(block, "LINE")).value_or(1));
+            const int line = toInt(parseNumber(field(block, "LINE")).value_or(1));
             pins_.oledLine(std::clamp(line, 1, 8), text(block, "TEXT"));
         } else if (type == "display_oled_clear") {
             pins_.oledLine(0, {});
         } else if (type == "lights_neopixel_fill" || type == "lights_neopixel_set") {
-            const auto count = static_cast<int>(std::clamp(number(block, "COUNT"), 1.0, 100.0));
-            const int index = type == "lights_neopixel_set" ? static_cast<int>(number(block, "INDEX")) : 0;
+            const auto count = toInt(number(block, "COUNT"), 1, 100);
+            const int index = type == "lights_neopixel_set" ? toInt(number(block, "INDEX")) : 0;
             if (const int number = pinNumber(block, "PIN"); number >= 0) {
                 modes_.erase(number);
                 int& length = stripLengths_[number];
@@ -1241,11 +1423,12 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
                         pins_.matrixRow(din, clk, cs, row + 1, rows[row]);
                     }
                 } else {
-                    const auto column = static_cast<int>(number(block, "X"));
-                    const auto row = static_cast<int>(number(block, "Y"));
+                    const int column = toInt(number(block, "X"));
+                    const int row = toInt(number(block, "Y"));
                     if (column >= 1 && column <= 8 && row >= 1 && row <= 8) {
-                        const int bit = 0x80 >> (column - 1);
-                        rows[row - 1] = field(block, "STATE") == "OFF" ? (rows[row - 1] & ~bit) : (rows[row - 1] | bit);
+                        const unsigned int bit = 0x80U >> static_cast<unsigned int>(column - 1);
+                        const auto current = static_cast<unsigned int>(rows[row - 1]);
+                        rows[row - 1] = static_cast<int>(field(block, "STATE") == "OFF" ? (current & ~bit & 0xFFU) : (current | bit));
                         pins_.matrixRow(din, clk, cs, row, rows[row - 1]);
                     }
                 }
@@ -1254,7 +1437,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             const double angle = number(block, "ANGLE");
             if (const int number = pinNumber(block, "PIN"); number >= 0) {
                 modes_.erase(number); // the servo owns the pin now
-                pins_.servoWrite(number, static_cast<int>(std::clamp(angle, 0.0, 180.0)));
+                pins_.servoWrite(number, toInt(angle, 0, 180));
             }
         } else if (type == "motors_dc_run" || type == "motors_dc_stop") {
             const bool run = type == "motors_dc_run";
@@ -1266,7 +1449,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             if (en >= 0 && in1 >= 0 && in2 >= 0) {
                 pins_.digitalWrite(in1, run && !backward);
                 pins_.digitalWrite(in2, run && backward);
-                pins_.analogWrite(en, static_cast<int>(speed * 2.55));
+                pins_.analogWrite(en, toInt(speed * 2.55, 0, 255));
             }
         } else if (type == "display_digits_show" || type == "display_digits_clear") {
             const int clk = pinNumber(block, "CLK_PIN");
@@ -1276,7 +1459,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
                 modes_.erase(dio);
                 pins_.digits(clk, dio,
                              type == "display_digits_clear" ? std::nullopt
-                                                            : std::optional<long>(std::lround(number(block, "VALUE"))));
+                                                            : std::optional<long>(toLong(number(block, "VALUE"))));
             }
         } else if (type == "motors_stepper_turn") {
             std::array<int, 4> coils{};
@@ -1291,8 +1474,13 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             }
             if (wired) {
                 const double degrees = number(block, "DEGREES");
-                const auto steps = std::lround(degrees * static_cast<double>(kStepsPerTurn) / 360.0);
-                pins_.stepper(coils, steps, static_cast<int>(std::lround(number(block, "RPM"))));
+                const long steps = toLong(degrees * static_cast<double>(kStepsPerTurn) / 360.0);
+                const int rpm = toInt(std::round(number(block, "RPM"))); // round, as the sketch does
+                pins_.stepper(coils, steps, rpm);
+                // The sketch goes on once the motor has turned: so does the script (the time of
+                // this step was taken before the board's answer, a wait after would be cut short).
+                thread.wakeAt = now + stepperMoveTime(steps, rpm);
+                return;
             }
         } else if (type == "control_wait_until") {
             if (!condition(block, "CONDITION")) {
@@ -1300,7 +1488,7 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
                 return;
             }
         } else if (type == "control_repeat") {
-            const auto turns = static_cast<long>(number(block, "TIMES"));
+            const long turns = toLong(std::trunc(number(block, "TIMES")));
             if (turns > 0) {
                 enter("SUBSTACK", turns, true);
             }
@@ -1445,6 +1633,7 @@ void Session::update(project::Project project) {
 
 void Session::stop() {
     stopping_ = true;
+    canceller_.cancel();
 }
 
 void Session::pause(bool paused) {
@@ -1525,7 +1714,16 @@ void Session::run(project::Project project) {
         }
     }
 
-    const auto fail = [this](const Error& error, std::string details = {}) {
+    // A password typed in the code (boardWifiPassword) is checked here: the validator sees the blocks only.
+    if (board_.wifi) {
+        if (const std::string password = projectBoardPassword(project);
+            !password.empty() && !isBoardPassword(password)) {
+            set(State::Failed, tr("live.board_password_code", language_));
+            return;
+        }
+    }
+
+    const auto fail = [this](const Error& error, const std::string& details = {}) {
         set(State::Failed, tr(errorMessageKey(error.code), language_), error.detail + (details.empty() ? "" : "\n" + details));
     };
 
@@ -1565,7 +1763,12 @@ void Session::run(project::Project project) {
         }
         set(State::Flashing, tr("live.flashing", language_, {{"board", board_.name}}));
         std::string details;
-        if (const auto flashed = flasher_(details); !flashed.ok()) {
+        const auto flashed = flasher_(details, canceller_);
+        if (stopping_) { // the upload was cancelled, or ended while Stop was asked
+            set(State::Stopped, tr("live.stopped", language_));
+            return;
+        }
+        if (!flashed.ok()) {
             fail(flashed.error(), details);
             return;
         }
@@ -1582,6 +1785,27 @@ void Session::run(project::Project project) {
     }
 
     LiveLink link(*connection);
+    // The board's own Wi-Fi network (audit #175): over USB the board takes the project's password
+    // (the default one without the block), over Wi-Fi the computer gives it before any command.
+    if (board_.wifi && !sim::isSimulated(port_)) {
+        const std::string password = projectBoardPassword(project);
+        bool set = false;
+        if (!network::isWireless(port_)) {
+            auto taken = link.setBoardPassword(password);
+            if (!taken.ok()) {
+                fail(taken.error());
+                return;
+            }
+            set = taken.value(); // false: a Bluetooth serial port that looks like USB
+        }
+        if (!set) { // Wi-Fi and Bluetooth: the computer gives the password before any command
+            if (auto unlocked = link.unlock(password.empty() ? std::string(kDefaultBoardPassword) : password);
+                !unlocked.ok()) {
+                fail(unlocked.error());
+                return;
+            }
+        }
+    }
     if (scripted) {
         runScript(project, link);
         return;
@@ -1591,7 +1815,7 @@ void Session::run(project::Project project) {
         // The "Bluetooth module" block moves the link to its pins; otherwise it stays where it was saved.
         auto module = link.bluetoothModule();
         if (const auto wanted = modulePins(project, board_); wanted && module.ok()) {
-            module = std::optional<BluetoothModule>(*wanted);
+            module = wanted;
         }
         if (module.ok() && module.value()) {
             const BluetoothModule& pins = *module.value();
@@ -1834,12 +2058,17 @@ Session::Opener Session::opener() {
 }
 
 Session::Flasher Session::arduinoCliFlasher(const Board& board, std::string port) {
-    return [&board, port = std::move(port)](std::string& details) -> Status {
+    return [&board, port = std::move(port)](std::string& details, const process::Canceller& canceller) -> Status {
         const auto executable = toolchain::locateArduinoCli();
         if (executable.empty()) {
             return Error{ErrorCode::ProcessFailed, "arduino-cli not found"};
         }
-        const toolchain::ArduinoCli cli(executable, toolchain::Directories::defaults());
+        const toolchain::ArduinoCli cli(executable, toolchain::Directories::defaults(),
+                                        [&canceller](const process::Command& command) {
+                                            process::Command cancellable = command;
+                                            cancellable.canceller = &canceller;
+                                            return process::run(cancellable);
+                                        });
         return uploadFirmware(cli, board, port, toolchain::userDataDirectory(), details);
     };
 }

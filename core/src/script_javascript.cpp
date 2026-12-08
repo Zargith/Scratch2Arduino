@@ -119,6 +119,10 @@ JSValue servoWriteFn(JSContext* ctx, Running& s, int argc, JSValueConst* argv) {
     s.api->servoWrite(pinArg(ctx, s, argc, argv, 0), numberArg(ctx, s, argc, argv, 1));
     return JS_UNDEFINED;
 }
+/// boardWifiPassword("..."): read from the code when the Live mode starts (live.cpp), nothing to do here.
+JSValue boardWifiPasswordFn(JSContext* /*ctx*/, Running& /*s*/, int /*argc*/, JSValueConst* /*argv*/) {
+    return JS_UNDEFINED;
+}
 /// print(a, b) and console.log(a, b): one line, values separated by spaces.
 JSValue printFn(JSContext* ctx, Running& s, int argc, JSValueConst* argv) {
     std::string line;
@@ -162,6 +166,7 @@ constexpr Function kFunctions[] = {
     {"tone", guarded<toneFn>, 3},
     {"noTone", guarded<noToneFn>, 1},
     {"servoWrite", guarded<servoWriteFn>, 2},
+    {"boardWifiPassword", guarded<boardWifiPasswordFn>, 1},
     {"print", guarded<printFn>, 1},
     {"printError", guarded<printErrorFn>, 1},
 };
@@ -243,10 +248,10 @@ struct Engine {
     JSContext* context = runtime != nullptr ? JS_NewContext(runtime) : nullptr;
     Engine() {
         if (runtime != nullptr) {
-            JS_SetMemoryLimit(runtime, 64U * 1024U * 1024U);
+            JS_SetMemoryLimit(runtime, std::size_t{64} * 1024 * 1024);
             // Endless recursion stops with a RangeError well before the end of the thread's stack
             // (1 MB on Windows), instead of crashing the application (audit #178).
-            JS_SetMaxStackSize(runtime, 256U * 1024U);
+            JS_SetMaxStackSize(runtime, std::size_t{256} * 1024);
         }
     }
     Engine(const Engine&) = delete;

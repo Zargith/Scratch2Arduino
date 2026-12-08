@@ -1,6 +1,6 @@
 # Windows installer
 
-`Scratch2Arduino_installer.exe` is built with [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php).
+`Scratch2Arduino_installer.exe` is built with [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php) (the CI pins 6.7.1).
 The CI first installs a prebuilt Scratch2Arduino into a folder, then packs it:
 
 ```powershell
@@ -57,7 +57,17 @@ Without `/DPrebuiltDir`, the installer can only build from the sources (below).
    **Cancel** that only stops the download (Scratch2Arduino stays installed); a failure (no internet) only
    says that they can be installed later in the Settings. What `s2a-cli` printed is copied to the setup log
    (`/LOG=<file>`; the CI keeps it), lines starting with `s2a-cli: `. The download runs with `ExecAsOriginalUser`: the
-   installer is elevated, the packages go in the `%LOCALAPPDATA%` of the user who started it. Packages already
+   installer is elevated, the packages go in the `%LOCALAPPDATA%` of the user who started it. When another
+   administrator typed the password, `{localappdata}` is that administrator's folder: the installer asks the
+   user's folder to a small PowerShell run as the user (written to a file with a random name in
+   `ProgramData\Scratch2Arduino\setup`), to grey the packages that user already has and to show the free
+   room of the right disk (asked once, when the tasks page or the download first needs it). The download's
+   PID, exit code and output are written in that user's `%LOCALAPPDATA%\Scratch2Arduino\setup` (created by
+   the user's process, not by the elevated installer), with the random name of Setup's temporary folder in
+   their names, and **Cancel** runs
+   `taskkill` as that user: another account cannot plant a PID that the elevated installer would stop
+   (audit #205). The source build's PID and exit files are in Setup's own temporary folder for the same
+   reason (the advanced mode may install into a folder other accounts can write to). Packages already
    installed (an update, or installed from the application) show "(already installed)", ticked and greyed, and
    are not downloaded again. Inno Setup rebuilds the tasks list each time the page is shown, so the sizes
    and the greyed packages are set again in `CurPageChanged`. Unticking a package does not remove it: that is done in the Settings of
@@ -76,6 +86,7 @@ from the sources is built again on update (uncheck the option, choose the simple
 ## The shipped Arduino AVR core
 
 With `-DS2A_BUNDLE_ARDUINO_CORES=arduino:avr`, the build runs the bundled arduino-cli once to download the core
+(the `version` of the package in `resources/board-packages.json`: the build fails if another one gets installed)
 and its tools, and installs their archives and the board indexes in `arduino-seed`, next to `arduino-cli.exe`
 ([`cmake/S2AArduinoSeed.cmake`](../../cmake/S2AArduinoSeed.cmake)). The first time a board needs the core,
 Scratch2Arduino copies them into the user's private arduino-cli folders and installs that exact version without

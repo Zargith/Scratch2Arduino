@@ -1,6 +1,7 @@
 #include "s2a/validator.hpp"
 
 #include "s2a/usercode.hpp"
+#include "s2a/live.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -96,7 +97,7 @@ private:
     }
 
     std::string functionName(const Block& block) const {
-        const std::string id = functionOf(block);
+        std::string id = functionOf(block);
         for (const project::Function& function : project_.functions) {
             if (function.id == id) {
                 return function.name;
@@ -153,6 +154,15 @@ private:
 
     /// Phone blocks: built-in Bluetooth (ESP32), or an HC-05 / HC-06 module on an Arduino board.
     void checkPhone(const Block& block) {
+        if (block.type == "phone_wifi_password") {
+            const auto field = block.fields.find("PASSWORD");
+            if (!board_->wifi) {
+                add(Rule::NoWifi, Severity::Error, block, {{"board", board_->name}});
+            } else if (field == block.fields.end() || !live::isBoardPassword(field->second)) {
+                add(Rule::BoardPassword, Severity::Error, block, {});
+            }
+            return;
+        }
         if (block.type == kModule) {
             if (!board_->bluetoothModule) {
                 add(board_->bluetooth ? Rule::ModuleNotNeeded : Rule::NoBluetooth, Severity::Error, block,
@@ -628,6 +638,10 @@ std::string_view ruleKey(Rule rule) noexcept {
         return "validation.too_many_inputs";
     case Rule::FunctionTooBig:
         return "validation.function_too_big";
+    case Rule::NoWifi:
+        return "validation.no_wifi";
+    case Rule::BoardPassword:
+        return "validation.board_password";
     case Rule::Count:
         break;
     }

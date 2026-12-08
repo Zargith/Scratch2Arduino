@@ -23,10 +23,10 @@ constexpr const char* kSettingsFile = "settings.json";
 constexpr const char* kAutosaveFile = "autosave.s2a";
 constexpr const char* kAutosaveInfoFile = "autosave.json";
 /// Bigger files are not ours: they are ignored rather than read into memory.
-constexpr std::uintmax_t kMaxJsonSize = 1024 * 1024;
+constexpr std::uintmax_t kMaxJsonSize = std::uintmax_t{1024} * 1024;
 constexpr const char* kLibraryFile = "library.json";
 /// A library holds many groups: larger limit than the other files.
-constexpr std::uintmax_t kMaxLibrarySize = 16 * 1024 * 1024;
+constexpr std::uintmax_t kMaxLibrarySize = std::uintmax_t{16} * 1024 * 1024;
 constexpr std::size_t kMaxNameLength = 80;
 
 /// Name without surrounding spaces or line breaks, not too long, never empty.
@@ -218,7 +218,8 @@ std::optional<Store::Autosaved> Store::autosaved() const {
     if (!fs::is_regular_file(directory_ / kAutosaveFile, error)) {
         return std::nullopt;
     }
-    auto loaded = project::load(directory_ / kAutosaveFile);
+    // A copy kept to save the user's work: read what can be read rather than lose all of it.
+    auto loaded = project::load(directory_ / kAutosaveFile, project::ReadOptions{true});
     if (!loaded.ok()) {
         return std::nullopt;
     }
@@ -288,7 +289,8 @@ Result<std::vector<SavedBlocks>> libraryFromJson(std::string_view json) {
         if (!item.is_object() || !item.contains("blocks")) {
             continue;
         }
-        auto blocks = project::fromJson(item["blocks"].dump());
+        // A saved block group, not a project: the blocks it can read are worth keeping.
+        auto blocks = project::fromJson(item["blocks"].dump(), project::ReadOptions{true});
         if (!blocks.ok()) {
             continue; // one damaged group does not hide the others
         }

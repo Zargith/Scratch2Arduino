@@ -60,11 +60,13 @@ jobs:
       - name: Configure
         shell: bash
         run: |
+          # Warnings are errors on every OS, MSVC (/WX) included (#173).
           if [ "$RUNNER_OS" = Windows ]; then
-            generator=() ; werror=OFF
+            generator=()
           else
-            generator=(-G Ninja) ; werror=ON
+            generator=(-G Ninja)
           fi
+          werror=ON
           # Linux: the packages install in /usr (menu entry included) with the udev rule.
           packaging=()
           if [ "$RUNNER_OS" = Linux ]; then
@@ -129,25 +131,37 @@ jobs:
             for project in $(grep -l '"board": "esp32"' examples/projects/*/project.json); do
               "$cli" compile "$project" --board esp32 --lang en --verbose
             done
+            # The English My code of the examples (en.json, #210), on the example's own board. Linux
+            # only: the French projects already check every board, this checks the English code.
+            for english in $(grep -l '^\s*"code":' examples/projects/*/en.json); do
+              example="$(dirname "$english")"
+              project="$RUNNER_TEMP/english-$(basename "$example")/project.json"
+              python3 -I tools/ci/english-example.py "$example" "$project"
+              board="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["board"])' "$project")"
+              compile "$project" --board "$board"
+            done
+            # all-blocks with the pins of the board (tools/ci/all-blocks-for-board.py).
+            all_blocks() {
+              for part in main phone; do
+                mkdir -p "$RUNNER_TEMP/all-blocks-$part-$1"
+                project="$RUNNER_TEMP/all-blocks-$part-$1/project.json"
+                python3 -I tools/ci/all-blocks-for-board.py "$1" "$part" examples/projects/all-blocks/project.json "$project"
+                if [ -f "$project" ]; then compile "$project" --board "$1"; fi
+              done
+            }
+            all_blocks esp32
             "$cli" setup --board esp8266
             "$cli" compile examples/sketches/blink --board esp8266 --lang en --verbose
             "$cli" compile firmware/s2a_live --board esp8266 --lang en --verbose
+            all_blocks esp8266
             # The boards added in 1.3.0: Blink, the Live firmware and the example that uses every block.
             for board in leonardo micro nano_every uno_r4_minima uno_r4_wifi pico pico_w; do
               "$cli" setup --board "$board"
               compile examples/sketches/blink --board "$board"
               compile firmware/s2a_live --board "$board"
-              project=examples/projects/all-blocks/project.json
-              case "$board" in
-                pico*)
-                  # The Pico has no A4 / A5: the LED matrix goes on GP20 / GP21 / GP22.
-                  mkdir -p "$RUNNER_TEMP/all-blocks-$board"
-                  sed -e 's/"DIN_PIN": "A4"/"DIN_PIN": "GP20"/' -e 's/"CLK_PIN": "A5"/"CLK_PIN": "GP21"/' \
-                      -e 's/"CS_PIN": "A3"/"CS_PIN": "GP22"/' "$project" > "$RUNNER_TEMP/all-blocks-$board/project.json"
-                  project="$RUNNER_TEMP/all-blocks-$board/project.json"
-                  ;;
-              esac
-              compile "$project" --board "$board"
+              # all-blocks adapted to the board, in two parts (too big for the Leonardo in one): see
+              # tools/ci/all-blocks-for-board.py and AllBlocksIsValidOnEveryBoardCompiledInCi (test_examples.cpp).
+              all_blocks "$board"
             done
             # Optional board packages: listed with their size, removed with their archives.
             "$cli" board list --lang en
@@ -288,6 +302,34 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build-san --output-on-failure --timeout 300
 
+  clang-tidy:
+    name: Core static analysis (clang-tidy)
+    # The bug-finding checks of tools/ci/clang-tidy-gate.yml fail the job (#173); the wider
+    # .clang-tidy stays a guide for editors.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install clang-tidy (pinned, same version as the gate was written with)
+        run: pipx install clang-tidy==23.1.4
+      - name: Compile database (core, tests and s2a-cli; the webview needs no extra packages here)
+        run: |
+          cmake -S . -B build-tidy -DS2A_BUILD_WEBVIEW=OFF -DS2A_BUILD_TESTS=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Run clang-tidy on our sources
+        run: |
+          # Our own files only: third-party code and fetched dependencies are not checked.
+          python3 - <<'EOF' > tidy-files.txt
+          import json
+          for entry in json.load(open("build-tidy/compile_commands.json")):
+              path = entry["file"]
+              if "/_deps/" not in path and "/third_party/" not in path and "/build-tidy/" not in path:
+                  print(path)
+          EOF
+          wc -l < tidy-files.txt
+          xargs -P "$(nproc)" -n 1 clang-tidy -p build-tidy --quiet \
+            --config-file=tools/ci/clang-tidy-gate.yml < tidy-files.txt
+
   frontend:
     name: Block editor (frontend)
     runs-on: ubuntu-24.04
@@ -309,6 +351,8 @@ jobs:
         run: pnpm --dir frontend install --frozen-lockfile
       - name: Type check
         run: pnpm --dir frontend typecheck
+      - name: Lint (ESLint with the React hooks rules)
+        run: pnpm --dir frontend lint
       - name: Unit tests
         run: pnpm --dir frontend test
       - name: Build
@@ -416,7 +460,8 @@ jobs:
           Get-Content installer\windows\prebuilt\bin\arduino-seed\platforms.txt
 
       - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
+        # Pinned (audit #176): a new Inno Setup never changes the installer without a commit here.
+        run: choco install innosetup --version 6.7.1 --allow-downgrade --no-progress -y
 
       - name: Build Scratch2Arduino_installer.exe
         run: |
@@ -582,11 +627,14 @@ jobs:
     name: Release (main)
     # Publishes vX.Y.Z (version from CMakeLists.txt) once every other job of a push to main passed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, data, sanitizers, frontend, install-scripts, windows-installer]
+    needs: [build, data, sanitizers, clang-tidy, frontend, install-scripts, windows-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
+      # Build provenance of the release files (audit #176): `gh attestation verify <file> -R Zargith/Scratch2Arduino`.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -633,19 +681,38 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Name the frontend archive after the version, list the checksums
+        if: steps.version.outputs.exists == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        # Builds from source without Node.js download the frontend archive (cmake/S2AFrontend.cmake).
+        # The in-app update checks the installer against SHA256SUMS.txt before running it (#174), and
+        # source builds without Node.js check the frontend archive against it (#176).
+        run: |
+          mv dist/scratch2arduino-frontend.zip "dist/scratch2arduino-frontend-$VERSION.zip"
+          (cd dist && sha256sum Scratch2Arduino_installer.exe *.deb *.rpm *.dmg "scratch2arduino-frontend-$VERSION.zip" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Attest the build provenance of the release files
+        if: steps.version.outputs.exists == 'false'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/Scratch2Arduino_installer.exe
+            dist/*.deb
+            dist/*.rpm
+            dist/*.dmg
+            dist/scratch2arduino-frontend-*.zip
+            dist/SHA256SUMS.txt
+
       - name: Create the GitHub release
         if: steps.version.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # Builds from source without Node.js download the frontend archive (cmake/S2AFrontend.cmake).
-          mv dist/scratch2arduino-frontend.zip "dist/scratch2arduino-frontend-$VERSION.zip"
           # How to install, then the notes generated by GitHub (merged pull requests).
           sed "s/{VERSION}/$VERSION/g" .github/release-notes.md > release-notes.md
-          # The in-app update checks the installer against this list before running it (#174).
-          (cd dist && sha256sum Scratch2Arduino_installer.exe *.deb *.rpm *.dmg "scratch2arduino-frontend-$VERSION.zip" > SHA256SUMS.txt)
-          cat dist/SHA256SUMS.txt
           gh release create "v$VERSION" dist/Scratch2Arduino_installer.exe dist/*.deb dist/*.rpm dist/*.dmg \
             "dist/scratch2arduino-frontend-$VERSION.zip" dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \

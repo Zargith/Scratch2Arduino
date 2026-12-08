@@ -3,27 +3,32 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <thread>
+
 #ifndef _WIN32
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
-#include <thread>
 #include <unistd.h>
 
 namespace {
 
 using std::chrono::milliseconds;
 
-/// A board on this computer: listens on a free port, greets, answers "ok" to each line.
+/// A board on this computer: listens on a free port, greets, answers "ok" to each line (or, with
+/// `hangUp`, closes the connection right after greeting).
 class FakeBoard {
 public:
-    FakeBoard() {
+    explicit FakeBoard(bool hangUp = false) : hangUp_(hangUp) {
         listener_ = ::socket(AF_INET, SOCK_STREAM, 0);
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         address.sin_port = 0;
-        ::bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+        EXPECT_EQ(::bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
         ::listen(listener_, 1);
         socklen_t size = sizeof(address);
         ::getsockname(listener_, reinterpret_cast<sockaddr*>(&address), &size);
@@ -47,7 +52,7 @@ private:
         const std::string hello = std::string(s2a::live::kHello) + "\r\n";
         ::send(client, hello.data(), hello.size(), 0);
         char chunk[64];
-        for (;;) {
+        while (!hangUp_) {
             const auto count = ::recv(client, chunk, sizeof(chunk), 0);
             if (count <= 0) {
                 break;
@@ -61,6 +66,7 @@ private:
         ::close(client);
     }
 
+    bool hangUp_ = false;
     int listener_ = -1;
     int port_ = 0;
     std::thread thread_;
@@ -88,10 +94,22 @@ TEST(SocketConnection, SpeaksTheLineProtocolWithABoard) {
     }
 }
 
-TEST(SocketConnection, ReportsABoardThatCannotBeReached) {
+TEST(SocketConnection, ReportsAnAddressThatDoesNotExist) {
+    // Its own message (#210): "the address was not found", not "the board does not answer".
     const auto opened = s2a::network::SocketConnection::openTcp("host.invalid", 3333, milliseconds(500));
     ASSERT_FALSE(opened.ok());
-    EXPECT_EQ(opened.error().code, s2a::ErrorCode::NetworkFailed);
+    EXPECT_EQ(opened.error().code, s2a::ErrorCode::AddressNotFound);
+}
+
+TEST(SocketConnection, ReportsABoardThatClosesTheConnection) {
+    FakeBoard board(/*hangUp=*/true);
+    auto opened = s2a::network::SocketConnection::openTcp("127.0.0.1", board.port(), milliseconds(2000));
+    ASSERT_TRUE(opened.ok()) << opened.error().detail;
+    auto& connection = *opened.value();
+    ASSERT_TRUE(connection.readLine(milliseconds(2000)).ok()); // the greeting
+    const auto lost = connection.readLine(milliseconds(2000));
+    ASSERT_FALSE(lost.ok());
+    EXPECT_EQ(lost.error().code, s2a::ErrorCode::ConnectionLost);
 }
 
 } // namespace
@@ -100,6 +118,7 @@ TEST(SocketConnection, ReportsABoardThatCannotBeReached) {
 namespace {
 
 using s2a::network::BluetoothDevice;
+using std::chrono::milliseconds;
 
 #ifndef _WIN32 // sockets of the test itself (the fix is for Winsock, checked by its CI build)
 // Audit 2026-11-24 (#186): on Windows a refused connection waited for the whole timeout and was
@@ -112,7 +131,7 @@ TEST(SocketConnection, ReportsARefusedConnectionAtOnce) {
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        ::bind(probe, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+        EXPECT_EQ(::bind(probe, reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
         socklen_t size = sizeof(address);
         ::getsockname(probe, reinterpret_cast<sockaddr*>(&address), &size);
         unused = ntohs(address.sin_port);
@@ -172,12 +191,52 @@ TEST(Bluetooth, KeepsTheBoardsListedByBluetoothctl) {
 TEST(Bluetooth, ReportsABoardThatCannotBeReached) {
     const auto malformed = s2a::network::SocketConnection::openBluetooth("not an address", std::chrono::milliseconds(500));
     ASSERT_FALSE(malformed.ok());
-    EXPECT_EQ(malformed.error().code, s2a::ErrorCode::NetworkFailed);
+    // A Bluetooth message, not the Wi-Fi one (#210).
+    EXPECT_EQ(malformed.error().code, s2a::ErrorCode::BluetoothFailed);
 #ifndef _WIN32 // on Windows, connecting to a missing device can take several seconds
     const auto absent = s2a::network::SocketConnection::openBluetooth("00:00:00:00:00:01", std::chrono::milliseconds(500));
     ASSERT_FALSE(absent.ok());
-    EXPECT_EQ(absent.error().code, s2a::ErrorCode::NetworkFailed);
+    // Without a Bluetooth adapter (CI), the computer's Bluetooth is "off"; with one, nobody answers.
+    const auto code = absent.error().code;
+    EXPECT_TRUE(code == s2a::ErrorCode::BluetoothOff || code == s2a::ErrorCode::BluetoothFailed ||
+                code == s2a::ErrorCode::BluetoothUnsupported)
+        << absent.error().detail;
 #endif
+}
+
+TEST(FinishBefore, GivesTheResultOfAQuickAttempt) {
+    const auto result = s2a::network::detail::finishBefore([] { return 7; }, [](int) {},
+                                                           std::chrono::steady_clock::now() + milliseconds(2000));
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(*result, 7);
+}
+
+TEST(FinishBefore, StopsWaitingAtTheDeadlineAndLetsTheAttemptCleanUp) {
+    // A Bluetooth connect() on Windows blocks for as long as Windows wants (audit #186): the caller
+    // must get its answer at the deadline, and the socket be closed once connect() returns.
+    auto cleaned = std::make_shared<std::atomic<int>>(-1);
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = s2a::network::detail::finishBefore(
+        [] {
+            std::this_thread::sleep_for(milliseconds(1000));
+            return 3;
+        },
+        [cleaned](int late) { cleaned->store(late); }, start + milliseconds(100));
+    EXPECT_FALSE(result.has_value());
+    EXPECT_LT(std::chrono::steady_clock::now() - start, milliseconds(900)); // well before the attempt ends
+    for (int i = 0; i < 100 && cleaned->load() < 0; ++i) {
+        std::this_thread::sleep_for(milliseconds(20));
+    }
+    EXPECT_EQ(cleaned->load(), 3);
+}
+
+TEST(FinishBefore, DoesNotCleanUpAnAttemptThatWasWaitedFor) {
+    auto cleaned = std::make_shared<std::atomic<bool>>(false);
+    const auto result = s2a::network::detail::finishBefore([] { return 0; }, [cleaned](int) { cleaned->store(true); },
+                                                           std::chrono::steady_clock::now() + milliseconds(2000));
+    ASSERT_TRUE(result.has_value());
+    std::this_thread::sleep_for(milliseconds(50));
+    EXPECT_FALSE(cleaned->load());
 }
 
 } // namespace

@@ -147,7 +147,7 @@ TEST(Simulator, ReadsTheInputsTheEditorSets) {
 
     board->press("99", true); // no such pin: ignored
     EXPECT_EQ(board->state().pressed.count("99"), 0U);
-    EXPECT_EQ(board->answer("Z 1"), "! Z 1");
+    EXPECT_EQ(board->answer("E 1"), "! E 1"); // no such command
     EXPECT_EQ(board->answer("D x"), "! D x");
 }
 

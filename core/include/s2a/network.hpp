@@ -4,6 +4,7 @@
 #include "s2a/serial.hpp"
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -58,7 +59,8 @@ struct BluetoothDevice {
 [[nodiscard]] std::vector<BluetoothDevice> parseBluetoothctlDevices(std::string_view output);
 
 /// Looks for the boards around the computer for about `duration` (and the ones already paired).
-/// Fails with NetworkFailed when Bluetooth is off or missing.
+/// Fails with BluetoothOff when Bluetooth is off or missing, BluetoothToolMissing without bluetoothctl
+/// (Linux), BluetoothFailed when the search itself fails.
 [[nodiscard]] Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds duration);
 
 /// A line connection over a socket: TCP (Wi-Fi) or RFCOMM (Bluetooth).
@@ -87,5 +89,17 @@ private:
     std::unique_ptr<Socket> socket_;
     serial::LineBuffer buffer_; ///< Bytes received after the last complete line.
 };
+
+namespace detail {
+
+/// Runs `attempt` (a blocking call, such as a Bluetooth connect() on Windows) on a helper thread and
+/// waits for it until `deadline`: its result, or nothing when the deadline came first. The thread then
+/// finishes on its own and hands its late result to `abandoned` (which closes the socket). When no
+/// thread can be started, the attempt runs on the caller's thread and is always waited for.
+[[nodiscard]] std::optional<int> finishBefore(const std::function<int()>& attempt,
+                                              const std::function<void(int)>& abandoned,
+                                              std::chrono::steady_clock::time_point deadline);
+
+} // namespace detail
 
 } // namespace s2a::network
