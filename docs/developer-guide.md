@@ -130,7 +130,9 @@ type-checks and tests the frontend, compiles every example and the firmware for 
 builds both installers.
 
 Working with Claude Code: [Claude Code setup](claude-code.md) lists the review agents and skills the
-project uses, and the hooks in `.claude/` that require them before a pull request.
+project uses, and the hooks in `.claude/` that require them before a pull request. It also explains
+the `graphify` knowledge graph of the repository (`graphify-out/`, ignored by git), which Claude Code
+queries to understand the code and the documentation.
 
 ## 3. Recipes
 

@@ -73,6 +73,7 @@ tool, skills through the Skill tool.
 | `ecc:doc-updater` | agent | haiku | Read, Write, Edit, Bash, Grep, Glob | When code changes and no documentation does |
 | `ecc:security-reviewer` | agent | sonnet | Read, Grep, Glob, Bash (read only) | Before each release (pull request `dev` to `main`) |
 | `ecc:cpp-build-resolver` | agent | sonnet | Read, Write, Edit, Bash, Grep, Glob | When the CMake build or the CI fails |
+| `graphify` | skill (user) | session model | session tools, subagents | To understand the project: built once, queried, refreshed after merges |
 
 The model and tools come from each agent's definition in the plugin (`agents/<name>.md`). Reviewers can
 read and run commands but never edit: their findings come back to the session, which fixes them.
@@ -115,6 +116,22 @@ read and run commands but never edit: their findings come back to the session, w
 
 - **Does**: fixes CMake, compile and link errors with the smallest change.
 - **Used when**: a build fails locally or in the CI. Not checked by the gate.
+
+### `graphify`
+
+- **Does**: builds a knowledge graph of the repository (code, documentation and how they link) that
+  Claude Code queries instead of re-reading files, so that it understands the project faster and keeps
+  that knowledge from one session to the next.
+- **Comes from**: the `graphify` skill installed in the maintainer's user configuration
+  (`~/.claude/skills/graphify`, Python package `graphifyy`), not from the ECC plugin. It needs no API
+  key: code is read by a parser, documentation by subagents of the session.
+- **Used**: `/graphify .` at the root of the repository builds the graph in `graphify-out/` (ignored
+  by git): `GRAPH_REPORT.md` (summary, main modules, unexpected links), `graph.json` and `graph.html`
+  (interactive view). `/graphify . --update` refreshes it after merges, reading only the changed
+  files. Questions go through `graphify query "<question>"` or short lookups such as
+  `graphify callers <name>` and `graphify importers <file>`.
+- **In this project**: the images (screenshots, icons, wiring diagrams) are left out of the graph:
+  they are generated or repeated in French and English. Not checked by the gate.
 
 ## Review gate (`review-gate.py`)
 
