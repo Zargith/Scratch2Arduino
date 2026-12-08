@@ -302,6 +302,7 @@ private:
     bool runSerialPrint(Thread& thread, const project::Block& block, Clock now);
     bool runPhoneSend(Thread& thread, const project::Block& block, Clock now);
     bool runPhoneModule(Thread& thread, const project::Block& block, Clock now);
+    bool runPhoneWifiPassword(Thread& thread, const project::Block& block, Clock now);
     bool runPinsAnalogWrite(Thread& thread, const project::Block& block, Clock now);
     bool runControlWait(Thread& thread, const project::Block& block, Clock now);
     bool runRgbLed(Thread& thread, const project::Block& block, Clock now);

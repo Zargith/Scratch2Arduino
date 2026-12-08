@@ -1406,6 +1406,7 @@ const std::map<std::string_view, Interpreter::StatementHandler, std::less<>>& In
         {"serial_print", &Interpreter::runSerialPrint},
         {"phone_send", &Interpreter::runPhoneSend},
         {"phone_module", &Interpreter::runPhoneModule},
+        {"phone_wifi_password", &Interpreter::runPhoneWifiPassword},
         {"pins_analog_write", &Interpreter::runPinsAnalogWrite},
         {"control_wait", &Interpreter::runControlWait},
         {"lights_rgb_color", &Interpreter::runRgbLed},
@@ -1492,6 +1493,11 @@ bool Interpreter::runPhoneModule(Thread& /*thread*/, const Block& block, Clock /
     if (rx >= 0 && tx >= 0) {
         pins_.phoneModule(rx, tx);
     }
+    return true;
+}
+
+bool Interpreter::runPhoneWifiPassword(Thread& /*thread*/, const Block& /*block*/, Clock /*now*/) {
+    // Nothing to do here: Live mode reads the password before it starts (projectBoardPassword).
     return true;
 }
 
