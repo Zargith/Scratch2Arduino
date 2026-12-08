@@ -9,6 +9,7 @@
 #include "s2a/boards.hpp"
 #include "s2a/codegen.hpp"
 #include "s2a/live.hpp"
+#include "s2a/process.hpp"
 #include "s2a/project.hpp"
 #include "s2a/script.hpp"
 #include "s2a/usercode.hpp"
@@ -19,7 +20,6 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -47,13 +47,12 @@ const std::vector<std::string>& goldenBoards() {
 }
 
 bool updating() {
-    const char* value = std::getenv("S2A_UPDATE_GOLDEN"); // NOLINT(concurrency-mt-unsafe)
-    return value != nullptr && std::string(value) == "1";
+    return s2a::process::environmentPath("S2A_UPDATE_GOLDEN") == "1";
 }
 
 /// CI compares, it never writes: an update there would make the tests pass without checking.
 bool onCi() {
-    return std::getenv("CI") != nullptr; // NOLINT(concurrency-mt-unsafe)
+    return !s2a::process::environmentPath("CI").empty();
 }
 
 std::string readFile(const fs::path& path) {
