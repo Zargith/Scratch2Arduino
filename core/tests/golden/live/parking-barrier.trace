@@ -1,0 +1,4 @@
+0: mode 7 2; digital 7 1; mode 2 1; digital 7 0; mode 6 2; digital 6 1; stepper 8,9,10,11 512 12
+4250: stepper 8,9,10,11 -512 12
+5500: digital 6 0; digital 7 1
+5600: digital 7 0; digital 6 1; stepper 8,9,10,11 512 12

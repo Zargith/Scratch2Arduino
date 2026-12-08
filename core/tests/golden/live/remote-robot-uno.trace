@@ -1,0 +1,2 @@
+0: phone-module 10 11; mode 9 2; mode 8 2; mode 7 2; digital 8 0; digital 7 0; analog 9 0; mode 3 2; mode 5 2; mode 4 2; digital 5 0; digital 4 0; analog 3 0
+5250-5251 x2: digital 8 1; digital 7 0; analog 9 204; digital 5 1; digital 4 0; analog 3 204; phone ok : avance

@@ -1,0 +1,12 @@
+forever-blink 45
+forever-dimmer 59
+off 48
+on 46
+print 62
+pwm 61
+set 60
+start-blink 45
+start-dimmer 59
+wait 63
+wait-off 49
+wait-on 47

@@ -4,3 +4,5 @@
 *.svg text
 *.png binary
 *.ico binary
+# Golden outputs of core/tests/test_golden.cpp: compared byte for byte on every OS.
+core/tests/golden/** text eol=lf

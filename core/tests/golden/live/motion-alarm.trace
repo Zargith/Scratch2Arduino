@@ -1,0 +1,18 @@
+0: mode 3 0; mode 8 2; digital 8 1; tone 6 988 150; print 1
+301: tone 6 988 150
+602: tone 6 988 150
+902: digital 8 0
+1400: digital 8 1; tone 6 988 150; print 2
+1701: tone 6 988 150
+2002: tone 6 988 150
+2302: digital 8 0
+2800: digital 8 1; tone 6 988 150; print 3
+3101: tone 6 988 150
+3402: tone 6 988 150
+3702: digital 8 0
+4200: digital 8 1; tone 6 988 150; print 4
+4501: tone 6 988 150
+4802: tone 6 988 150
+5102: digital 8 0
+5600: digital 8 1; tone 6 988 150; print 5
+5901: tone 6 988 150

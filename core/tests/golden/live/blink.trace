@@ -1,0 +1,6 @@
+0: mode 13 2; digital 13 1
+1000: digital 13 0
+2001: digital 13 1
+3001: digital 13 0
+4002: digital 13 1
+5002: digital 13 0

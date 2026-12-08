@@ -1,0 +1,3 @@
+0: lcd 1 Temperature (F); lcd 2 0
+2000: lcd 1 Air a surveiller; dht 3 11; lcd 2 40
+4001: lcd 1 Temperature (F); lcd 2 0

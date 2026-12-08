@@ -11,6 +11,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -230,6 +231,9 @@ public:
 
     /// Runs every script until it waits; call it often (every 10 ms or so).
     void step(Clock now);
+
+    /// Tests: the same "random number" blocks on every run (they draw from a random seed otherwise).
+    void seedRandom(std::uint32_t seed) { random_.seed(seed); }
 
     /// Takes a new version of the blocks: running scripts continue where they are when their
     /// current block still exists, variables keep their values.
