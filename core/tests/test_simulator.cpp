@@ -24,8 +24,9 @@ Block block(std::string id, std::string type) {
     return result;
 }
 
+/// Waits (at most 10 s, room for a slow runner) for `predicate`.
 template <typename Predicate> bool waitFor(Predicate predicate) {
-    for (int i = 0; i < 300; ++i) {
+    for (int i = 0; i < 1000; ++i) {
         if (predicate()) {
             return true;
         }

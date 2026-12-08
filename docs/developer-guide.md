@@ -114,6 +114,8 @@ both reading the same inputs (`parity_inputs.hpp`), and compares the changes of 
 serial line, and when they happen. To check another example, add it to `S2A_PARITY_EXAMPLES` in
 `core/tests/CMakeLists.txt` and a `TEST` in `test_parity.cpp` (the fake core may need the functions it uses).
 
+C++ tests follow the same rule: a test that stops a running program waits until the program has started (a file it creates or a line it prints), not for a fixed delay, so a slow runner does not make it flaky.
+
 Frontend tests run in jsdom. `frontend/src/test/setup.ts` fills what jsdom lacks; `frontend/src/test/app.tsx`
 mounts the whole editor against a fake host (`defaultHost()`, `installHost()`, `mountApp()`) and waits on
 conditions (`waitUntil`) rather than fixed delays. `mountApp()` replaces `getComputedStyle` with the inline
@@ -127,7 +129,9 @@ The core-only build downloads `arduino-cli` next to `s2a-cli`
 CI (`.github/workflows/ci.yml`) builds and tests the three OS with warnings as errors, runs the core tests under
 ASan and UBSan, runs clang-tidy on the core, validates the block catalogs against their JSON schema, lints,
 type-checks and tests the frontend, compiles every example and the firmware for every board, and
-builds both installers.
+builds both installers. To keep it fast, it caches the pnpm store, ccache (Linux and macOS builds) and,
+on Linux, the board archives (keyed on the versions in `resources/board-packages.json`: changing one
+downloads them again). A stale compiler cache is harmless: ccache checks every input.
 
 Working with Claude Code: [Claude Code setup](claude-code.md) lists the review agents and skills the
 project uses, and the hooks in `.claude/` that require them before a pull request. It also explains
@@ -223,8 +227,13 @@ issue first.
 1. Build it in the editor and save it, or write `examples/projects/<id>/project.json`.
 2. Add its card to `examples/projects/gallery.json`, in the learner progression order (variants share
    one card).
-3. Draw its breadboard picture in `tools/wiring/wiring.py` (one function, registered in `EXAMPLES`):
-   `uvx --from pillow python tools/wiring/wiring.py <id>` writes `wiring.png`. Look at it.
+3. Give it a breadboard picture, `wiring.png`, made by `tools/wiring/wiring.py` (Pillow 10.1 or newer:
+   `pip install -r tools/wiring/requirements.txt`). Either the core draws it from the blocks (the
+   editor's Wiring view): add the id to `CORE_DRAWN` in `tools/wiring/from_core.py`, it needs a built
+   `s2a-cli` and Firefox; or draw it by hand: one function in `wiring.py`, registered in `EXAMPLES`.
+   Then `python3 tools/wiring/wiring.py <id>` writes `wiring.png` (`--list` gives the names, `--out
+   <folder>` writes elsewhere). Look at it. Tests: `python3 -m unittest discover -s tools/wiring`
+   (every `wiring.png` must come from one of the two).
 4. Projects are written in French. If it has variable or function names, texts typed in blocks (screen,
    phone words) or a **My code** file, write `examples/projects/<id>/en.json`: `names` and `texts` map each
    French name or text to its English one, `code` holds the whole My code file in English (with the same
@@ -292,6 +301,11 @@ work". Update both languages in the same pull request.
   `bridge.ts` (the project itself only loosely, with `isProject`: the core reads and checks it in full);
   an answer of another shape becomes a `HostAnswerError`, shown as "The application sent
   an unexpected answer" with the function's name, instead of breaking the editor further on.
+- **Only the bundled script runs in the page**: the build adds a Content-Security-Policy to
+  `dist/index.html` (`frontend/src/csp.ts`, plugin in `vite.config.ts`) whose `script-src` holds only the
+  SHA-256 hash of the inlined bundle: HTML injected by mistake (an `onerror` attribute, a `<script>`)
+  cannot run code and reach the bridge. A new network call, image source or font needs its origin added
+  there. The webview's own scripts (bridge functions, answers) are not concerned.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
   in a new temporary folder before Windows runs it as administrator. A source build without Node.js
