@@ -5,6 +5,7 @@
 #include "s2a/result.hpp"
 
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -105,6 +106,14 @@ public:
 private:
     std::vector<BlockCategory> categories_;
     std::vector<BlockDefinition> blocks_;
+};
+
+/// Block types a back end (sketch generator, Live interpreter) runs, by kind. The tests check
+/// that every back end handles every block of the catalog, so that the uploaded sketch and the
+/// Live mode never disagree on a block that one of them forgot.
+struct HandledBlocks {
+    std::set<std::string> statements; ///< Statement and C blocks.
+    std::set<std::string> values;     ///< Reporter and boolean blocks.
 };
 
 } // namespace s2a
