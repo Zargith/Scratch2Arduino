@@ -1068,198 +1068,287 @@ bool Interpreter::condition(const Block& block, const std::string& name) {
     return input != block.inputs.end() && input->second.block && evaluate(*input->second.block) != 0;
 }
 
+std::pair<double, double> Interpreter::both(const Block& block, const char* first, const char* second) {
+    const double a = number(block, first);
+    return {a, number(block, second)};
+}
+
+const std::map<std::string_view, Interpreter::ValueHandler, std::less<>>& Interpreter::valueHandlers() {
+    static const std::map<std::string_view, ValueHandler, std::less<>> kHandlers = {
+        {"operators_add", &Interpreter::valueAdd},
+        {"operators_subtract", &Interpreter::valueSubtract},
+        {"operators_multiply", &Interpreter::valueMultiply},
+        {"operators_divide", &Interpreter::valueDivide},
+        {"operators_lt", &Interpreter::valueLessThan},
+        {"operators_gt", &Interpreter::valueGreaterThan},
+        {"operators_equals", &Interpreter::valueEquals},
+        {"operators_and", &Interpreter::valueAnd},
+        {"operators_or", &Interpreter::valueOr},
+        {"operators_not", &Interpreter::valueNot},
+        {"operators_random", &Interpreter::valueRandom},
+        {"operators_map", &Interpreter::valueMap},
+        {"pins_digital_read", &Interpreter::valuePinsDigitalRead},
+        {"pins_analog_read", &Interpreter::valuePinsAnalogRead},
+        {"phone_received", &Interpreter::valuePhoneReceived},
+        {"phone_number", &Interpreter::valuePhoneNumber},
+        {"sensors_button_pressed", &Interpreter::valueSensorsButtonPressed},
+        {"sensors_potentiometer", &Interpreter::valuePercentSensor},
+        {"sensors_light", &Interpreter::valuePercentSensor},
+        {"sensors_joystick", &Interpreter::valueJoystick},
+        {"sensors_joystick_direction", &Interpreter::valueJoystick},
+        {"sensors_joystick_pressed", &Interpreter::valuePulledLow},
+        {"sensors_obstacle", &Interpreter::valuePulledLow},
+        {"sensors_motion", &Interpreter::valueSensorsMotion},
+        {"sensors_distance", &Interpreter::valueSensorsDistance},
+        {"sound_note", &Interpreter::valueSoundNote},
+        {"sensors_temperature", &Interpreter::valueDht},
+        {"sensors_humidity", &Interpreter::valueDht},
+        {usercode::kValueBlock, &Interpreter::valueMyCode},
+        {usercode::kGetBlock, &Interpreter::valueMyCode},
+        {"variables_get", &Interpreter::valueVariablesGet},
+        {"functions_parameter", &Interpreter::valueFunctionsParameter},
+    };
+    return kHandlers;
+}
+
 double Interpreter::evaluate(const Block& block) {
+    const auto& handlers = valueHandlers();
+    const auto found = handlers.find(block.type);
+    return found != handlers.end() ? (this->*found->second)(block) : 0;
+}
+
+double Interpreter::valueAdd(const Block& block) {
+    const auto [a, b] = both(block, "NUM1", "NUM2");
+    return a + b;
+}
+
+double Interpreter::valueSubtract(const Block& block) {
+    const auto [a, b] = both(block, "NUM1", "NUM2");
+    return a - b;
+}
+
+double Interpreter::valueMultiply(const Block& block) {
+    const auto [a, b] = both(block, "NUM1", "NUM2");
+    return a * b;
+}
+
+double Interpreter::valueDivide(const Block& block) {
+    const auto [a, b] = both(block, "NUM1", "NUM2");
+    return b == 0 ? 0 : a / b;
+}
+
+double Interpreter::valueLessThan(const Block& block) {
+    const auto [a, b] = both(block, "NUM1", "NUM2");
+    return a < b ? 1 : 0;
+}
+
+double Interpreter::valueGreaterThan(const Block& block) {
+    const auto [a, b] = both(block, "NUM1", "NUM2");
+    return a > b ? 1 : 0;
+}
+
+double Interpreter::valueEquals(const Block& block) {
+    const auto [a, b] = both(block, "NUM1", "NUM2");
+    return a == b ? 1 : 0;
+}
+
+double Interpreter::valueAnd(const Block& block) {
+    return condition(block, "OPERAND1") && condition(block, "OPERAND2") ? 1 : 0;
+}
+
+double Interpreter::valueOr(const Block& block) {
+    return condition(block, "OPERAND1") || condition(block, "OPERAND2") ? 1 : 0;
+}
+
+double Interpreter::valueNot(const Block& block) {
+    return condition(block, "OPERAND") ? 0 : 1;
+}
+
+double Interpreter::valueRandom(const Block& block) {
+    const auto [a, b] = both(block, "FROM", "TO");
+    const long low = toLong(std::trunc(std::min(a, b))); // truncated, as (long) in the sketch
+    const long high = toLong(std::trunc(std::max(a, b)));
+    // mt19937 and the modulo give the same numbers on every compiler (uniform_int_distribution
+    // does not), so a seeded run is the same on every OS (golden tests, #199).
+    const auto span = static_cast<unsigned long long>(static_cast<long long>(high) - low) + 1ULL;
+    return static_cast<double>(static_cast<long long>(low) + static_cast<long long>(random_() % span));
+}
+
+double Interpreter::valueMap(const Block& block) {
+    const double value = number(block, "VALUE");
+    const double fromLow = number(block, "FROM_LOW");
+    const double fromHigh = number(block, "FROM_HIGH");
+    const double toLow = number(block, "TO_LOW");
+    const double toHigh = number(block, "TO_HIGH");
+    return fromHigh == fromLow ? toLow : toLow + (value - fromLow) * (toHigh - toLow) / (fromHigh - fromLow);
+}
+
+double Interpreter::valuePinsDigitalRead(const Block& block) {
+    const int number = pin(block, "PIN", PinMode::Input);
+    if (number < 0) {
+        return 0;
+    }
+    const bool high = pins_.digitalRead(number);
+    record(number, high ? 1 : 0);
+    return high == (field(block, "STATE") != "LOW") ? 1 : 0;
+}
+
+double Interpreter::valuePinsAnalogRead(const Block& block) {
+    const int number = pin(block, "PIN", PinMode::Input);
+    if (number < 0) {
+        return 0;
+    }
+    const int value = pins_.analogRead(number);
+    record(number, value);
+    return value;
+}
+
+double Interpreter::valuePhoneReceived(const Block& block) {
+    pollPhone();
+    if (phoneLine_.empty() || simpleText(phoneLine_) != simpleText(text(block, "MESSAGE"))) {
+        return 0;
+    }
+    phoneLine_.clear(); // true only once for each message
+    return 1;
+}
+
+double Interpreter::valuePhoneNumber(const Block& /*block*/) {
+    pollPhone();
+    return phoneNumber_;
+}
+
+double Interpreter::valueSensorsButtonPressed(const Block& block) {
+    const int number = pin(block, "PIN", PinMode::InputPullup);
+    if (number < 0) {
+        return 0;
+    }
+    const bool pressed = !pins_.digitalRead(number); // wired to GND: LOW when pressed
+    record(number, pressed ? 1 : 0);
+    return pressed ? 1 : 0;
+}
+
+double Interpreter::valuePercentSensor(const Block& block) {
+    const int number = pin(block, "PIN", PinMode::Input);
+    if (number < 0) {
+        return 0;
+    }
+    const double percent = pins_.analogRead(number) * 100.0 / 1023.0;
+    record(number, percent);
+    return percent;
+}
+
+double Interpreter::valueJoystick(const Block& block) {
     const std::string& type = block.type;
-    const auto both = [&](const char* a, const char* b) { return std::pair{number(block, a), number(block, b)}; };
-    if (type == "operators_add") {
-        const auto [a, b] = both("NUM1", "NUM2");
-        return a + b;
+    const std::string direction = field(block, "DIRECTION");
+    const bool horizontal = type == "sensors_joystick" ? field(block, "AXIS") != "Y"
+                                                       : direction == "LEFT" || direction == "RIGHT";
+    const int number = pin(block, horizontal ? "X_PIN" : "Y_PIN", PinMode::Input);
+    if (number < 0) {
+        return 0;
     }
-    if (type == "operators_subtract") {
-        const auto [a, b] = both("NUM1", "NUM2");
-        return a - b;
+    const int value = pins_.analogRead(number);
+    record(number, value * 100.0 / 1023.0);
+    if (type == "sensors_joystick") {
+        return value * 100.0 / 1023.0;
     }
-    if (type == "operators_multiply") {
-        const auto [a, b] = both("NUM1", "NUM2");
-        return a * b;
+    return (direction == "LEFT" || direction == "UP" ? value < 256 : value > 767) ? 1 : 0;
+}
+
+double Interpreter::valuePulledLow(const Block& block) {
+    const std::string& type = block.type;
+    // Both pull their pin LOW: the joystick button to GND, the sensor when something is in front.
+    const int number = pin(block, type == "sensors_obstacle" ? "PIN" : "SW_PIN", PinMode::InputPullup);
+    if (number < 0) {
+        return 0;
     }
-    if (type == "operators_divide") {
-        const auto [a, b] = both("NUM1", "NUM2");
-        return b == 0 ? 0 : a / b;
+    const bool low = !pins_.digitalRead(number);
+    record(number, low ? 1 : 0);
+    return low ? 1 : 0;
+}
+
+double Interpreter::valueSensorsMotion(const Block& block) {
+    const int number = pin(block, "PIN", PinMode::Input);
+    if (number < 0) {
+        return 0;
     }
-    if (type == "operators_lt") {
-        const auto [a, b] = both("NUM1", "NUM2");
-        return a < b ? 1 : 0;
+    const bool high = pins_.digitalRead(number);
+    record(number, high ? 1 : 0);
+    return high ? 1 : 0;
+}
+
+double Interpreter::valueSensorsDistance(const Block& block) {
+    const int trig = pinNumber(block, "TRIG_PIN");
+    const int echo = pinNumber(block, "ECHO_PIN");
+    if (trig < 0 || echo < 0) {
+        return 400;
     }
-    if (type == "operators_gt") {
-        const auto [a, b] = both("NUM1", "NUM2");
-        return a > b ? 1 : 0;
+    modes_[trig] = PinMode::Output; // the firmware sets both pins itself
+    modes_[echo] = PinMode::Input;
+    const double centimetres = pins_.distance(trig, echo);
+    record(echo, centimetres);
+    return centimetres;
+}
+
+double Interpreter::valueSoundNote(const Block& block) {
+    return parseNumber(field(block, "NOTE")).value_or(0);
+}
+
+double Interpreter::valueDht(const Block& block) {
+    const std::string& type = block.type;
+    const int number = pinNumber(block, "PIN");
+    if (number < 0) {
+        return 0;
     }
-    if (type == "operators_equals") {
-        const auto [a, b] = both("NUM1", "NUM2");
-        return a == b ? 1 : 0;
+    modes_.erase(number); // the firmware sets the pin of the sensor
+    if (const auto measured = pins_.dht(number, field(block, "MODEL") == "DHT22" ? 22 : 11)) {
+        dht_[number] = *measured; // a sensor that does not answer keeps its last values
     }
-    if (type == "operators_and") {
-        return condition(block, "OPERAND1") && condition(block, "OPERAND2") ? 1 : 0;
+    const auto& values = dht_[number];
+    const Pin* found = board_.findPin(number);
+    const std::string label = found != nullptr ? found->label : std::to_string(number);
+    readings_[label + " (°C)"] = values.first;
+    readings_[label + " (%)"] = values.second;
+    return type == "sensors_humidity" ? values.second : values.first;
+}
+
+double Interpreter::valueMyCode(const Block& block) {
+    const std::string& type = block.type;
+    // The validator checked that the name is in the code before Live mode started.
+    if (userCode_ == nullptr || userCode_->failed()) {
+        return 0;
     }
-    if (type == "operators_or") {
-        return condition(block, "OPERAND1") || condition(block, "OPERAND2") ? 1 : 0;
+    const std::string name = field(block, std::string(usercode::kNameField));
+    return type == usercode::kGetBlock ? userCode_->get(name) : userCode_->call(name, userArguments(block));
+}
+
+double Interpreter::valueVariablesGet(const Block& block) {
+    const auto found = variables_.find(field(block, "VARIABLE"));
+    return found != variables_.end() ? found->second : 0;
+}
+
+double Interpreter::valueFunctionsParameter(const Block& block) {
+    if (running_ == nullptr) {
+        return 0;
     }
-    if (type == "operators_not") {
-        return condition(block, "OPERAND") ? 0 : 1;
-    }
-    if (type == "operators_random") {
-        const auto [a, b] = both("FROM", "TO");
-        const long low = toLong(std::trunc(std::min(a, b))); // truncated, as (long) in the sketch
-        const long high = toLong(std::trunc(std::max(a, b)));
-        // mt19937 and the modulo give the same numbers on every compiler (uniform_int_distribution
-        // does not), so a seeded run is the same on every OS (golden tests, #199).
-        const auto span = static_cast<unsigned long long>(static_cast<long long>(high) - low) + 1ULL;
-        return static_cast<double>(static_cast<long long>(low) + static_cast<long long>(random_() % span));
-    }
-    if (type == "operators_map") {
-        const double value = number(block, "VALUE");
-        const double fromLow = number(block, "FROM_LOW");
-        const double fromHigh = number(block, "FROM_HIGH");
-        const double toLow = number(block, "TO_LOW");
-        const double toHigh = number(block, "TO_HIGH");
-        return fromHigh == fromLow ? toLow : toLow + (value - fromLow) * (toHigh - toLow) / (fromHigh - fromLow);
-    }
-    if (type == "pins_digital_read") {
-        const int number = pin(block, "PIN", PinMode::Input);
-        if (number < 0) {
-            return 0;
-        }
-        const bool high = pins_.digitalRead(number);
-        record(number, high ? 1 : 0);
-        return high == (field(block, "STATE") != "LOW") ? 1 : 0;
-    }
-    if (type == "pins_analog_read") {
-        const int number = pin(block, "PIN", PinMode::Input);
-        if (number < 0) {
-            return 0;
-        }
-        const int value = pins_.analogRead(number);
-        record(number, value);
-        return value;
-    }
-    if (type == "phone_received") {
-        pollPhone();
-        if (phoneLine_.empty() || simpleText(phoneLine_) != simpleText(text(block, "MESSAGE"))) {
-            return 0;
-        }
-        phoneLine_.clear(); // true only once for each message
-        return 1;
-    }
-    if (type == "phone_number") {
-        pollPhone();
-        return phoneNumber_;
-    }
-    if (type == "sensors_button_pressed") {
-        const int number = pin(block, "PIN", PinMode::InputPullup);
-        if (number < 0) {
-            return 0;
-        }
-        const bool pressed = !pins_.digitalRead(number); // wired to GND: LOW when pressed
-        record(number, pressed ? 1 : 0);
-        return pressed ? 1 : 0;
-    }
-    if (type == "sensors_potentiometer" || type == "sensors_light") {
-        const int number = pin(block, "PIN", PinMode::Input);
-        if (number < 0) {
-            return 0;
-        }
-        const double percent = pins_.analogRead(number) * 100.0 / 1023.0;
-        record(number, percent);
-        return percent;
-    }
-    if (type == "sensors_joystick" || type == "sensors_joystick_direction") {
-        const std::string direction = field(block, "DIRECTION");
-        const bool horizontal = type == "sensors_joystick" ? field(block, "AXIS") != "Y"
-                                                           : direction == "LEFT" || direction == "RIGHT";
-        const int number = pin(block, horizontal ? "X_PIN" : "Y_PIN", PinMode::Input);
-        if (number < 0) {
-            return 0;
-        }
-        const int value = pins_.analogRead(number);
-        record(number, value * 100.0 / 1023.0);
-        if (type == "sensors_joystick") {
-            return value * 100.0 / 1023.0;
-        }
-        return (direction == "LEFT" || direction == "UP" ? value < 256 : value > 767) ? 1 : 0;
-    }
-    if (type == "sensors_joystick_pressed" || type == "sensors_obstacle") {
-        // Both pull their pin LOW: the joystick button to GND, the sensor when something is in front.
-        const int number = pin(block, type == "sensors_obstacle" ? "PIN" : "SW_PIN", PinMode::InputPullup);
-        if (number < 0) {
-            return 0;
-        }
-        const bool low = !pins_.digitalRead(number);
-        record(number, low ? 1 : 0);
-        return low ? 1 : 0;
-    }
-    if (type == "sensors_motion") {
-        const int number = pin(block, "PIN", PinMode::Input);
-        if (number < 0) {
-            return 0;
-        }
-        const bool high = pins_.digitalRead(number);
-        record(number, high ? 1 : 0);
-        return high ? 1 : 0;
-    }
-    if (type == "sensors_distance") {
-        const int trig = pinNumber(block, "TRIG_PIN");
-        const int echo = pinNumber(block, "ECHO_PIN");
-        if (trig < 0 || echo < 0) {
-            return 400;
-        }
-        modes_[trig] = PinMode::Output; // the firmware sets both pins itself
-        modes_[echo] = PinMode::Input;
-        const double centimetres = pins_.distance(trig, echo);
-        record(echo, centimetres);
-        return centimetres;
-    }
-    if (type == "sound_note") {
-        return parseNumber(field(block, "NOTE")).value_or(0);
-    }
-    if (type == "sensors_temperature" || type == "sensors_humidity") {
-        const int number = pinNumber(block, "PIN");
-        if (number < 0) {
-            return 0;
-        }
-        modes_.erase(number); // the firmware sets the pin of the sensor
-        if (const auto measured = pins_.dht(number, field(block, "MODEL") == "DHT22" ? 22 : 11)) {
-            dht_[number] = *measured; // a sensor that does not answer keeps its last values
-        }
-        const auto& values = dht_[number];
-        const Pin* found = board_.findPin(number);
-        const std::string label = found != nullptr ? found->label : std::to_string(number);
-        readings_[label + " (°C)"] = values.first;
-        readings_[label + " (%)"] = values.second;
-        return type == "sensors_humidity" ? values.second : values.first;
-    }
-    if (type == usercode::kValueBlock || type == usercode::kGetBlock) {
-        // The validator checked that the name is in the code before Live mode started.
-        if (userCode_ == nullptr || userCode_->failed()) {
-            return 0;
-        }
-        const std::string name = field(block, std::string(usercode::kNameField));
-        return type == usercode::kGetBlock ? userCode_->get(name) : userCode_->call(name, userArguments(block));
-    }
-    if (type == "variables_get") {
-        const auto found = variables_.find(field(block, "VARIABLE"));
-        return found != variables_.end() ? found->second : 0;
-    }
-    if (type == "functions_parameter" && running_ != nullptr) {
-        // The innermost function being run; outside a function (refused by the validator): 0.
-        for (auto frame = running_->frames.rbegin(); frame != running_->frames.rend(); ++frame) {
-            if (frame->slot == kFunctionSlot) {
-                const auto found = frame->arguments.find(field(block, "NAME"));
-                return found != frame->arguments.end() ? found->second : 0;
-            }
+    // The innermost function being run; outside a function (refused by the validator): 0.
+    for (auto frame = running_->frames.rbegin(); frame != running_->frames.rend(); ++frame) {
+        if (frame->slot == kFunctionSlot) {
+            const auto found = frame->arguments.find(field(block, "NAME"));
+            return found != frame->arguments.end() ? found->second : 0;
         }
     }
     return 0;
+}
+
+HandledBlocks Interpreter::handledBlocks() {
+    HandledBlocks handled;
+    for (const auto& [type, handler] : statementHandlers()) {
+        handled.statements.emplace(type);
+    }
+    for (const auto& [type, handler] : valueHandlers()) {
+        handled.values.emplace(type);
+    }
+    return handled;
 }
 
 void Interpreter::run(Thread& thread, Clock now, int limit) {
@@ -1290,261 +1379,409 @@ void Interpreter::run(Thread& thread, Clock now, int limit) {
             return; // step by step: shown, run at the next click
         }
         ++frame.index; // before pushing frames: `frame` may move
-        const std::string& type = block.type;
-        const auto enter = [&](const char* name, long turns, bool loop) {
-            const auto stack = block.statements.find(name);
-            static const Stack kEmpty;
-            const Stack* inner = stack != block.statements.end() ? &stack->second : &kEmpty;
-            if (inner->empty() && !loop) {
-                return;
-            }
-            thread.frames.push_back({inner, 0, loop ? block.id : std::string(), block.id, name, turns, {}});
-        };
-
-        if (type == "pins_builtin_led") {
-            if (board_.builtinLed >= 0) {
-                if (auto it = modes_.find(board_.builtinLed); it == modes_.end() || it->second != PinMode::Output) {
-                    pins_.setMode(board_.builtinLed, PinMode::Output);
-                    modes_[board_.builtinLed] = PinMode::Output;
-                }
-                const bool lit = field(block, "STATE") != "OFF";
-                pins_.digitalWrite(board_.builtinLed, board_.builtinLedActiveLow ? !lit : lit);
-            }
-        } else if (type == "pins_digital_write") {
-            if (const int number = pin(block, "PIN", PinMode::Output); number >= 0) {
-                pins_.digitalWrite(number, field(block, "STATE") != "LOW");
-            }
-        } else if (type == "pins_set_mode") {
-            if (const Pin* target = board_.findPin(field(block, "PIN")); target != nullptr) {
-                const PinMode mode = field(block, "MODE") == "INPUT" ? PinMode::Input : PinMode::InputPullup;
-                pins_.setMode(target->number, mode); // always: the block may remove the pull-up
-                modes_[target->number] = mode;
-            }
-        } else if (type == "serial_print") {
-            const auto input = block.inputs.find("VALUE");
-            if (input != block.inputs.end() && input->second.block) {
-                output_.push_back(formatValue(evaluate(*input->second.block)));
-            } else {
-                output_.push_back(input != block.inputs.end() ? input->second.value : field(block, "VALUE"));
-            }
-        } else if (type == "phone_send") {
-            pins_.phoneSend(text(block, "VALUE"));
-        } else if (type == "phone_module") {
-            const int rx = pinNumber(block, "RX_PIN");
-            const int tx = pinNumber(block, "TX_PIN");
-            if (rx >= 0 && tx >= 0) {
-                pins_.phoneModule(rx, tx);
-            }
-        } else if (type == "pins_analog_write") {
-            const double value = number(block, "VALUE");
-            if (const int number = pin(block, "PIN", PinMode::Output); number >= 0) {
-                pins_.analogWrite(number, toInt(value, 0, 255));
-            }
-        } else if (type == "control_wait") {
-            const double seconds = number(block, "SECONDS");
-            thread.wakeAt = now + milliseconds(static_cast<long long>(std::max(0.0, seconds) * 1000));
-            return;
-        } else if (type == "lights_rgb_color" || type == "lights_rgb_mix") {
-            std::array<int, 3> levels = codegen::colourLevels(field(block, "COLOR"));
-            if (type == "lights_rgb_mix") {
-                const char* const names[] = {"RED", "GREEN", "BLUE"};
-                for (std::size_t i = 0; i < levels.size(); ++i) {
-                    levels[i] = toInt(number(block, names[i]), 0, 255);
-                }
-            }
-            const char* const pins[] = {"RED_PIN", "GREEN_PIN", "BLUE_PIN"};
-            for (std::size_t i = 0; i < levels.size(); ++i) {
-                if (const int number = pin(block, pins[i], PinMode::Output); number >= 0) {
-                    pins_.analogWrite(number, levels[i]);
-                }
-            }
-        } else if (type == "sound_play_tone" || type == "sound_start_tone") {
-            const double frequency = number(block, "FREQUENCY");
-            const double seconds = type == "sound_play_tone" ? std::max(0.0, number(block, "SECONDS")) : 0;
-            if (const int number = pinNumber(block, "PIN"); number >= 0) {
-                modes_.erase(number); // tone() sets the pin, the firmware lets it go when the sound ends
-                const int hertz = frequency < 31 ? 0 : toInt(frequency, 0, 65535);
-                const int duration = toInt(seconds * 1000, 0, 3600000);
-                if (type == "sound_play_tone" && duration == 0) {
-                    pins_.tone(number, 0, 0);
-                } else {
-                    pins_.tone(number, hertz, duration); // the board stops the sound itself
-                }
-            }
-            if (type == "sound_play_tone") {
-                thread.wakeAt = now + milliseconds(static_cast<long long>(seconds * 1000));
-                return;
-            }
-        } else if (type == "sound_stop") {
-            if (const int number = pinNumber(block, "PIN"); number >= 0) {
-                pins_.tone(number, 0, 0);
-            }
-        } else if (type == "display_lcd_print") {
-            pins_.lcdLine(field(block, "LINE") == "2" ? 2 : 1, text(block, "TEXT"));
-        } else if (type == "display_lcd_clear") {
-            pins_.lcdLine(0, {});
-        } else if (type == "display_lcd16_print" || type == "display_lcd16_clear") {
-            std::array<int, 6> wiring{};
-            bool wired = true;
-            const char* const names[] = {"RS_PIN", "E_PIN", "D4_PIN", "D5_PIN", "D6_PIN", "D7_PIN"};
-            for (std::size_t i = 0; i < wiring.size(); ++i) {
-                wiring[i] = pinNumber(block, names[i]);
-                wired = wired && wiring[i] >= 0;
-                modes_.erase(wiring[i]); // the screen owns its pins
-            }
-            if (wired) {
-                const bool clear = type == "display_lcd16_clear";
-                pins_.lcd16Line(wiring, clear ? 0 : (field(block, "LINE") == "2" ? 2 : 1),
-                                clear ? std::string() : text(block, "TEXT"));
-            }
-        } else if (type == "display_oled_print") {
-            const int line = toInt(parseNumber(field(block, "LINE")).value_or(1));
-            pins_.oledLine(std::clamp(line, 1, 8), text(block, "TEXT"));
-        } else if (type == "display_oled_clear") {
-            pins_.oledLine(0, {});
-        } else if (type == "lights_neopixel_fill" || type == "lights_neopixel_set") {
-            const auto count = toInt(number(block, "COUNT"), 1, 100);
-            const int index = type == "lights_neopixel_set" ? toInt(number(block, "INDEX")) : 0;
-            if (const int number = pinNumber(block, "PIN"); number >= 0) {
-                modes_.erase(number);
-                int& length = stripLengths_[number];
-                length = std::max(length, count); // as in the sketch: the longest strip of this pin
-                const auto rgb = codegen::colourLevels(field(block, "COLOR"));
-                if (index == 0 || (index >= 1 && index <= length)) {
-                    pins_.pixels(number, length, index, rgb[0], rgb[1], rgb[2]);
-                }
-            }
-        } else if (type == "lights_matrix_show" || type == "lights_matrix_dot") {
-            const int din = pin(block, "DIN_PIN", PinMode::Output);
-            const int clk = pin(block, "CLK_PIN", PinMode::Output);
-            const int cs = pin(block, "CS_PIN", PinMode::Output);
-            if (din >= 0 && clk >= 0 && cs >= 0) {
-                auto& rows = matrices_[std::to_string(din) + " " + std::to_string(clk) + " " + std::to_string(cs)];
-                if (type == "lights_matrix_show") {
-                    rows = codegen::matrixImage(field(block, "IMAGE"));
-                    for (int row = 0; row < 8; ++row) {
-                        pins_.matrixRow(din, clk, cs, row + 1, rows[row]);
-                    }
-                } else {
-                    const int column = toInt(number(block, "X"));
-                    const int row = toInt(number(block, "Y"));
-                    if (column >= 1 && column <= 8 && row >= 1 && row <= 8) {
-                        const unsigned int bit = 0x80U >> static_cast<unsigned int>(column - 1);
-                        const auto current = static_cast<unsigned int>(rows[row - 1]);
-                        rows[row - 1] = static_cast<int>(field(block, "STATE") == "OFF" ? (current & ~bit & 0xFFU) : (current | bit));
-                        pins_.matrixRow(din, clk, cs, row, rows[row - 1]);
-                    }
-                }
-            }
-        } else if (type == "motors_servo_write") {
-            const double angle = number(block, "ANGLE");
-            if (const int number = pinNumber(block, "PIN"); number >= 0) {
-                modes_.erase(number); // the servo owns the pin now
-                pins_.servoWrite(number, toInt(angle, 0, 180));
-            }
-        } else if (type == "motors_dc_run" || type == "motors_dc_stop") {
-            const bool run = type == "motors_dc_run";
-            const double speed = run ? std::clamp(number(block, "SPEED"), 0.0, 100.0) : 0;
-            const bool backward = field(block, "DIRECTION") == "BACKWARD";
-            const int en = pin(block, "EN_PIN", PinMode::Output);
-            const int in1 = pin(block, "IN1_PIN", PinMode::Output);
-            const int in2 = pin(block, "IN2_PIN", PinMode::Output);
-            if (en >= 0 && in1 >= 0 && in2 >= 0) {
-                pins_.digitalWrite(in1, run && !backward);
-                pins_.digitalWrite(in2, run && backward);
-                pins_.analogWrite(en, toInt(speed * 2.55, 0, 255));
-            }
-        } else if (type == "display_digits_show" || type == "display_digits_clear") {
-            const int clk = pinNumber(block, "CLK_PIN");
-            const int dio = pinNumber(block, "DIO_PIN");
-            if (clk >= 0 && dio >= 0) {
-                modes_.erase(clk); // the display owns its pins
-                modes_.erase(dio);
-                pins_.digits(clk, dio,
-                             type == "display_digits_clear" ? std::nullopt
-                                                            : std::optional<long>(toLong(number(block, "VALUE"))));
-            }
-        } else if (type == "motors_stepper_turn") {
-            std::array<int, 4> coils{};
-            bool wired = true;
-            const char* names[] = {"IN1_PIN", "IN2_PIN", "IN3_PIN", "IN4_PIN"};
-            for (std::size_t i = 0; i < coils.size(); ++i) {
-                coils[i] = pinNumber(block, names[i]);
-                wired = wired && coils[i] >= 0;
-                if (coils[i] >= 0) {
-                    modes_[coils[i]] = PinMode::Output; // the firmware sets the coils itself
-                }
-            }
-            if (wired) {
-                const double degrees = number(block, "DEGREES");
-                const long steps = toLong(degrees * static_cast<double>(kStepsPerTurn) / 360.0);
-                const int rpm = toInt(std::round(number(block, "RPM"))); // round, as the sketch does
-                pins_.stepper(coils, steps, rpm);
-                // The sketch goes on once the motor has turned: so does the script (the time of
-                // this step was taken before the board's answer, a wait after would be cut short).
-                thread.wakeAt = now + stepperMoveTime(steps, rpm);
-                return;
-            }
-        } else if (type == "control_wait_until") {
-            if (!condition(block, "CONDITION")) {
-                --thread.frames.back().index; // check again at the next step
-                return;
-            }
-        } else if (type == "control_repeat") {
-            const long turns = toLong(std::trunc(number(block, "TIMES")));
-            if (turns > 0) {
-                enter("SUBSTACK", turns, true);
-            }
-        } else if (type == "control_forever") {
-            enter("SUBSTACK", -1, true);
-        } else if (type == "control_if") {
-            if (condition(block, "CONDITION")) {
-                enter("SUBSTACK", 0, false);
-            }
-        } else if (type == "control_if_else") {
-            enter(condition(block, "CONDITION") ? "SUBSTACK" : "SUBSTACK2", 0, false);
-        } else if (type == "functions_call") {
-            const std::string id = field(block, "FUNCTION");
-            for (const project::Script& script : project_.scripts) {
-                if (!script.blocks.empty() && script.blocks.front().type == kDefine &&
-                    field(script.blocks.front(), "FUNCTION") == id) {
-                    // Like the mouth of an if: the blocks of the function, then back after the call.
-                    // The validator refuses recursion; the limit only protects from a mistake.
-                    if (thread.frames.size() < kMaxFrames) {
-                        // The numbers of its inputs, worked out before entering it (ARG1 -> 1st input...).
-                        std::map<std::string, double> arguments;
-                        for (const project::Function& function : project_.functions) {
-                            if (function.id != id) {
-                                continue;
-                            }
-                            for (std::size_t i = 0; i < function.parameters.size() && i < project::kMaxFunctionParameters; ++i) {
-                                arguments.emplace(function.parameters[i], number(block, "ARG" + std::to_string(i + 1)));
-                            }
-                        }
-                        thread.frames.push_back(
-                            {&script.blocks, 1, {}, script.blocks.front().id, kFunctionSlot, 0, std::move(arguments)});
-                    }
-                    break;
-                }
-            }
-        } else if (type == usercode::kCallBlock || type == usercode::kSetBlock) {
-            if (userCode_ != nullptr && !userCode_->failed()) {
-                const std::string name = field(block, std::string(usercode::kNameField));
-                if (type == usercode::kSetBlock) {
-                    userCode_->set(name, number(block, "VALUE"));
-                } else {
-                    (void)userCode_->call(name, userArguments(block));
-                }
-            }
-        } else if (type == "variables_set" || type == "variables_change") {
-            const std::string id = field(block, "VARIABLE");
-            if (auto found = variables_.find(id); found != variables_.end()) {
-                const double value = number(block, "VALUE");
-                found->second = type == "variables_set" ? value : found->second + value;
+        const auto& handlers = statementHandlers();
+        if (const auto found = handlers.find(block.type); found != handlers.end()) {
+            if (!(this->*found->second)(thread, block, now)) {
+                return; // the script waits
             }
         }
     }
 }
+
+void Interpreter::enter(Thread& thread, const Block& block, const char* name, long turns, bool loop) {
+    const auto stack = block.statements.find(name);
+    static const Stack kEmpty;
+    const Stack* inner = stack != block.statements.end() ? &stack->second : &kEmpty;
+    if (inner->empty() && !loop) {
+        return;
+    }
+    thread.frames.push_back({inner, 0, loop ? block.id : std::string(), block.id, name, turns, {}});
+}
+
+const std::map<std::string_view, Interpreter::StatementHandler, std::less<>>& Interpreter::statementHandlers() {
+    static const std::map<std::string_view, StatementHandler, std::less<>> kHandlers = {
+        {"pins_builtin_led", &Interpreter::runPinsBuiltinLed},
+        {"pins_digital_write", &Interpreter::runPinsDigitalWrite},
+        {"pins_set_mode", &Interpreter::runPinsSetMode},
+        {"serial_print", &Interpreter::runSerialPrint},
+        {"phone_send", &Interpreter::runPhoneSend},
+        {"phone_module", &Interpreter::runPhoneModule},
+        {"pins_analog_write", &Interpreter::runPinsAnalogWrite},
+        {"control_wait", &Interpreter::runControlWait},
+        {"lights_rgb_color", &Interpreter::runRgbLed},
+        {"lights_rgb_mix", &Interpreter::runRgbLed},
+        {"sound_play_tone", &Interpreter::runTone},
+        {"sound_start_tone", &Interpreter::runTone},
+        {"sound_stop", &Interpreter::runSoundStop},
+        {"display_lcd_print", &Interpreter::runDisplayLcdPrint},
+        {"display_lcd_clear", &Interpreter::runDisplayLcdClear},
+        {"display_lcd16_print", &Interpreter::runLcd16},
+        {"display_lcd16_clear", &Interpreter::runLcd16},
+        {"display_oled_print", &Interpreter::runDisplayOledPrint},
+        {"display_oled_clear", &Interpreter::runDisplayOledClear},
+        {"lights_neopixel_fill", &Interpreter::runNeopixel},
+        {"lights_neopixel_set", &Interpreter::runNeopixel},
+        {"lights_matrix_show", &Interpreter::runMatrix},
+        {"lights_matrix_dot", &Interpreter::runMatrix},
+        {"motors_servo_write", &Interpreter::runMotorsServoWrite},
+        {"motors_dc_run", &Interpreter::runDcMotor},
+        {"motors_dc_stop", &Interpreter::runDcMotor},
+        {"display_digits_show", &Interpreter::runDigits},
+        {"display_digits_clear", &Interpreter::runDigits},
+        {"motors_stepper_turn", &Interpreter::runMotorsStepperTurn},
+        {"control_wait_until", &Interpreter::runControlWaitUntil},
+        {"control_repeat", &Interpreter::runControlRepeat},
+        {"control_forever", &Interpreter::runControlForever},
+        {"control_if", &Interpreter::runControlIf},
+        {"control_if_else", &Interpreter::runControlIfElse},
+        {"functions_call", &Interpreter::runFunctionsCall},
+        {usercode::kCallBlock, &Interpreter::runMyCode},
+        {usercode::kSetBlock, &Interpreter::runMyCode},
+        {"variables_set", &Interpreter::runVariable},
+        {"variables_change", &Interpreter::runVariable},
+    };
+    return kHandlers;
+}
+
+bool Interpreter::runPinsBuiltinLed(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    if (board_.builtinLed >= 0) {
+        if (auto it = modes_.find(board_.builtinLed); it == modes_.end() || it->second != PinMode::Output) {
+            pins_.setMode(board_.builtinLed, PinMode::Output);
+            modes_[board_.builtinLed] = PinMode::Output;
+        }
+        const bool lit = field(block, "STATE") != "OFF";
+        pins_.digitalWrite(board_.builtinLed, board_.builtinLedActiveLow ? !lit : lit);
+    }
+    return true;
+}
+
+bool Interpreter::runPinsDigitalWrite(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    if (const int number = pin(block, "PIN", PinMode::Output); number >= 0) {
+        pins_.digitalWrite(number, field(block, "STATE") != "LOW");
+    }
+    return true;
+}
+
+bool Interpreter::runPinsSetMode(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    if (const Pin* target = board_.findPin(field(block, "PIN")); target != nullptr) {
+        const PinMode mode = field(block, "MODE") == "INPUT" ? PinMode::Input : PinMode::InputPullup;
+        pins_.setMode(target->number, mode); // always: the block may remove the pull-up
+        modes_[target->number] = mode;
+    }
+    return true;
+}
+
+bool Interpreter::runSerialPrint(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const auto input = block.inputs.find("VALUE");
+    if (input != block.inputs.end() && input->second.block) {
+        output_.push_back(formatValue(evaluate(*input->second.block)));
+    } else {
+        output_.push_back(input != block.inputs.end() ? input->second.value : field(block, "VALUE"));
+    }
+    return true;
+}
+
+bool Interpreter::runPhoneSend(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    pins_.phoneSend(text(block, "VALUE"));
+    return true;
+}
+
+bool Interpreter::runPhoneModule(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const int rx = pinNumber(block, "RX_PIN");
+    const int tx = pinNumber(block, "TX_PIN");
+    if (rx >= 0 && tx >= 0) {
+        pins_.phoneModule(rx, tx);
+    }
+    return true;
+}
+
+bool Interpreter::runPinsAnalogWrite(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const double value = number(block, "VALUE");
+    if (const int number = pin(block, "PIN", PinMode::Output); number >= 0) {
+        pins_.analogWrite(number, toInt(value, 0, 255));
+    }
+    return true;
+}
+
+bool Interpreter::runControlWait(Thread& thread, const Block& block, Clock now) {
+    const double seconds = number(block, "SECONDS");
+    thread.wakeAt = now + milliseconds(static_cast<long long>(std::max(0.0, seconds) * 1000));
+    return false;
+}
+
+bool Interpreter::runRgbLed(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const std::string& type = block.type;
+    std::array<int, 3> levels = codegen::colourLevels(field(block, "COLOR"));
+    if (type == "lights_rgb_mix") {
+        const char* const names[] = {"RED", "GREEN", "BLUE"};
+        for (std::size_t i = 0; i < levels.size(); ++i) {
+            levels[i] = toInt(number(block, names[i]), 0, 255);
+        }
+    }
+    const char* const pins[] = {"RED_PIN", "GREEN_PIN", "BLUE_PIN"};
+    for (std::size_t i = 0; i < levels.size(); ++i) {
+        if (const int number = pin(block, pins[i], PinMode::Output); number >= 0) {
+            pins_.analogWrite(number, levels[i]);
+        }
+    }
+    return true;
+}
+
+bool Interpreter::runTone(Thread& thread, const Block& block, Clock now) {
+    const std::string& type = block.type;
+    const double frequency = number(block, "FREQUENCY");
+    const double seconds = type == "sound_play_tone" ? std::max(0.0, number(block, "SECONDS")) : 0;
+    if (const int number = pinNumber(block, "PIN"); number >= 0) {
+        modes_.erase(number); // tone() sets the pin, the firmware lets it go when the sound ends
+        const int hertz = frequency < 31 ? 0 : toInt(frequency, 0, 65535);
+        const int duration = toInt(seconds * 1000, 0, 3600000);
+        if (type == "sound_play_tone" && duration == 0) {
+            pins_.tone(number, 0, 0);
+        } else {
+            pins_.tone(number, hertz, duration); // the board stops the sound itself
+        }
+    }
+    if (type == "sound_play_tone") {
+        thread.wakeAt = now + milliseconds(static_cast<long long>(seconds * 1000));
+        return false;
+    }
+    return true;
+}
+
+bool Interpreter::runSoundStop(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    if (const int number = pinNumber(block, "PIN"); number >= 0) {
+        pins_.tone(number, 0, 0);
+    }
+    return true;
+}
+
+bool Interpreter::runDisplayLcdPrint(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    pins_.lcdLine(field(block, "LINE") == "2" ? 2 : 1, text(block, "TEXT"));
+    return true;
+}
+
+bool Interpreter::runDisplayLcdClear(Thread& /*thread*/, const Block& /*block*/, Clock /*now*/) {
+    pins_.lcdLine(0, {});
+    return true;
+}
+
+bool Interpreter::runLcd16(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const std::string& type = block.type;
+    std::array<int, 6> wiring{};
+    bool wired = true;
+    const char* const names[] = {"RS_PIN", "E_PIN", "D4_PIN", "D5_PIN", "D6_PIN", "D7_PIN"};
+    for (std::size_t i = 0; i < wiring.size(); ++i) {
+        wiring[i] = pinNumber(block, names[i]);
+        wired = wired && wiring[i] >= 0;
+        modes_.erase(wiring[i]); // the screen owns its pins
+    }
+    if (wired) {
+        const bool clear = type == "display_lcd16_clear";
+        pins_.lcd16Line(wiring, clear ? 0 : (field(block, "LINE") == "2" ? 2 : 1),
+                        clear ? std::string() : text(block, "TEXT"));
+    }
+    return true;
+}
+
+bool Interpreter::runDisplayOledPrint(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const int line = toInt(parseNumber(field(block, "LINE")).value_or(1));
+    pins_.oledLine(std::clamp(line, 1, 8), text(block, "TEXT"));
+    return true;
+}
+
+bool Interpreter::runDisplayOledClear(Thread& /*thread*/, const Block& /*block*/, Clock /*now*/) {
+    pins_.oledLine(0, {});
+    return true;
+}
+
+bool Interpreter::runNeopixel(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const std::string& type = block.type;
+    const auto count = toInt(number(block, "COUNT"), 1, 100);
+    const int index = type == "lights_neopixel_set" ? toInt(number(block, "INDEX")) : 0;
+    if (const int number = pinNumber(block, "PIN"); number >= 0) {
+        modes_.erase(number);
+        int& length = stripLengths_[number];
+        length = std::max(length, count); // as in the sketch: the longest strip of this pin
+        const auto rgb = codegen::colourLevels(field(block, "COLOR"));
+        if (index == 0 || (index >= 1 && index <= length)) {
+            pins_.pixels(number, length, index, rgb[0], rgb[1], rgb[2]);
+        }
+    }
+    return true;
+}
+
+bool Interpreter::runMatrix(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const std::string& type = block.type;
+    const int din = pin(block, "DIN_PIN", PinMode::Output);
+    const int clk = pin(block, "CLK_PIN", PinMode::Output);
+    const int cs = pin(block, "CS_PIN", PinMode::Output);
+    if (din >= 0 && clk >= 0 && cs >= 0) {
+        auto& rows = matrices_[std::to_string(din) + " " + std::to_string(clk) + " " + std::to_string(cs)];
+        if (type == "lights_matrix_show") {
+            rows = codegen::matrixImage(field(block, "IMAGE"));
+            for (int row = 0; row < 8; ++row) {
+                pins_.matrixRow(din, clk, cs, row + 1, rows[row]);
+            }
+        } else {
+            const int column = toInt(number(block, "X"));
+            const int row = toInt(number(block, "Y"));
+            if (column >= 1 && column <= 8 && row >= 1 && row <= 8) {
+                const unsigned int bit = 0x80U >> static_cast<unsigned int>(column - 1);
+                const auto current = static_cast<unsigned int>(rows[row - 1]);
+                rows[row - 1] = static_cast<int>(field(block, "STATE") == "OFF" ? (current & ~bit & 0xFFU) : (current | bit));
+                pins_.matrixRow(din, clk, cs, row, rows[row - 1]);
+            }
+        }
+    }
+    return true;
+}
+
+bool Interpreter::runMotorsServoWrite(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const double angle = number(block, "ANGLE");
+    if (const int number = pinNumber(block, "PIN"); number >= 0) {
+        modes_.erase(number); // the servo owns the pin now
+        pins_.servoWrite(number, toInt(angle, 0, 180));
+    }
+    return true;
+}
+
+bool Interpreter::runDcMotor(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const std::string& type = block.type;
+    const bool run = type == "motors_dc_run";
+    const double speed = run ? std::clamp(number(block, "SPEED"), 0.0, 100.0) : 0;
+    const bool backward = field(block, "DIRECTION") == "BACKWARD";
+    const int en = pin(block, "EN_PIN", PinMode::Output);
+    const int in1 = pin(block, "IN1_PIN", PinMode::Output);
+    const int in2 = pin(block, "IN2_PIN", PinMode::Output);
+    if (en >= 0 && in1 >= 0 && in2 >= 0) {
+        pins_.digitalWrite(in1, run && !backward);
+        pins_.digitalWrite(in2, run && backward);
+        pins_.analogWrite(en, toInt(speed * 2.55, 0, 255));
+    }
+    return true;
+}
+
+bool Interpreter::runDigits(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const std::string& type = block.type;
+    const int clk = pinNumber(block, "CLK_PIN");
+    const int dio = pinNumber(block, "DIO_PIN");
+    if (clk >= 0 && dio >= 0) {
+        modes_.erase(clk); // the display owns its pins
+        modes_.erase(dio);
+        pins_.digits(clk, dio,
+                     type == "display_digits_clear" ? std::nullopt
+                                                    : std::optional<long>(toLong(number(block, "VALUE"))));
+    }
+    return true;
+}
+
+bool Interpreter::runMotorsStepperTurn(Thread& thread, const Block& block, Clock now) {
+    std::array<int, 4> coils{};
+    bool wired = true;
+    const char* names[] = {"IN1_PIN", "IN2_PIN", "IN3_PIN", "IN4_PIN"};
+    for (std::size_t i = 0; i < coils.size(); ++i) {
+        coils[i] = pinNumber(block, names[i]);
+        wired = wired && coils[i] >= 0;
+        if (coils[i] >= 0) {
+            modes_[coils[i]] = PinMode::Output; // the firmware sets the coils itself
+        }
+    }
+    if (wired) {
+        const double degrees = number(block, "DEGREES");
+        const long steps = toLong(degrees * static_cast<double>(kStepsPerTurn) / 360.0);
+        const int rpm = toInt(std::round(number(block, "RPM"))); // round, as the sketch does
+        pins_.stepper(coils, steps, rpm);
+        // The sketch goes on once the motor has turned: so does the script (the time of
+        // this step was taken before the board's answer, a wait after would be cut short).
+        thread.wakeAt = now + stepperMoveTime(steps, rpm);
+        return false;
+    }
+    return true;
+}
+
+bool Interpreter::runControlWaitUntil(Thread& thread, const Block& block, Clock /*now*/) {
+    if (!condition(block, "CONDITION")) {
+        --thread.frames.back().index; // check again at the next step
+        return false;
+    }
+    return true;
+}
+
+bool Interpreter::runControlRepeat(Thread& thread, const Block& block, Clock /*now*/) {
+    const long turns = toLong(std::trunc(number(block, "TIMES")));
+    if (turns > 0) {
+        enter(thread, block, "SUBSTACK", turns, true);
+    }
+    return true;
+}
+
+bool Interpreter::runControlForever(Thread& thread, const Block& block, Clock /*now*/) {
+    enter(thread, block, "SUBSTACK", -1, true);
+    return true;
+}
+
+bool Interpreter::runControlIf(Thread& thread, const Block& block, Clock /*now*/) {
+    if (condition(block, "CONDITION")) {
+        enter(thread, block, "SUBSTACK", 0, false);
+    }
+    return true;
+}
+
+bool Interpreter::runControlIfElse(Thread& thread, const Block& block, Clock /*now*/) {
+    enter(thread, block, condition(block, "CONDITION") ? "SUBSTACK" : "SUBSTACK2", 0, false);
+    return true;
+}
+
+bool Interpreter::runFunctionsCall(Thread& thread, const Block& block, Clock /*now*/) {
+    const std::string id = field(block, "FUNCTION");
+    for (const project::Script& script : project_.scripts) {
+        if (!script.blocks.empty() && script.blocks.front().type == kDefine &&
+            field(script.blocks.front(), "FUNCTION") == id) {
+            // Like the mouth of an if: the blocks of the function, then back after the call.
+            // The validator refuses recursion; the limit only protects from a mistake.
+            if (thread.frames.size() < kMaxFrames) {
+                // The numbers of its inputs, worked out before entering it (ARG1 -> 1st input...).
+                std::map<std::string, double> arguments;
+                for (const project::Function& function : project_.functions) {
+                    if (function.id != id) {
+                        continue;
+                    }
+                    for (std::size_t i = 0; i < function.parameters.size() && i < project::kMaxFunctionParameters; ++i) {
+                        arguments.emplace(function.parameters[i], number(block, "ARG" + std::to_string(i + 1)));
+                    }
+                }
+                thread.frames.push_back(
+                    {&script.blocks, 1, {}, script.blocks.front().id, kFunctionSlot, 0, std::move(arguments)});
+            }
+            break;
+        }
+    }
+    return true;
+}
+
+bool Interpreter::runMyCode(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const std::string& type = block.type;
+    if (userCode_ != nullptr && !userCode_->failed()) {
+        const std::string name = field(block, std::string(usercode::kNameField));
+        if (type == usercode::kSetBlock) {
+            userCode_->set(name, number(block, "VALUE"));
+        } else {
+            (void)userCode_->call(name, userArguments(block));
+        }
+    }
+    return true;
+}
+
+bool Interpreter::runVariable(Thread& /*thread*/, const Block& block, Clock /*now*/) {
+    const std::string& type = block.type;
+    const std::string id = field(block, "VARIABLE");
+    if (auto found = variables_.find(id); found != variables_.end()) {
+        const double value = number(block, "VALUE");
+        found->second = type == "variables_set" ? value : found->second + value;
+    }
+    return true;
+}
+
 
 bool Interpreter::restore(Thread& thread, const std::vector<Frame>& old) {
     // Frames remember where their stack lives (parent block + mouth, or the script itself).
