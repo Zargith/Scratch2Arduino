@@ -28,3 +28,6 @@ __pycache__/
 
 # Claude Code: personal settings stay local
 /.claude/settings.local.json
+
+# Claude Code: graphify knowledge graph (local, rebuilt with /graphify)
+/graphify-out/
