@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -61,6 +62,11 @@ class Drawing(unittest.TestCase):
         self.assertIn('src="a&lt;b&gt;.svg"', html)
         self.assertIn("width:3200px;height:2000px;object-fit:contain", html)
         self.assertIn(from_core.BACKGROUND, html)
+
+    def test_a_failing_tool_says_why_without_a_traceback(self) -> None:
+        failing = [sys.executable, "-c", "import sys; sys.stderr.write('no such project'); sys.exit(3)"]
+        with self.assertRaisesRegex(from_core.ToolMissing, r"exit 3\): no such project"):
+            from_core.run(failing, 30)
 
     def test_a_missing_tool_says_what_to_do(self) -> None:
         with tempfile.TemporaryDirectory() as folder, \

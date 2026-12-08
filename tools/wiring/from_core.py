@@ -33,16 +33,21 @@ FIREFOX_CANDIDATES = (
 
 
 class ToolMissing(RuntimeError):
-    """s2a-cli or Firefox cannot be found: the message says what to do."""
+    """s2a-cli or Firefox cannot be found or failed: the message says what to do."""
+
+
+# Single-config builds (Makefiles, Ninja) and multi-config ones (Visual Studio: Release/, Debug/).
+S2A_CLI_PATTERNS = ("build/*/tools/s2a-cli/s2a-cli", "build/*/tools/s2a-cli/s2a-cli.exe",
+                    "build/*/tools/s2a-cli/*/s2a-cli", "build/*/tools/s2a-cli/*/s2a-cli.exe")
 
 
 def find_s2a_cli(given: str | None = None) -> Path:
+    """The s2a-cli given, else the newest one built in build/, else the one on the PATH."""
     if given:
         return Path(given)
-    built = sorted(ROOT.glob("build/*/tools/s2a-cli/s2a-cli*"), key=lambda p: p.stat().st_mtime, reverse=True)
-    found = [p for p in built if p.is_file() and os.access(p, os.X_OK)]
-    if found:
-        return found[0]
+    built = [p for pattern in S2A_CLI_PATTERNS for p in ROOT.glob(pattern) if p.is_file() and os.access(p, os.X_OK)]
+    if built:
+        return max(built, key=lambda p: p.stat().st_mtime)
     on_path = shutil.which("s2a-cli")
     if on_path:
         return Path(on_path)
@@ -50,6 +55,7 @@ def find_s2a_cli(given: str | None = None) -> Path:
 
 
 def find_firefox(given: str | None = None) -> Path:
+    """The Firefox given, else the usual install places, else the one on the PATH."""
     if given:
         return Path(given)
     for candidate in FIREFOX_CANDIDATES:
@@ -59,6 +65,19 @@ def find_firefox(given: str | None = None) -> Path:
     if on_path:
         return Path(on_path)
     raise ToolMissing("Firefox not found: install it or pass --firefox <path>")
+
+
+def run(command: list[str], timeout: int) -> None:
+    """Runs a tool; its failure becomes a ToolMissing with what it printed, not a traceback."""
+    try:
+        subprocess.run(command, check=True, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as late:
+        raise ToolMissing(f"{command[0]} did not finish in {timeout} s") from late
+    except subprocess.CalledProcessError as failed:
+        said = (failed.stderr or failed.stdout or "").strip()[-500:]
+        raise ToolMissing(f"{command[0]} failed (exit {failed.returncode}): {said}") from failed
+    except OSError as missing:
+        raise ToolMissing(f"{command[0]} cannot be run: {missing}") from missing
 
 
 def page(svg: Path) -> str:
@@ -76,15 +95,19 @@ def render(name: str, output: Path, s2a_cli: Path, firefox: Path) -> None:
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         svg, shot, profile = work / "wiring.svg", work / "shot.png", work / "profile"
-        subprocess.run([str(s2a_cli), "wiring", str(project), "--svg", str(svg)], check=True,
-                       stdout=subprocess.DEVNULL, timeout=60)
+        # In French, like the examples and the other pictures: the same picture on every computer.
+        run([str(s2a_cli), "wiring", str(project), "--svg", str(svg), "--lang", "fr"], 60)
         (work / "page.html").write_text(page(svg), encoding="utf-8")
         # Its own profile: works while another Firefox is open, and leaves the user's untouched.
         profile.mkdir()
-        subprocess.run([str(firefox), "--headless", "--profile", str(profile), "--screenshot", str(shot),
-                        f"--window-size={WIDTH * SCALE},{HEIGHT * SCALE}", (work / "page.html").as_uri()],
-                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+        run([str(firefox), "--headless", "--profile", str(profile), "--screenshot", str(shot),
+             f"--window-size={WIDTH * SCALE},{HEIGHT * SCALE}", (work / "page.html").as_uri()], 120)
+        if not shot.is_file():
+            raise ToolMissing(f"{firefox} wrote no screenshot (try another Firefox with --firefox)")
         with Image.open(shot) as image:
+            if image.size != (WIDTH * SCALE, HEIGHT * SCALE):
+                raise ToolMissing(f"{firefox} gave a {image.size[0]} x {image.size[1]} screenshot, not "
+                                  f"{WIDTH * SCALE} x {HEIGHT * SCALE} (try another Firefox with --firefox)")
             # A palette, like the pictures of wiring.py: a few hundred kB instead of several MB.
             image.convert("RGB").quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(
                 output, optimize=True)
