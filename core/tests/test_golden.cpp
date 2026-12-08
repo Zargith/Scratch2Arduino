@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -50,6 +51,11 @@ bool updating() {
     return value != nullptr && std::string(value) == "1";
 }
 
+/// CI compares, it never writes: an update there would make the tests pass without checking.
+bool onCi() {
+    return std::getenv("CI") != nullptr; // NOLINT(concurrency-mt-unsafe)
+}
+
 std::string readFile(const fs::path& path) {
     std::ifstream file(path, std::ios::binary);
     std::stringstream content;
@@ -61,6 +67,7 @@ std::string readFile(const fs::path& path) {
 void expectGolden(const std::string& name, const std::string& actual) {
     const fs::path path = fs::path(S2A_GOLDEN_DIR) / name;
     if (updating()) {
+        ASSERT_FALSE(onCi()) << "S2A_UPDATE_GOLDEN=1 is for a developer's machine, not for CI";
         fs::create_directories(path.parent_path());
         std::ofstream(path, std::ios::binary) << actual;
         return;
@@ -282,6 +289,27 @@ TEST(Golden, GeneratedSketchesDoNotChange) {
 TEST(Golden, LiveRunsDoNotChange) {
     for (const auto& [name, project] : goldenProjects()) {
         expectGolden("live/" + name + ".trace", liveLog(project));
+    }
+}
+
+/// A golden file of a project that no longer exists (renamed example, board taken out) would stay
+/// in the repository, checked by nothing.
+TEST(Golden, EveryFileBelongsToAProject) {
+    std::set<std::string> expected;
+    for (const auto& [name, project] : goldenProjects()) {
+        expected.insert("codegen/" + name + ".ino");
+        expected.insert("codegen/" + name + ".lines");
+        expected.insert("live/" + name + ".trace");
+    }
+    for (const char* folder : {"codegen", "live"}) {
+        const fs::path directory = fs::path(S2A_GOLDEN_DIR) / folder;
+        if (!fs::exists(directory)) {
+            continue;
+        }
+        for (const auto& entry : fs::directory_iterator(directory)) {
+            const std::string name = std::string(folder) + "/" + entry.path().filename().u8string();
+            EXPECT_EQ(expected.count(name), 1U) << name << " belongs to no project: delete it";
+        }
     }
 }
 
