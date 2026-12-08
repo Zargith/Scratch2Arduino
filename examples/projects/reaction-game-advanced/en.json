@@ -1,0 +1,9 @@
+{
+	"names": {
+		"nouveauRecord": "newRecord"
+	},
+	"texts": {
+		"Jeu de réaction": "Reaction game"
+	},
+	"code": "// My code (C++): the record is kept in the board's EEPROM memory, even when unplugged.\n#include <EEPROM.h>\n\n// The best score saved (0 the first time: a new EEPROM holds 255).\nint record() {\n  int best = EEPROM.read(0);\n  if (best == 255) {\n    return 0;\n  }\n  return best;\n}\n\n// Keeps the score if it beats the record.\nvoid newRecord(int score) {\n  if (score > record() && score < 255) {\n    EEPROM.update(0, score);\n  }\n}\n"
+}

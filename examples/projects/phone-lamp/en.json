@@ -1,0 +1,12 @@
+{
+	"names": {
+		"lampe": "lamp"
+	},
+	"texts": {
+		"Lampe allumée": "Lamp on",
+		"Lampe éteinte": "Lamp off",
+		"Température (°C) :": "Temperature (°C):",
+		"allume": "on",
+		"eteins": "off"
+	}
+}

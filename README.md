@@ -404,7 +404,8 @@ name, attach blocks under **define <name>**, then use **call <name>** anywhere (
 The blocks of the function run, then the program goes on after the call. A function does not run on its
 own at start-up, and it cannot call itself (Check explains why). In the Arduino code, each function
 becomes a C++ function. Example: [`traffic-light`](examples/projects/traffic-light/project.json), with the
-functions *feu vert*, *feu orange* and *feu rouge*.
+functions *feu vert*, *feu orange* and *feu rouge* (*green light*, *orange light* and *red light* when
+the editor is in English).
 
 A function can have up to 4 **inputs**: numbers given by each call (for instance *biper (fois) (durée)*,
 "beep (times) (length)"). Add them in the function window (**Make a function**, or right-click *define* or

@@ -1,0 +1,7 @@
+{
+	"names": {
+		"moyenne": "average",
+		"pauseEntreBips": "pauseBetweenBeeps"
+	},
+	"code": "// My code (C++): the sensor is sometimes wrong, so we average the last measurements.\nfloat memory = 100;  // the average distance, in cm\n\n// Takes a measurement, gives the average (impossible measurements are ignored).\nfloat average(float measurement) {\n  if (measurement > 2 && measurement < 400) {\n    memory = memory * 0.7 + measurement * 0.3;\n  }\n  return memory;\n}\n\n// The closer the obstacle, the shorter the pause between two beeps (in seconds).\nfloat pauseBetweenBeeps(float distance) {\n  return constrain(distance / 100, 0.03, 0.2);\n}\n"
+}

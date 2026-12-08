@@ -1,0 +1,10 @@
+{
+	"names": {
+		"confort": "comfort"
+	},
+	"texts": {
+		"Air a surveiller": "Air to watch",
+		"Air agreable": "Pleasant air"
+	},
+	"code": "// My code (C++): calculations on the temperature and the humidity.\n\n// Degrees Celsius to degrees Fahrenheit (the unit of the United States).\nfloat fahrenheit(float celsius) {\n  return celsius * 9 / 5 + 32;\n}\n\n// 1 when the air is pleasant (19 to 24 degrees C, 40 to 60 % humidity), else 0.\nint comfort(float celsius, float humidity) {\n  if (celsius >= 19 && celsius <= 24 && humidity >= 40 && humidity <= 60) {\n    return 1;\n  }\n  return 0;\n}\n"
+}

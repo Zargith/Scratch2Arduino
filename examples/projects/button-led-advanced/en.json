@@ -1,0 +1,7 @@
+{
+	"names": {
+		"surveillerBouton": "watchButton",
+		"lampe": "lamp"
+	},
+	"code": "// My code (C++): a real switch. One press turns on, the next press turns off.\nconst int BUTTON = 2;\n\nint lamp = 0;        // 0 = off, 1 = on (read by the \"lamp\" block)\nint before = HIGH;   // the state of the button the time before (HIGH = released)\n\nvoid watchButton() {\n  pinMode(BUTTON, INPUT_PULLUP);\n  int now = digitalRead(BUTTON);\n  if (before == HIGH && now == LOW) {  // it was just pressed\n    lamp = 1 - lamp;\n    delay(30);  // debounce: the contact \"bounces\" for a few milliseconds\n  }\n  before = now;\n}\n"
+}

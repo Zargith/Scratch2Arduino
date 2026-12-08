@@ -55,7 +55,7 @@ in **Live**: the value of `angle` shows on the right. Then **Upload**.
 
 ## Advanced version: with code
 
-Choose **Advanced: C++** in the gallery: the `angleLisse()` function of **My code** "smooths" the reading (it only goes a fifth of the way towards each new reading) and maps it to an angle. The arm no longer jitters. Try replacing `/ 5` with `/ 20`: what happens?
+Choose **Advanced: C++** in the gallery: the `smoothAngle()` function of **My code** "smooths" the reading (it only goes a fifth of the way towards each new reading) and maps it to an angle. The arm no longer jitters. Try replacing `/ 5` with `/ 20`: what happens?
 
 ## Challenges
 

@@ -63,7 +63,7 @@ To save time, open the example: **New -> Reaction game**.
 
 ## Advanced version: with code
 
-Choose **Advanced: C++** in the gallery: **My code** keeps the **record** in the board's EEPROM memory (`record()` and `nouveauRecord(score)`), which is not erased when the board is unplugged. The record shows under the score.
+Choose **Advanced: C++** in the gallery: **My code** keeps the **record** in the board's EEPROM memory (`record()` and `newRecord(score)`), which is not erased when the board is unplugged. The record shows under the score.
 
 ## Challenges
 
