@@ -106,12 +106,30 @@ TEST(DefaultTranslator, EveryErrorCodeHasAMessage) {
          {ErrorCode::FileNotFound, ErrorCode::ReadFailed, ErrorCode::WriteFailed,
           ErrorCode::InvalidArchive, ErrorCode::InvalidJson, ErrorCode::InvalidFormat,
           ErrorCode::UnsupportedVersion, ErrorCode::InvalidCatalog, ErrorCode::UnknownBoard, ErrorCode::ProcessFailed,
-          ErrorCode::PortFailed, ErrorCode::BoardNotResponding, ErrorCode::NetworkFailed, ErrorCode::ToolCannotRun}) {
+          ErrorCode::PortFailed, ErrorCode::BoardNotResponding, ErrorCode::NetworkFailed, ErrorCode::ToolCannotRun,
+          ErrorCode::WrongBoardPassword, ErrorCode::BluetoothFailed, ErrorCode::BluetoothOff,
+          ErrorCode::BluetoothToolMissing, ErrorCode::BluetoothUnsupported, ErrorCode::AddressNotFound,
+          ErrorCode::ConnectionLost}) {
+        EXPECT_NE(s2a::errorMessageKey(code), "error.unknown");
         for (const Language language : s2a::kLanguages) {
             EXPECT_TRUE(s2a::defaultTranslator().has(s2a::errorMessageKey(code), language))
                 << s2a::errorMessageKey(code);
         }
     }
+}
+
+TEST(DefaultTranslator, GivesTheNetworkAdviceInTheUsersLanguage) {
+    // The advice used to be English text in the error details ("install the bluez package", #210).
+    using s2a::ErrorCode;
+    const std::string french = s2a::tr(s2a::errorMessageKey(ErrorCode::BluetoothToolMissing), Language::French);
+    const std::string english = s2a::tr(s2a::errorMessageKey(ErrorCode::BluetoothToolMissing), Language::English);
+    EXPECT_NE(french.find("bluez"), std::string::npos);
+    EXPECT_NE(english.find("bluez"), std::string::npos);
+    EXPECT_NE(french.find("Installe"), std::string::npos);
+    EXPECT_NE(english.find("Install"), std::string::npos);
+    // Bluetooth failures no longer speak of Wi-Fi.
+    const std::string bluetooth = s2a::tr(s2a::errorMessageKey(ErrorCode::BluetoothFailed), Language::English);
+    EXPECT_EQ(bluetooth.find("Wi-Fi"), std::string::npos);
 }
 
 } // namespace

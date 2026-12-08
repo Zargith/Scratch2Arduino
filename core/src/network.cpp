@@ -82,8 +82,9 @@ bool setNonBlocking(Native socket) {
 std::string describe(int error) { return std::strerror(error); } // NOLINT(concurrency-mt-unsafe)
 #endif
 
-Error networkError(const std::string& host, const std::string& detail) {
-    return Error{ErrorCode::NetworkFailed, host + ": " + detail};
+/// `code` gives the user a translated message and what to do (#210); `detail` stays technical.
+Error networkError(ErrorCode code, const std::string& host, const std::string& detail) {
+    return Error{code, host + ": " + detail};
 }
 
 #if defined(__linux__)
@@ -283,7 +284,9 @@ std::vector<BluetoothDevice> parseBluetoothctlDevices(std::string_view output) {
 }
 
 Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds duration) {
-    const auto unavailable = [](const std::string& detail) { return networkError("Bluetooth", detail); };
+    const auto unavailable = [](ErrorCode code, const std::string& detail) {
+        return networkError(code, "Bluetooth", detail);
+    };
 #if defined(_WIN32)
     BLUETOOTH_DEVICE_SEARCH_PARAMS search{};
     search.dwSize = sizeof(search);
@@ -303,7 +306,8 @@ Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds du
         if (error == ERROR_NO_MORE_ITEMS) {
             return devices;
         }
-        return unavailable("Bluetooth is off or missing (error " + std::to_string(error) + ")");
+        return unavailable(ErrorCode::BluetoothOff,
+                           "Bluetooth is off or missing (error " + std::to_string(error) + ")");
     }
     do {
         BluetoothDevice device{toUtf8(info.szName), formatAddress(info.Address.ullLong)};
@@ -318,7 +322,7 @@ Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds du
 #elif defined(__linux__)
     const auto bluetoothctl = process::findInPath("bluetoothctl");
     if (bluetoothctl.empty()) {
-        return unavailable("bluetoothctl is missing (install the bluez package)");
+        return unavailable(ErrorCode::BluetoothToolMissing, "bluetoothctl is missing");
     }
     const auto scanned = process::run({bluetoothctl,
                                        {"--timeout", std::to_string(duration.count()), "scan", "on"},
@@ -326,17 +330,17 @@ Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds du
                                        {},
                                        duration + std::chrono::seconds(10)});
     if (!scanned.ok()) {
-        return unavailable(scanned.error().detail);
+        return unavailable(ErrorCode::BluetoothFailed, scanned.error().detail);
     }
     const std::string scan = scanned.value().out + scanned.value().err;
     for (const char* off : {"No default controller", "NotReady", "org.bluez.Error.Failed"}) {
         if (scan.find(off) != std::string::npos) {
-            return unavailable("Bluetooth is off or missing: " + scan.substr(0, 200));
+            return unavailable(ErrorCode::BluetoothOff, "Bluetooth is off or missing: " + scan.substr(0, 200));
         }
     }
     const auto listed = process::run({bluetoothctl, {"devices"}, {}, {}, std::chrono::seconds(10)});
     if (!listed.ok()) {
-        return unavailable(listed.error().detail);
+        return unavailable(ErrorCode::BluetoothFailed, listed.error().detail);
     }
     return parseBluetoothctlDevices(listed.value().out);
 #else
@@ -391,12 +395,13 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
                                                                           std::chrono::milliseconds timeout) {
     const auto checked = bluetoothAddress(std::string(kBluetoothPrefix) + address);
     if (!checked) {
-        return networkError(address, "not a Bluetooth address");
+        return networkError(ErrorCode::BluetoothFailed, address, "not a Bluetooth address");
     }
     if (!startNetworking()) {
-        return networkError(address, "Bluetooth cannot be used");
+        return networkError(ErrorCode::BluetoothUnsupported, address, "Bluetooth cannot be used");
     }
     const auto bytes = addressBytes(*checked);
+    ErrorCode failed = ErrorCode::BluetoothUnsupported;
     std::string failure = "Bluetooth connections are not supported on this computer";
 #if defined(__linux__)
     // The serial service of the ESP32 is on channel 1, or the next ones when that one is taken.
@@ -404,9 +409,11 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
     for (std::uint8_t channel = 1; channel <= 3 && Clock::now() < deadline; ++channel) {
         const Native native = ::socket(kAfBluetooth, SOCK_STREAM, kBtProtoRfcomm);
         if (native == kInvalid) {
+            failed = ErrorCode::BluetoothOff;
             failure = "Bluetooth is off or missing (" + describe(lastError()) + ")";
             break;
         }
+        failed = ErrorCode::BluetoothFailed;
         RfcommAddress target{};
         target.family = kAfBluetooth;
         for (std::size_t i = 0; i < bytes.size(); ++i) {
@@ -426,7 +433,8 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
     // closing the window wait for) stops waiting at the timeout; the socket is closed when it returns.
     const Native native = ::socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
     if (native == kInvalid) {
-        return networkError(*checked, "Bluetooth is off or missing (" + describe(lastError()) + ")");
+        return networkError(ErrorCode::BluetoothOff, *checked,
+                            "Bluetooth is off or missing (" + describe(lastError()) + ")");
     }
     SOCKADDR_BTH target{};
     target.addressFamily = AF_BTH;
@@ -443,7 +451,7 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
         },
         [native](int) { closeNative(native); }, Clock::now() + timeout);
     if (!connected) {
-        return networkError(*checked, "no answer");
+        return networkError(ErrorCode::BluetoothFailed, *checked, "no answer");
     }
     if (*connected == 0 && setNonBlocking(native)) {
         auto socket = std::make_unique<Socket>();
@@ -451,19 +459,20 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
         socket->host = *checked;
         return std::unique_ptr<SocketConnection>(new SocketConnection(std::move(socket)));
     }
+    failed = ErrorCode::BluetoothFailed;
     failure = describe(*connected == 0 ? lastError() : *connected);
     closeNative(native);
 #else
     (void)timeout;
     (void)bytes;
 #endif
-    return networkError(*checked, failure);
+    return networkError(failed, *checked, failure);
 }
 
 Result<std::unique_ptr<SocketConnection>> SocketConnection::openTcp(const std::string& host, int port,
                                                                     std::chrono::milliseconds timeout) {
     if (!startNetworking()) {
-        return networkError(host, "the network cannot be used");
+        return networkError(ErrorCode::NetworkFailed, host, "the network cannot be used");
     }
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
@@ -471,7 +480,8 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openTcp(const std::s
     addrinfo* found = nullptr;
     if (const int status = getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &found);
         status != 0 || found == nullptr) {
-        return networkError(host, "address not found (" + std::string(gai_strerror(status)) + ")");
+        return networkError(ErrorCode::AddressNotFound, host,
+                            "address not found (" + std::string(gai_strerror(status)) + ")");
     }
     const auto deadline = Clock::now() + timeout;
     std::string failure = "no answer";
@@ -505,7 +515,7 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openTcp(const std::s
         return std::unique_ptr<SocketConnection>(new SocketConnection(std::move(socket)));
     }
     freeaddrinfo(found);
-    return networkError(host, failure);
+    return networkError(ErrorCode::NetworkFailed, host, failure);
 }
 
 SocketConnection::SocketConnection(std::unique_ptr<Socket> socket) : socket_(std::move(socket)) {}
@@ -535,7 +545,8 @@ Status SocketConnection::writeLine(std::string_view line) {
         const int error = lastError();
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
         if (!inProgress(error) || left.count() <= 0 || !wait(socket_->native, true, left)) {
-            return networkError(socket_->host, "the connection was lost (" + describe(error) + ")");
+            return networkError(ErrorCode::ConnectionLost, socket_->host,
+                                "the connection was lost (" + describe(error) + ")");
         }
     }
     return success();
@@ -556,9 +567,10 @@ Result<std::optional<std::string>> SocketConnection::readLine(std::chrono::milli
         if (received > 0) {
             buffer_.append(std::string_view(chunk.data(), static_cast<std::size_t>(received)));
         } else if (received == 0) {
-            return networkError(socket_->host, "the board closed the connection");
+            return networkError(ErrorCode::ConnectionLost, socket_->host, "the board closed the connection");
         } else if (!inProgress(lastError())) {
-            return networkError(socket_->host, "the connection was lost (" + describe(lastError()) + ")");
+            return networkError(ErrorCode::ConnectionLost, socket_->host,
+                                "the connection was lost (" + describe(lastError()) + ")");
         }
     }
 }
