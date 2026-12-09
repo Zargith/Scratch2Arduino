@@ -71,9 +71,9 @@ class Drawing(unittest.TestCase):
     def test_a_missing_tool_says_what_to_do(self) -> None:
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(from_core, "ROOT", Path(folder)), \
-                mock.patch("shutil.which", return_value=None):
-            with self.assertRaisesRegex(from_core.ToolMissing, "--s2a-cli"):
-                from_core.find_s2a_cli()
+                mock.patch("shutil.which", return_value=None), \
+                self.assertRaisesRegex(from_core.ToolMissing, "--s2a-cli"):
+            from_core.find_s2a_cli()
 
 
 if __name__ == "__main__":

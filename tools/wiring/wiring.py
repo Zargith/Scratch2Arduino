@@ -49,10 +49,10 @@ BOLD_FILES = [
     "/Library/Fonts/Arial Bold.ttf",
     "C:/Windows/Fonts/arialbd.ttf",
 ]
-_fonts: dict[tuple[int, bool], ImageFont.FreeTypeFont] = {}
+_fonts: dict[tuple[int, bool], ImageFont.FreeTypeFont | ImageFont.ImageFont] = {}
 
 
-def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
+def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     key = (size, bold)
     if key not in _fonts:
         for candidate in BOLD_FILES if bold else FONT_FILES:
@@ -66,7 +66,7 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
 
 def darker(colour: str, factor: float = 0.6) -> str:
     r, g, b = (int(colour[i : i + 2], 16) for i in (1, 3, 5))
-    return "#%02X%02X%02X" % (int(r * factor), int(g * factor), int(b * factor))
+    return f"#{int(r * factor):02X}{int(g * factor):02X}{int(b * factor):02X}"
 
 
 class Canvas:
@@ -557,7 +557,7 @@ def neopixel(c: Canvas, x, y, count=8, lit=5):
         c.rect(x + 6, py - 6, 16, 12, "#FFB300", radius=2)
         c.text(x + 26, py, name, 9, "#455A64", anchor="lm")
         pins[name] = (x + 14, py)
-    c.text(x + w / 2, y + 76, "NeoPixel WS2812 x %d" % count, 10, "#455A64", anchor="mm")
+    c.text(x + w / 2, y + 76, f"NeoPixel WS2812 x {count}", 10, "#455A64", anchor="mm")
     return pins
 
 
