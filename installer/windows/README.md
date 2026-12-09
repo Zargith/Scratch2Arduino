@@ -20,7 +20,10 @@ Without `/DPrebuiltDir`, the installer can only build from the sources (below).
    Scratch2Arduino is already installed, it then says so and updates that installation in place:
    - **simple** (default): the usual folder (`Program Files\Scratch2Arduino`), no folder page;
    - **advanced**: the folder page (except for an update, which stays in its folder) and the expert option
-     below. An installation built from the sources before 1.3.0 counts as advanced.
+     below. An installation built from the sources before 1.3.0 counts as advanced. A chosen folder that
+     already holds other files gets a `Scratch2Arduino` sub-folder (`NextButtonClick`), and a silent install
+     with `/DIR=` into such a folder is refused (`PrepareToInstall`): `{app}` is always a folder of its own,
+     so `[InstallDelete]` and `[UninstallDelete]` never touch other files (audit #282).
 
    The tasks page then shows, in this order: "More boards", the expert option (advanced only; its `Check`
    is always true in a silent installation, so `/MERGETASKS=buildfromsource` keeps working) and the desktop
@@ -75,7 +78,8 @@ Without `/DPrebuiltDir`, the installer can only build from the sources (below).
 6. creates the Start-menu (and optional desktop) shortcuts, opens `.s2a` projects with Scratch2Arduino
    (double-click, or a file dropped on the icon), and an uninstaller. The uninstaller removes only what
    Scratch2Arduino creates (`bin`, `src`, `build`, `tools`, logs...) and the folder itself when it is then
-   empty: other files of a folder chosen in the advanced mode stay (`[UninstallDelete]`).
+   empty (`[UninstallDelete]`). The installation folder never holds other files (see the
+   advanced mode above); `[InstallDelete]` only cleans an earlier installation (`OverPreviousInstall`).
 
 Silent installation (a classroom deployment, for example): `Scratch2Arduino_installer.exe /VERYSILENT /SUPPRESSMSGBOXES`;
 add `/MERGETASKS=buildfromsource` to build from the sources, `/MERGETASKS=board_esp32,board_esp8266` to
