@@ -261,7 +261,8 @@ list is in the [block catalog](../block-catalog.md).
 ![The Code view: the Arduino code (C++) made from the blocks of the Blink example, with setup() and loop()](../images/en/code-view.png)
 
 When something is wrong, the status message explains **what is wrong** and **how to fix it**, and the block
-concerned is highlighted in the workspace. For example:
+concerned is highlighted in the workspace. The **Show the block** button of the message selects that block,
+also with the keyboard (Tab to the button, then Enter). For example:
 
 - "Your program does not start anywhere." -> add *when the program starts* and attach your blocks below it;
 - "A condition is missing in the "if ... then" block." -> drag a hexagonal block into the empty slot;

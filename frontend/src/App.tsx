@@ -804,6 +804,7 @@ export function App() {
 				kind: outcome.ok ? (warning ? "info" : "success") : "error",
 				message: warning ? `${outcome.message}\n${warning}` : outcome.message,
 				details: outcome.details,
+				blockIds: program === "blocks" ? ((outcome.ok ? outcome.warningBlockIds : outcome.blockIds) ?? []) : [],
 			});
 			if (outcome.ok) setChecks((count) => count + 1);
 			else checkRosetta();
@@ -1430,6 +1431,7 @@ export function App() {
 						bottom: boardShown ? `calc(${boardHeight} + 16px)` : "16px",
 					}}
 					onClose={() => setStatus(null)}
+					onShowBlock={view === "blocks" ? (blockId) => editor.current?.focusBlock(blockId) : undefined}
 				/>
 			)}
 

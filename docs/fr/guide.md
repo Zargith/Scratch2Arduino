@@ -275,7 +275,8 @@ composant**. La liste complète est dans le [catalogue des blocs](../block-catal
 ![La vue Code : le code Arduino (C++) fabriqué à partir des blocs de l'exemple Clignotant, avec setup() et loop()](../images/fr/code-view.png)
 
 Quand il y a un problème, le message d'état explique **ce qui ne va pas** et **comment le corriger**, et
-le bloc concerné est mis en évidence dans la zone de travail. Exemples :
+le bloc concerné est mis en évidence dans la zone de travail. Le bouton **Montrer le bloc** du message
+sélectionne ce bloc, aussi au clavier (Tab jusqu'au bouton, puis Entrée). Exemples :
 
 - "Ton programme ne commence nulle part." -> ajoute *quand le programme démarre* et accroche tes blocs
   dessous ;
