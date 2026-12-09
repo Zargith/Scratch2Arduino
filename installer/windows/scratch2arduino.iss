@@ -91,8 +91,8 @@ french.AppRunning=Scratch2Arduino est ouvert.%n%nEnregistre ton projet, ferme Sc
 english.AppRunning=Scratch2Arduino is open.%n%nSave your project, close Scratch2Arduino, then click "Retry".
 french.FolderNotEmpty=Ce dossier contient déjà d'autres fichiers. Pour ne pas les toucher, Scratch2Arduino sera installé dans un sous-dossier :%n%n%1
 english.FolderNotEmpty=This folder already holds other files. To leave them alone, Scratch2Arduino will be installed in a sub-folder:%n%n%1
-french.FolderNotDedicated=Le dossier d'installation contient déjà d'autres fichiers : %1%n%nChoisis un dossier vide ou un sous-dossier.
-english.FolderNotDedicated=The installation folder already holds other files: %1%n%nChoose an empty folder or a sub-folder.
+french.FolderNotDedicated=Le dossier d'installation contient déjà d'autres fichiers : %1%n%nChoisis un dossier vide ou un sous-dossier (installation avancée), ou vide ce dossier.
+english.FolderNotDedicated=The installation folder already holds other files: %1%n%nChoose an empty folder or a sub-folder (advanced installation), or empty this folder.
 french.AppRunningCancelled=Installation annulée : Scratch2Arduino est encore ouvert.
 english.AppRunningCancelled=Setup cancelled: Scratch2Arduino is still open.
 french.BuildDetails=Détails de l'installation :
@@ -632,15 +632,19 @@ begin
   Dir := RemoveBackslashUnlessRoot(WizardForm.DirEdit.Text);
   if IsDedicatedFolder(Dir) then
     Exit;
-  Dir := AddBackslash(Dir) + '{#AppName}';
-  WizardForm.DirEdit.Text := Dir;
-  if WizardSilent() then
-    Exit; // PrepareToInstall refuses the folder if the sub-folder holds other files too
-  if IsDedicatedFolder(Dir) then
-    MsgBox(FmtMessage(CustomMessage('FolderNotEmpty'), [Dir]), mbInformation, MB_OK)
-  else
-    MsgBox(FmtMessage(CustomMessage('FolderNotDedicated'), [Dir]), mbError, MB_OK);
-  Result := False; // the page shows the new folder; Next again goes on
+  Result := False; // the page shows the new folder (or the error); Next again goes on
+  // Already the Scratch2Arduino sub-folder: no deeper one at each click.
+  if CompareText(ExtractFileName(Dir), '{#AppName}') <> 0 then
+  begin
+    Dir := AddBackslash(Dir) + '{#AppName}';
+    WizardForm.DirEdit.Text := Dir;
+    if IsDedicatedFolder(Dir) then
+    begin
+      MsgBox(FmtMessage(CustomMessage('FolderNotEmpty'), [Dir]), mbInformation, MB_OK);
+      Exit;
+    end;
+  end;
+  MsgBox(FmtMessage(CustomMessage('FolderNotDedicated'), [Dir]), mbError, MB_OK);
 end;
 
 function InitializeUninstall(): Boolean;
