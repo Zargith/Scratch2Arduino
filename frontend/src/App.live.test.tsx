@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HostFunctions, LiveSnapshot, Outcome } from "@/bridge";
 import type { Project } from "@/project/convert";
-import { defaultHost, installHost, mountApp, startupProject, waitUntil, type MountedApp } from "@/test/app";
+import { defaultHost, installHost, mountApp, startupProject, waitUntil, type FakeHost, type MountedApp } from "@/test/app";
 import { translate } from "@/i18n";
 import { button } from "@/test/render";
 
@@ -27,13 +27,10 @@ const liveButton = (state: "start" | "stop") => {
 };
 
 /** Host answers of Live mode on the virtual board, with the board state given by `states`. */
-function liveHost(states: () => LiveSnapshot, extra: Partial<HostFunctions> = {}) {
+function liveHost(states: () => LiveSnapshot, extra: FakeHost = {}) {
 	const stop = vi.fn(async () => undefined);
 	const start = vi.fn(async () => ({ ok: true }));
-	return {
-		stop,
-		start,
-		host: {
+	const host: FakeHost & Pick<HostFunctions, "s2a_live_start" | "s2a_live_state"> = {
 			...defaultHost(),
 			s2a_startup_project: startupProject(blink),
 			s2a_live_start: start,
@@ -41,11 +38,11 @@ function liveHost(states: () => LiveSnapshot, extra: Partial<HostFunctions> = {}
 			s2a_live_state: async () => states(),
 			s2a_live_update: async () => ({ ok: true }),
 			s2a_sim_state: async () => null,
-			s2a_wiring: async () => ({ parts: [], warnings: [] }) as never,
+			s2a_wiring: async () => ({ components: [], warnings: [] }),
 			s2a_board_packages: async () => [],
 			...extra,
-		} as Partial<HostFunctions>,
 	};
+	return { stop, start, host };
 }
 
 let mounted: MountedApp | null = null;
@@ -67,6 +64,7 @@ describe("Live and Upload flows", () => {
 		await act(async () => liveButton("start")!.click());
 		await waitUntil(() => mounted!.text().includes(failed.message!), "the message of the board");
 		expect(start).toHaveBeenCalledTimes(1);
+		expect(answers).toBeGreaterThanOrEqual(3); // Live mode ran and asked the board
 		await waitUntil(() => liveButton("start") !== undefined, "the Live button back to its start state");
 		expect(mounted.errors).toEqual([]);
 	}, 60_000);
@@ -81,6 +79,8 @@ describe("Live and Upload flows", () => {
 		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
 
 		await act(async () => liveButton("start")!.click());
+		// While Live mode starts, the button is busy: a second click cannot start it again.
+		expect(liveButton("start")?.disabled).toBe(true);
 		await act(async () => liveButton("start")?.click());
 		await act(async () => release({ ok: true }));
 		await waitUntil(() => liveButton("stop") !== undefined, "Live mode running");
@@ -115,17 +115,18 @@ describe("Live and Upload flows", () => {
 
 	it("shows an Upload error only after Upload, on its block", async () => {
 		const outcome: Outcome = { ok: false, message: "Le bloc \"répéter\" est vide.", blockIds: ["rep"] };
-		const uploads: unknown[] = [];
-		installHost({
+		const uploads: Parameters<HostFunctions["s2a_upload"]>[] = [];
+		const host: FakeHost = {
 			...defaultHost(),
 			s2a_ports: async () => [{ address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" }],
 			s2a_board_packages: async () => [],
 			s2a_startup_project: startupProject(project("Cassé", { id: "rep", type: "control_repeat" })),
-			s2a_upload: async (...args: unknown[]) => {
+			s2a_upload: async (...args) => {
 				uploads.push(args);
 				return outcome;
 			},
-		} as Partial<HostFunctions>);
+		};
+		installHost(host);
 		const highlighted = vi.spyOn(Blockly.WorkspaceSvg.prototype, "highlightBlock");
 		mounted = await mountApp();
 		await waitUntil(() => mounted!.workspace()?.getBlockById("rep") != null, "the project");
@@ -134,6 +135,7 @@ describe("Live and Upload flows", () => {
 		await mounted.click(translate("fr", "toolbar.upload"));
 		await waitUntil(() => mounted!.text().includes(outcome.message), "the Upload message");
 		expect(uploads).toHaveLength(1);
+		expect(uploads[0]?.[1]).toBe("/dev/ttyACM0");
 		expect(highlighted).toHaveBeenCalledWith("rep", true);
 	}, 60_000);
 });
