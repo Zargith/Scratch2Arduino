@@ -243,7 +243,8 @@ issue first.
    `s2a-cli` and Firefox; or draw it by hand: one function in `wiring.py`, registered in `EXAMPLES`.
    Then `python3 tools/wiring/wiring.py <id>` writes `wiring.png` (`--list` gives the names, `--out
    <folder>` writes elsewhere). Look at it. Tests: `python3 -m unittest discover -s tools/wiring`
-   (every `wiring.png` must come from one of the two).
+   (every `wiring.png` must come from one of the two). The CI also lints the Python tools: `ruff check tools`
+   and `mypy --ignore-missing-imports tools/wiring tools/ci` (versions in `tools/requirements-lint.txt`).
 4. Projects are written in French. If it has variable or function names, texts typed in blocks (screen,
    phone words) or a **My code** file, write `examples/projects/<id>/en.json`: `names` and `texts` map each
    French name or text to its English one, `code` holds the whole My code file in English (with the same

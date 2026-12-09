@@ -1,0 +1,3 @@
+# Linters of the Python tools, run by the CI (ruff.toml at the repository root).
+ruff==0.17.6
+mypy==2.4.1

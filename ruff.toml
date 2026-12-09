@@ -1,0 +1,8 @@
+# Python tools of the repository (tools/): checked by the CI with ruff and mypy (#208).
+line-length = 120
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "RUF"]
+# E501: long lines are the texts drawn in the pictures; RUF012: class constants of the drawing, never changed.
+ignore = ["E501", "RUF012"]
