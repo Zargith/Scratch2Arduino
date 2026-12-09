@@ -1,5 +1,6 @@
 #include "s2a/codegen.hpp"
 #include "s2a/convert.hpp"
+#include "s2a/resources.hpp"
 
 #include "s2a/usercode.hpp"
 
@@ -26,6 +27,12 @@ using project::Project;
 using project::Stack;
 
 constexpr std::string_view kIndent = "  ";
+
+/// Arduino helpers written into the sketch when its blocks need them, in this order
+/// (resources/sketch-helpers/<name>.inc; "tasks" is written apart, before the scripts).
+constexpr std::array<const char*, 19> kHelperOrder = {
+    "print", "wait",  "tone", "quiet", "distance", "motor", "digits", "stepper", "text", "phone_esp32",
+    "phone", "dht",   "lcd",  "lcd16", "oled",     "pixel", "matrix", "random",  "map"};
 
 enum class PinMode { Input, InputPullup, Output };
 
@@ -1132,12 +1139,22 @@ private:
 
     // --- assembly --------------------------------------------------------------------
 
-    void helper(std::vector<std::string>& out, const char* name,
-                std::initializer_list<const char*> lines) const {
-        if (helpers_.count(name) != 0) {
-            out.insert(out.end(), lines.begin(), lines.end());
+    /// Appends resources/sketch-helpers/<name>.inc, the Arduino code of one helper, then a blank line.
+    static void appendHelper(std::vector<std::string>& out, const std::string& name) {
+        const auto text = resources::find("resources/sketch-helpers/" + name + ".inc");
+        if (!text) { // only when a file is missing from the build: the compiler says which one
+            out.push_back("#error \"Scratch2Arduino: helper " + name + " missing\"");
             out.emplace_back("");
+            return;
         }
+        std::size_t start = 0;
+        while (start < text->size()) {
+            const std::size_t end = text->find('\n', start);
+            const std::size_t stop = end == std::string_view::npos ? text->size() : end;
+            out.emplace_back(text->substr(start, stop - start));
+            start = stop + 1;
+        }
+        out.emplace_back("");
     }
 
     Sketch assemble() const {
@@ -1190,254 +1207,11 @@ private:
             out.emplace_back("");
         }
 
-        helper(out, "print",
-               {"void s2a_print(double value) {",
-                "  if (value == floor(value) && fabs(value) < 2000000000.0) {",
-                "    Serial.println((long)value);", "  } else {", "    Serial.println(value, 2);", "  }", "}", "",
-                "void s2a_print(const String& value) {", "  Serial.println(value);", "}"});
-        helper(out, "wait",
-               {"void s2a_wait(double seconds) {", "  if (seconds > 0) {",
-                "    delay((unsigned long)(seconds * 1000.0));", "  }", "}"});
-        helper(out, "tone",
-               {"void s2a_tone(int pin, double frequency) {", "  if (frequency < 31) {", "    noTone(pin);",
-                "  } else {", "    tone(pin, (unsigned int)min(frequency, 65535.0));", "  }", "}"});
-        helper(out, "quiet",
-               {"// A silent buzzer is let go: otherwise the flicker of LEDs on the same GND hums through it.",
-                "void s2a_quiet(int pin) {", "  noTone(pin);", "  pinMode(pin, INPUT);", "}"});
-        helper(out, "distance",
-               {"// HC-SR04: the echo lasts 58 microseconds per centimetre; 400 cm when nothing answers.",
-                "double s2a_distance(int trig, int echo) {", "  digitalWrite(trig, LOW);",
-                "  delayMicroseconds(2);", "  digitalWrite(trig, HIGH);", "  delayMicroseconds(10);",
-                "  digitalWrite(trig, LOW);", "  unsigned long duration = pulseIn(echo, HIGH, 25000UL);",
-                "  if (duration == 0) {", "    return 400;", "  }", "  return min(duration / 58.0, 400.0);", "}"});
-        helper(out, "motor",
-               {"void s2a_motor(int en, int in1, int in2, int direction, double speed) {",
-                "  digitalWrite(in1, direction > 0 ? HIGH : LOW);", "  digitalWrite(in2, direction < 0 ? HIGH : LOW);",
-                "  analogWrite(en, direction == 0 ? 0 : constrain((int)(speed * 2.55), 0, 255));", "}"});
-        // TM1637 4-digit display: the same code as the Live firmware (s2a_tm_show in firmware/s2a_live).
-        helper(out, "digits",
-               {"void s2a_tm_bit(int pin, bool high) {",
-                "  if (high) {",
-                "    pinMode(pin, INPUT);",
-                "  } else {",
-                "    pinMode(pin, OUTPUT);",
-                "    digitalWrite(pin, LOW);",
-                "  }",
-                "  delayMicroseconds(5);",
-                "}",
-                "",
-                "void s2a_tm_start(int clk, int dio) {",
-                "  s2a_tm_bit(clk, true);",
-                "  s2a_tm_bit(dio, true);",
-                "  s2a_tm_bit(dio, false);",
-                "}",
-                "",
-                "void s2a_tm_stop(int clk, int dio) {",
-                "  s2a_tm_bit(clk, false);",
-                "  s2a_tm_bit(dio, false);",
-                "  s2a_tm_bit(clk, true);",
-                "  s2a_tm_bit(dio, true);",
-                "}",
-                "",
-                "void s2a_tm_byte(int clk, int dio, byte value) {",
-                "  for (int i = 0; i < 8; i++) {",
-                "    s2a_tm_bit(clk, false);",
-                "    s2a_tm_bit(dio, value & 1);",
-                "    value >>= 1;",
-                "    s2a_tm_bit(clk, true);",
-                "  }",
-                "  s2a_tm_bit(clk, false); // the display acknowledges",
-                "  s2a_tm_bit(dio, true);",
-                "  s2a_tm_bit(clk, true);",
-                "  s2a_tm_bit(clk, false);",
-                "}",
-                "",
-                "void s2a_tm_show(int clk, int dio, bool show, long value) {",
-                "  static const byte digits[10] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};",
-                "  byte segments[4] = {0, 0, 0, 0};",
-                "  if (show && (value > 9999 || value < -999)) {",
-                "    for (int i = 0; i < 4; i++) {",
-                "      segments[i] = 0x40;",
-                "    }",
-                "  } else if (show) {",
-                "    const bool negative = value < 0;",
-                "    unsigned long rest = labs(value);",
-                "    int i = 3;",
-                "    do {",
-                "      segments[i--] = digits[rest % 10];",
-                "      rest /= 10;",
-                "    } while (rest > 0 && i >= 0);",
-                "    if (negative && i >= 0) {",
-                "      segments[i] = 0x40;",
-                "    }",
-                "  }",
-                "  s2a_tm_start(clk, dio);",
-                "  s2a_tm_byte(clk, dio, 0x40); // the digits follow one another",
-                "  s2a_tm_stop(clk, dio);",
-                "  s2a_tm_start(clk, dio);",
-                "  s2a_tm_byte(clk, dio, 0xC0); // from the first digit",
-                "  for (int i = 0; i < 4; i++) {",
-                "    s2a_tm_byte(clk, dio, segments[i]);",
-                "  }",
-                "  s2a_tm_stop(clk, dio);",
-                "  s2a_tm_start(clk, dio);",
-                "  s2a_tm_byte(clk, dio, show ? 0x8F : 0x80); // on at full brightness, or off",
-                "  s2a_tm_stop(clk, dio);",
-                "}"});
-        // Same steps as the Live firmware (stepMotor in firmware/s2a_live): two coils on at a time.
-        helper(out, "stepper",
-               {"void s2a_stepper(int in1, int in2, int in3, int in4, double degrees, double rpm) {",
-                "  static const byte phases[4] = {0b1100, 0b0110, 0b0011, 0b1001};",
-                "  const int pins[4] = {in1, in2, in3, in4};",
-                "  const long steps = lround(degrees * 2048.0 / 360.0);",
-                "  const unsigned long pause = 60000000UL / ((unsigned long)constrain(rpm, 1.0, 15.0) * 2048UL);",
-                "  int phase = 0;",
-                "  for (long done = 0; done < labs(steps); done++) {",
-                "    phase = (phase + (steps > 0 ? 1 : 3)) % 4;",
-                "    for (int i = 0; i < 4; i++) {",
-                "      digitalWrite(pins[i], (phases[phase] >> (3 - i)) & 1 ? HIGH : LOW);",
-                "    }",
-                "    delay(pause / 1000);",
-                "    delayMicroseconds(pause % 1000);",
-                "  }",
-                "  for (int i = 0; i < 4; i++) {",
-                "    digitalWrite(pins[i], LOW); // coils off",
-                "  }",
-                "}"});
-        helper(out, "text",
-               {"String s2a_text(double value) {",
-                "  if (value == floor(value) && fabs(value) < 2000000000.0) {", "    return String((long)value);",
-                "  }", "  return String(value, 2);", "}", "", "String s2a_text(const String& value) {",
-                "  return value;", "}"});
-        helper(out, "phone_esp32",
-               {"// Phone over Bluetooth: named \"S2A-xxxx\" like the Live program, pairing without a code.",
-                "void s2a_phone_begin() {",
-                "  uint8_t mac[6];",
-                "  esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);",
-                "  char name[16];",
-                "  snprintf(name, sizeof(name), \"S2A-%02X%02X\", mac[4], mac[5]);",
-                "  s2a_phone.enableSSP(false, false);",
-                "  s2a_phone.begin(name);",
-                "}"});
-        helper(out, "phone",
-               {"// Messages of the phone (a Bluetooth terminal app).",
-                "String s2a_phone_line;   // last message, until a block recognises it",
-                "String s2a_phone_buffer; // message being received",
-                "double s2a_phone_value = 0;",
-                "",
-                "// Lower case, accents and spaces around removed: \" Éteins\" is \"eteins\".",
-                "String s2a_simple(const String& text) {",
-                "  static const char* const kPlain = \"aaaaaaaceeeeiiiidnooooo/ouuuuypy\"; // U+00E0 to U+00FF",
-                "  String result;",
-                "  for (unsigned int i = 0; i < text.length(); i++) {",
-                "    unsigned char c = text[i];",
-                "    if (c == 0xC3 && i + 1 < text.length()) {",
-                "      unsigned char next = text[++i];",
-                "      if (next >= 0x80 && next <= 0x9F) {",
-                "        next += 0x20; // capital letter",
-                "      }",
-                "      result += next >= 0xA0 && next <= 0xBF ? kPlain[next - 0xA0] : '?';",
-                "    } else {",
-                "      result += (char)tolower(c);",
-                "    }",
-                "  }",
-                "  result.trim();",
-                "  return result;",
-                "}",
-                "",
-                "void s2a_phone_poll() {",
-                "  while (s2a_phone.available() > 0) {",
-                "    const char c = s2a_phone.read();",
-                "    if (c == '\\r') {",
-                "      continue;",
-                "    }",
-                "    if (c != '\\n') {",
-                "      if (s2a_phone_buffer.length() < 60) {",
-                "        s2a_phone_buffer += c;",
-                "      }",
-                "      continue;",
-                "    }",
-                "    s2a_phone_buffer.trim();",
-                "    if (s2a_phone_buffer.length() > 0) {",
-                "      s2a_phone_line = s2a_phone_buffer;",
-                "      char* end = nullptr;",
-                "      const double number = strtod(s2a_phone_line.c_str(), &end);",
-                "      if (end != s2a_phone_line.c_str() && *end == '\\0') {",
-                "        s2a_phone_value = number;",
-                "      }",
-                "    }",
-                "    s2a_phone_buffer = \"\";",
-                "  }",
-                "}",
-                "",
-                "bool s2a_phone_received(const String& message) {",
-                "  s2a_phone_poll();",
-                "  if (s2a_phone_line.length() == 0 || s2a_simple(s2a_phone_line) != s2a_simple(message)) {",
-                "    return false;",
-                "  }",
-                "  s2a_phone_line = \"\"; // true only once for each message",
-                "  return true;",
-                "}",
-                "",
-                "double s2a_phone_number() {",
-                "  s2a_phone_poll();",
-                "  return s2a_phone_value;",
-                "}"});
-        helper(out, "dht",
-               {"// A DHT sensor does not always answer: keep its last good value.",
-                "double s2a_dht_read(DHT& sensor, double* last, bool humidity) {",
-                "  const float value = humidity ? sensor.readHumidity() : sensor.readTemperature();",
-                "  if (!isnan(value)) {", "    last[humidity ? 1 : 0] = value;", "  }", "  return last[humidity ? 1 : 0];",
-                "}"});
-        helper(out, "lcd",
-               {"// I2C LCD modules use the address 0x27 or 0x3F.", "void s2a_lcd_begin() {", "  Wire.begin();",
-                "  Wire.beginTransmission(0x27);", "  const bool first = Wire.endTransmission() == 0;",
-                "  s2a_lcd = new LiquidCrystal_I2C(first ? 0x27 : 0x3F, 16, 2);", "  s2a_lcd->init();",
-                "  s2a_lcd->backlight();", "}", "", "void s2a_lcd_line(int row, const String& text) {",
-                "  s2a_lcd->setCursor(0, row - 1);", "  for (unsigned int i = 0; i < 16; i++) {",
-                "    s2a_lcd->print(i < text.length() ? text[i] : ' ');", "  }", "}"});
-        helper(out, "lcd16",
-               {"void s2a_lcd16_line(LiquidCrystal& lcd, int row, const String& text) {",
-                "  lcd.setCursor(0, row - 1);", "  for (unsigned int i = 0; i < 16; i++) {",
-                "    lcd.print(i < text.length() ? text[i] : ' ');", "  }", "}"});
-        helper(out, "oled",
-               {"void s2a_oled_line(int row, const String& text) {", "  char line[17];",
-                "  for (unsigned int i = 0; i < 16; i++) {", "    line[i] = i < text.length() ? text[i] : ' ';", "  }",
-                "  line[16] = '\\0';", "  s2a_oled.drawString(0, row - 1, line);", "}"});
-        helper(out, "pixel",
-               {"void s2a_pixel(Adafruit_NeoPixel& strip, double number, uint32_t colour) {",
-                "  if (number >= 1 && number <= strip.numPixels()) {", "    strip.setPixelColor((int)number - 1, colour);",
-                "  }", "}"});
-        helper(out, "matrix",
-               {"// MAX7219 8x8 LED matrix: one byte per row, the left column is the high bit.",
-                "void s2a_matrix_send(int din, int clk, int cs, byte reg, byte data) {", "  digitalWrite(cs, LOW);",
-                "  shiftOut(din, clk, MSBFIRST, reg);", "  shiftOut(din, clk, MSBFIRST, data);", "  digitalWrite(cs, HIGH);",
-                "}", "", "// Settings sent again with each picture: a voltage dip (buzzer, motor) can reset the chip.",
-                "void s2a_matrix_settings(int din, int clk, int cs) {", "  s2a_matrix_send(din, clk, cs, 0x0F, 0);",
-                "  s2a_matrix_send(din, clk, cs, 0x09, 0);", "  s2a_matrix_send(din, clk, cs, 0x0A, 4);",
-                "  s2a_matrix_send(din, clk, cs, 0x0B, 7);", "  s2a_matrix_send(din, clk, cs, 0x0C, 1);", "}", "",
-                "void s2a_matrix_init(int din, int clk, int cs) {", "  digitalWrite(cs, HIGH);",
-                "  s2a_matrix_settings(din, clk, cs);", "  for (byte row = 1; row <= 8; row++) {",
-                "    s2a_matrix_send(din, clk, cs, row, 0);", "  }", "}", "",
-                "void s2a_matrix_image(int din, int clk, int cs, byte* rows, const byte* image) {",
-                "  s2a_matrix_settings(din, clk, cs);",
-                "  for (byte row = 0; row < 8; row++) {", "    rows[row] = image[row];",
-                "    s2a_matrix_send(din, clk, cs, row + 1, rows[row]);", "  }", "}", "",
-                "void s2a_matrix_dot(int din, int clk, int cs, byte* rows, double x, double y, bool on) {",
-                "  const int column = (int)x;", "  const int row = (int)y;",
-                "  if (column < 1 || column > 8 || row < 1 || row > 8) {", "    return;", "  }",
-                "  const byte bit = 0x80 >> (column - 1);",
-                "  rows[row - 1] = on ? (rows[row - 1] | bit) : (rows[row - 1] & ~bit);",
-                "  s2a_matrix_send(din, clk, cs, row, rows[row - 1]);", "}"});
-        helper(out, "random",
-               {"long s2a_random(double from, double to) {", "  long low = (long)min(from, to);",
-                "  long high = (long)max(from, to);", "  return random(low, high + 1);", "}"});
-        helper(out, "map",
-               // NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one line of C++ continued on purpose
-               {"double s2a_map(double value, double fromLow, double fromHigh, double toLow, "
-                "double toHigh) {",
-                "  if (fromHigh == fromLow) {", "    return toLow;", "  }",
-                "  return toLow + (value - fromLow) * (toHigh - toLow) / (fromHigh - fromLow);", "}"});
+        for (const char* name : kHelperOrder) {
+            if (helpers_.count(name) != 0) {
+                appendHelper(out, name);
+            }
+        }
 
         Sketch sketch;
         if (!functionBodies_.empty()) {
@@ -1454,20 +1228,7 @@ private:
             }
         }
         if (tasks_) {
-            out.insert(out.end(),
-                       {"// Every script runs a little, then lets the others run (as in Scratch):",
-                        "// a wait gives way to the other scripts instead of stopping the board.",
-                        "struct S2ATask {", "  unsigned int line;", "  unsigned long wake;", "};",
-                        "#define S2A_START(t) if ((t)->line == 0xFFFF) return; switch ((t)->line) { case 0:",
-                        "#define S2A_END(t) } (t)->line = 0xFFFF",
-                        "#define S2A_YIELD(t) do { (t)->line = __LINE__; return; case __LINE__:; } while (0)",
-                        // NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one line of C++ continued on purpose
-                        "#define S2A_WAIT(t, seconds) do { (t)->wake = millis() + s2a_ms(seconds); "
-                        "(t)->line = __LINE__; case __LINE__: if ((long)(millis() - (t)->wake) < 0) return; } while (0)",
-                        "#define S2A_WAIT_UNTIL(t, condition) do { (t)->line = __LINE__; case __LINE__: "
-                        "if (!(condition)) return; } while (0)",
-                        "", "unsigned long s2a_ms(double seconds) {",
-                        "  return seconds > 0 ? (unsigned long)(seconds * 1000.0) : 0;", "}", ""});
+            appendHelper(out, "tasks");
             if (counters_ > 0) {
                 std::string declaration = "long";
                 for (int i = 1; i <= counters_; ++i) {

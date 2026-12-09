@@ -1,6 +1,10 @@
 #include "s2a/resources.hpp"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <gtest/gtest.h>
 
 namespace {
@@ -29,6 +33,25 @@ TEST(Resources, ListFiltersByPrefix) {
     EXPECT_EQ(catalogs[0].path, "resources/i18n/en.json");
     EXPECT_EQ(catalogs[1].path, "resources/i18n/fr.json");
     EXPECT_TRUE(s2a::resources::list("nothing/").empty());
+}
+
+// The Arduino helpers of the sketches (#199): each file is written into a golden sketch, and the
+// golden sketches are the ones the CI compiles for every board (examples, all-blocks).
+TEST(Resources, EverySketchHelperIsInAGoldenSketchCompiledByTheCi) {
+    const auto helpers = s2a::resources::list("resources/sketch-helpers/");
+    ASSERT_EQ(helpers.size(), 20U); // the 19 helpers of kHelperOrder (codegen.cpp) and "tasks"
+    std::string sketches;
+    for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(S2A_GOLDEN_DIR) / "codegen")) {
+        if (entry.path().extension() == ".ino") {
+            std::ifstream file(entry.path(), std::ios::binary);
+            sketches.append(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        }
+    }
+    ASSERT_FALSE(sketches.empty());
+    for (const auto& helper : helpers) {
+        EXPECT_FALSE(helper.data.empty()) << helper.path;
+        EXPECT_NE(sketches.find(helper.data), std::string::npos) << helper.path << " is in no golden sketch";
+    }
 }
 
 } // namespace

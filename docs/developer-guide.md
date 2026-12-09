@@ -154,7 +154,11 @@ The catalog format and its rules are described in [docs/block-catalog.md](block-
    uses a component, set its `component` (see below).
 2. **Code generation**: write its handler in `core/src/codegen.cpp` (a `write...` method for a statement,
    a `value...` method for a reporter or a boolean) and add its `type` to `statementHandlers()` or
-   `valueHandlers()`; add a test in `core/tests/test_codegen.cpp`.
+   `valueHandlers()`; add a test in `core/tests/test_codegen.cpp`. Arduino functions the sketch needs
+   (`s2a_distance`, `s2a_lcd_line`...) live in `resources/sketch-helpers/<name>.inc`: the handler asks for
+   one with `helpers_.insert("<name>")`, a new file is added to `kHelperOrder`. A test checks that each
+   file is in a golden sketch (`core/tests/golden/codegen`), and the CI compiles these sketches for every
+   board. `digits` and `stepper` repeat code of the Live firmware: change both together.
 3. **Live mode**: the same in the `Interpreter` (`core/src/live.cpp`): a `run...` or `value...` method,
    declared in `core/include/s2a/live.hpp`, and its `type` in the table. A `run...` method returns
    `false` when the script must wait. The `BlockHandlers` tests fail while a block of the catalog is
