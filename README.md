@@ -119,7 +119,7 @@ Scratch2Arduino/
 ├── tools/s2a-cli/          # command-line access to the toolchain
 ├── installer/
 │   └── windows/            # Scratch2Arduino_installer.exe script (Inno Setup / NSIS)
-├── resources/              # boards, translations (fr/en), icons, Linux .desktop template
+├── resources/              # boards, translations (fr/en), Arduino helpers of the sketches, icons, Linux .desktop template
 ├── examples/               # sketches (Blink); example projects with their wiring diagrams
 └── docs/                   # user guide, tutorials and teacher kit (fr, en), roadmap, developer guide
 ```
