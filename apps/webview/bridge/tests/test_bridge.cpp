@@ -71,7 +71,10 @@ public:
     }
 
     /// Calls `name` with the JSON array `arguments`, as the editor does, and waits for the answer.
-    Answer call(const std::string& name, const Json& arguments) {
+    Answer call(const std::string& name, const Json& arguments) { return callRaw(name, arguments.dump()); }
+
+    /// Calls `name` with the text `request` as it is (even when it is not JSON), and waits for the answer.
+    Answer callRaw(const std::string& name, const std::string& request) {
         Callback callback;
         std::string id;
         {
@@ -84,7 +87,7 @@ public:
             callback = found->second;
             id = std::to_string(++nextId_);
         }
-        callback(id, arguments.dump());
+        callback(id, request);
         std::unique_lock<std::mutex> lock(mutex_);
         if (!answered_.wait_for(lock, std::chrono::seconds(10), [&] { return answers_.count(id) != 0; })) {
             ADD_FAILURE() << name << " never answered";
@@ -157,6 +160,27 @@ TEST_F(BridgeTest, OffersEveryFunctionTheEditorCalls) {
     }
     for (const std::string& name : bound) {
         EXPECT_EQ(called.count(name), 1U) << name << " is bound but the editor never calls it";
+    }
+}
+
+// Audit #326: a request the program cannot read is answered (never thrown, never left waiting).
+// Only a broken request: an empty argument list would open dialogs or start the board tools.
+TEST_F(BridgeTest, AnswersEveryCallWhoseRequestIsNotJson) {
+    // These read nothing from the request; s2a_ports runs arduino-cli, tested on real computers.
+    const std::set<std::string> takeNoArguments = {"s2a_ports"};
+    for (const std::string& name : window_.names()) {
+        if (takeNoArguments.count(name) != 0) {
+            continue;
+        }
+        SCOPED_TRACE(name);
+        const Answer answer = window_.callRaw(name, "");
+        if (answer.ok) {
+            continue; // a call that needs no argument
+        }
+        ASSERT_FALSE(answer.result.empty());
+        const Json message = Json::parse(answer.result, nullptr, false);
+        ASSERT_FALSE(message.is_discarded()) << answer.result;
+        EXPECT_TRUE(message.is_string() && !message.get<std::string>().empty()) << answer.result;
     }
 }
 
