@@ -1,0 +1,45 @@
+0: distance 12 11; mode 9 2; analog 9 255; mode 10 2; analog 10 0; mode 6 2; analog 6 0; tone 8 880 100
+201: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+402: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+603: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+804: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+1005: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+1206: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+1407: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+1508: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+1609: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+1710: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+1811: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+1912: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2013: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2114: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2215: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2316: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2417: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2518: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2619: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2720: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2821: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+2922: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+3123: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+3324: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+3525: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+3726: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+3927: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+4128: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+4329: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100
+4530: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+4631: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+4732: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+4833: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+4934: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5035: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5136: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5237: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5338: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5439: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5540: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5641: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5742: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5843: distance 12 11; analog 9 0; analog 10 255; analog 6 0
+5944: distance 12 11; analog 9 255; analog 10 0; analog 6 0; tone 8 880 100

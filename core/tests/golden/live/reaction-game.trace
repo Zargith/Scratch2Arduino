@@ -1,0 +1,4 @@
+0: oled 1 Jeu de réaction; oled 3 0; mode 2 1
+700: mode 12 2; mode 11 2; mode 10 2; matrix 12,11,10 1 0; matrix 12,11,10 2 0; matrix 12,11,10 3 0; matrix 12,11,10 4 0; matrix 12,11,10 5 0; matrix 12,11,10 6 0; matrix 12,11,10 7 0; matrix 12,11,10 8 0
+1700: matrix 12,11,10 1 60; matrix 12,11,10 2 66; matrix 12,11,10 3 165; matrix 12,11,10 4 129; matrix 12,11,10 5 153; matrix 12,11,10 6 165; matrix 12,11,10 7 66; matrix 12,11,10 8 60; tone 8 150 500
+3500: matrix 12,11,10 1 0; matrix 12,11,10 2 0; matrix 12,11,10 3 0; matrix 12,11,10 4 0; matrix 12,11,10 5 0; matrix 12,11,10 6 0; matrix 12,11,10 7 0; matrix 12,11,10 8 0

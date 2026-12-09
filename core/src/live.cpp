@@ -1112,7 +1112,10 @@ double Interpreter::evaluate(const Block& block) {
         const auto [a, b] = both("FROM", "TO");
         const long low = toLong(std::trunc(std::min(a, b))); // truncated, as (long) in the sketch
         const long high = toLong(std::trunc(std::max(a, b)));
-        return static_cast<double>(std::uniform_int_distribution<long>(low, high)(random_));
+        // mt19937 and the modulo give the same numbers on every compiler (uniform_int_distribution
+        // does not), so a seeded run is the same on every OS (golden tests, #199).
+        const auto span = static_cast<unsigned long long>(static_cast<long long>(high) - low) + 1ULL;
+        return static_cast<double>(static_cast<long long>(low) + static_cast<long long>(random_() % span));
     }
     if (type == "operators_map") {
         const double value = number(block, "VALUE");

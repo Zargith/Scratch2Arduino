@@ -116,6 +116,12 @@ serial line, and when they happen. To check another example, add it to `S2A_PARI
 
 C++ tests follow the same rule: a test that stops a running program waits until the program has started (a file it creates or a line it prints), not for a fixed delay, so a slow runner does not make it flaky.
 
+Golden tests (`core/tests/test_golden.cpp`) keep the sketch generated for every example (and for
+`all-blocks` on every board) and every call the Live interpreter makes to the board while it runs them, in
+`core/tests/golden/`. A change of the code generator or of the interpreter that changes one byte fails
+them: when the change is wanted, run the tests with `S2A_UPDATE_GOLDEN=1` and commit the new files with it,
+so that the review shows the difference.
+
 Frontend tests run in jsdom. `frontend/src/test/setup.ts` fills what jsdom lacks; `frontend/src/test/app.tsx`
 mounts the whole editor against a fake host (`defaultHost()`, `installHost()`, `mountApp()`) and waits on
 conditions (`waitUntil`) rather than fixed delays. `mountApp()` replaces `getComputedStyle` with the inline
