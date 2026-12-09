@@ -64,7 +64,7 @@ async function mountWithChanges(save: HostFunctions["s2a_save"]) {
 		block.render();
 	});
 	await waitUntil(() => titles.some((title) => title.startsWith("* ")), "the project marked as changed");
-	return { install, mounted };
+	return { install, titles, workspace };
 }
 
 const dialogButton = (key: MessageKey) =>
@@ -73,7 +73,7 @@ const dialogButton = (key: MessageKey) =>
 describe("update with unsaved work", () => {
 	it("asks once for two clicks, and Cancel keeps the program open", async () => {
 		const save = vi.fn(async () => "/projets/test.s2a");
-		const { install } = await mountWithChanges(save);
+		const { install, titles, workspace } = await mountWithChanges(save);
 
 		await act(async () => button(t("settings.install_update"))!.click());
 		await act(async () => button(t("settings.install_update"))?.click());
@@ -84,6 +84,9 @@ describe("update with unsaved work", () => {
 		await waitUntil(() => dialogButton("unsaved.cancel") === undefined, "the question closed");
 		expect(install).not.toHaveBeenCalled();
 		expect(save).not.toHaveBeenCalled();
+		// The work is still there, still marked as not saved.
+		expect(workspace.getAllBlocks(false).some((block) => block.type === "pins_builtin_led")).toBe(true);
+		expect(titles.at(-1)?.startsWith("* ")).toBe(true);
 	}, 60_000);
 
 	it("saves first, then starts the installer", async () => {
