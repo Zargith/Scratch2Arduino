@@ -139,6 +139,16 @@ function shortcut(key: string): string {
 	return /Mac|iPhone|iPad/.test(navigator.platform) ? `⌘${key}` : `Ctrl+${key}`;
 }
 
+
+/**
+ * The blocks the status message talks about, once each (audit #324): every faulty block of a failed
+ * Check, but only the first warning's block, as only the first warning is shown.
+ */
+function messageBlocks(outcome: Outcome): string[] {
+	const ids = outcome.ok ? (outcome.warningBlockIds ?? []).slice(0, 1) : (outcome.blockIds ?? []);
+	return [...new Set(ids.filter((id) => id !== ""))];
+}
+
 export function App() {
 	const [language, setLanguage] = useState<Language>(detectLanguage);
 	// The page says its language: screen readers and voices read English with English rules (audit #211).
@@ -804,6 +814,7 @@ export function App() {
 				kind: outcome.ok ? (warning ? "info" : "success") : "error",
 				message: warning ? `${outcome.message}\n${warning}` : outcome.message,
 				details: outcome.details,
+				blockIds: program === "blocks" ? messageBlocks(outcome) : [],
 			});
 			if (outcome.ok) setChecks((count) => count + 1);
 			else checkRosetta();
@@ -1430,6 +1441,7 @@ export function App() {
 						bottom: boardShown ? `calc(${boardHeight} + 16px)` : "16px",
 					}}
 					onClose={() => setStatus(null)}
+					onShowBlock={view === "blocks" ? (blockId) => editor.current?.focusBlock(blockId) : undefined}
 				/>
 			)}
 

@@ -44,6 +44,8 @@ export interface EditorHandle {
 	thumbnail(): Promise<string | null>;
 	/** Highlights blocks reported by Check/Upload and scrolls to the first; cleared by the next edit. */
 	highlight(blockIds: string[]): void;
+	/** Selects a block and gives it the keyboard focus (the "Show the block" button, audit #324). */
+	focusBlock(blockId: string): void;
 	/** Live mode: the scripts holding these blocks glow, as in Scratch. */
 	showRunning(blockIds: string[]): void;
 	/** Adds a "My blocks" group to the workspace. */
@@ -258,6 +260,14 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 			const shown = blockIds.filter((id) => target.getBlockById(id));
 			for (const id of shown) target.highlightBlock(id, true);
 			if (shown[0]) target.centerOnBlock(shown[0]);
+		},
+		focusBlock: (blockId) => {
+			const target = workspace.current;
+			const block = target?.getBlockById(blockId);
+			if (!target || !block) return;
+			target.centerOnBlock(blockId);
+			// Selected and focused: the keyboard (Delete, copy...) and screen readers reach it.
+			Blockly.getFocusManager().focusNode(block);
 		},
 	}));
 

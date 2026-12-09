@@ -85,6 +85,10 @@ describe("App flows", () => {
 		await waitUntil(() => mounted!.text().includes(outcome.message));
 		expect(builds).toHaveLength(1);
 		expect(highlighted).toHaveBeenCalledWith("rep", true);
+
+		// Audit #324: the faulty block can be reached without a mouse.
+		await act(async () => button(t("status.show_block"))!.click());
+		expect(Blockly.getFocusManager().getFocusedNode()).toBe(mounted.workspace()!.getBlockById("rep"));
 		expect(mounted.errors).toEqual([]);
 	}, 60_000);
 
