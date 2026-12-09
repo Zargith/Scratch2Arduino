@@ -20,7 +20,9 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 /// Live mode: the computer runs the blocks and drives the board through the S2A live firmware
@@ -257,6 +259,9 @@ public:
     /// Lines written by "write to the serial monitor" since the last call.
     [[nodiscard]] std::vector<std::string> takeOutput();
 
+    /// Block types the interpreter runs (hats start scripts and are not listed).
+    [[nodiscard]] static HandledBlocks handledBlocks();
+
 private:
     struct Frame {
         const project::Stack* stack = nullptr;
@@ -281,6 +286,75 @@ private:
     double number(const project::Block& block, const std::string& name);
     bool condition(const project::Block& block, const std::string& name);
     double evaluate(const project::Block& block);
+    std::pair<double, double> both(const project::Block& block, const char* first, const char* second);
+    /// Pushes the stack in the mouth `name` of the block (a loop repeats it `turns` times, -1 forever).
+    void enter(Thread& thread, const project::Block& block, const char* name, long turns, bool loop);
+
+    /// Runs one statement block; false when the script waits (it gives way to the others).
+    using StatementHandler = bool (Interpreter::*)(Thread&, const project::Block&, Clock);
+    /// Value of a reporter or boolean block (true: 1, false: 0).
+    using ValueHandler = double (Interpreter::*)(const project::Block&);
+    static const std::map<std::string_view, StatementHandler, std::less<>>& statementHandlers();
+    static const std::map<std::string_view, ValueHandler, std::less<>>& valueHandlers();
+
+    bool runPinsBuiltinLed(Thread& thread, const project::Block& block, Clock now);
+    bool runPinsDigitalWrite(Thread& thread, const project::Block& block, Clock now);
+    bool runPinsSetMode(Thread& thread, const project::Block& block, Clock now);
+    bool runSerialPrint(Thread& thread, const project::Block& block, Clock now);
+    bool runPhoneSend(Thread& thread, const project::Block& block, Clock now);
+    bool runPhoneModule(Thread& thread, const project::Block& block, Clock now);
+    bool runPhoneWifiPassword(Thread& thread, const project::Block& block, Clock now);
+    bool runPinsAnalogWrite(Thread& thread, const project::Block& block, Clock now);
+    bool runControlWait(Thread& thread, const project::Block& block, Clock now);
+    bool runRgbLed(Thread& thread, const project::Block& block, Clock now);
+    bool runTone(Thread& thread, const project::Block& block, Clock now);
+    bool runSoundStop(Thread& thread, const project::Block& block, Clock now);
+    bool runDisplayLcdPrint(Thread& thread, const project::Block& block, Clock now);
+    bool runDisplayLcdClear(Thread& thread, const project::Block& block, Clock now);
+    bool runLcd16(Thread& thread, const project::Block& block, Clock now);
+    bool runDisplayOledPrint(Thread& thread, const project::Block& block, Clock now);
+    bool runDisplayOledClear(Thread& thread, const project::Block& block, Clock now);
+    bool runNeopixel(Thread& thread, const project::Block& block, Clock now);
+    bool runMatrix(Thread& thread, const project::Block& block, Clock now);
+    bool runMotorsServoWrite(Thread& thread, const project::Block& block, Clock now);
+    bool runDcMotor(Thread& thread, const project::Block& block, Clock now);
+    bool runDigits(Thread& thread, const project::Block& block, Clock now);
+    bool runMotorsStepperTurn(Thread& thread, const project::Block& block, Clock now);
+    bool runControlWaitUntil(Thread& thread, const project::Block& block, Clock now);
+    bool runControlRepeat(Thread& thread, const project::Block& block, Clock now);
+    bool runControlForever(Thread& thread, const project::Block& block, Clock now);
+    bool runControlIf(Thread& thread, const project::Block& block, Clock now);
+    bool runControlIfElse(Thread& thread, const project::Block& block, Clock now);
+    bool runFunctionsCall(Thread& thread, const project::Block& block, Clock now);
+    bool runMyCode(Thread& thread, const project::Block& block, Clock now);
+    bool runVariable(Thread& thread, const project::Block& block, Clock now);
+    double valueAdd(const project::Block& block);
+    double valueSubtract(const project::Block& block);
+    double valueMultiply(const project::Block& block);
+    double valueDivide(const project::Block& block);
+    double valueLessThan(const project::Block& block);
+    double valueGreaterThan(const project::Block& block);
+    double valueEquals(const project::Block& block);
+    double valueAnd(const project::Block& block);
+    double valueOr(const project::Block& block);
+    double valueNot(const project::Block& block);
+    double valueRandom(const project::Block& block);
+    double valueMap(const project::Block& block);
+    double valuePinsDigitalRead(const project::Block& block);
+    double valuePinsAnalogRead(const project::Block& block);
+    double valuePhoneReceived(const project::Block& block);
+    double valuePhoneNumber(const project::Block& block);
+    double valueSensorsButtonPressed(const project::Block& block);
+    double valuePercentSensor(const project::Block& block);
+    double valueJoystick(const project::Block& block);
+    double valuePulledLow(const project::Block& block);
+    double valueSensorsMotion(const project::Block& block);
+    double valueSensorsDistance(const project::Block& block);
+    double valueSoundNote(const project::Block& block);
+    double valueDht(const project::Block& block);
+    double valueMyCode(const project::Block& block);
+    double valueVariablesGet(const project::Block& block);
+    double valueFunctionsParameter(const project::Block& block);
     int pin(const project::Block& block, const std::string& name, PinMode mode);
     /// Text slot: typed text or the value of a reporter, as the serial monitor shows it.
     [[nodiscard]] std::string text(const project::Block& block, const std::string& name);

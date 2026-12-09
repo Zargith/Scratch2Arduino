@@ -152,9 +152,13 @@ The catalog format and its rules are described in [docs/block-catalog.md](block-
 
 1. Add the block to `blocks/catalog/<category>.json` (French and English `message` and `tooltip`). If it
    uses a component, set its `component` (see below).
-2. **Code generation**: handle its `type` in `core/src/codegen.cpp`; add a test in
-   `core/tests/test_codegen.cpp`.
-3. **Live mode**: handle it in the `Interpreter` (`core/src/live.cpp`). If the board needs a new command,
+2. **Code generation**: write its handler in `core/src/codegen.cpp` (a `write...` method for a statement,
+   a `value...` method for a reporter or a boolean) and add its `type` to `statementHandlers()` or
+   `valueHandlers()`; add a test in `core/tests/test_codegen.cpp`.
+3. **Live mode**: the same in the `Interpreter` (`core/src/live.cpp`): a `run...` or `value...` method,
+   declared in `core/include/s2a/live.hpp`, and its `type` in the table. A `run...` method returns
+   `false` when the script must wait. The `BlockHandlers` tests fail while a block of the catalog is
+   missing from one of the four tables. If the board needs a new command,
    add it to `firmware/s2a_live/s2a_live.ino` (document it in the header comment), to `LiveLink`, and
    change `kHello` (`core/include/s2a/live.hpp`) so that older firmware is uploaded again.
 4. **Validation**: if it can be misused (missing input, pin without the capability...), add a rule in

@@ -67,6 +67,9 @@ inline constexpr int kSerialBaud = 9600;
 /// Number typed in a slot ("1,5", " 3 ", "abc") as C++ source; "0" when invalid.
 [[nodiscard]] std::string numberLiteral(const std::string& text);
 
+/// Block types the generator writes code for (hats start scripts and are not listed).
+[[nodiscard]] HandledBlocks handledBlocks();
+
 /// Valid C++ identifier derived from a variable name ("vitesse max" -> "vitesse_max").
 [[nodiscard]] std::string identifier(const std::string& name);
 
