@@ -47,7 +47,9 @@ page, in the *Assets* part of the latest version.
    signed yet).
 3. Choose the language of the installer (French or English), then the kind of installation: **simple**
    (advised: the usual folder, nothing else to choose) or **advanced** (choose the folder, and the expert
-   option to build Scratch2Arduino on the computer). An update suggests the kind chosen last time.
+   option to build Scratch2Arduino on the computer). An update suggests the kind chosen last time. If the
+   chosen folder already holds other files, Scratch2Arduino goes into a `Scratch2Arduino` sub-folder of it,
+   so that those files are never touched.
 
    ![The Kind of installation page: simple installation (advised) or advanced](../images/en/installer-type.png)
 

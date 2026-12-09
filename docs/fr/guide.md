@@ -48,6 +48,8 @@ dans la partie *Assets* de la dernière version.
 3. Choisis la langue de l'installeur (français ou anglais), puis le type d'installation : **simple**
    (conseillée : le dossier habituel, rien d'autre à choisir) ou **avancée** (choix du dossier, et option pour
    experts pour compiler Scratch2Arduino sur l'ordinateur). Une mise à jour propose le type choisi la dernière fois.
+   Si le dossier choisi contient déjà d'autres fichiers, Scratch2Arduino s'installe dans un sous-dossier
+   `Scratch2Arduino`, pour ne jamais toucher à ces fichiers.
 
    ![La première fenêtre de l'installeur : choix de la langue, Français sélectionné](../images/fr/installer-language.png)
 

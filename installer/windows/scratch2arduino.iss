@@ -89,6 +89,10 @@ french.BuildFailed=La compilation de Scratch2Arduino a échoué.%n%nConsulte le 
 english.BuildFailed=Building Scratch2Arduino failed.%n%nSee the log:%n%1
 french.AppRunning=Scratch2Arduino est ouvert.%n%nEnregistre ton projet, ferme Scratch2Arduino, puis clique sur "Réessayer\".
 english.AppRunning=Scratch2Arduino is open.%n%nSave your project, close Scratch2Arduino, then click "Retry".
+french.FolderNotEmpty=Ce dossier contient déjà d'autres fichiers. Pour ne pas les toucher, Scratch2Arduino sera installé dans un sous-dossier :%n%n%1
+english.FolderNotEmpty=This folder already holds other files. To leave them alone, Scratch2Arduino will be installed in a sub-folder:%n%n%1
+french.FolderNotDedicated=Le dossier d'installation contient déjà d'autres fichiers : %1%n%nChoisis un dossier vide ou un sous-dossier.
+english.FolderNotDedicated=The installation folder already holds other files: %1%n%nChoose an empty folder or a sub-folder.
 french.AppRunningCancelled=Installation annulée : Scratch2Arduino est encore ouvert.
 english.AppRunningCancelled=Setup cancelled: Scratch2Arduino is still open.
 french.BuildDetails=Détails de l'installation :
@@ -171,12 +175,12 @@ Type: filesandordirs; Name: "{app}\staging"
 ; Prebuilt over an installation built from the sources: its sources and build tree (several GB)
 ; are no longer used. The block editor and the shipped cores are replaced as a whole, so files
 ; of the previous version do not stay behind.
-Type: filesandordirs; Name: "{app}\src"; Check: not BuildFromSource
-Type: filesandordirs; Name: "{app}\build"; Check: not BuildFromSource
-Type: filesandordirs; Name: "{app}\tools"; Check: not BuildFromSource
-Type: files; Name: "{app}\install-log.txt"; Check: not BuildFromSource
-Type: filesandordirs; Name: "{app}\bin\frontend"; Check: not BuildFromSource
-Type: filesandordirs; Name: "{app}\bin\arduino-seed"; Check: not BuildFromSource
+Type: filesandordirs; Name: "{app}\src"; Check: OverPreviousInstall
+Type: filesandordirs; Name: "{app}\build"; Check: OverPreviousInstall
+Type: filesandordirs; Name: "{app}\tools"; Check: OverPreviousInstall
+Type: files; Name: "{app}\install-log.txt"; Check: OverPreviousInstall
+Type: filesandordirs; Name: "{app}\bin\frontend"; Check: OverPreviousInstall
+Type: filesandordirs; Name: "{app}\bin\arduino-seed"; Check: OverPreviousInstall
 
 [Files]
 #ifdef PrebuiltDir
@@ -204,8 +208,9 @@ Root: HKA; Subkey: "Software\Classes\Scratch2Arduino.Project\shell\open\command"
 
 [UninstallDelete]
 ; Files produced by the CMake build are not tracked by Inno Setup: only the folders and files
-; Scratch2Arduino creates are removed, never the whole folder (the advanced mode lets the user
-; pick an existing folder such as D:\Tools, whose other files must stay, audit #171).
+; Scratch2Arduino creates are removed, never the whole folder (audit #171). {app} is always a
+; folder of its own: an empty one, an earlier installation, or a Scratch2Arduino sub-folder added
+; to a folder of other files (NextButtonClick, PrepareToInstall, audit #282).
 Type: filesandordirs; Name: "{app}\bin"
 Type: filesandordirs; Name: "{app}\share"
 Type: filesandordirs; Name: "{app}\lib"
@@ -348,6 +353,46 @@ begin
   finally
     FindClose(Found);
   end;
+end;
+
+// True when the folder does not exist or holds nothing.
+function IsEmptyFolder(const Dir: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := True;
+  if FindFirst(AddBackslash(Dir) + '*', Found) then
+  try
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') then
+      begin
+        Result := False;
+        Exit;
+      end;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// A folder of an earlier Scratch2Arduino installation (the program or its uninstaller is there).
+function IsScratch2ArduinoFolder(const Dir: String): Boolean;
+begin
+  Result := FileExists(AddBackslash(Dir) + 'bin\scratch2arduino.exe') or
+            FileExists(AddBackslash(Dir) + 'unins000.exe');
+end;
+
+// The installer and the uninstaller delete folders with common names (bin, src, tools...) in
+// {app}: they may only do it in a folder of their own (audit #282).
+function IsDedicatedFolder(const Dir: String): Boolean;
+begin
+  Result := IsEmptyFolder(Dir) or IsScratch2ArduinoFolder(Dir);
+end;
+
+// [InstallDelete] check: only over an earlier installation, never in a folder of other files.
+function OverPreviousInstall(): Boolean;
+begin
+  Result := (not BuildFromSource()) and IsScratch2ArduinoFolder(ExpandConstant('{app}'));
 end;
 
 // Text inside single quotes of a PowerShell command: a quote is doubled. PowerShell also reads the
@@ -568,8 +613,34 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if not WaitUntilAppClosed() then
+  // A silent installation with /DIR= skips the folder page: refuse a folder of other files there.
+  if not IsDedicatedFolder(ExpandConstant('{app}')) then
+    Result := FmtMessage(CustomMessage('FolderNotDedicated'), [ExpandConstant('{app}')])
+  else if not WaitUntilAppClosed() then
     Result := CustomMessage('AppRunningCancelled');
+end;
+
+// Advanced mode: a chosen folder that already holds other files gets a Scratch2Arduino
+// sub-folder, so that the installer and the uninstaller never touch those files (audit #282).
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  if CurPageID <> wpSelectDir then
+    Exit;
+  Dir := RemoveBackslashUnlessRoot(WizardForm.DirEdit.Text);
+  if IsDedicatedFolder(Dir) then
+    Exit;
+  Dir := AddBackslash(Dir) + '{#AppName}';
+  WizardForm.DirEdit.Text := Dir;
+  if WizardSilent() then
+    Exit; // PrepareToInstall refuses the folder if the sub-folder holds other files too
+  if IsDedicatedFolder(Dir) then
+    MsgBox(FmtMessage(CustomMessage('FolderNotEmpty'), [Dir]), mbInformation, MB_OK)
+  else
+    MsgBox(FmtMessage(CustomMessage('FolderNotDedicated'), [Dir]), mbError, MB_OK);
+  Result := False; // the page shows the new folder; Next again goes on
 end;
 
 function InitializeUninstall(): Boolean;
