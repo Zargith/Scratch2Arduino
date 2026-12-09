@@ -5,6 +5,8 @@ real boards and components, workshops, translations and new examples (see its "R
 
 The [developer guide](docs/developer-guide.md) explains the architecture and gives step-by-step
 recipes (add a block, a component, a board, a translation, an example, a tutorial).
+[Architecture](docs/architecture.md) draws it: the parts, folders, core modules, main classes and the
+order of the calls on Check, Upload and Live.
 
 ## Ways to help
 

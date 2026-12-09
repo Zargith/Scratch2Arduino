@@ -101,11 +101,13 @@ editor with the same look as the other tools.
 - **Upload mode**: blocks -> validated -> Arduino C++ -> compiled and uploaded with the bundled `arduino-cli`. The board runs on its own.
 - **Live mode**: a small *S2A live* firmware (Firmata-like) is flashed once, after the user agrees; the computer then drives the pins in real time and streams sensor values back.
 
+Diagrams of the parts, the core modules, the main classes and the flows (Check, Upload, Live, the virtual board, the life of a block, CI, installation): [docs/architecture.md](docs/architecture.md).
+
 ## Repository layout
 
 ```
 Scratch2Arduino/
-├── CMakeLists.txt          # top-level build, option S2A_BUILD_WEBVIEW (OFF: core only)
+├── CMakeLists.txt          # top-level build, option S2A_BUILD_WEBVIEW (ON by default; OFF builds the core only)
 ├── CMakePresets.json
 ├── Makefile                # Linux/macOS convenience wrapper around CMake
 ├── Scratch2Arduino_installer.sh              # Linux/macOS one-command installer
@@ -118,10 +120,10 @@ Scratch2Arduino/
 ├── firmware/               # S2A live firmware for Arduino / ESP boards
 ├── tools/s2a-cli/          # command-line access to the toolchain
 ├── installer/
-│   └── windows/            # Scratch2Arduino_installer.exe script (Inno Setup / NSIS)
+│   └── windows/            # Scratch2Arduino_installer.exe script (Inno Setup, scratch2arduino.iss)
 ├── resources/              # boards, translations (fr/en), Arduino helpers of the sketches, icons, Linux .desktop template
 ├── examples/               # sketches (Blink); example projects with their wiring diagrams
-└── docs/                   # user guide, tutorials and teacher kit (fr, en), roadmap, developer guide
+└── docs/                   # user guide, tutorials and teacher kit (fr, en), roadmap, developer guide, architecture
 ```
 
 ## Getting started
@@ -428,7 +430,7 @@ monitor and reconnects it afterwards; in Live mode the panel shows what the bloc
 cd frontend
 pnpm install
 pnpm dev        # editor in a browser (the functions of the C++ host report that they need the app)
-pnpm test       # unit tests (project <-> Blockly conversion)
+pnpm test       # unit tests (vitest, jsdom)
 pnpm build      # dist/index.html + dist/media, what the app loads
 ```
 
@@ -506,7 +508,7 @@ or tell us it works):
 
 ## Contributing
 
-Bug reports, feature requests, translations, example projects and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), the [developer guide](docs/developer-guide.md) and the [roadmap](docs/roadmap.md).
+Bug reports, feature requests, translations, example projects and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), the [developer guide](docs/developer-guide.md), the [architecture diagrams](docs/architecture.md) and the [roadmap](docs/roadmap.md).
 
 ## License
 

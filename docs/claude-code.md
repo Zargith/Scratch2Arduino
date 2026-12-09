@@ -132,6 +132,13 @@ read and run commands but never edit: their findings come back to the session, w
   `graphify callers <name>` and `graphify importers <file>`.
 - **In this project**: the images (screenshots, icons, wiring diagrams) are left out of the graph:
   they are generated or repeated in French and English. Not checked by the gate.
+- **Reading it**: the communities are found by the graph, not by the code, and can split the methods
+  of one large class into several groups (the Live `Interpreter` is spread over about ten). Before
+  drawing a conclusion from a "bridge" node, look at its direct neighbours and at the code. The map
+  written for people is [Architecture](architecture.md).
+- **After documentation changes**: `--update` can refuse to write the graph because nodes of the
+  re-read documents changed names. When every missing node comes from a changed file (or has no file),
+  writing it anyway is safe; otherwise rebuild with `/graphify . --force`.
 
 ## Review gate (`review-gate.py`)
 
