@@ -166,10 +166,10 @@ TEST_F(BridgeTest, OffersEveryFunctionTheEditorCalls) {
 // Audit #326: a request the program cannot read is answered (never thrown, never left waiting).
 // Only a broken request: an empty argument list would open dialogs or start the board tools.
 TEST_F(BridgeTest, AnswersEveryCallWhoseRequestIsNotJson) {
-    // These read nothing from the request; s2a_ports runs arduino-cli, tested on real computers.
-    const std::set<std::string> takeNoArguments = {"s2a_ports"};
+    // s2a_ports reads nothing from the request and runs arduino-cli at once: tested on real computers.
+    const std::set<std::string> runTheBoardTools = {"s2a_ports"};
     for (const std::string& name : window_.names()) {
-        if (takeNoArguments.count(name) != 0) {
+        if (runTheBoardTools.count(name) != 0) {
             continue;
         }
         SCOPED_TRACE(name);
