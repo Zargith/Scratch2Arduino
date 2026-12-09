@@ -389,12 +389,6 @@ begin
   Result := IsEmptyFolder(Dir) or IsScratch2ArduinoFolder(Dir);
 end;
 
-// [InstallDelete] check: only over an earlier installation, never in a folder of other files.
-function OverPreviousInstall(): Boolean;
-begin
-  Result := (not BuildFromSource()) and IsScratch2ArduinoFolder(ExpandConstant('{app}'));
-end;
-
 // Text inside single quotes of a PowerShell command: a quote is doubled. PowerShell also reads the
 // typographic quotes (U+2018 to U+201B, as in a user name) as single quotes: they are doubled too.
 function PsQuoted(const S: String): String;
@@ -580,6 +574,12 @@ begin
 #else
   Result := True;
 #endif
+end;
+
+// [InstallDelete] check: only over an earlier installation, never in a folder of other files.
+function OverPreviousInstall(): Boolean;
+begin
+  Result := (not BuildFromSource()) and IsScratch2ArduinoFolder(ExpandConstant('{app}'));
 end;
 
 // True while scratch2arduino.exe runs (any version, even those without AppMutex).
