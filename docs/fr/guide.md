@@ -499,7 +499,8 @@ son nom et propose des bibliothèques qui pourraient la contenir.
   ("Mon code" dans `my_code.cpp`, `.py` ou `.js` ; un programme écrit en texte dans `program.cpp`,
   `.py` ou `.js`).
 - **Ouvrir** relit un `.s2a`. Sous Windows, un double-clic sur un `.s2a` l'ouvre aussi, et on peut
-  déposer un projet sur l'icône de Scratch2Arduino.
+  déposer un projet sur l'icône de Scratch2Arduino. Si ton projet a des modifications non enregistrées,
+  Scratch2Arduino te demande d'abord si tu veux vraiment le remplacer (comme pour **Nouveau** et **Projets récents**).
   Un projet fait avec une version plus récente de Scratch2Arduino peut contenir des blocs ou des réglages
   que ta version ne connaît pas : elle te prévient qu'une partie du projet, ou tout, peut être perdue, et
   ne l'ouvre que si tu acceptes. Pour ne rien perdre, mets plutôt Scratch2Arduino à jour.

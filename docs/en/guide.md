@@ -472,7 +472,8 @@ libraries that may contain it.
   It is a zip archive: renamed to `.zip`, it shows `project.json` (the blocks) and the code you typed
   ("My code" in `my_code.cpp`, `.py` or `.js`; a program written as text in `program.cpp`, `.py` or `.js`).
 - **Open** reads a `.s2a` back. On Windows, double-clicking a `.s2a` opens it too, and a project can be
-  dropped on the Scratch2Arduino icon.
+  dropped on the Scratch2Arduino icon. If your project has unsaved changes, Scratch2Arduino first asks
+  whether you really want to replace it (as for **New** and **Recent projects**).
   A project made with a newer Scratch2Arduino may hold blocks or settings your version does not know: it
   warns you that part or all of the project may be lost, and opens it only if you accept. To lose
   nothing, update Scratch2Arduino instead.
