@@ -1,0 +1,64 @@
+# core (s2a_core)
+
+`s2a_core` is the C++17 static library that holds all the logic of Scratch2Arduino: the project model
+and `.s2a` files, the block catalog, the validator, the Arduino code generator, the toolchain wrapper
+around arduino-cli, the board database, the Live mode (protocol, interpreter, session), the virtual
+board and the text-language runtimes. It has no GUI code: the application (`apps/webview`) and the
+command line tool (`tools/s2a-cli`) both call it, and the tests run it without a window.
+
+For the modules and the flows see [docs/architecture.md](../docs/architecture.md). For how to add a
+block, a board or a component, see [docs/developer-guide.md](../docs/developer-guide.md).
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `include/s2a/` | public headers, one per module (`build.hpp`, `live.hpp`, `project.hpp`...). The namespace is `s2a::<module>` |
+| `src/` | the sources of the modules, one `.cpp` per header; `json_input.hpp` and `project_format.hpp` are internal |
+| `src/script_python.cpp`, `script_javascript.cpp` | the Python (pocketpy) and JavaScript (QuickJS) runtimes of `script` |
+| `third_party/` | `s2a_pocketpy.c`, the glue for the embedded pocketpy interpreter |
+| `tests/` | GoogleTest suites (`test_*.cpp`), `golden/` (expected sketches and Live traces), `parity/` (generated sketch against a fake Arduino core), `data/` (old project files, arduino-cli output fixtures) |
+| `CMakeLists.txt` | the `s2a_core` target (alias `s2a::core`) and the embedding of the data files |
+
+The JSON data of the project (`blocks/`, `resources/`, the sketch helpers and the Live firmware) is
+compiled into the library by `s2a_embed_resources` (`core/CMakeLists.txt`), so the program needs no
+data folder next to it. Third-party libraries used by the target: nlohmann/json, miniz, reproc++,
+pocketpy and QuickJS.
+
+## Build and test
+
+The presets are in the root `CMakePresets.json`. The `core-only` preset turns off the application
+(`S2A_BUILD_WEBVIEW=OFF`), so it needs no GUI library:
+
+```bash
+cmake --preset core-only
+cmake --build --preset core-only
+ctest --preset core-only
+```
+
+Tests are GoogleTest targets: `s2a_core_tests` (from `tests/test_*.cpp`, found by
+`gtest_discover_tests`), `s2a_parity_tests` (sketch against Live behaviour) and `s2a_process_helper`.
+The CI also runs them under ASan and UBSan and checks the sources with clang-tidy (see the CI job
+list in [docs/architecture.md](../docs/architecture.md#14-ci-and-releases)).
+
+## Entry points
+
+- `include/s2a/project.hpp`: `project::Project`, `project::load` and `project::save`, `kFormatVersion`.
+  (The `.s2a` zip is in `src/archive.cpp`.)
+- `include/s2a/build.hpp`: `toolchain::buildProject` (the Check and Upload pipeline), `BuildOptions`, `BuildResult`.
+- `include/s2a/validator.hpp`: `validation::validate`, the rules run on Check, Upload and Live only.
+- `include/s2a/codegen.hpp`: `codegen::generate`, which turns the blocks into a `Sketch`.
+- `include/s2a/live.hpp`: `live::LiveLink` (protocol client), `live::Interpreter` (runs the blocks),
+  `live::Session` (one Live run, with its `State`).
+- `include/s2a/arduino_cli.hpp`: `toolchain::ArduinoCli` (compile, upload, libraries, ports).
+- `include/s2a/simulator.hpp`: `sim::VirtualBoard`, the Live firmware answered in memory.
+- `include/s2a/convert.hpp`: `convert::convert` between C++, Python and JavaScript.
+
+## Rules that matter here
+
+- Functions that can fail return `Result<T>` or `Status` (`result.hpp`) with a translated message
+  (`i18n`, fr and en); the caller decides how to show it.
+- Project and user data files are read with `parseUntrustedJson` (`src/json_input.hpp`), which is
+  used by `project.cpp` and `userdata.cpp`.
+- Block and board data come from `blocks/` and `resources/`: add a block there, not in the code only.
+  The developer guide lists the other places a block needs (validator, codegen, Live, tests).

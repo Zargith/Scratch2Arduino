@@ -2,8 +2,10 @@
 
 How Scratch2Arduino is put together, and the recipes for the most common contributions: a block, a
 component, a board, a translation, an example or a tutorial. Read [CONTRIBUTING](../CONTRIBUTING.md)
-first for the setup, conventions and branches. Developer documentation is in English (project
-convention); user documentation is in French and English.
+first for the setup, conventions and branches, and [Architecture](architecture.md) for the diagrams
+of the parts, folders, classes and flows (Check, Upload, Live, the virtual board, the life of a
+block). Developer documentation is in English (project convention); user documentation is in French
+and English.
 
 ## 1. The big picture
 
@@ -34,6 +36,9 @@ frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ hos
   `wiring`, `ports`, `setup`...): handy to test without the GUI.
 - **`firmware/s2a_live/`** is the Arduino sketch used by Live mode.
 
+The same picture as diagrams, with the classes and the order of the calls:
+[Architecture](architecture.md).
+
 ### Core modules (`core/include/s2a`, `core/src`)
 
 | Module | Role |
@@ -47,11 +52,19 @@ frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ hos
 | `arduino_cli` | Wrapper around the bundled `arduino-cli`; `requiredLibraries` installs libraries from the `#include`s |
 | `board_packages` | Optional board packages (`resources/board-packages.json`): state, size to download (read from the board indexes), install at the pinned version, removal with the archives only they used |
 | `diagnostics` | Turns compiler / uploader output into friendly messages, mapped back to blocks |
-| `live` | `LiveLink` (protocol client), `Interpreter` (runs the blocks on the computer), `Session` |
-| `serial`, `network` | Serial ports, TCP (Wi-Fi) and Bluetooth sockets |
-| `wiring` (+ `wiring_svg.cpp`) | Components and pins used by the blocks, warnings, breadboard SVG |
-| `userdata` | Recent projects, autosave, "My blocks" library |
-| `i18n`, `resources` | `resources/i18n/{fr,en}.json` messages; locating the resource folder |
+| `live` | `LiveLink` (protocol client), `Interpreter` (runs the blocks on the computer), `Session`; `Pins` is all the interpreter knows of a board, `checkWiring` the Live wiring check |
+| `simulator` | The virtual board (`sim::VirtualBoard`): answers the Live protocol like the firmware, through `sim::Connection` |
+| `serial`, `network` | Serial ports, the serial monitor, TCP (Wi-Fi) and Bluetooth sockets; all are a `LineTransport` for `LiveLink` |
+| `script` (+ `script_python.cpp`, `script_javascript.cpp`) | Python (pocketpy) and JavaScript (QuickJS) programs run on the computer with the `arduino` API, in Live mode |
+| `usercode` | The functions and variables of the "My code" file, which become blocks |
+| `convert` | Converts a program between C++, Python and JavaScript (My code, expert modes) |
+| `wiring` (+ `wiring_svg.cpp`, `code_wiring.cpp`) | Components and pins used by the blocks (or by text code), warnings, breadboard SVG |
+| `userdata` | Recent projects, autosave, "My blocks" library, settings |
+| `process` | Runs programs (arduino-cli, compilers) with time limits and cancellation; environment paths |
+| `integrity` | SHA-256 checks of downloads against a release's `SHA256SUMS.txt` |
+| `rosetta` | Rosetta 2 on Macs with an Apple chip: whether it is missing, its install |
+| `i18n`, `resources` | `resources/i18n/{fr,en}.json` messages; the files embedded in the library |
+| `result`, `version` | `Result<T>` / `Status` / `Error` with a translated message; the version from `CMakeLists.txt` |
 
 ### What happens on...
 
