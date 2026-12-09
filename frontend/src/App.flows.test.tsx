@@ -189,6 +189,38 @@ describe("App flows", () => {
 		expect(mounted.text()).not.toContain("Vieille copie");
 	}, 60_000);
 
+	it("asks before Open replaces unsaved changes, and keeps them when the answer is no", async () => {
+		// Audit #283: the toolbar Open replaced a changed project without asking.
+		const shown = recordTitles();
+		const other = project("Autre", { id: "other-led", type: "pins_builtin_led", fields: { STATE: "OFF" } });
+		const open = vi.fn(async () => ({ path: "/projets/autre.s2a", name: "/projets/autre.s2a", project: other }));
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_open: open,
+			s2a_startup_project: startupProject(project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+		const workspace = mounted.workspace()!;
+		await act(async () => {
+			const block = workspace.newBlock("pins_builtin_led") as Blockly.BlockSvg;
+			block.initSvg();
+			block.render();
+		});
+		await waitUntil(() => shown.titles.some((title) => title.startsWith("* ")), "the project marked as changed");
+
+		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+		await act(async () => button(t("toolbar.open"))!.click());
+		expect([translate("fr", "confirm.open"), translate("en", "confirm.open")]).toContain(confirm.mock.calls[0]?.[0]);
+		expect(open).not.toHaveBeenCalled();
+		expect(workspace.getBlockById("mine-led")).toBeTruthy();
+
+		confirm.mockReturnValue(true);
+		await act(async () => button(t("toolbar.open"))!.click());
+		await waitUntil(() => mounted!.workspace()?.getBlockById("other-led") != null, "the other project");
+	}, 60_000);
+
 	it("creates a function from the palette with its inputs", async () => {
 		installHost({ ...defaultHost(), s2a_startup_project: startupProject(project("Fonctions", { id: "fn-led", type: "pins_builtin_led", fields: { STATE: "ON" } })) });
 		mounted = await mountApp();

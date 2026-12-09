@@ -39,7 +39,7 @@ export interface ProjectIO {
 	/** Counts an edit of the project. */
 	markDirty: () => void;
 	/** True when the project on screen may be replaced (nothing to lose, or the user agreed). */
-	mayReplace: () => boolean;
+	mayReplace: (question?: "new" | "open") => boolean;
 	/** A new project replaces the one on screen: no file, nothing to save, no autosaved copy. */
 	reset: () => void;
 	/** Shows a project the host opened, read without loss. */
@@ -81,7 +81,8 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 		setDirty(true);
 	}, [noteEdit]);
 
-	const mayReplace = () => !dirty || window.confirm(t("confirm.new"));
+	/** Asks before unsaved changes are replaced: "new" for a new project, "open" for another file. */
+	const mayReplace = (question: "new" | "open" = "new") => !dirty || window.confirm(t(question === "new" ? "confirm.new" : "confirm.open"));
 
 	const reset = () => {
 		setPath("");
@@ -121,6 +122,7 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	};
 
 	const open = async () => {
+		if (!mayReplace("open")) return; // audit #283: Open replaced unsaved changes without asking
 		try {
 			const opened = await bridge.open(language);
 			if (opened) await showAnswer(opened);
@@ -205,7 +207,7 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	};
 
 	const openRecent = async (recentPath: string) => {
-		if (!mayReplace()) return;
+		if (!mayReplace("open")) return;
 		try {
 			await showAnswer(await bridge.openRecent(recentPath, language));
 		} catch (error) {
