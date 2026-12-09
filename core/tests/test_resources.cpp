@@ -39,7 +39,8 @@ TEST(Resources, ListFiltersByPrefix) {
 // golden sketches are the ones the CI compiles for every board (examples, all-blocks).
 TEST(Resources, EverySketchHelperIsInAGoldenSketchCompiledByTheCi) {
     const auto helpers = s2a::resources::list("resources/sketch-helpers/");
-    ASSERT_EQ(helpers.size(), 20U); // the 19 helpers of kHelperOrder (codegen.cpp) and "tasks"
+    // A file missing from kHelperOrder (codegen.cpp) is never written: it is then in no golden sketch.
+    ASSERT_FALSE(helpers.empty());
     std::string sketches;
     for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(S2A_GOLDEN_DIR) / "codegen")) {
         if (entry.path().extension() == ".ino") {
