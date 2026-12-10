@@ -1352,7 +1352,8 @@ private:
         }
         switch (expr->kind) {
         case Expr::Kind::Number:
-            return expr->text.rfind("0x", 0) != 0 && expr->text.find_first_of(".eE") != std::string::npos ? "float" : "int";
+            // long, not int: int is 16 bits on AVR boards and Python / JavaScript numbers are not (#289).
+            return expr->text.rfind("0x", 0) != 0 && expr->text.find_first_of(".eE") != std::string::npos ? "float" : "long";
         case Expr::Kind::String:
             return "String";
         case Expr::Kind::Bool:
@@ -1376,10 +1377,10 @@ private:
             if (left == "String" || right == "String") {
                 return "String";
             }
-            if (left == "float" || right == "float") {
-                return "float";
+            if (left == "float" || right == "float" || expr->text == "/") {
+                return "float"; // "/" divides exactly in Python and JavaScript (#289)
             }
-            return left == "unsigned long" || right == "unsigned long" ? "unsigned long" : "int";
+            return left == "unsigned long" || right == "unsigned long" ? "unsigned long" : "long";
         }
         case Expr::Kind::Ternary:
             return typeOfExpr(expr->items[1]);
@@ -1401,6 +1402,37 @@ private:
         return "float";
     }
 
+    /// The type C++ computes `expr` in: a small whole number written in the code is an int (16 bits
+    /// on AVR boards), unlike what typeOfExpr chooses for the variable that keeps it.
+    std::string cppType(const ExprPtr& expr) const {
+        if (expr && expr->kind == Expr::Kind::Number) {
+            return typeOfExpr(expr) == "float" ? "float" : "int";
+        }
+        if (expr && expr->kind == Expr::Kind::Unary && expr->text != "not") {
+            return cppType(expr->items[0]);
+        }
+        return typeOfExpr(expr);
+    }
+
+    /// The cast put before the left operand of a C++ operation converted from Python or JavaScript
+    /// (#289): "/" of two whole numbers divides exactly, and "*" of two ints is computed in long,
+    /// so that analogRead(A0) * 100 does not wrap on an Uno (a sum rarely passes 32767: left as is
+    /// to keep the code readable).
+    std::string cppCast(const Expr& expr) const {
+        if (!cpp() || expr.kind != Expr::Kind::Binary || expr.items.size() != 2) {
+            return {};
+        }
+        const auto whole = [](const std::string& type) {
+            return type == "int" || type == "long" || type == "unsigned long";
+        };
+        const std::string left = cppType(expr.items[0]);
+        const std::string right = cppType(expr.items[1]);
+        if (expr.text == "/" && whole(left) && whole(right)) {
+            return "(float)";
+        }
+        return expr.text == "*" && left == "int" && right == "int" ? "(long)" : std::string{};
+    }
+
     std::string typeOf(const Stmt& stmt) const {
         if (!stmt.type.empty()) {
             return stmt.type == "double" ? "float" : stmt.type == "boolean" ? "bool" : stmt.type;
@@ -1418,7 +1450,7 @@ private:
             return "void";
         }
         const std::string type = typeOfExpr(returned);
-        return type == "bool" || type == "String" || type == "int" ? type : "float";
+        return type == "bool" || type == "String" || type == "int" || type == "long" ? type : "float";
     }
 
     static ExprPtr firstReturn(const Body& body) {
@@ -1547,7 +1579,8 @@ private:
                 op = op == "and" ? "&&" : op == "or" ? "||" : op;
             }
             // Left-associative: the right operand needs parentheses at the same level ("a - (b - c)").
-            return sub(expr->items[0], level) + " " + op + " " + sub(expr->items[1], level + 1);
+            return cppCast(*expr) + sub(expr->items[0], cppCast(*expr).empty() ? level : 8) + " " + op + " " +
+                   sub(expr->items[1], level + 1);
         }
         case Expr::Kind::Ternary:
             if (python()) {
