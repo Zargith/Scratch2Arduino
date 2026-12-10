@@ -960,6 +960,7 @@ export function App() {
 		Object.entries(simState?.pressed ?? {})
 			.filter(([, held]) => held)
 			.map(([pin]) => pin)
+			.sort() // the same pins give the same key, whatever the order of the answer
 	);
 	// What the tutorial's steps look at: worked out again when the blocks or the editor change.
 	const tourContext = useMemo<TourContext | null>(

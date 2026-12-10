@@ -6,14 +6,23 @@ import type * as Blockly from "scratch-blocks";
 export const THUMBNAIL_WIDTH = 320;
 export const THUMBNAIL_HEIGHT = 200;
 const BACKGROUND = "#f9f9f9";
-/** Time given to a picture to load: some webviews fire neither onload nor onerror (#319). */
-export const IMAGE_TIMEOUT = 3000;
+/**
+ * Time given to a picture to load: some webviews fire neither onload nor onerror (#319). Long, since
+ * the aim is only never to wait forever: a large SVG on a slow computer can take several seconds.
+ */
+export const IMAGE_TIMEOUT = 10_000;
 
 /** Loads a picture; fails on error or once `timeout` ms passed without an answer. */
 export function loadImage(src: string, timeout = IMAGE_TIMEOUT): Promise<HTMLImageElement> {
 	return new Promise((done, fail) => {
 		const image = new Image();
-		const timer = setTimeout(() => fail(new Error("SVG")), timeout);
+		const timer = setTimeout(() => {
+			// Given up: a late answer must not run, and the picture stops loading.
+			image.onload = null;
+			image.onerror = null;
+			image.removeAttribute("src");
+			fail(new Error("SVG"));
+		}, timeout);
 		image.onload = () => {
 			clearTimeout(timer);
 			done(image);

@@ -55,7 +55,9 @@ describe("thumbnail", () => {
 			// jsdom loads no picture: neither onload nor onerror ever runs, as in the faulty webview.
 			let result: string | null | undefined;
 			void blocksThumbnail(workspace as never).then((value) => (result = value));
-			await vi.advanceTimersByTimeAsync(IMAGE_TIMEOUT + 10);
+			await vi.advanceTimersByTimeAsync(IMAGE_TIMEOUT - 10);
+			expect(result).toBeUndefined(); // still waiting for the picture
+			await vi.advanceTimersByTimeAsync(20);
 			expect(result).toBeNull();
 		} finally {
 			vi.useRealTimers();
