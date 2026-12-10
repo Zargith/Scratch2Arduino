@@ -231,7 +231,10 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
    `ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS`) and an `estimate` in bytes (`download` and `disk`, measured by
    installing it in an empty folder: `s2a-cli board install <id>` then `s2a-cli board list`). The Windows
    installer offers it as a task (`installer/windows/board-packages.cmake`), the settings and `s2a-cli
-   board` list it. Only the Arduino AVR package is `shipped` (its archives come with the installers).
+   board` list it. Only the Arduino AVR package is `shipped`: its archives come with the Windows installer
+   (`-DS2A_BUNDLE_ARDUINO_CORES=arduino:avr`). The `.deb`, `.rpm` and `Scratch2Arduino_installer.sh` builds
+   do not pass that option and the macOS bundle does not support it: there, the package is downloaded at the
+   first Check, Upload or Live.
 3. Make sure `firmware/s2a_live` compiles for it, and add it to the CI compile steps. A new USB vendor goes
    into the Linux rule `resources/linux/60-scratch2arduino.rules` (a test checks every `usb` vendor is
    there), plus a `usb` subsystem line when the upload goes through a USB device that is not a serial port

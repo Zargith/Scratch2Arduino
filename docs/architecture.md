@@ -92,7 +92,7 @@ flowchart TB
 | `frontend/src` | React components, hooks, `bridge.ts`, `project/convert.ts`, `blocks/` (Blockly definitions), `tour/`, `theme/` | the bundle |
 | `blocks/catalog` | one JSON file per block category: shape, arguments, fr/en texts, component | core and frontend (one source of truth) |
 | `resources/boards` | one JSON file per board: pins, capabilities, FQBN, drawing | core and frontend |
-| `resources/board-packages.json` | board packages (Arduino AVR shipped, the others optional), pinned versions | core, installers |
+| `resources/board-packages.json` | board packages (Arduino AVR shipped by the Windows installer, the others optional), pinned versions | core, installers |
 | `resources/components.json` | parts for the wiring diagram: legs, current, resistors | core (`wiring`) |
 | `resources/i18n` | core messages, fr and en | core (`i18n`) |
 | `resources/sketch-helpers` | Arduino functions written into sketches (`s2a_distance`...) | core (`codegen`) |

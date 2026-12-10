@@ -156,7 +156,8 @@ ou désactiver cette recherche.
 
 ### Les outils des cartes
 
-Les outils des Arduino Uno, Nano, Mega, Leonardo et Micro sont fournis avec Scratch2Arduino. Les autres cartes sont des
+L'installeur Windows fournit les outils des Arduino Uno, Nano, Mega, Leonardo et Micro. Sur macOS et Linux, ils se
+téléchargent au premier Vérifier, Téléverser ou Live (il faut Internet une fois). Les autres cartes sont des
 **paquets facultatifs**, téléchargés seulement si tu les veux (il faut Internet cette fois-là, puis plus
 jamais) :
 

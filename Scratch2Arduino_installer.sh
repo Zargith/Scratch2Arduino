@@ -37,8 +37,9 @@ usage() {
   --build-dir DIR   build directory (default: build/install-release)
   -y, --yes         do not ask for confirmation when installing packages
   --boards LIST     also download these optional board packages, comma-separated
-                    (esp32, esp8266...: see "s2a-cli board list"); the Arduino AVR boards come
-                    with Scratch2Arduino, the others can also be installed in its Settings
+                    (esp32, esp8266...: see "s2a-cli board list"); the Arduino AVR boards are
+                    downloaded at the first Check, Upload or Live (Internet needed once), the
+                    others can also be installed in its Settings
   --uninstall       remove a previous installation
   -h, --help        show this help
 USAGE
