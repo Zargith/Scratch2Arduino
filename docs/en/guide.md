@@ -541,6 +541,23 @@ Programs are always uploaded with the USB cable.
 
 While typing in a slot (a number, a text, the project name), these keys act on the text instead.
 
+### Building a program without a mouse
+
+The blocks can also be read, placed and edited with the keyboard. Press Tab until the block area (or
+click in it), then:
+
+| Key | Action |
+|---|---|
+| Arrows | Go from one block or field to the next |
+| N / B | Go to the next or previous group of blocks |
+| Enter | Edit the chosen field, or place the block chosen in the palette |
+| T | Open the palette to choose a block |
+| M | Move the block with the arrows, Enter to place it |
+| X | Detach the block from the ones above |
+| Esc | Leave the palette or a move |
+| / | Show these keys in the application |
+
+
 ## 15. Troubleshooting
 
 | What happens | What to do |

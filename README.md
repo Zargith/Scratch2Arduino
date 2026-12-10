@@ -285,6 +285,9 @@ opens it too. (On macOS, dropping on the Dock icon is not supported yet: use **O
 
 While typing in a field (a number, a text, the project name), these keys act on the text instead.
 
+The blocks can also be built without a mouse: Tab to the block area, then the arrows, Enter, T (palette),
+M (move) and Esc; press / in the block area for the full list ([guide](docs/en/guide.md#14-keyboard-shortcuts)).
+
 ### Live mode
 
 Click **Live**: the blocks run on the computer and drive the board through the

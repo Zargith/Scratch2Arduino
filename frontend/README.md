@@ -21,6 +21,7 @@ translate, add an example) see [docs/developer-guide.md](../docs/developer-guide
 | `src/project/convert.ts` | the Blockly workspace to `project.json`, and back |
 | `src/catalog.ts` | loads `../../blocks/catalog/*.json` and `../../resources/boards/*.json` (Vite `import.meta.glob`) |
 | `src/Editor.tsx`, `CodeView.tsx`, `CodeEditor.tsx` | the block workspace and the text views (CodeMirror) |
+| `src/KeyboardHelp.tsx`, `src/blocklyShared.ts` | keyboard navigation in the blocks (`@blockly/keyboard-navigation`, pointed at scratch-blocks' own Blockly by a Vite alias) and its fr/en keys help |
 | `src/Simulator.tsx`, `SimBoard.tsx`, `LiveWiring.tsx`, `ProjectWiring.tsx` | virtual board, Live and project wiring views |
 | `src/Gallery.tsx`, `Tutorials.tsx`, `tour/` | example gallery, tutorials, first-run tour |
 | `src/docs.ts` | renders `docs/fr` and `docs/en` (Markdown, no Mermaid) |
