@@ -238,7 +238,8 @@ private:
                     Warning warning{WarningKind::I2cPinTaken,
                                     tr("wiring.i2c_taken", language_,
                                        {{"pin", pin}, {"screen", screen.name}, {"other", byKey(other).name}}),
-                                    byKey(other).blockIds};
+                                    byKey(other).blockIds,
+                                    {}};
                     plan_.warnings.push_back(std::move(warning));
                 }
             }
@@ -255,10 +256,8 @@ private:
             const auto other = users.size() < 2 ? second : std::find_if(second, legs.end(), [&](const auto& user) {
                 return user.first != first->first;
             });
-            Warning warning{WarningKind::PinUsedTwice,
-                            tr("wiring.pin_twice", language_,
-                               {{"pin", pin}, {"first", describe(*first)}, {"second", describe(*other)}}),
-                            {}};
+            TranslationParams params{{"pin", pin}, {"first", describe(*first)}, {"second", describe(*other)}};
+            Warning warning{WarningKind::PinUsedTwice, tr("wiring.pin_twice", language_, params), {}, params};
             for (const std::string& user : users) {
                 const auto& ids = byKey(user).blockIds;
                 warning.blockIds.insert(warning.blockIds.end(), ids.begin(), ids.end());
@@ -274,7 +273,7 @@ private:
         }
         if (total > kUsbBudget) {
             plan_.warnings.push_back(
-                {WarningKind::PowerBudget, tr("wiring.power", language_, {{"current", std::to_string(total)}}), {}});
+                {WarningKind::PowerBudget, tr("wiring.power", language_, {{"current", std::to_string(total)}}), {}, {}});
         }
     }
 

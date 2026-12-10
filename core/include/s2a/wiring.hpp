@@ -41,6 +41,9 @@ struct Warning {
     WarningKind kind = WarningKind::PinUsedTwice;
     std::string message; ///< In the chosen language.
     std::vector<std::string> blockIds;
+    /// What the message is made of, for other texts about the same problem (the validator):
+    /// "pin", "first", "second" for PinUsedTwice.
+    TranslationParams params;
 };
 
 struct Plan {

@@ -217,6 +217,9 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
    `voltage`, flash and RAM sizes, `builtinLed`, `digitalPins`, `analogPins`, `pwmPins`,
    `interruptPins`, `i2c`, `spi`, `usb` vendor:product ids (port detection) and a `drawing` (size,
    colour, headers in the order printed on the board; `"name|-"` marks a pin that must not be used).
+   `usbSerialPins` lists the pins wired to the USB serial chip (`["0", "1"]` on the Uno, Nano, Mega) and
+   `strappingPins` the pins the chip reads when it starts (ESP32, ESP8266): the validator warns about a
+   block using them (the board's `builtinLed` is left out of the strapping warning).
    For an HC-05 / HC-06 module (`bluetoothModule`): `serialPorts` lists the hardware serial ports on two pins
    (`{ "port": 1, "rx": "19", "tx": "18" }` on the Mega) and `softwareSerialRx` the pins where SoftwareSerial
    can receive (left out when every pin can, as on the Uno). GPIO boards name their pins with an object

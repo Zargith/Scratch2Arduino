@@ -13,6 +13,7 @@
   "analogPins": { "count": 16, "firstNumber": 54, "inputOnly": [] },
   "pwmPins": ["2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "44", "45", "46"],
   "interruptPins": ["2", "3", "18", "19", "20", "21"],
+  "usbSerialPins": ["0", "1"],
   "i2c": { "sda": "20", "scl": "21" },
   "spi": { "mosi": "51", "miso": "50", "sck": "52", "ss": "53" },
   "serialPorts": [{ "port": 1, "rx": "19", "tx": "18" }, { "port": 2, "rx": "17", "tx": "16" }, { "port": 3, "rx": "15", "tx": "14" }],

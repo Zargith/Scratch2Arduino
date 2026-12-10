@@ -275,6 +275,11 @@ also with the keyboard (Tab to the button, then Enter). For example:
 - "Pin 7 of the Arduino Uno board cannot do "PWM output"." -> choose one of the pins offered (those marked with
   a `~` on the board).
 
+Some messages are only **advice**: the program is still checked and uploaded. They point at wiring that
+works badly, for example a part on pin 0 or 1 of an Uno, Nano or Mega (these pins also carry the cable to
+the computer, so uploading and Live can fail while something is wired to them), a part on a pin an ESP32
+or ESP8266 reads when it starts, or one pin used by two parts (an LED and a button on pin 7).
+
 Its title gives the state in words, **Problem**, **Done** or **Info**, and a screen reader announces a problem at once.
 
 ![An error after Check: the condition was pulled out of the "if ... then ... else" block, which is framed in red, and the status message explains that a condition is missing and how to put one back](../images/en/check-error.png)

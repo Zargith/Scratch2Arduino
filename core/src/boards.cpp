@@ -197,6 +197,12 @@ Board parseBoard(const Json& json) {
     for (const Json& reference : json.value("softwareSerialRx", Json::array())) {
         board.softwareSerialRx.push_back(pinRef(board, reference.get<std::string>(), "softwareSerialRx").number);
     }
+    for (const Json& reference : json.value("usbSerialPins", Json::array())) {
+        board.usbSerialPins.push_back(pinRef(board, reference.get<std::string>(), "usbSerialPins").number);
+    }
+    for (const Json& reference : json.value("strappingPins", Json::array())) {
+        board.strappingPins.push_back(pinRef(board, reference.get<std::string>(), "strappingPins").number);
+    }
     if (json.contains("drawing")) {
         const Json& drawing = json.at("drawing");
         board.drawing.width = drawing.at("width").get<double>();

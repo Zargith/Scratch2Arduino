@@ -13,6 +13,7 @@
   "analogPins": { "count": 8, "firstNumber": 14, "inputOnly": ["A6", "A7"] },
   "pwmPins": ["3", "5", "6", "9", "10", "11"],
   "interruptPins": ["2", "3"],
+  "usbSerialPins": ["0", "1"],
   "i2c": { "sda": "A4", "scl": "A5" },
   "spi": { "mosi": "11", "miso": "12", "sck": "13", "ss": "10" },
   "usb": ["0403:6001", "1A86:7523"],
