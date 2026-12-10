@@ -1,6 +1,7 @@
 // .s2a archives: a zip file holding project.json, the code files, a thumbnail and the assets.
 #include "s2a/project.hpp"
 
+#include "atomic_file.hpp"
 #include "project_format.hpp"
 
 #include <algorithm>
@@ -251,29 +252,12 @@ Status save(const Project& project, const std::filesystem::path& path) {
     if (!bytes.ok()) {
         return bytes.error();
     }
-    std::filesystem::path temporary = path;
-    temporary += ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        if (!out) {
-            return Error{ErrorCode::WriteFailed, "cannot create " + temporary.u8string()};
-        }
-        out.write(bytes.value().data(), static_cast<std::streamsize>(bytes.value().size()));
-        out.close();
-        if (!out) {
-            std::error_code ignored;
-            std::filesystem::remove(temporary, ignored);
-            return Error{ErrorCode::WriteFailed, "cannot write " + temporary.u8string()};
-        }
-    }
+    // The folder must exist: a project is saved where the user chose, never in a folder made up here.
     std::error_code error;
-    std::filesystem::rename(temporary, path, error);
-    if (error) {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-        return Error{ErrorCode::WriteFailed, "cannot replace " + path.u8string() + ": " + error.message()};
+    if (path.has_parent_path() && !std::filesystem::is_directory(path.parent_path(), error)) {
+        return Error{ErrorCode::WriteFailed, "no folder " + path.parent_path().u8string()};
     }
-    return success();
+    return s2a::detail::writeFileAtomically(path, bytes.value());
 }
 
 Result<Project> load(const std::filesystem::path& path, ReadOptions options) {
@@ -292,9 +276,13 @@ Result<Project> load(const std::filesystem::path& path, ReadOptions options) {
     if (!in) {
         return Error{ErrorCode::ReadFailed, "cannot open " + path.u8string()};
     }
-    const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (in.bad()) {
         return Error{ErrorCode::ReadFailed, "cannot read " + path.u8string()};
+    }
+    // A project.json saved by Windows Notepad starts with a byte order mark (audit #296).
+    if (bytes.rfind("\xEF\xBB\xBF", 0) == 0) {
+        bytes.erase(0, 3);
     }
     // A .s2a file is a zip archive ("PK"); a bare project.json (the examples) is read as is.
     if (bytes.rfind("PK", 0) != 0 && bytes.find_first_not_of(" \t\r\n") != std::string::npos &&

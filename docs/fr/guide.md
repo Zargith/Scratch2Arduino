@@ -158,7 +158,8 @@ ou désactiver cette recherche.
 
 ### Les outils des cartes
 
-Les outils des Arduino Uno, Nano, Mega, Leonardo et Micro sont fournis avec Scratch2Arduino. Les autres cartes sont des
+L'installeur Windows fournit les outils des Arduino Uno, Nano, Mega, Leonardo et Micro. Sur macOS et Linux, ils se
+téléchargent au premier Vérifier, Téléverser ou Live (il faut Internet une fois). Les autres cartes sont des
 **paquets facultatifs**, téléchargés seulement si tu les veux (il faut Internet cette fois-là, puis plus
 jamais) :
 
@@ -197,7 +198,7 @@ ordinateur.
    la broche "LED".
 3. Choisis le **Port** : la liste montre les cartes branchées. Si elle est vide, clique sur
    **Chercher les cartes branchées** (la flèche qui tourne, à côté). Quand une carte reconnue remplace
-   celle que tu avais choisie, ou quand la carte choisie est débranchée, un message le dit.
+   celle que tu avais choisie, ou quand la carte choisie est débranchée, un message le dit. Si les cartes ne peuvent pas être cherchées (outils des cartes absents), rien ne s'affiche au démarrage : un clic sur la flèche qui tourne explique pourquoi, et le port choisi reste. Pendant le mode Live, une vérification ou un téléversement, le port choisi ne change pas.
 
 > Débranche toujours la carte avant de modifier les fils, et vérifie le montage avant de la rebrancher.
 
@@ -509,6 +510,8 @@ son nom et propose des bibliothèques qui pourraient la contenir.
   `Documents/Scratch2Arduino`. Ce fichier contient tout le projet : c'est lui qu'on envoie à quelqu'un,
   qu'on met sur une clé USB ou qu'on rend à son professeur. Si tu tapes un nom sans `.s2a` et qu'un projet
   porte déjà ce nom, Scratch2Arduino te demande avant de le remplacer.
+  Le nouveau fichier est écrit à côté de l'ancien et ne le remplace qu'une fois complet : si l'ordinateur
+  s'arrête pendant l'enregistrement, la version précédente reste.
   C'est une archive zip : renommé en `.zip`, il montre `project.json` (les blocs) et le code tapé
   ("Mon code" dans `my_code.cpp`, `.py` ou `.js` ; un programme écrit en texte dans `program.cpp`,
   `.py` ou `.js`).
@@ -604,7 +607,7 @@ blocs (ou clique dedans), puis :
 
 | Ce qui se passe | Que faire |
 |---|---|
-| La liste des ports est vide | Clique sur *Chercher les cartes branchées*. Essaie un autre câble (certains ne transportent pas de données) ou un autre port USB. Sur Linux, vérifie le groupe `dialout` ([installation](#1-installer-scratch2arduino)). Les cartes "compatibles" à puce CH340 demandent parfois un pilote sous Windows et macOS. |
+| La liste des ports est vide | Clique sur *Chercher les cartes branchées* : si les cartes ne peuvent pas être cherchées, un message explique pourquoi (rien ne s'affiche au démarrage). Essaie un autre câble (certains ne transportent pas de données) ou un autre port USB. Sur Linux, vérifie le groupe `dialout` ([installation](#1-installer-scratch2arduino)). Les cartes "compatibles" à puce CH340 demandent parfois un pilote sous Windows et macOS. |
 | "Les outils de cette carte ont besoin de Rosetta" (Mac à puce Apple) | Clique sur *Installer Rosetta* dans le message (ou tape `softwareupdate --install-rosetta --agree-to-license` dans le Terminal), puis réessaie. |
 | macOS : la liste des ports montre `/dev/cu.debug-console` ou `Bluetooth-Incoming-Port` | Ces ports appartiennent à macOS, pas à une carte : passe à la version 1.3.2 ou plus récente, qui les cache. Sans carte branchée, choisis *Carte virtuelle*. |
 | "Impossible d'utiliser le port de la carte" | Un autre programme utilise la carte : ferme l'Arduino IDE ou un autre moniteur série, puis réessaie. |
@@ -624,4 +627,5 @@ blocs (ou clique dedans), puis :
 | Une LED ne s'allume pas | Elle est peut-être à l'envers, ou sans résistance (elle a pu griller). Essaie-la avec le bloc *mettre la broche ... à l'état HAUT* tout seul. |
 | Le buzzer ne joue qu'un seul son | Utilise un buzzer **passif** pour jouer des notes ; un buzzer actif ne fait qu'un seul son. |
 | L'écran LCD reste vide | Tourne le petit potentiomètre de contraste (à l'arrière du module I2C, ou celui branché sur V0 pour un écran à 16 broches). |
+| L'enregistrement du projet échoue | Vérifie que le dossier existe et que le disque a de la place, puis enregistre de nouveau, dans le même dossier ou dans un autre. Un enregistrement raté ne modifie pas le fichier déjà enregistré. Pour connaître la raison exacte (disque plein, dossier protégé, fichier ouvert ailleurs), lance Scratch2Arduino depuis un terminal : elle y est écrite. |
 | "Oups, l'éditeur s'est arrêté" | Clique sur *Recommencer* : tes projets enregistrés ne sont pas touchés. Si cela recommence, envoie les détails affichés aux développeurs (voir [contribuer](../../CONTRIBUTING.md)). |

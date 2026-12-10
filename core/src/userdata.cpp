@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include "atomic_file.hpp"
 #include "json_input.hpp"
 
 #include <nlohmann/json.hpp>
@@ -114,34 +115,7 @@ fs::path defaultDirectory() {
 }
 
 Status writeFileAtomically(const fs::path& path, std::string_view bytes) {
-    std::error_code error;
-    if (path.has_parent_path()) {
-        fs::create_directories(path.parent_path(), error);
-        if (error) {
-            return Error{ErrorCode::WriteFailed, "cannot create " + path.parent_path().u8string() + ": " + error.message()};
-        }
-    }
-    fs::path temporary = path;
-    temporary += ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        if (!out) {
-            return Error{ErrorCode::WriteFailed, "cannot create " + temporary.u8string()};
-        }
-        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        out.close();
-        if (!out) {
-            fs::remove(temporary, error);
-            return Error{ErrorCode::WriteFailed, "cannot write " + temporary.u8string()};
-        }
-    }
-    fs::rename(temporary, path, error);
-    if (error) {
-        std::error_code ignored;
-        fs::remove(temporary, ignored);
-        return Error{ErrorCode::WriteFailed, "cannot replace " + path.u8string() + ": " + error.message()};
-    }
-    return success();
+    return s2a::detail::writeFileAtomically(path, bytes);
 }
 
 Store::Store(fs::path directory) : directory_(std::move(directory)) {}

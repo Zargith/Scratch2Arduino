@@ -330,6 +330,9 @@ export function App() {
 		onNeedsFirmware: (message) => setFirmwareAsk(message),
 	});
 	const { live } = liveMode;
+	/** True while the chosen port is in use (Live, Check, Upload): a port detection then leaves it. */
+	const portLocked = useRef(false);
+	portLocked.current = live || busy;
 	const projectIO = useProjectIO({
 		currentProject,
 		thumbnail: async (project) =>
@@ -357,31 +360,41 @@ export function App() {
 		if (!reachableByBluetooth(boardId) && port?.startsWith("bt:")) setPort(ports[0]?.address ?? SIM_PORT);
 	}, [boardId, port, ports]);
 
-	const refreshPorts = useCallback(async () => {
+	/**
+	 * Looks for the plugged-in boards. A failed detection (arduino-cli missing...) is only told when
+	 * the child asked for it (`byUser`: the refresh button), never at start-up (audit #323): errors
+	 * show at Check, Upload or Live. An error is not "no board": the list and the chosen port stay.
+	 */
+	const refreshPorts = useCallback(async (byUser = false) => {
 		if (!hasHost()) return;
+		let found: Port[];
 		try {
-			const found = await bridge.ports();
-			setPorts(found);
-			// Changes the child did not make are told (audit #191): a board plugged in instead of the
-			// chosen one, a cable pulled out.
-			const { port: nextPort, lost } = choosePort(choice.current.port, found);
-			const { boardId: nextBoard, replaced } = detectedBoard(choice.current.boardId, found);
-			setPort(nextPort);
-			setBoardId(nextBoard);
-			const notices = [
-				lost ? t("status.port_lost", { port: lost }) : "",
-				// Not at start-up (no port chosen yet): the first detection only sets the default.
-				replaced && choice.current.port !== null
-					? t("status.board_detected", {
-							board: findBoard(nextBoard)?.name ?? nextBoard,
-							previous: findBoard(replaced)?.name ?? replaced,
-						})
-					: "",
-			].filter(Boolean);
-			if (notices.length > 0) setStatus({ kind: "info", message: notices.join(" ") });
+			found = await bridge.ports();
 		} catch (error) {
-			fail(error);
+			if (byUser) fail(error);
+			return;
 		}
+		setPorts(found);
+		// While Live runs or a Check / Upload is under way, the chosen port and board stay (a USB
+		// port replaced by the virtual board would drive the simulation while the real board runs).
+		if (portLocked.current) return;
+		// Changes the child did not make are told (audit #191): a board plugged in instead of the
+		// chosen one, a cable pulled out.
+		const { port: nextPort, lost } = choosePort(choice.current.port, found);
+		const { boardId: nextBoard, replaced } = detectedBoard(choice.current.boardId, found);
+		setPort(nextPort);
+		setBoardId(nextBoard);
+		const notices = [
+			lost ? t("status.port_lost", { port: lost }) : "",
+			// Not at start-up (no port chosen yet): the first detection only sets the default.
+			replaced && choice.current.port !== null
+				? t("status.board_detected", {
+						board: findBoard(nextBoard)?.name ?? nextBoard,
+						previous: findBoard(replaced)?.name ?? replaced,
+					})
+				: "",
+		].filter(Boolean);
+		if (notices.length > 0) setStatus({ kind: "info", message: notices.join(" ") });
 	}, [fail, t]);
 
 
@@ -862,13 +875,26 @@ export function App() {
 	// While the virtual board runs: follow its outputs (faster than the Live panel, for blinking LEDs).
 	useEffect(() => {
 		if (!simulated) return;
-		const timer = setInterval(() => {
+		// Each question starts once the previous one answered, and an answer after Stop is dropped:
+		// it would keep a stale board picture (#319).
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const poll = () => {
 			void bridge
 				.simState()
-				.then(setSimState)
-				.catch(() => undefined);
-		}, 100);
-		return () => clearInterval(timer);
+				.then((state) => {
+					if (!stopped) setSimState(state);
+				})
+				.catch(() => undefined)
+				.finally(() => {
+					if (!stopped) timer = setTimeout(poll, 100);
+				});
+		};
+		timer = setTimeout(poll, 100);
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
 	}, [simulated]);
 
 	/** The board needs the Live firmware: the question asked before replacing its program (audit #181). */
@@ -941,6 +967,14 @@ export function App() {
 		})),
 	];
 
+	// The pins held down on the virtual board, as a string: the tutorial is worked out again when
+	// they change, not at each answer of the board (#319).
+	const pressedPins = JSON.stringify(
+		Object.entries(simState?.pressed ?? {})
+			.filter(([, held]) => held)
+			.map(([pin]) => pin)
+			.sort() // the same pins give the same key, whatever the order of the answer
+	);
 	// What the tutorial's steps look at: worked out again when the blocks or the editor change.
 	const tourContext = useMemo<TourContext | null>(
 		() =>
@@ -952,15 +986,13 @@ export function App() {
 						wiringShown,
 						live,
 						simulated: isSimPort(port),
-						pressed: Object.entries(simState?.pressed ?? {})
-							.filter(([, held]) => held)
-							.map(([pin]) => pin),
+						pressed: JSON.parse(pressedPins) as string[],
 						userCode,
 						checks,
 					},
 		// tourEdits is not read: it changes when the blocks change, so that currentProject() runs again.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[tourStep, tourEdits, view, wiringShown, live, port, simState, userCode, checks, currentProject]
+		[tourStep, tourEdits, view, wiringShown, live, port, pressedPins, userCode, checks, currentProject]
 	);
 
 	const boardParts = useMemo(() => simParts(simPlan, simState), [simPlan, simState]);
@@ -1084,7 +1116,7 @@ export function App() {
 						style={{ flex: 1, minWidth: 100 }}
 					/>
 					<Tooltip label={t("port.refresh")}>
-						<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts()}>
+						<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts(true)}>
 							<IconRefresh size={18} />
 						</ActionIcon>
 					</Tooltip>

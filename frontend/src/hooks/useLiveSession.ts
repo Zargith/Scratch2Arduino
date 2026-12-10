@@ -98,8 +98,12 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 			outputShown.current = true;
 			options.showOutput();
 		}
-		setVariableNames(
-			new Map((editor.current?.save().variables ?? []).map((variable) => [variable.id, variable.name] as const))
+		// Read from the variable map, not a full save of the workspace, and kept when unchanged (#319).
+		const names = editor.current?.variables() ?? [];
+		setVariableNames((current) =>
+			names.length === current.size && names.every((variable) => current.get(variable.id) === variable.name)
+				? current
+				: new Map(names.map((variable) => [variable.id, variable.name] as const))
 		);
 		editor.current?.showRunning(next.running ?? []);
 		if (next.state === "failed") {
