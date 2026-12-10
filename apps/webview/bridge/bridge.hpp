@@ -64,7 +64,7 @@ private:
     std::thread portThread_;
 
     HostWindow& window_;
-    Language language_;
+    std::atomic<Language> language_; ///< Changed by s2a_save_settings while worker threads read it.
     struct Worker {
         std::thread thread;
         std::shared_ptr<std::atomic<bool>> done;

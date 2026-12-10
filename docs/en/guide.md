@@ -594,7 +594,7 @@ click in it), then:
 | An LED does not light | It may be the wrong way round, or without a resistor (it may have burnt out). Try it with the block *set pin ... to HIGH* alone. |
 | The buzzer plays only one sound | Use a **passive** buzzer to play notes; an active buzzer only makes one sound. |
 | The LCD screen stays blank | Turn the small contrast potentiometer (on the back of the I2C module, or the one wired to V0 for a 16-pin screen). |
-| Saving the project fails | Check that the folder exists and that the disk has room, then save again, in the same folder or another one. The file saved before is not changed by a failed save. |
+| Saving the project fails | Check that the folder exists and that the disk has room, then save again, in the same folder or another one. The file saved before is not changed by a failed save. To see the exact reason (full disk, protected folder, file open elsewhere), start Scratch2Arduino from a terminal: it is written there. |
 | The browser does not open ("Download", "Report a problem") | A message says so. Open your browser yourself and go to github.com/Zargith/Scratch2Arduino. On Linux, install `xdg-utils` so that links open. |
 | A message says your settings could not be saved | Your personal folder is write-protected: the settings work until you close the app, then come back as before. Ask an adult to check the folder rights. |
 | "Oops, the editor stopped" | Click *Start again*: your saved projects are not touched. If it happens again, send the details shown to the developers (see [contributing](../../CONTRIBUTING.md)). |
