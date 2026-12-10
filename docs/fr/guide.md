@@ -192,7 +192,7 @@ ordinateur.
    la broche "LED".
 3. Choisis le **Port** : la liste montre les cartes branchées. Si elle est vide, clique sur
    **Chercher les cartes branchées** (la flèche qui tourne, à côté). Quand une carte reconnue remplace
-   celle que tu avais choisie, ou quand la carte choisie est débranchée, un message le dit.
+   celle que tu avais choisie, ou quand la carte choisie est débranchée, un message le dit. Si les cartes ne peuvent pas être cherchées (outils des cartes absents), rien ne s'affiche au démarrage : un clic sur la flèche qui tourne explique pourquoi.
 
 > Débranche toujours la carte avant de modifier les fils, et vérifie le montage avant de la rebrancher.
 
@@ -593,7 +593,7 @@ blocs (ou clique dedans), puis :
 
 | Ce qui se passe | Que faire |
 |---|---|
-| La liste des ports est vide | Clique sur *Chercher les cartes branchées*. Essaie un autre câble (certains ne transportent pas de données) ou un autre port USB. Sur Linux, vérifie le groupe `dialout` ([installation](#1-installer-scratch2arduino)). Les cartes "compatibles" à puce CH340 demandent parfois un pilote sous Windows et macOS. |
+| La liste des ports est vide | Clique sur *Chercher les cartes branchées* : si les cartes ne peuvent pas être cherchées, un message explique pourquoi (rien ne s'affiche au démarrage). Essaie un autre câble (certains ne transportent pas de données) ou un autre port USB. Sur Linux, vérifie le groupe `dialout` ([installation](#1-installer-scratch2arduino)). Les cartes "compatibles" à puce CH340 demandent parfois un pilote sous Windows et macOS. |
 | "Les outils de cette carte ont besoin de Rosetta" (Mac à puce Apple) | Clique sur *Installer Rosetta* dans le message (ou tape `softwareupdate --install-rosetta --agree-to-license` dans le Terminal), puis réessaie. |
 | macOS : la liste des ports montre `/dev/cu.debug-console` ou `Bluetooth-Incoming-Port` | Ces ports appartiennent à macOS, pas à une carte : passe à la version 1.3.2 ou plus récente, qui les cache. Sans carte branchée, choisis *Carte virtuelle*. |
 | "Impossible d'utiliser le port de la carte" | Un autre programme utilise la carte : ferme l'Arduino IDE ou un autre moniteur série, puis réessaie. |

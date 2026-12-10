@@ -357,31 +357,39 @@ export function App() {
 		if (!reachableByBluetooth(boardId) && port?.startsWith("bt:")) setPort(ports[0]?.address ?? SIM_PORT);
 	}, [boardId, port, ports]);
 
-	const refreshPorts = useCallback(async () => {
+	/**
+	 * Looks for the plugged-in boards. A failed detection (arduino-cli missing...) is only told when
+	 * the child asked for it (`byUser`: the refresh button), never at start-up (audit #323): errors
+	 * show at Check, Upload or Live. It then finds no board, so a pulled-out one is not kept.
+	 */
+	const refreshPorts = useCallback(async (byUser = false) => {
 		if (!hasHost()) return;
+		let found: Port[] = [];
+		let failure: { error: unknown } | null = null;
 		try {
-			const found = await bridge.ports();
-			setPorts(found);
-			// Changes the child did not make are told (audit #191): a board plugged in instead of the
-			// chosen one, a cable pulled out.
-			const { port: nextPort, lost } = choosePort(choice.current.port, found);
-			const { boardId: nextBoard, replaced } = detectedBoard(choice.current.boardId, found);
-			setPort(nextPort);
-			setBoardId(nextBoard);
-			const notices = [
-				lost ? t("status.port_lost", { port: lost }) : "",
-				// Not at start-up (no port chosen yet): the first detection only sets the default.
-				replaced && choice.current.port !== null
-					? t("status.board_detected", {
-							board: findBoard(nextBoard)?.name ?? nextBoard,
-							previous: findBoard(replaced)?.name ?? replaced,
-						})
-					: "",
-			].filter(Boolean);
-			if (notices.length > 0) setStatus({ kind: "info", message: notices.join(" ") });
+			found = await bridge.ports();
 		} catch (error) {
-			fail(error);
+			failure = { error };
 		}
+		setPorts(found);
+		// Changes the child did not make are told (audit #191): a board plugged in instead of the
+		// chosen one, a cable pulled out.
+		const { port: nextPort, lost } = choosePort(choice.current.port, found);
+		const { boardId: nextBoard, replaced } = detectedBoard(choice.current.boardId, found);
+		setPort(nextPort);
+		setBoardId(nextBoard);
+		const notices = [
+			lost ? t("status.port_lost", { port: lost }) : "",
+			// Not at start-up (no port chosen yet): the first detection only sets the default.
+			replaced && choice.current.port !== null
+				? t("status.board_detected", {
+						board: findBoard(nextBoard)?.name ?? nextBoard,
+						previous: findBoard(replaced)?.name ?? replaced,
+					})
+				: "",
+		].filter(Boolean);
+		if (failure && byUser) fail(failure.error);
+		else if (notices.length > 0) setStatus({ kind: "info", message: notices.join(" ") });
 	}, [fail, t]);
 
 
@@ -1084,7 +1092,7 @@ export function App() {
 						style={{ flex: 1, minWidth: 100 }}
 					/>
 					<Tooltip label={t("port.refresh")}>
-						<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts()}>
+						<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts(true)}>
 							<IconRefresh size={18} />
 						</ActionIcon>
 					</Tooltip>

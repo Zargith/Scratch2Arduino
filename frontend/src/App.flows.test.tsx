@@ -354,4 +354,53 @@ describe("App flows", () => {
 		expect(mounted.text()).not.toContain(t("tour.locked"));
 		expect(mounted.errors).toEqual([]);
 	}, 60_000);
+
+	// Audit #323: a board detection that fails at start-up (arduino-cli missing) must not greet the
+	// child with an error before they did anything; the refresh button, a request, tells it.
+	it("says nothing when the start-up board detection fails, and tells it on the refresh button", async () => {
+		const failure = "arduino-cli est introuvable.";
+		let detections = 0;
+		const shown = recordTitles();
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_ports: async () => {
+				detections += 1;
+				throw failure;
+			},
+		});
+		mounted = await mountApp();
+		await waitUntil(() => shown.titles.length > 0 && detections === 1, "the start-up detection");
+		await act(async () => new Promise((done) => setTimeout(done, 50)));
+
+		expect(mounted.text()).not.toContain(failure);
+
+		await act(async () => button(t("port.refresh"))!.click());
+		await waitUntil(() => mounted!.text().includes(failure), "the error after the refresh button");
+		expect(detections).toBe(2);
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
+	it("forgets the plugged-in boards when a detection fails", async () => {
+		const uno = { address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" };
+		let plugged = true;
+		const shown = recordTitles();
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_startup_project: startupProject(project("Ports")),
+			s2a_ports: async () => {
+				if (plugged) return [uno];
+				throw "arduino-cli est introuvable.";
+			},
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+		await waitUntil(() => input(t("port.label"))?.value === uno.label, "the board found at start-up");
+
+		plugged = false;
+		await act(async () => button(t("port.refresh"))!.click());
+		await waitUntil(() => input(t("port.label"))?.value === t("port.simulation"), "the stale port forgotten");
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
 });
