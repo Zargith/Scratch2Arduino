@@ -148,11 +148,11 @@ export function Settings({
 									</Button>
 								)}
 								{!windows && found.download.endsWith(".dmg") && (
-									<Button onClick={() => void bridge.openUrl(found.download).catch(onError)}>
+									<Button onClick={() => void bridge.openPage(found.download, t("status.browser_failed")).catch(onError)}>
 										{t("update.download")}
 									</Button>
 								)}
-								<Button variant="default" onClick={() => void bridge.openUrl(found.page).catch(onError)}>
+								<Button variant="default" onClick={() => void bridge.openPage(found.page, t("status.browser_failed")).catch(onError)}>
 									{t("update.notes")}
 								</Button>
 							</Group>
@@ -187,7 +187,7 @@ export function Settings({
 					<Group gap="sm">
 						<Button
 							variant="default"
-							onClick={() => void bridge.openUrl(reportUrl({ version, board }, navigator.userAgent)).catch(onError)}
+							onClick={() => void bridge.openPage(reportUrl({ version, board }, navigator.userAgent), t("status.browser_failed")).catch(onError)}
 						>
 							{t("settings.report")}
 						</Button>

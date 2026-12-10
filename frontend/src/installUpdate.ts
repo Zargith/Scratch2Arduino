@@ -14,8 +14,8 @@ export async function installRelease(
 ): Promise<string> {
 	try {
 		if (await bridge.installUpdate(release.download, language)) return "";
-		await bridge.openUrl(release.download);
-		return "";
+		// Not "the installer started" when the browser did not open either (audit #304).
+		return (await bridge.openUrl(release.download)) ? "" : t("status.browser_failed");
 	} catch (error) {
 		if (await bridge.openUrl(release.download).catch(() => false)) return t("update.failed_browser");
 		return error instanceof Error ? error.message : String(error);

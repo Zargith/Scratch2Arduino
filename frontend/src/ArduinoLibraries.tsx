@@ -256,7 +256,7 @@ export function ArduinoLibraries({ opened, language, t, libraries, usesCpp, onCh
 					onClick={(event) => {
 						// In the application, the link opens in the browser, not in the editor's window.
 						event.preventDefault();
-						void bridge.openUrl(LIBRARIES_SOURCE_URL).catch(onError);
+						void bridge.openPage(LIBRARIES_SOURCE_URL, t("status.browser_failed")).catch(onError);
 					}}
 				>
 					docs.arduino.cc/libraries
