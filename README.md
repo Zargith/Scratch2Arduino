@@ -145,7 +145,7 @@ system (step by step, with troubleshooting: part 1 of the [guide](docs/en/guide.
 | Others (Arch, Raspberry Pi...) | *Source code* | `./Scratch2Arduino_installer.sh` (below) |
 
 The Linux packages install in `/usr` with a menu entry and a udev rule (`/usr/lib/udev/rules.d/60-scratch2arduino.rules`)
-that gives the logged-in user the serial ports of Arduino, CH340, CP210x, FTDI and Espressif boards: no `dialout`
+that gives the logged-in user the serial ports of Arduino, CH340, CP210x, FTDI, Espressif and Raspberry Pi Pico boards: no `dialout`
 group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) before attaching them to the
 release: it installs the `.deb` on Ubuntu (files, menu entry, udev rule, `s2a-cli`, then removes it), only reads
 the dependencies of the `.rpm` (`rpm -qp --requires`, it is not installed), and mounts each `.dmg` to check the
@@ -174,7 +174,7 @@ Prerequisites:
 
 - CMake >= 3.25 and a C++17 compiler (GCC, Clang or MSVC)
 - WebKitGTK 4.1 + pkg-config on Linux (WebKit on macOS and WebView2 on Windows are built in)
-- Block editor (`frontend/`): Node.js 20+ and pnpm (`corepack enable`) to build it; without them
+- Block editor (`frontend/`): Node.js 20.19+ (or 22.13+, for Vite 8 and ESLint 10) and pnpm (`corepack enable`) to build it; without them
   the build downloads the prebuilt editor published with the release of the same version and checks
   it against the release's `SHA256SUMS.txt` (a version not released yet, as on `dev`, needs Node.js),
   or point `-DS2A_FRONTEND_DIST=<folder>` at a prebuilt one. On Linux, `zenity` (or `kdialog`) shows the
@@ -286,6 +286,7 @@ opens it too. (On macOS, dropping on the Dock icon is not supported yet: use **O
 | Ctrl+Z | Undo |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Delete or Backspace | Delete the selected block |
+| F9 / F10 | Live mode: pause or resume / run the next block |
 
 While typing in a field (a number, a text, the project name), these keys act on the text instead.
 
@@ -505,8 +506,9 @@ or tell us it works):
 - the Windows update from the application with Windows' own downloader (1.3.3; the update from 1.3.1 failed);
 - components: NeoPixel strip (Light gauge example), I2C LCD, OLED SSD1306, RGB LED, DC motors with an L298N driver,
   light sensor, HC-05 / HC-06 Bluetooth modules, joystick (KY-023), PIR motion sensor (HC-SR501), infrared
-  obstacle sensor (FC-51 / KY-032);
-- example projects added since: Button and LED, Joystick and LEDs, Motion alarm, Obstacle detector, Remote robot
+  obstacle sensor (FC-51 / KY-032), 28BYJ-48 stepper motor (ULN2003 board), TM1637 4-digit display;
+- example projects added since: Button and LED, Joystick and LEDs, Motion alarm, Obstacle detector, Parking
+  barrier, Countdown, Remote robot
   (ESP32 and Uno + HC-05), Phone lamp, Wireless station, ESP32 dimmer, and the "advanced" variants with "My code";
 - functions with inputs on a board (upload and Live);
 - Live mode features: step-by-step mode (Pause / Next block), the wiring check at start-up;

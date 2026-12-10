@@ -251,6 +251,7 @@ While you build, the editor never interrupts you: errors are only looked for whe
 | Functions | Reuse a group of blocks | *Make a function*, define ..., call ... |
 | Serial monitor | Write to the computer | write ... to the serial monitor |
 | Phone (ESP32, or Arduino with an HC-05 / HC-06 module) | Talk to a phone over Bluetooth | HC-05 / HC-06 Bluetooth module, the phone sent ..., number received from the phone, send ... to the phone |
+| My code | The functions and variables of your code | a block per function or variable of the **My code** tab, see [Write code: "My code"](#11-write-code-my-code) |
 | My blocks | Your saved block groups | see [My blocks](#my-blocks) |
 
 Hover a block of the palette: a tooltip explains what it does and **how to wire the part**. The full

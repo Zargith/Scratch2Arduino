@@ -3,7 +3,7 @@
 //   s2a-cli boards                                 supported boards
 //   s2a-cli ports                                  plugged-in boards
 //   s2a-cli bluetooth                              Bluetooth boards around (ESP32), as bt:<address> ports
-//   s2a-cli setup [--board <id>]                   install the tools for a board (all by default)
+//   s2a-cli setup [--board <id>]                   install the tools for a board (by default: the shipped boards)
 //   s2a-cli generate <project>                     print the Arduino code of a project
 //   s2a-cli wiring <project> [--svg <file>]        components to wire, their pins and the warnings (and the diagram)
 //   s2a-cli compile <sketch|project> [--board <id>] compile a sketch folder or a project

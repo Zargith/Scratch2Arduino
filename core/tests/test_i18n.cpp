@@ -77,8 +77,10 @@ TEST(Translator, RejectsInvalidCatalogs) {
 
 TEST(DefaultTranslator, LoadsEmbeddedCatalogs) {
     EXPECT_EQ(s2a::tr("app.title", Language::French), "Scratch2Arduino");
-    EXPECT_EQ(s2a::tr("app.coming_soon", Language::French), "L'éditeur de blocs arrive bientôt.");
-    EXPECT_EQ(s2a::tr("app.coming_soon", Language::English), "The block editor is coming soon.");
+    EXPECT_EQ(s2a::tr("editor.no_port", Language::French),
+              "Branche ta carte Arduino puis choisis son port avant de téléverser.");
+    EXPECT_EQ(s2a::tr("editor.no_port", Language::English),
+              "Plug in your Arduino board, then pick its port before uploading.");
 }
 
 // Every string must exist in both languages: a missing English entry would silently show French.

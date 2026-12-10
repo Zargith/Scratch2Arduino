@@ -31,7 +31,7 @@ A project is a `.s2a` file or a `project.json`; its board is used unless `--boar
 | `boards` | the supported boards and their ids (for `--board`) |
 | `ports` | the boards plugged in, with their ports |
 | `bluetooth` | the Bluetooth boards around (ESP32), as `bt:<address>` ports |
-| `setup [--board <id>]` | installs the tools of a board (all of them by default) |
+| `setup [--board <id>]` | installs the tools of a board (by default: the boards shipped with the application, Arduino AVR; the optional packages come with `board install`) |
 | `generate <project>` | prints the Arduino code of a project |
 | `convert <file> --to <cpp\|python\|javascript>` | converts a program between the text languages |
 | `wiring <project> [--svg <file>]` | the components to wire, their pins and the warnings; `--svg` writes the diagram |
