@@ -8,7 +8,7 @@ import type { HostFunctions, LiveSnapshot, Outcome } from "@/bridge";
 import type { Project } from "@/project/convert";
 import { defaultHost, installHost, mountApp, startupProject, waitUntil, type FakeHost, type MountedApp } from "@/test/app";
 import { translate } from "@/i18n";
-import { button } from "@/test/render";
+import { button, input } from "@/test/render";
 
 const project = (name: string, ...blocks: Project["scripts"][number]["blocks"]): Project => ({
 	format: "scratch2arduino-project",
@@ -85,6 +85,37 @@ describe("Live and Upload flows", () => {
 		await act(async () => release({ ok: true }));
 		await waitUntil(() => liveButton("stop") !== undefined, "Live mode running");
 		expect(host.s2a_live_start).toHaveBeenCalledTimes(1);
+	}, 60_000);
+
+	it("keeps the USB port while Live runs, even when a detection no longer lists it (#323)", async () => {
+		// A USB port replaced by the virtual board would drive the simulation while the real board runs.
+		const uno = { address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" };
+		let plugged = true;
+		const ports: string[] = [];
+		const { host } = liveHost(() => ({ state: "running" }), {
+			s2a_ports: async () => (plugged ? [uno] : []),
+			s2a_live_start: vi.fn(async (_project: Project, port: string) => {
+				ports.push(port);
+				return { ok: true };
+			}),
+		});
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+		const portField = () => input(translate("fr", "port.label")) ?? input(translate("en", "port.label"));
+		await waitUntil(() => portField()?.value === uno.label, "the board found at start-up");
+
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => liveButton("stop") !== undefined, "Live mode running");
+		expect(ports).toEqual([uno.address]);
+
+		plugged = false;
+		const refresh = () => button(translate("fr", "port.refresh")) ?? button(translate("en", "port.refresh"));
+		await act(async () => refresh()!.click());
+		await act(async () => new Promise((done) => setTimeout(done, 50)));
+		expect(portField()?.value).toBe(uno.label);
+		expect(liveButton("stop")).toBeDefined();
+		expect(mounted.errors).toEqual([]);
 	}, 60_000);
 
 	it("stops Live mode once when Stop is pressed", async () => {

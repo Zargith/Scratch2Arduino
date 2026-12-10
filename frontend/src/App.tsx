@@ -330,6 +330,9 @@ export function App() {
 		onNeedsFirmware: (message) => setFirmwareAsk(message),
 	});
 	const { live } = liveMode;
+	/** True while the chosen port is in use (Live, Check, Upload): a port detection then leaves it. */
+	const portLocked = useRef(false);
+	portLocked.current = live || busy;
 	const projectIO = useProjectIO({
 		currentProject,
 		thumbnail: async (project) =>
@@ -357,31 +360,41 @@ export function App() {
 		if (!reachableByBluetooth(boardId) && port?.startsWith("bt:")) setPort(ports[0]?.address ?? SIM_PORT);
 	}, [boardId, port, ports]);
 
-	const refreshPorts = useCallback(async () => {
+	/**
+	 * Looks for the plugged-in boards. A failed detection (arduino-cli missing...) is only told when
+	 * the child asked for it (`byUser`: the refresh button), never at start-up (audit #323): errors
+	 * show at Check, Upload or Live. An error is not "no board": the list and the chosen port stay.
+	 */
+	const refreshPorts = useCallback(async (byUser = false) => {
 		if (!hasHost()) return;
+		let found: Port[];
 		try {
-			const found = await bridge.ports();
-			setPorts(found);
-			// Changes the child did not make are told (audit #191): a board plugged in instead of the
-			// chosen one, a cable pulled out.
-			const { port: nextPort, lost } = choosePort(choice.current.port, found);
-			const { boardId: nextBoard, replaced } = detectedBoard(choice.current.boardId, found);
-			setPort(nextPort);
-			setBoardId(nextBoard);
-			const notices = [
-				lost ? t("status.port_lost", { port: lost }) : "",
-				// Not at start-up (no port chosen yet): the first detection only sets the default.
-				replaced && choice.current.port !== null
-					? t("status.board_detected", {
-							board: findBoard(nextBoard)?.name ?? nextBoard,
-							previous: findBoard(replaced)?.name ?? replaced,
-						})
-					: "",
-			].filter(Boolean);
-			if (notices.length > 0) setStatus({ kind: "info", message: notices.join(" ") });
+			found = await bridge.ports();
 		} catch (error) {
-			fail(error);
+			if (byUser) fail(error);
+			return;
 		}
+		setPorts(found);
+		// While Live runs or a Check / Upload is under way, the chosen port and board stay (a USB
+		// port replaced by the virtual board would drive the simulation while the real board runs).
+		if (portLocked.current) return;
+		// Changes the child did not make are told (audit #191): a board plugged in instead of the
+		// chosen one, a cable pulled out.
+		const { port: nextPort, lost } = choosePort(choice.current.port, found);
+		const { boardId: nextBoard, replaced } = detectedBoard(choice.current.boardId, found);
+		setPort(nextPort);
+		setBoardId(nextBoard);
+		const notices = [
+			lost ? t("status.port_lost", { port: lost }) : "",
+			// Not at start-up (no port chosen yet): the first detection only sets the default.
+			replaced && choice.current.port !== null
+				? t("status.board_detected", {
+						board: findBoard(nextBoard)?.name ?? nextBoard,
+						previous: findBoard(replaced)?.name ?? replaced,
+					})
+				: "",
+		].filter(Boolean);
+		if (notices.length > 0) setStatus({ kind: "info", message: notices.join(" ") });
 	}, [fail, t]);
 
 
@@ -1084,7 +1097,7 @@ export function App() {
 						style={{ flex: 1, minWidth: 100 }}
 					/>
 					<Tooltip label={t("port.refresh")}>
-						<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts()}>
+						<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts(true)}>
 							<IconRefresh size={18} />
 						</ActionIcon>
 					</Tooltip>
