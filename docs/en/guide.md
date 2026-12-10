@@ -183,7 +183,7 @@ computer.
    GP28 (as printed on the board) and the on-board LED is the pin "LED".
 3. Choose the **Port**: the list shows the plugged-in boards. If it is empty, click
    **Look for plugged-in boards** (the circular arrow next to it). When a recognised board replaces the
-   one you had chosen, or when the chosen board is unplugged, a message says so. If the boards cannot be looked for (board tools missing), nothing is shown at start-up: clicking the circular arrow tells why.
+   one you had chosen, or when the chosen board is unplugged, a message says so. If the boards cannot be looked for (board tools missing), nothing is shown at start-up: clicking the circular arrow tells why, and the chosen port stays. While Live mode runs or a Check or Upload is under way, the chosen port does not change.
 
 > Always unplug the board before changing wires, and check the circuit before plugging it back in.
 

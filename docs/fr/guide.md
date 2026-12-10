@@ -192,7 +192,7 @@ ordinateur.
    la broche "LED".
 3. Choisis le **Port** : la liste montre les cartes branchées. Si elle est vide, clique sur
    **Chercher les cartes branchées** (la flèche qui tourne, à côté). Quand une carte reconnue remplace
-   celle que tu avais choisie, ou quand la carte choisie est débranchée, un message le dit. Si les cartes ne peuvent pas être cherchées (outils des cartes absents), rien ne s'affiche au démarrage : un clic sur la flèche qui tourne explique pourquoi.
+   celle que tu avais choisie, ou quand la carte choisie est débranchée, un message le dit. Si les cartes ne peuvent pas être cherchées (outils des cartes absents), rien ne s'affiche au démarrage : un clic sur la flèche qui tourne explique pourquoi, et le port choisi reste. Pendant le mode Live, une vérification ou un téléversement, le port choisi ne change pas.
 
 > Débranche toujours la carte avant de modifier les fils, et vérifie le montage avant de la rebrancher.
 

@@ -381,7 +381,33 @@ describe("App flows", () => {
 		expect(mounted.errors).toEqual([]);
 	}, 60_000);
 
-	it("forgets the plugged-in boards when a detection fails", async () => {
+	it("keeps the chosen port when a detection fails, and tells the error on the refresh button", async () => {
+		// An error is not "no board": a passing arduino-cli failure must not forget the USB port.
+		const uno = { address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" };
+		const failure = "arduino-cli est introuvable.";
+		let working = true;
+		const shown = recordTitles();
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_startup_project: startupProject(project("Ports")),
+			s2a_ports: async () => {
+				if (working) return [uno];
+				throw failure;
+			},
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+		await waitUntil(() => input(t("port.label"))?.value === uno.label, "the board found at start-up");
+
+		working = false;
+		await act(async () => button(t("port.refresh"))!.click());
+		await waitUntil(() => mounted!.text().includes(failure), "the error after the refresh button");
+		expect(input(t("port.label"))?.value).toBe(uno.label);
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
+	it("goes back to the virtual board when a detection no longer finds the chosen board", async () => {
 		const uno = { address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" };
 		let plugged = true;
 		const shown = recordTitles();
@@ -389,10 +415,7 @@ describe("App flows", () => {
 			...defaultHost(),
 			s2a_set_title: shown.s2a_set_title,
 			s2a_startup_project: startupProject(project("Ports")),
-			s2a_ports: async () => {
-				if (plugged) return [uno];
-				throw "arduino-cli est introuvable.";
-			},
+			s2a_ports: async () => (plugged ? [uno] : []),
 		});
 		mounted = await mountApp();
 		await waitUntil(startupDone(shown.titles), "the project shown");
@@ -400,7 +423,8 @@ describe("App flows", () => {
 
 		plugged = false;
 		await act(async () => button(t("port.refresh"))!.click());
-		await waitUntil(() => input(t("port.label"))?.value === t("port.simulation"), "the stale port forgotten");
+		await waitUntil(() => input(t("port.label"))?.value === t("port.simulation"), "the unplugged board forgotten");
+		expect(mounted.text()).toContain(translate("fr", "status.port_lost", { port: uno.address }));
 		expect(mounted.errors).toEqual([]);
 	}, 60_000);
 });

@@ -330,6 +330,9 @@ export function App() {
 		onNeedsFirmware: (message) => setFirmwareAsk(message),
 	});
 	const { live } = liveMode;
+	/** True while the chosen port is in use (Live, Check, Upload): a port detection then leaves it. */
+	const portLocked = useRef(false);
+	portLocked.current = live || busy;
 	const projectIO = useProjectIO({
 		currentProject,
 		thumbnail: async (project) =>
@@ -360,18 +363,21 @@ export function App() {
 	/**
 	 * Looks for the plugged-in boards. A failed detection (arduino-cli missing...) is only told when
 	 * the child asked for it (`byUser`: the refresh button), never at start-up (audit #323): errors
-	 * show at Check, Upload or Live. It then finds no board, so a pulled-out one is not kept.
+	 * show at Check, Upload or Live. An error is not "no board": the list and the chosen port stay.
 	 */
 	const refreshPorts = useCallback(async (byUser = false) => {
 		if (!hasHost()) return;
-		let found: Port[] = [];
-		let failure: { error: unknown } | null = null;
+		let found: Port[];
 		try {
 			found = await bridge.ports();
 		} catch (error) {
-			failure = { error };
+			if (byUser) fail(error);
+			return;
 		}
 		setPorts(found);
+		// While Live runs or a Check / Upload is under way, the chosen port and board stay (a USB
+		// port replaced by the virtual board would drive the simulation while the real board runs).
+		if (portLocked.current) return;
 		// Changes the child did not make are told (audit #191): a board plugged in instead of the
 		// chosen one, a cable pulled out.
 		const { port: nextPort, lost } = choosePort(choice.current.port, found);
@@ -388,8 +394,7 @@ export function App() {
 					})
 				: "",
 		].filter(Boolean);
-		if (failure && byUser) fail(failure.error);
-		else if (notices.length > 0) setStatus({ kind: "info", message: notices.join(" ") });
+		if (notices.length > 0) setStatus({ kind: "info", message: notices.join(" ") });
 	}, [fail, t]);
 
 
