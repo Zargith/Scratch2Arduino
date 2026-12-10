@@ -52,6 +52,7 @@ describe("library manager window", () => {
 		const install = vi.fn(async (): Promise<LibraryChange> => ({ ok: true, message: "", details: "" }));
 		window.s2a_library_install = install;
 		const onChange = vi.fn();
+		const onError = vi.fn();
 		const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
 		const container = document.createElement("div");
 		document.body.append(container);
@@ -59,7 +60,7 @@ describe("library manager window", () => {
 		await act(async () =>
 			root.render(
 				<MantineProvider>
-					<ArduinoLibraries opened language="fr" t={t} libraries={[]} usesCpp onChange={onChange} onClose={() => undefined} onError={() => undefined} />
+					<ArduinoLibraries opened language="fr" t={t} libraries={[]} usesCpp onChange={onChange} onClose={() => undefined} onError={onError} />
 				</MantineProvider>
 			)
 		);
@@ -85,6 +86,10 @@ describe("library manager window", () => {
 		const openUrl = vi.spyOn(bridge, "openUrl").mockResolvedValue(true);
 		await act(async () => source?.click());
 		expect(openUrl).toHaveBeenCalledWith(LIBRARIES_SOURCE_URL);
+		// Audit #304: a browser that does not open is told, not silent.
+		openUrl.mockResolvedValueOnce(false);
+		await act(async () => source?.click());
+		expect(onError).toHaveBeenCalledWith(t("status.browser_failed"));
 		openUrl.mockRestore();
 		await act(async () => root.unmount());
 	}, 30000); // renders a whole Mantine window: slow on a busy machine
