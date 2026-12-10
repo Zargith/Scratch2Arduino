@@ -862,13 +862,26 @@ export function App() {
 	// While the virtual board runs: follow its outputs (faster than the Live panel, for blinking LEDs).
 	useEffect(() => {
 		if (!simulated) return;
-		const timer = setInterval(() => {
+		// Each question starts once the previous one answered, and an answer after Stop is dropped:
+		// it would keep a stale board picture (#319).
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const poll = () => {
 			void bridge
 				.simState()
-				.then(setSimState)
-				.catch(() => undefined);
-		}, 100);
-		return () => clearInterval(timer);
+				.then((state) => {
+					if (!stopped) setSimState(state);
+				})
+				.catch(() => undefined)
+				.finally(() => {
+					if (!stopped) timer = setTimeout(poll, 100);
+				});
+		};
+		timer = setTimeout(poll, 100);
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
 	}, [simulated]);
 
 	/** The board needs the Live firmware: the question asked before replacing its program (audit #181). */
@@ -941,6 +954,13 @@ export function App() {
 		})),
 	];
 
+	// The pins held down on the virtual board, as a string: the tutorial is worked out again when
+	// they change, not at each answer of the board (#319).
+	const pressedPins = JSON.stringify(
+		Object.entries(simState?.pressed ?? {})
+			.filter(([, held]) => held)
+			.map(([pin]) => pin)
+	);
 	// What the tutorial's steps look at: worked out again when the blocks or the editor change.
 	const tourContext = useMemo<TourContext | null>(
 		() =>
@@ -952,15 +972,13 @@ export function App() {
 						wiringShown,
 						live,
 						simulated: isSimPort(port),
-						pressed: Object.entries(simState?.pressed ?? {})
-							.filter(([, held]) => held)
-							.map(([pin]) => pin),
+						pressed: JSON.parse(pressedPins) as string[],
 						userCode,
 						checks,
 					},
 		// tourEdits is not read: it changes when the blocks change, so that currentProject() runs again.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[tourStep, tourEdits, view, wiringShown, live, port, simState, userCode, checks, currentProject]
+		[tourStep, tourEdits, view, wiringShown, live, port, pressedPins, userCode, checks, currentProject]
 	);
 
 	const boardParts = useMemo(() => simParts(simPlan, simState), [simPlan, simState]);

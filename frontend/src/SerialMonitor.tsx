@@ -43,22 +43,32 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 	const viewport = useRef<HTMLDivElement>(null);
 	const report = useRef(onError);
 	report.current = onError;
+	/** The last port opening: the next one waits for it, so that a freed port is not closed again. */
+	const opening = useRef<Promise<unknown>>(Promise.resolve());
 
 	// Connect when wanted and the port is free; the bridge closes it for uploads and Live mode.
 	useEffect(() => {
 		if (!wanted || connected || live || busy || !port || !hasHost()) return;
 		let cancelled = false;
-		void bridge
-			.monitorOpen(port, baud, language)
-			.then((opened) => {
+		opening.current = opening.current
+			.then(async () => {
 				if (cancelled) return;
+				const opened = await bridge.monitorOpen(port, baud, language);
+				if (cancelled) {
+					// Opened when no longer wanted (Disconnect, upload, other port): free it, else the
+					// host keeps it open and the next opening fails (#319).
+					if (opened.ok) await bridge.monitorClose().catch(() => undefined);
+					return;
+				}
 				if (opened.ok) setConnected(true);
 				else {
 					setWanted(false);
 					report.current(opened.message ?? "", opened.details);
 				}
 			})
-			.catch(() => setWanted(false));
+			.catch(() => {
+				if (!cancelled) setWanted(false);
+			});
 		return () => {
 			cancelled = true;
 		};
@@ -67,12 +77,17 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 	// While connected: read what arrived.
 	useEffect(() => {
 		if (!connected) return;
-		const timer = setInterval(() => {
+		// Each question starts once the previous one answered; an answer after the end is dropped (#319).
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const poll = () => {
 			void bridge
 				.monitorState()
 				.then((state) => {
+					if (stopped) return;
 					if (state.lines) setLines(state.lines);
 					if (!state.open) {
+						stopped = true;
 						setConnected(false);
 						if (state.message) {
 							setWanted(false);
@@ -80,9 +95,20 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 						}
 					}
 				})
-				.catch(() => setConnected(false));
-		}, 200);
-		return () => clearInterval(timer);
+				.catch(() => {
+					if (stopped) return;
+					stopped = true;
+					setConnected(false);
+				})
+				.finally(() => {
+					if (!stopped) timer = setTimeout(poll, 200);
+				});
+		};
+		timer = setTimeout(poll, 200);
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
 	}, [connected]);
 
 	// An upload or the Live mode takes the port.

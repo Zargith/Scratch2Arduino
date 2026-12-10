@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { bridge } from "@/bridge";
-import { blocksThumbnail, codeThumbnail, fit, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from "@/thumbnail";
+import { blocksThumbnail, codeThumbnail, fit, IMAGE_TIMEOUT, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from "@/thumbnail";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -39,6 +39,27 @@ describe("thumbnail", () => {
 			},
 		};
 		expect(await blocksThumbnail(broken as never)).toBeNull();
+	});
+
+	// #319: a webview that fires neither onload nor onerror for the picture hung Save.
+	it("gives no thumbnail when the picture never loads", async () => {
+		vi.useFakeTimers();
+		try {
+			const svg = (tag: string) => document.createElementNS("http://www.w3.org/2000/svg", tag);
+			const workspace = {
+				getBlocksBoundingBox: () => ({ left: 0, right: 100, top: 0, bottom: 50 }),
+				getCanvas: () => svg("g"),
+				getInjectionDiv: () => document.createElement("div"),
+				getParentSvg: () => svg("svg"),
+			};
+			// jsdom loads no picture: neither onload nor onerror ever runs, as in the faulty webview.
+			let result: string | null | undefined;
+			void blocksThumbnail(workspace as never).then((value) => (result = value));
+			await vi.advanceTimersByTimeAsync(IMAGE_TIMEOUT + 10);
+			expect(result).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("is sent to the host with the project on save", async () => {

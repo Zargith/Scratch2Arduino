@@ -6,6 +6,25 @@ import type * as Blockly from "scratch-blocks";
 export const THUMBNAIL_WIDTH = 320;
 export const THUMBNAIL_HEIGHT = 200;
 const BACKGROUND = "#f9f9f9";
+/** Time given to a picture to load: some webviews fire neither onload nor onerror (#319). */
+export const IMAGE_TIMEOUT = 3000;
+
+/** Loads a picture; fails on error or once `timeout` ms passed without an answer. */
+export function loadImage(src: string, timeout = IMAGE_TIMEOUT): Promise<HTMLImageElement> {
+	return new Promise((done, fail) => {
+		const image = new Image();
+		const timer = setTimeout(() => fail(new Error("SVG")), timeout);
+		image.onload = () => {
+			clearTimeout(timer);
+			done(image);
+		};
+		image.onerror = () => {
+			clearTimeout(timer);
+			fail(new Error("SVG"));
+		};
+		image.src = src;
+	});
+}
 
 function canvas(): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } | null {
 	const element = document.createElement("canvas");
@@ -74,12 +93,9 @@ export async function blocksThumbnail(workspace: Blockly.WorkspaceSvg): Promise<
 		wrapper.append(blocks);
 		root.append(wrapper);
 
-		const image = new Image();
-		await new Promise<void>((done, fail) => {
-			image.onload = () => done();
-			image.onerror = () => fail(new Error("SVG"));
-			image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
-		});
+		const image = await loadImage(
+			`data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`
+		);
 		const drawing = canvas();
 		if (!drawing) return null;
 		const place = fit(width, height);

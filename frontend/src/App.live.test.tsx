@@ -100,6 +100,35 @@ describe("Live and Upload flows", () => {
 		expect(stop).toHaveBeenCalledTimes(1);
 	}, 60_000);
 
+	// #319: the virtual board was asked every 100 ms whatever the answers, and answered after Stop.
+	it("asks the virtual board again only once it answered, and not after Stop", async () => {
+		let inFlight = 0;
+		let most = 0;
+		let asked = 0;
+		const { host } = liveHost(() => ({ state: "running" }), {
+			s2a_sim_state: async () => {
+				asked += 1;
+				inFlight += 1;
+				most = Math.max(most, inFlight);
+				await new Promise((done) => setTimeout(done, 400));
+				inFlight -= 1;
+				return null;
+			},
+		});
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => asked >= 3, "three questions to the virtual board");
+		expect(most).toBe(1);
+		await act(async () => liveButton("stop")!.click());
+		await waitUntil(() => inFlight === 0, "the last answer");
+		const askedAtStop = asked;
+		await act(async () => new Promise((done) => setTimeout(done, 300)));
+		expect(asked).toBe(askedAtStop);
+	}, 60_000);
+
 	it("says why Live mode cannot start with a half-built program, only once Live is pressed (#179)", async () => {
 		const refusal = "Le bloc \"répéter\" est vide.";
 		const { host } = liveHost(() => ({ state: "running" }), { s2a_live_start: vi.fn(async () => ({ ok: false, message: refusal })) });
