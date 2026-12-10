@@ -51,6 +51,8 @@ page, in the *Assets* part of the latest version.
    chosen folder already holds other files, Scratch2Arduino goes into a `Scratch2Arduino` sub-folder of it,
    so that those files are never touched.
 
+   ![The first window of the installer: choice of the language, English selected (this small window stays in the language of Windows)](../images/en/installer-language.png)
+
    ![The Kind of installation page: simple installation (advised) or advanced](../images/en/installer-type.png)
 
 4. The installer copies Scratch2Arduino, ready to use, with shortcuts on the desktop and in the Start menu.
@@ -70,6 +72,8 @@ page, in the *Assets* part of the latest version.
    ![The Ready to Install page: the destination folder and the chosen tasks, before clicking Install](../images/en/installer-ready.png)
 
 6. The last page has a ticked **Launch Scratch2Arduino** box: click *Finish* and Scratch2Arduino opens.
+
+   ![The last page of the installer: the Launch Scratch2Arduino box is ticked, before clicking Finish](../images/en/installer-finish.png)
 
 To uninstall: *Settings > Apps*, Scratch2Arduino, *Uninstall*. Only the files of Scratch2Arduino are
 removed: if you installed it in a folder holding other files, they stay.

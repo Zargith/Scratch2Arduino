@@ -71,7 +71,9 @@ dans la partie *Assets* de la dernière version.
 
    ![La page Prêt à installer : le dossier de destination et les tâches choisies, avant de cliquer sur Installer](../images/fr/installer-ready.png)
 
-6. La dernière page a une case **Lancer Scratch2Arduino** cochée : clique sur *Terminer* et Scratch2Arduino s'ouvre.
+6. La dernière page a une case **Exécuter Scratch2Arduino** cochée : clique sur *Terminer* et Scratch2Arduino s'ouvre.
+
+   ![La dernière page de l'installeur : la case Exécuter Scratch2Arduino est cochée, avant de cliquer sur Terminer](../images/fr/installer-finish.png)
 
 Pour désinstaller : *Paramètres > Applications*, Scratch2Arduino, *Désinstaller*. Seuls les fichiers
 de Scratch2Arduino sont supprimés : si tu l'as installé dans un dossier qui contenait d'autres fichiers,
