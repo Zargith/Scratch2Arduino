@@ -146,8 +146,10 @@ system (step by step, with troubleshooting: part 1 of the [guide](docs/en/guide.
 
 The Linux packages install in `/usr` with a menu entry and a udev rule (`/usr/lib/udev/rules.d/60-scratch2arduino.rules`)
 that gives the logged-in user the serial ports of Arduino, CH340, CP210x, FTDI and Espressif boards: no `dialout`
-group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) and installs
-them to check them before attaching them to the release.
+group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) before attaching them to the
+release: it installs the `.deb` on Ubuntu (files, menu entry, udev rule, `s2a-cli`, then removes it), only reads
+the dependencies of the `.rpm` (`rpm -qp --requires`, it is not installed), and mounts each `.dmg` to check the
+application inside (files, signature, processor) without installing it.
 
 ### Windows
 
