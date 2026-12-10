@@ -101,7 +101,7 @@ function ajouter(valeur) {
 )";
     const auto python = convert(js, kJs, kPython);
     EXPECT_TRUE(python.toCheck.empty());
-    EXPECT_TRUE(has(convert(js, kJs, kCpp).code, "const int POIDS[] = {1, 2, 3};")) << convert(js, kJs, kCpp).code;
+    EXPECT_TRUE(has(convert(js, kJs, kCpp).code, "const long POIDS[] = {1, 2, 3};")) << convert(js, kJs, kCpp).code;
     EXPECT_TRUE(has(python.code, "def ajouter(valeur):\n    global total\n    for p in (1, 2, 3):\n")) << python.code;
     EXPECT_TRUE(has(python.code, "    return max(total, 0)\n")) << python.code;
     const auto back = convert(python.code, kPython, kJs);
@@ -217,6 +217,42 @@ TEST(Convert, KeepsCodeNestedTooDeeplyAsAComment) {
             EXPECT_TRUE(has(result.code, "d = 2")) << result.code.substr(0, 200);
         }
     }
+}
+
+TEST(Convert, NumbersDoNotWrapOnAvrBoards) {
+    // int is 16 bits on the Uno: Python and JavaScript numbers become long, "*" of two ints is
+    // computed in long, and "/" divides exactly as in Live (#289).
+    for (const auto& [language, source] : std::vector<std::pair<ProgramLanguage, std::string>>{
+             {kPython, "x = 1000\ny = x * 100\nlevel = analogRead(A0) * 100 / 1023\nhalf = x / 2\n"},
+             {kJs, "let x = 1000;\nlet y = x * 100;\nlet level = analogRead(A0) * 100 / 1023;\nlet half = x / 2;\n"}}) {
+        const auto result = convert(source, language, kCpp);
+        const std::string& code = result.code;
+        EXPECT_TRUE(has(code, "long x = 1000;")) << code;
+        EXPECT_TRUE(has(code, "long y = x * 100;")) << code;
+        EXPECT_TRUE(has(code, "float level = (float)((long)analogRead(A0) * 100) / 1023;")) << code;
+        EXPECT_TRUE(has(code, "float half = (float)x / 2;")) << code;
+    }
+}
+
+TEST(Convert, LocalsAndSumsDoNotWrapOnAvrBoards) {
+    // Locals, loop counters and int + int are known too, and % after an exact division compiles (#289).
+    const std::string source = "def lire():\n"
+                               "    val = analogRead(A0)\n"
+                               "    y = val * 100\n"
+                               "    z = (analogRead(A0) - 512) * 100\n"
+                               "    for i in range(50):\n"
+                               "        w = i * 1000\n"
+                               "    s = millis() / 1000 % 60\n"
+                               "    return y\n";
+    const std::string code = convert(source, kPython, kCpp).code;
+    EXPECT_TRUE(has(code, "int val = analogRead(A0);")) << code;
+    EXPECT_TRUE(has(code, "y = (long)val * 100;")) << code;
+    EXPECT_TRUE(has(code, "z = (long)(analogRead(A0) - 512) * 100;")) << code;
+    EXPECT_TRUE(has(code, "w = (long)i * 1000;")) << code;
+    EXPECT_TRUE(has(code, "s = fmod((float)millis() / 1000, 60);")) << code;
+    EXPECT_TRUE(has(code, "for (int i = 0; i < 50; i++)")) << code;
+    const std::string big = convert("for i in range(40000):\n    print(i)\n", kPython, kCpp).code;
+    EXPECT_TRUE(has(big, "for (long i = 0; i < 40000; i++)")) << big;
 }
 
 } // namespace
