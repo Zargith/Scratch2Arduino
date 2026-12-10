@@ -257,6 +257,39 @@ TEST_F(Build, RefusesAnEmptySketchOrOneWithoutLoop) {
     EXPECT_TRUE(fake.commands.empty());
 }
 
+TEST_F(Build, FindsSetupAndLoopOutsideCommentsAndStrings) {
+    // Audit #297: a "void setup(" in a comment or a string is not the function.
+    const std::string commented = "// void setup() {}\n/* void setup() {} */\nconst char* s = \"void setup(\";\nvoid loop() {}\n";
+    auto result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, commented), Language::English, options);
+    EXPECT_FALSE(result.ok);
+    EXPECT_NE(result.message.find("setup()"), std::string::npos) << result.message;
+    // A very long single line (a minified sketch) is read without recursing.
+    const std::string minified = "void setup(){}void loop(){" + std::string(200000, ' ') + "}";
+    fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
+    result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, minified), Language::English, options);
+    EXPECT_TRUE(result.ok) << result.message;
+    // Raw strings (also with a prefix), digit separators, escaped quotes, comments continued on
+    // the next line: none of them hides or invents a setup().
+    for (const std::string& hidden : {
+             std::string("const char* s = u8R\"(\nvoid setup() {}\n)\";\nvoid loop() {}\n"),
+             std::string("const char* s = R\"x(\nvoid setup() {}\n)x\";\nvoid loop() {}\n"),
+             std::string("const char* s = \"\\\" void setup(\";\nvoid loop() {}\n"),
+             std::string("// a comment \\\nvoid setup() {}\nvoid loop() {}\n"),
+         }) {
+        result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, hidden), Language::English, options);
+        EXPECT_FALSE(result.ok) << hidden;
+    }
+    fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
+    result = s2a::toolchain::buildProject(
+        cli(), typed(ProgramLanguage::Cpp, "long n = 1'000; char q = '\"'; void  setup\n (){}\nvoid loop(){}\n"),
+        Language::English, options);
+    EXPECT_TRUE(result.ok) << result.message;
+    // Names glued to others are not the function: "voidsetup(" or "void setupLeds(".
+    result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, "void setupLeds(){}\nvoid loop(){}\n"),
+                                          Language::English, options);
+    EXPECT_FALSE(result.ok);
+}
+
 TEST_F(Build, PointsCompilerErrorsAtLinesOfTheTypedSketch) {
     const std::string failure = R"j({"compiler_out": "", "compiler_err": "/w/Clignotant_ete/Clignotant_ete.ino:6:3: error: 'digitalWrit' was not declared in this scope; did you mean 'digitalWrite'?\n/w/Clignotant_ete/Clignotant_ete.ino:7:1: error: expected ';' before '}' token\n",
       "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";

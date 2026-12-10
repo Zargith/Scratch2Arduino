@@ -9,9 +9,10 @@
 #include "s2a/validator.hpp"
 
 #include <algorithm>
+#include <string>
+#include <cctype>
 #include <fstream>
 #include <map>
-#include <regex>
 
 namespace s2a::toolchain {
 
@@ -95,10 +96,120 @@ std::vector<CodeProblem> problemsAt(const std::vector<CompilerMessage>& messages
     return problems;
 }
 
-/// True when `code` defines function `name` ("void setup(" with any spacing).
+bool isIdentifierChar(char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+}
+
+/// True when the R at `at` starts a raw string: alone, or after an encoding prefix (u8R, uR, UR,
+/// LR), and not at the end of a name ("FOOR").
+bool rawStringStart(const std::string& code, std::size_t at) {
+    std::size_t start = at;
+    for (const char* prefix : {"u8", "u", "U", "L"}) {
+        const std::size_t length = std::char_traits<char>::length(prefix);
+        if (at >= length && code.compare(at - length, length, prefix) == 0) {
+            start = at - length;
+            break;
+        }
+    }
+    return start == 0 || !isIdentifierChar(code[start - 1]);
+}
+
+/// True when the ' at `at` is inside a number literal (1'000, 0xFF'FF): the run of word
+/// characters before it starts with a digit.
+bool startsANumber(const std::string& code, std::size_t at) {
+    std::size_t start = at;
+    while (start > 0 && (isIdentifierChar(code[start - 1]) || code[start - 1] == '\'')) {
+        --start;
+    }
+    return std::isdigit(static_cast<unsigned char>(code[start])) != 0;
+}
+
+/// True when the ' at `at` is a digit separator (1'000'000, 0xFF'FF), not a character literal.
+bool isDigitSeparator(const std::string& code, std::size_t at) {
+    const auto hexDigit = [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; };
+    return at > 0 && at + 1 < code.size() && hexDigit(code[at - 1]) && hexDigit(code[at + 1]) &&
+           startsANumber(code, at);
+}
+
+/// `code` with its comments, strings and character literals blanked out (same length, line
+/// breaks kept), so that a "void setup(" written in them is not taken for the function.
+std::string withoutCommentsAndStrings(const std::string& code) {
+    std::string result = code;
+    const auto blank = [&](std::size_t from, std::size_t to) {
+        for (std::size_t i = from; i < to && i < result.size(); ++i) {
+            if (result[i] != '\n') {
+                result[i] = ' ';
+            }
+        }
+    };
+    std::size_t i = 0;
+    while (i < code.size()) {
+        const char c = code[i];
+        const char next = i + 1 < code.size() ? code[i + 1] : '\0';
+        std::size_t end = i + 1;
+        if (c == '/' && next == '/') {
+            // To the end of the line, and on to the next one after a backslash (line continuation).
+            end = i;
+            do {
+                end = code.find('\n', end + 1);
+            } while (end != std::string::npos && end > 0 && code[end - 1] == '\\');
+            end = end == std::string::npos ? code.size() : end;
+        } else if (c == '/' && next == '*') {
+            end = code.find("*/", i + 2);
+            end = end == std::string::npos ? code.size() : end + 2;
+        } else if (c == 'R' && next == '"' && rawStringStart(code, i)) {
+            // Raw string R"delimiter( ... )delimiter"
+            const std::size_t open = code.find('(', i + 2);
+            if (open != std::string::npos) {
+                const std::string close = ")" + code.substr(i + 2, open - i - 2) + "\"";
+                end = code.find(close, open + 1);
+                end = end == std::string::npos ? code.size() : end + close.size();
+            }
+        } else if (c == '"' || (c == '\'' && !isDigitSeparator(code, i))) {
+            end = i + 1;
+            while (end < code.size() && code[end] != c && code[end] != '\n') {
+                end += code[end] == '\\' ? 2 : 1;
+            }
+            end = std::min(end + 1, code.size());
+        } else {
+            ++i;
+            continue;
+        }
+        blank(i, end);
+        i = end;
+    }
+    return result;
+}
+
+/// True when `code` defines function `name` ("void setup(" with any spacing), outside comments
+/// and strings. Read by hand: std::regex recursed once per character (audit #297).
 bool definesFunction(const std::string& code, const std::string& name) {
-    const std::regex pattern("\\bvoid\\s+" + name + "\\s*\\(");
-    return std::regex_search(code, pattern);
+    const std::string text = withoutCommentsAndStrings(code);
+    const auto isSpace = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
+    for (std::size_t at = text.find("void"); at != std::string::npos; at = text.find("void", at + 1)) {
+        if (at > 0 && isIdentifierChar(text[at - 1])) {
+            continue;
+        }
+        std::size_t i = at + 4;
+        const std::size_t spaces = i;
+        while (i < text.size() && isSpace(text[i])) {
+            ++i;
+        }
+        if (i == spaces || text.compare(i, name.size(), name) != 0) {
+            continue;
+        }
+        i += name.size();
+        if (i < text.size() && isIdentifierChar(text[i])) {
+            continue; // "void setupLeds("
+        }
+        while (i < text.size() && isSpace(text[i])) {
+            ++i;
+        }
+        if (i < text.size() && text[i] == '(') {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// Python and JavaScript run on the computer (Live mode): Check only reads them.

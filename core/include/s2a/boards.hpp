@@ -98,12 +98,6 @@ struct Board {
     std::vector<SerialPortPins> serialPorts;
     /// Pins on which SoftwareSerial can receive (pin numbers); empty: every pin (Uno, Nano).
     std::vector<int> softwareSerialRx;
-    /// Pins wired to the USB serial chip (Uno, Nano, Mega: 0 and 1): a component on them disturbs
-    /// uploads and the Live mode.
-    std::vector<int> usbSerialPins;
-    /// Pins read by the chip when it starts (ESP32, ESP8266): a component pulling them the wrong
-    /// way stops the board from starting or from taking a program.
-    std::vector<int> strappingPins;
     /// USB identifiers seen when the board is plugged in. Generic USB-serial chips (CH340, FTDI)
     /// are shared by many boards, so a match is only a suggestion.
     std::vector<UsbId> usbIds;
