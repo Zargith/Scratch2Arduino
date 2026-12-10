@@ -207,7 +207,6 @@ function markLooseBlocks(workspace: Blockly.WorkspaceSvg) {
 	}
 }
 
-
 let keyboardStyles = false;
 /** The focus rings of the keyboard navigation: once per page, before the first editor. */
 function registerKeyboardStyles(): void {
@@ -236,7 +235,7 @@ function startKeyboardNavigation(
 		CUT_SHORTCUT: say("kbnav.cut"),
 		COPY_SHORTCUT: say("kbnav.copy"),
 		PASTE_SHORTCUT: say("kbnav.paste"),
-		DELETE_BLOCK: Blockly.Msg.DELETE_BLOCK ?? say("kbnav.delete"),
+		DELETE_BLOCK: say("kbnav.delete"),
 		HELP_PROMPT: say("kbnav.help_prompt"),
 	});
 	const registry = Blockly.ShortcutRegistry.registry;
@@ -285,8 +284,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 		questions.current.show(request);
 		setPrompt(request);
 	};
-	/** Function window: the function changed (its id), or "" for a new one; null when closed. */
 	const [keysShown, setKeysShown] = useState(false);
+	/** Function window: the function changed (its id), or "" for a new one; null when closed. */
 	const [functionWindow, setFunctionWindow] = useState<{ id: string; draft: FunctionDraft | null } | null>(null);
 	const glowing = useRef<Set<string>>(new Set());
 
@@ -491,7 +490,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 		resize.observe(element);
 		const asked = questions.current;
 		return () => {
-			keyboard.dispose();
+			try {
+				keyboard.dispose();
+			} catch (error) {
+				// The rest must still run: a workspace left behind would keep its handlers.
+				console.error("cannot stop the keyboard navigation", error);
+			}
 			document.removeEventListener("keydown", forwardShortcut);
 			resize.disconnect();
 			// Only this editor's own handlers: a newer editor may have set its own already (audit #196).
