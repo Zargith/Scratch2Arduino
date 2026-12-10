@@ -150,7 +150,7 @@ flowchart TB
     end
     build --> validator & codegen & usercode & script & diag & acli & pkgs
     live --> validator & codegen & usercode & script & wiring & sim & net & serial & diag & pkgs
-    validator --> blocks & usercode & live & wiring
+    validator --> blocks & usercode & live
     codegen --> convert & usercode & resources & blocks
     wiring --> blocks & resources
     script --> boards & project

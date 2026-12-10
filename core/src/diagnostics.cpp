@@ -4,7 +4,9 @@
 #include <charconv>
 #include <algorithm>
 #include <cctype>
-#include <regex>
+#include <string>
+#include <string_view>
+#include <utility>
 
 namespace s2a::toolchain {
 
@@ -74,6 +76,107 @@ Diagnosis make(Problem problem, const CommandOutcome& outcome) {
 } // namespace
 
 namespace {
+
+// The explanations below read the compiler's words by hand, like parseCompilerLine: std::regex
+// recursed once per character and overflowed the stack on long messages (audit #297).
+
+bool startsWith(std::string_view text, std::string_view prefix) {
+    return text.substr(0, prefix.size()) == prefix;
+}
+
+bool endsWith(std::string_view text, std::string_view suffix) {
+    return text.size() >= suffix.size() && text.substr(text.size() - suffix.size()) == suffix;
+}
+
+/// GCC quotes names with ' (or with the UTF-8 quotes U+2018 and U+2019 when the locale allows it).
+constexpr std::string_view kOpenQuote = "\xE2\x80\x98";
+constexpr std::string_view kCloseQuote = "\xE2\x80\x99";
+
+/// Where the text after an opening quote at `at` starts, or 0 when there is no quote there.
+std::size_t openingQuote(std::string_view text, std::size_t at) {
+    const std::string_view rest = text.substr(std::min(at, text.size()));
+    if (startsWith(rest, "'")) {
+        return at + 1;
+    }
+    return startsWith(rest, kOpenQuote) ? at + kOpenQuote.size() : 0;
+}
+
+/// Where the text after a closing quote at `at` starts, or 0 when there is no quote there.
+std::size_t closingQuote(std::string_view text, std::size_t at) {
+    const std::string_view rest = text.substr(std::min(at, text.size()));
+    if (startsWith(rest, "'")) {
+        return at + 1;
+    }
+    return startsWith(rest, kCloseQuote) ? at + kCloseQuote.size() : 0;
+}
+
+/// The first closing quote from `from` that `words` follow, or npos.
+std::size_t closingQuoteBefore(std::string_view text, std::size_t from, std::string_view words) {
+    std::size_t best = std::string_view::npos;
+    for (const std::string_view quote : {std::string_view("'"), kCloseQuote}) {
+        const std::string needle = std::string(quote) + std::string(words);
+        const std::size_t at = text.find(needle, from);
+        if (at != std::string_view::npos && (best == std::string_view::npos || at < best)) {
+            best = at;
+        }
+    }
+    return best;
+}
+
+bool isWordChar(char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+}
+
+/// "Servo.h: No such file or directory" -> "Servo": the library of a missing header.
+std::optional<std::string> missingHeader(std::string_view text) {
+    constexpr std::string_view kMissing = ": No such file or directory";
+    if (!endsWith(text, kMissing)) {
+        return std::nullopt;
+    }
+    std::string_view file = text.substr(0, text.size() - kMissing.size());
+    if (endsWith(file, ".hpp")) {
+        file.remove_suffix(4);
+    } else if (endsWith(file, ".h")) {
+        file.remove_suffix(2);
+    } else {
+        return std::nullopt;
+    }
+    const bool plain = !file.empty() && std::all_of(file.begin(), file.end(), [](char c) {
+        return isWordChar(c) || c == '.' || c == '/' || c == '+' || c == '-';
+    });
+    return plain ? std::optional<std::string>(file) : std::nullopt;
+}
+
+/// A word ([A-Za-z0-9_]+) from `at`, or empty.
+std::string_view wordAt(std::string_view text, std::size_t at) {
+    std::size_t end = at;
+    while (end < text.size() && isWordChar(text[end])) {
+        ++end;
+    }
+    return text.substr(std::min(at, text.size()), end - std::min(at, end));
+}
+
+/// "'class Servo' has no member named 'writ'..." -> {"Servo", "writ"}.
+std::optional<std::pair<std::string, std::string>> noMember(std::string_view text) {
+    constexpr std::string_view kClass = "class ";
+    constexpr std::string_view kNoMember = " has no member named ";
+    std::size_t at = openingQuote(text, 0);
+    if (at == 0 || !startsWith(text.substr(at), kClass)) {
+        return std::nullopt;
+    }
+    at += kClass.size();
+    const std::string_view object = wordAt(text, at);
+    at = object.empty() ? 0 : closingQuote(text, at + object.size());
+    if (at == 0 || !startsWith(text.substr(at), kNoMember)) {
+        return std::nullopt;
+    }
+    at = openingQuote(text, at + kNoMember.size());
+    const std::string_view name = at == 0 ? std::string_view{} : wordAt(text, at);
+    if (name.empty() || closingQuote(text, at + name.size()) == 0) {
+        return std::nullopt;
+    }
+    return std::make_pair(std::string(object), std::string(name));
+}
 
 /// "file:12:5: error: text" read by hand: std::regex recurses once per character in libstdc++
 /// and MSVC, and a long compiler line overflowed a small thread stack (audit #178).
@@ -173,12 +276,13 @@ Diagnosis diagnoseCompile(const CompileOutcome& outcome) {
     Diagnosis diagnosis = make(Problem::Unknown, outcome);
     auto messages = parseCompilerMessages(outcome.err);
     // fatal error: Servo.h: No such file or directory -> library "Servo" is missing.
-    static const std::regex missingHeader(R"(^([\w./+-]+)\.h(?:pp)?: No such file or directory$)");
     for (const auto& message : messages) {
-        std::smatch match;
-        if (message.severity == "fatal error" && std::regex_match(message.text, match, missingHeader)) {
+        if (message.severity != "fatal error") {
+            continue;
+        }
+        if (const auto library = missingHeader(message.text)) {
             diagnosis.problem = Problem::LibraryMissing;
-            diagnosis.params = {{"library", match[1].str()}};
+            diagnosis.params = {{"library", *library}};
             diagnosis.messages = {message};
             return diagnosis;
         }
@@ -266,25 +370,34 @@ std::string_view problemMessageKey(Problem problem) noexcept {
 }
 
 std::string explainCompilerMessage(const CompilerMessage& message, Language language) {
-    // GCC quotes names with ' (or with ‘ ’ when the system locale allows it).
-    static const std::regex undeclared(R"(^(?:'|‘)(.+?)(?:'|’) was not declared in this scope.*$)");
-    static const std::regex expected(R"(^expected (?:'|‘)(.)(?:'|’) (?:before|at end of input).*$)");
-    static const std::regex noMember(R"(^(?:'|‘)class (\w+)(?:'|’) has no member named (?:'|‘)(\w+)(?:'|’).*$)");
-    std::smatch match;
-    if (std::regex_match(message.text, match, undeclared)) {
-        return tr("text.unknown_name", language, {{"name", match[1].str()}});
-    }
-    if (std::regex_match(message.text, match, expected)) {
-        const std::string symbol = match[1].str();
-        if (symbol == ";") {
-            return tr("text.missing_semicolon", language);
-        }
-        if (symbol == "}" || symbol == ")" || symbol == "]") {
-            return tr("text.missing_closing", language, {{"symbol", symbol}});
+    const std::string_view text = message.text;
+    // 'led' was not declared in this scope
+    if (const std::size_t open = openingQuote(text, 0)) {
+        const std::size_t at = closingQuoteBefore(text, open, " was not declared in this scope");
+        if (at != std::string_view::npos && at > open) {
+            return tr("text.unknown_name", language, {{"name", std::string(text.substr(open, at - open))}});
         }
     }
-    if (std::regex_match(message.text, match, noMember)) {
-        return tr("text.unknown_member", language, {{"name", match[2].str()}, {"object", match[1].str()}});
+    // expected ';' before '}' token / expected '}' at end of input
+    constexpr std::string_view kExpected = "expected ";
+    if (startsWith(text, kExpected)) {
+        if (const std::size_t open = openingQuote(text, kExpected.size()); open != 0 && open < text.size()) {
+            const std::string symbol(1, text[open]);
+            const std::size_t close = closingQuote(text, open + 1);
+            const std::string_view rest = close != 0 ? text.substr(close) : std::string_view{};
+            if (close != 0 && (startsWith(rest, " before") || startsWith(rest, " at end of input"))) {
+                if (symbol == ";") {
+                    return tr("text.missing_semicolon", language);
+                }
+                if (symbol == "}" || symbol == ")" || symbol == "]") {
+                    return tr("text.missing_closing", language, {{"symbol", symbol}});
+                }
+            }
+        }
+    }
+    // 'class Servo' has no member named 'writ'
+    if (const auto member = noMember(text)) {
+        return tr("text.unknown_member", language, {{"name", member->second}, {"object", member->first}});
     }
     return message.text;
 }
