@@ -250,6 +250,9 @@ TEST(Convert, LocalsAndSumsDoNotWrapOnAvrBoards) {
     EXPECT_TRUE(has(code, "z = (long)(analogRead(A0) - 512) * 100;")) << code;
     EXPECT_TRUE(has(code, "w = (long)i * 1000;")) << code;
     EXPECT_TRUE(has(code, "s = fmod((float)millis() / 1000, 60);")) << code;
+    EXPECT_TRUE(has(code, "for (int i = 0; i < 50; i++)")) << code;
+    const std::string big = convert("for i in range(40000):\n    print(i)\n", kPython, kCpp).code;
+    EXPECT_TRUE(has(big, "for (long i = 0; i < 40000; i++)")) << big;
 }
 
 } // namespace

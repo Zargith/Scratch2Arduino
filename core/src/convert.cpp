@@ -1809,7 +1809,7 @@ private:
         case Stmt::Kind::ForRange: {
             const auto savedTypes = types_;
             if (scope.declared.count(stmt.name) == 0 && globals_.count(stmt.name) == 0) {
-                types_[stmt.name] = "int"; // forRangeHead declares a new counter as an int
+                types_[stmt.name] = counterType(stmt); // as forRangeHead declares it
             }
             openBlock(out, depth, forRangeHead(stmt, scope));
             subBlock(out, stmt.bodies[0], depth + 1, scope, stmt.name);
@@ -1845,6 +1845,21 @@ private:
         return false;
     }
 
+    /// A new loop counter is an int (16 bits on AVR boards) only when its bounds fit in one: small whole
+    /// numbers written in the code or int expressions. range(40000) would never end on an Uno (#289).
+    std::string counterType(const Stmt& stmt) const {
+        constexpr long kLargestAvrInt = 32767;
+        const auto fits = [this](const ExprPtr& bound) {
+            const ExprPtr number = bound->kind == Expr::Kind::Unary && bound->text == "-" ? bound->items[0] : bound;
+            if (number->kind != Expr::Kind::Number) {
+                return cppType(bound) == "int";
+            }
+            return number->text.find_first_not_of("0123456789") == std::string::npos && number->text.size() <= 5 &&
+                   std::stol(number->text) <= kLargestAvrInt;
+        };
+        return fits(stmt.start) && fits(stmt.end) ? "int" : "long";
+    }
+
     std::string forRangeHead(const Stmt& stmt, const Scope& scope) const {
         const bool unitStep = stmt.step->kind == Expr::Kind::Number && stmt.step->text == "1";
         if (python()) {
@@ -1862,7 +1877,7 @@ private:
         const std::string update =
             one ? stmt.name + (down ? "--" : "++") : stmt.name + (down ? " -= " : " += ") + expression(amount);
         const bool known = scope.declared.count(stmt.name) != 0 || globals_.count(stmt.name) != 0;
-        const std::string declared = known ? "" : cpp() ? "int " : "let ";
+        const std::string declared = known ? "" : cpp() ? counterType(stmt) + " " : "let ";
         return "for (" + declared + stmt.name + " = " + expression(stmt.start) + "; " + stmt.name + (down ? " > " : " < ") +
                expression(stmt.end) + "; " + update + ")";
     }
