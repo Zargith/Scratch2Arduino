@@ -11,10 +11,13 @@ runs:
       shell: bash
       run: |
         # Short timeouts and a few retries for every apt-get call of the job (the installer script too).
+        # The downloaded .deb files are kept: the build job puts them in its cache.
         printf '%s\n' \
           'Acquire::Retries "3";' \
           'Acquire::http::Timeout "15";' \
           'Acquire::https::Timeout "15";' \
+          'Binary::apt-get::Keep-Downloaded-Packages "true";' \
+          'APT::Keep-Downloaded-Packages "true";' \
           | sudo tee /etc/apt/apt.conf.d/99-s2a-ci >/dev/null
 
         # Fastest mirror first. When it stalls later on, `apt-mirror.sh install` takes the next one.

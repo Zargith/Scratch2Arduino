@@ -3,6 +3,9 @@
 /out/
 /cmake-build-*/
 CMakeUserPresets.json
+# Caches of the CI (sources fetched by CMake, compiler cache)
+/.fetchcontent/
+/.ccache/
 compile_commands.json
 
 # Windows installer output
