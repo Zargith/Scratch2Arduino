@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@blockly/keyboard-navigation':
+        specifier: 3.0.5
+        version: 3.0.5(blockly@12.4.1)
       '@codemirror/autocomplete':
         specifier: 6.20.4
         version: 6.20.4
@@ -219,6 +222,11 @@ packages:
     engines: {node: '>=8.17.0'}
     peerDependencies:
       blockly: ^12.0.0
+
+  '@blockly/keyboard-navigation@3.0.5':
+    resolution: {integrity: sha512-ZsqWrq/8K1dYhNEkOt3F8YcWkZ3ZIybjnsb5q11lSyhYaVUva+nKKCqFO0mifQl6ZsuPCaapUmlvGG9Gy/EgsQ==}
+    peerDependencies:
+      blockly: ^12.3.0
 
   '@cacheable/memory@2.2.0':
     resolution: {integrity: sha512-CTLKqLItRCEixEAewD3/j9DB3/o96gpTPD4eJ1v+DGOlxZRZncRQkGYqqnAGCscYd6RNeXfGeiuCphsPtqyIfQ==}
@@ -1792,6 +1800,10 @@ snapshots:
       blockly: 12.4.1
 
   '@blockly/field-grid-dropdown@6.0.10(blockly@12.4.1)':
+    dependencies:
+      blockly: 12.4.1
+
+  '@blockly/keyboard-navigation@3.0.5(blockly@12.4.1)':
     dependencies:
       blockly: 12.4.1
 

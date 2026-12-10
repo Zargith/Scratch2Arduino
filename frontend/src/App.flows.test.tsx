@@ -92,6 +92,33 @@ describe("App flows", () => {
 		expect(mounted.errors).toEqual([]);
 	}, 60_000);
 
+	it("moves through the blocks with the arrows and shows the keys with /", async () => {
+		// Audit #324: the block area can be used without a mouse (@blockly/keyboard-navigation).
+		const shown = recordTitles();
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_startup_project: startupProject(project("Clavier", { id: "led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+		const workspace = mounted.workspace()!;
+		const focus = Blockly.getFocusManager();
+		await act(async () => focus.focusNode(workspace.getBlockById("start")!));
+		const press = (key: string, keyCode: number) =>
+			act(async () => {
+				const target = document.activeElement ?? document.body;
+				target.dispatchEvent(new KeyboardEvent("keydown", { key, keyCode, bubbles: true, cancelable: true }));
+			});
+
+		await press("ArrowDown", 40);
+		expect(focus.getFocusedNode()).not.toBe(workspace.getBlockById("start"));
+
+		await press("/", 191);
+		await waitUntil(() => document.querySelector("[role=dialog]")?.textContent?.includes(t("keys.title")) === true, "the keys help");
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
 	it("offers the project that was not saved at start-up and brings it back", async () => {
 		installHost({
 			...defaultHost(),

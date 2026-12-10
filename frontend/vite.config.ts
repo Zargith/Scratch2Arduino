@@ -49,7 +49,15 @@ function contentSecurityPolicy(): Plugin {
 export default defineConfig({
 	base: "./",
 	plugins: [react(), viteSingleFile(), contentSecurityPolicy(), scratchBlocksMedia()],
-	resolve: { alias: { "@": `${root}src` } },
+	resolve: {
+		alias: [
+			{ find: "@", replacement: `${root}src` },
+			// One Blockly for the editor and its plugins: the copy inside scratch-blocks (src/blocklyShared.ts).
+			{ find: /^blockly(\/core)?$/, replacement: `${root}src/blocklyShared.ts` },
+			// Its TypeScript sources (shipped with it): its built file require()s Blockly, which no alias reaches.
+			{ find: /^@blockly\/keyboard-navigation$/, replacement: `${root}node_modules/@blockly/keyboard-navigation/src/index.ts` },
+		],
+	},
 	server: { fs: { allow: [`${root}..`] } },
 	publicDir: false,
 	build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 8000 },
@@ -57,6 +65,8 @@ export default defineConfig({
 		environment: "jsdom",
 		include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
 		setupFiles: ["src/test/setup.ts"],
+		// Through vite, not Node: its "blockly" imports must reach scratch-blocks' copy (alias above).
+		server: { deps: { inline: ["@blockly/keyboard-navigation"] } },
 		// Above waitUntil's 20 s (src/test/app.tsx), so a stuck test says what it was waiting for.
 		testTimeout: 30_000,
 	},
