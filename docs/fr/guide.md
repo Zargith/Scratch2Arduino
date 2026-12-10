@@ -286,6 +286,12 @@ sélectionne ce bloc, aussi au clavier (Tab jusqu'au bouton, puis Entrée). Exem
 - "La broche 7 de la carte Arduino Uno ne sait pas faire "sortie PWM" (bloc "...")." -> choisis une des broches
   proposées (celles marquées d'un `~` sur la carte).
 
+Certains messages ne sont que des **conseils** : le programme est quand même vérifié et téléversé. Ils
+montrent un branchement qui marche mal, par exemple un élément sur la broche 0 ou 1 d'une Uno, d'une Nano
+ou d'une Mega (ces broches servent aussi au câble de l'ordinateur : le téléversement et le mode Live
+peuvent échouer quand quelque chose y est branché), un élément sur une broche qu'un ESP32 ou un ESP8266
+lit au démarrage, ou une même broche utilisée par deux éléments (une LED et un bouton sur la broche 7).
+
 Son titre donne l'état en mots, **Problème**, **C'est fait** ou **Info**, avec une icône ; un lecteur d'écran annonce tout de suite un problème.
 
 ![Une erreur après Vérifier : la condition a été retirée du bloc "si ... alors ... sinon", qui est encadré en rouge, et le message d'état explique qu'il manque une condition et comment la remettre](../images/fr/check-error.png)

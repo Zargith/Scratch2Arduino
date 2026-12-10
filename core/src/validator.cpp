@@ -2,6 +2,7 @@
 
 #include "s2a/usercode.hpp"
 #include "s2a/live.hpp"
+#include "s2a/wiring.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -52,7 +53,11 @@ public:
             }
             const Block& first = script.blocks.front();
             const BlockDefinition* definition = catalog_.find(first.type);
-            if (definition == nullptr || definition->shape != BlockShape::Hat) {
+            if (definition == nullptr) {
+                checkBlock(first); // a hat of a newer version: the script would vanish from the program (audit #300)
+                continue;
+            }
+            if (definition->shape != BlockShape::Hat) {
                 continue; // loose blocks are like comments: they do not run and are not checked
             }
             if (first.type == kDefine) {
@@ -72,6 +77,7 @@ public:
             checkStack(script.blocks, 1);
             currentFunction_.clear();
         }
+        checkSharedPins();
         if (!hasStart) {
             Issue issue;
             issue.rule = Rule::NoStartBlock;
@@ -412,6 +418,53 @@ private:
             }
             add(Rule::PinCapability, Severity::Error, block,
                 {{"pin", label}, {"board", board_->name}, {"capability", capabilityName(*arg.pinCapability)}, {"pins", usable}});
+        } else {
+            checkSpecialPin(block, *pin);
+        }
+    }
+
+    /// Pins that work, but disturb the board (audit #300): warnings, the program can still be sent.
+    void checkSpecialPin(const Block& block, const Pin& pin) {
+        if (block.type == kModule) {
+            return; // its own rule (ModulePins) already says which pins it can take
+        }
+        const auto has = [&](const std::vector<int>& pins) {
+            return std::find(pins.begin(), pins.end(), pin.number) != pins.end();
+        };
+        const BlockDefinition* definition = catalog_.find(block.type);
+        const bool output = definition != nullptr && definition->component == "output";
+        Rule rule = Rule::Count;
+        if (has(board_->usbSerialPins)) {
+            rule = Rule::SerialPin;
+        } else if (has(board_->strappingPins) && !(output && pin.number == board_->builtinLed)) {
+            // Lighting the built-in LED is what its pin is for; a button or a sensor there is the risk.
+            rule = Rule::StrappingPin;
+        }
+        // Once per pin: a LED switched on and off by ten blocks is one piece of advice.
+        if (rule != Rule::Count && specialPins_.insert(pin.number).second) {
+            add(rule, Severity::Warning, block, {{"pin", pin.label}, {"board", board_->name}});
+        }
+    }
+
+    /// Two components on one pin, as the wiring view finds them (wiring::plan).
+    void checkSharedPins() {
+        if (board_ == nullptr || project_.language != project::ProgramLanguage::Blocks) {
+            return;
+        }
+        for (const wiring::Warning& warning : wiring::plan(project_, catalog_, *board_, language_).warnings) {
+            if (warning.kind != wiring::WarningKind::PinUsedTwice) {
+                continue;
+            }
+            // The last block of the program on the pin: a block of the editor, not a "My code"
+            // line (ids "code-..."), which the editor cannot show.
+            const auto shown = std::find_if(warning.blockIds.rbegin(), warning.blockIds.rend(),
+                                            [](const std::string& id) { return id.rfind("code-", 0) != 0; });
+            Issue issue;
+            issue.rule = Rule::PinUsedTwice;
+            issue.severity = Severity::Warning;
+            issue.blockId = shown != warning.blockIds.rend() ? *shown : std::string{};
+            issue.params = warning.params;
+            issues_.push_back(std::move(issue));
         }
     }
 
@@ -546,6 +599,7 @@ private:
     }
 
     std::set<int> pullUpPins_; ///< Pins read as a button to GND (they need the pull-up).
+    std::set<int> specialPins_; ///< USB serial and strapping pins already warned about.
     const project::Project& project_;
     const std::vector<usercode::Declaration> declarations_ = usercode::declarations(project_);
     const BlockCatalog& catalog_;
@@ -642,6 +696,12 @@ std::string_view ruleKey(Rule rule) noexcept {
         return "validation.no_wifi";
     case Rule::BoardPassword:
         return "validation.board_password";
+    case Rule::SerialPin:
+        return "validation.serial_pin";
+    case Rule::StrappingPin:
+        return "validation.strapping_pin";
+    case Rule::PinUsedTwice:
+        return "validation.pin_used_twice";
     case Rule::Count:
         break;
     }

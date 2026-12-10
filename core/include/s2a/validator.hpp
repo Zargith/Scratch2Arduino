@@ -48,6 +48,9 @@ enum class Rule {
     FunctionTooBig,     ///< Scripts side by side: a call that writes out too many blocks (nested calls).
     NoWifi,             ///< The "board's Wi-Fi password" block on a board without Wi-Fi.
     BoardPassword,      ///< A board's Wi-Fi password that is not 8 to 63 printable ASCII characters.
+    SerialPin,          ///< A pin wired to the USB serial chip (0 and 1 on an Uno): uploads and Live are disturbed.
+    StrappingPin,       ///< A pin the chip reads when it starts (ESP32): the board may not start.
+    PinUsedTwice,       ///< Two components on the same pin (an output and a button...).
     Count,              ///< Not a rule: the number of rules (keep it last, tests loop up to it).
 };
 
