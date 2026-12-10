@@ -419,7 +419,14 @@ export function App() {
 	const changeSettings = (next: SavedSettings) => {
 		setSettings(next);
 		// A failed save is told: otherwise the settings silently come back at the next start (#190).
-		if (hasHost()) void bridge.saveSettings(next).catch(fail);
+		// The host answers false when the file could not be written (audit #304).
+		if (hasHost())
+			void bridge
+				.saveSettings(next)
+				.then((saved) => {
+					if (saved === false) fail(t("settings.save_failed"));
+				})
+				.catch(fail);
 	};
 
 	// Once, at start-up: the host tells the system language. Later language changes are the
@@ -1604,7 +1611,7 @@ export function App() {
 						<Button size="xs" variant="subtle" color="gray" onClick={() => updater.setLater(true)}>
 							{t("update.later")}
 						</Button>
-						<Button size="xs" variant="light" onClick={() => void bridge.openUrl(update.page).catch(fail)}>
+						<Button size="xs" variant="light" onClick={() => void bridge.openPage(update.page, t("status.browser_failed")).catch(fail)}>
 							{t("update.notes")}
 						</Button>
 						<Button size="xs" loading={updater.installing} onClick={() => void updater.startUpdate(update, readyToClose)}>

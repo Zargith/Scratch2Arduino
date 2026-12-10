@@ -29,6 +29,12 @@ describe("update installation", () => {
 		expect(openUrl).toHaveBeenCalledWith(release.download);
 	});
 
+	it("does not say the installer started when the browser did not open (audit #304)", async () => {
+		vi.spyOn(bridge, "installUpdate").mockResolvedValue(false);
+		vi.spyOn(bridge, "openUrl").mockResolvedValue(false);
+		expect(await installRelease(release, "fr", t)).toBe(t("status.browser_failed"));
+	});
+
 	it("shows the error when the browser cannot be opened either", async () => {
 		vi.spyOn(bridge, "installUpdate").mockRejectedValue(new Error("Impossible de télécharger"));
 		vi.spyOn(bridge, "openUrl").mockResolvedValue(false);

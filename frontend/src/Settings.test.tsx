@@ -69,6 +69,10 @@ describe("settings window", () => {
 		openUrl.mockRejectedValueOnce("no browser");
 		await act(async () => report?.click());
 		expect(onError).toHaveBeenCalledWith("no browser");
+		// Audit #304: the host answers false when the browser could not be started.
+		openUrl.mockResolvedValueOnce(false);
+		await act(async () => report?.click());
+		expect(onError).toHaveBeenLastCalledWith(translate("fr", "status.browser_failed"));
 		openUrl.mockRestore();
 		await act(async () => root.unmount());
 	});

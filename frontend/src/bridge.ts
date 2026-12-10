@@ -366,6 +366,14 @@ export const bridge = {
 	saveSettings: (settings: Settings) => host("s2a_save_settings")(settings),
 	/** Opens a page of the project's GitHub repository in the browser (the host refuses any other). */
 	openUrl: (url: string) => host("s2a_open_url")(url),
+	/**
+	 * Same, rejected with `notOpened` (a message written for the child, shown like the host's own)
+	 * when the browser could not be started: the host answers false then, and a resolved promise
+	 * looked like success (audit #304).
+	 */
+	openPage: async (url: string, notOpened: string): Promise<void> => {
+		if (!(await bridge.openUrl(url))) return Promise.reject(notOpened);
+	},
 	/** Windows: downloads and starts the installer of a release, then the program closes. False elsewhere. */
 	installUpdate: (url: string, language: Language) => host("s2a_install_update")(url, language),
 	/** Mac with an Apple chip: Rosetta, needed by the board compilers, is missing (never true elsewhere, or before 1.3.2). */

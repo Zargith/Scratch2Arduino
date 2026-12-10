@@ -54,7 +54,7 @@ export function useUpdater({ language, t, fail }: UpdaterOptions): Updater {
 	 */
 	const startUpdate = async (release: Release, readyToClose: () => Promise<boolean>) => {
 		if (!installCloses(release.download)) {
-			await bridge.openUrl(release.download).catch(fail);
+			await bridge.openPage(release.download, t("status.browser_failed")).catch(fail);
 			return;
 		}
 		// A second click while the first is asking or installing does nothing (audit #196).
