@@ -12,11 +12,38 @@ import { FoldButton } from "@/FoldButton";
 import type { MessageKey } from "@/i18n";
 
 const bauds = [9600, 19200, 57600, 115200];
+/** Time given to the host to open the port: an opening that never answers must not block the next ones. */
+export const OPEN_TIMEOUT = 10_000;
+
+/** The text of an error from the host. */
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Frees the port; does nothing in a plain browser (pnpm dev), where the host is missing. */
 const closePort = () => {
 	if (hasHost()) void bridge.monitorClose().catch(() => undefined);
 };
+
+/**
+ * Opens the port, or fails with `noAnswer` once OPEN_TIMEOUT passed. A port the host opens after that
+ * is closed again: nothing in the editor would close it.
+ */
+function openInTime(port: string, baud: number, language: Language, noAnswer: string) {
+	let timedOut = false;
+	const opening = bridge.monitorOpen(port, baud, language);
+	void opening
+		.then((opened) => {
+			if (timedOut && opened.ok) void bridge.monitorClose().catch(() => undefined);
+		})
+		.catch(() => undefined);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_, fail) => {
+		timer = setTimeout(() => {
+			timedOut = true;
+			fail(new Error(noAnswer));
+		}, OPEN_TIMEOUT);
+	});
+	return Promise.race([opening, timeout]).finally(() => clearTimeout(timer));
+}
 
 interface SerialMonitorProps {
 	t: (key: MessageKey, params?: Record<string, string>) => string;
@@ -43,22 +70,36 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 	const viewport = useRef<HTMLDivElement>(null);
 	const report = useRef(onError);
 	report.current = onError;
+	/** The last port opening: the next one waits for it, so that a freed port is not closed again. */
+	const opening = useRef<Promise<unknown>>(Promise.resolve());
+	const noAnswer = useRef("");
+	noAnswer.current = t("monitor.no_answer");
 
 	// Connect when wanted and the port is free; the bridge closes it for uploads and Live mode.
 	useEffect(() => {
 		if (!wanted || connected || live || busy || !port || !hasHost()) return;
 		let cancelled = false;
-		void bridge
-			.monitorOpen(port, baud, language)
-			.then((opened) => {
+		opening.current = opening.current
+			.then(async () => {
 				if (cancelled) return;
+				const opened = await openInTime(port, baud, language, noAnswer.current);
+				if (cancelled) {
+					// Opened when no longer wanted (Disconnect, upload, other port): free it, else the
+					// host keeps it open and the next opening fails (#319).
+					if (opened.ok) await bridge.monitorClose().catch(() => undefined);
+					return;
+				}
 				if (opened.ok) setConnected(true);
 				else {
 					setWanted(false);
 					report.current(opened.message ?? "", opened.details);
 				}
 			})
-			.catch(() => setWanted(false));
+			.catch((error: unknown) => {
+				if (cancelled) return;
+				setWanted(false);
+				report.current(errorText(error));
+			});
 		return () => {
 			cancelled = true;
 		};
@@ -67,12 +108,17 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 	// While connected: read what arrived.
 	useEffect(() => {
 		if (!connected) return;
-		const timer = setInterval(() => {
+		// Each question starts once the previous one answered; an answer after the end is dropped (#319).
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const poll = () => {
 			void bridge
 				.monitorState()
 				.then((state) => {
+					if (stopped) return;
 					if (state.lines) setLines(state.lines);
 					if (!state.open) {
+						stopped = true;
 						setConnected(false);
 						if (state.message) {
 							setWanted(false);
@@ -80,9 +126,23 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 						}
 					}
 				})
-				.catch(() => setConnected(false));
-		}, 200);
-		return () => clearInterval(timer);
+				.catch((error: unknown) => {
+					if (stopped) return;
+					stopped = true;
+					// Said once, and no silent reconnection loop: the child connects again (#319).
+					setConnected(false);
+					setWanted(false);
+					report.current(errorText(error));
+				})
+				.finally(() => {
+					if (!stopped) timer = setTimeout(poll, 200);
+				});
+		};
+		timer = setTimeout(poll, 200);
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
 	}, [connected]);
 
 	// An upload or the Live mode takes the port.

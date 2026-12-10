@@ -4,7 +4,7 @@ import { act } from "react";
 import * as Blockly from "scratch-blocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { HostFunctions, LiveSnapshot, Outcome } from "@/bridge";
+import type { HostFunctions, LiveSnapshot, Outcome, SimState } from "@/bridge";
 import type { Project } from "@/project/convert";
 import { defaultHost, installHost, mountApp, startupProject, waitUntil, type FakeHost, type MountedApp } from "@/test/app";
 import { translate } from "@/i18n";
@@ -129,6 +129,80 @@ describe("Live and Upload flows", () => {
 		await act(async () => liveButton("stop")!.click());
 		await waitUntil(() => liveButton("start") !== undefined, "Live mode stopped");
 		expect(stop).toHaveBeenCalledTimes(1);
+	}, 60_000);
+
+	// #319: the virtual board was asked every 100 ms whatever the answers, and answered after Stop.
+	it("asks the virtual board again only once it answered, and not after Stop", async () => {
+		let inFlight = 0;
+		let most = 0;
+		let asked = 0;
+		const { host } = liveHost(() => ({ state: "running" }), {
+			s2a_sim_state: async () => {
+				asked += 1;
+				inFlight += 1;
+				most = Math.max(most, inFlight);
+				await new Promise((done) => setTimeout(done, 400));
+				inFlight -= 1;
+				return null;
+			},
+		});
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => asked >= 3, "three questions to the virtual board");
+		expect(most).toBe(1);
+		await act(async () => liveButton("stop")!.click());
+		await waitUntil(() => inFlight === 0, "the last answer");
+		const askedAtStop = asked;
+		await act(async () => new Promise((done) => setTimeout(done, 300)));
+		expect(asked).toBe(askedAtStop);
+	}, 60_000);
+
+	// #319: an answer of the virtual board that arrived after Stop was still drawn, over the next session.
+	it("drops an answer of the virtual board that arrives after Stop", async () => {
+		let release: (state: SimState) => void = () => undefined;
+		let session = 1;
+		const { host } = liveHost(() => ({ state: "running" }), {
+			s2a_sim_state: () =>
+				session === 1
+					? new Promise<SimState>((done) => (release = done)) // held until the next session runs
+					: new Promise<SimState>(() => undefined), // the next session waits: nothing draws over
+		});
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+		const empty = () => [translate("fr", "sim.empty"), translate("en", "sim.empty")].some((text) => mounted!.text().includes(text));
+
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => liveButton("stop") !== undefined && empty(), "the empty virtual board");
+		await act(async () => new Promise((done) => setTimeout(done, 300))); // the first question is asked
+		await act(async () => liveButton("stop")!.click());
+		await waitUntil(() => liveButton("start") !== undefined, "Live mode stopped");
+		session = 2;
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => liveButton("stop") !== undefined && empty(), "the second session");
+
+		const lit: SimState = {
+			modes: { "13": "output" },
+			outputs: { "13": { level: 255, pwm: false } },
+			servos: {},
+			tones: {},
+			lcd: [],
+			lcd16: [],
+			oled: [],
+			pixels: {},
+			matrices: {},
+			phone: [],
+			pressed: {},
+			analog: {},
+			distances: {},
+			climates: {},
+		};
+		await act(async () => release(lit));
+		await act(async () => new Promise((done) => setTimeout(done, 300)));
+		expect(empty()).toBe(true); // the board of the first session is not drawn
 	}, 60_000);
 
 	it("says why Live mode cannot start with a half-built program, only once Live is pressed (#179)", async () => {

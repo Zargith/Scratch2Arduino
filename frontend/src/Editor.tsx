@@ -42,6 +42,8 @@ type WorkspaceLoadState = Parameters<typeof Blockly.serialization.workspaces.loa
 
 export interface EditorHandle {
 	save(): WorkspaceState;
+	/** Ids and names of the variables, read without saving the whole workspace (Live polls, #319). */
+	variables(): { id: string; name: string }[];
 	/** Picture of the blocks for the thumbnail of the saved file (PNG data URL), null when none. */
 	thumbnail(): Promise<string | null>;
 	/** Highlights blocks reported by Check/Upload and scrolls to the first; cleared by the next edit. */
@@ -291,6 +293,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 
 	useImperativeHandle(ref, () => ({
 		save: () => (workspace.current ? (Blockly.serialization.workspaces.save(workspace.current) as WorkspaceState) : {}),
+		variables: () =>
+			(workspace.current?.getVariableMap().getAllVariables() ?? []).map((variable) => ({ id: variable.getId(), name: variable.getName() })),
 		thumbnail: async () => (workspace.current ? blocksThumbnail(workspace.current) : null),
 		insert: (group) => {
 			if (workspace.current) insertGroup(workspace.current, group);

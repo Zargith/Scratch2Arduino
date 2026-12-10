@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HostFunctions } from "@/bridge";
 import { translate, type MessageKey } from "@/i18n";
-import { SerialMonitor } from "@/SerialMonitor";
+import { OPEN_TIMEOUT, SerialMonitor } from "@/SerialMonitor";
 import { clearHost, installHost, waitUntil } from "@/test/app";
 import { button, input, renderUi, typeInto, type Rendered } from "@/test/render";
 
@@ -104,6 +104,93 @@ describe("SerialMonitor", () => {
 		setBusy(false);
 		await waitUntil(() => document.body.textContent!.includes("prêt"), "the connection after the upload");
 		expect(calls.opened).toHaveLength(1);
+	});
+
+	// #319: a poll every 200 ms whatever the answers: slow answers piled up.
+	it("asks the board again only once it answered", async () => {
+		let inFlight = 0;
+		let most = 0;
+		let asked = 0;
+		board([]);
+		window.s2a_monitor_state = async () => {
+			asked += 1;
+			inFlight += 1;
+			most = Math.max(most, inFlight);
+			await new Promise((done) => setTimeout(done, 500));
+			inFlight -= 1;
+			return { open: true, lines: ["lent"] };
+		};
+		show();
+		act(() => button("Connecter")!.click());
+		await waitUntil(() => asked >= 3, "three questions to the board", 10_000);
+		expect(most).toBe(1);
+	});
+
+	// #319: the port opened while the monitor stopped wanting it was left open on the host.
+	it("frees a port that opened after the connection was no longer wanted", async () => {
+		const calls = board(["prêt"]);
+		const opens: ((answer: { ok: boolean }) => void)[] = [];
+		window.s2a_monitor_open = (...args: Parameters<HostFunctions["s2a_monitor_open"]>) => {
+			calls.opened.push(args);
+			return new Promise((done) => opens.push(done));
+		};
+		const { setBusy } = show();
+		act(() => button("Connecter")!.click());
+		await waitUntil(() => opens.length === 1, "the port being opened");
+		setBusy(true); // an upload takes the port while it opens
+		await act(async () => opens[0]!({ ok: true }));
+		await waitUntil(() => calls.closed === 1, "the port freed");
+		setBusy(false);
+		await waitUntil(() => opens.length === 2, "the port opened again");
+		await act(async () => opens[1]!({ ok: true }));
+		await waitUntil(() => document.body.textContent!.includes("prêt"), "the connection");
+		expect(calls.closed).toBe(1);
+	});
+
+	// #319: an opening the host never answered blocked every later one.
+	it("gives up an opening that never answers, says so, and connects again", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const calls = board(["prêt"]);
+			let late: (answer: { ok: boolean }) => void = () => undefined;
+			window.s2a_monitor_open = (...args: Parameters<HostFunctions["s2a_monitor_open"]>) => {
+				calls.opened.push(args);
+				return calls.opened.length === 1 ? new Promise((done) => (late = done)) : Promise.resolve({ ok: true });
+			};
+			const onError = vi.fn();
+			show({ onError });
+			act(() => button("Connecter")!.click());
+			await waitUntil(() => calls.opened.length === 1, "the port being opened");
+			await act(async () => vi.advanceTimersByTimeAsync(OPEN_TIMEOUT));
+			await waitUntil(() => onError.mock.calls.length > 0, "the error");
+			expect(onError).toHaveBeenCalledWith(t("monitor.no_answer"));
+
+			// The host opens the port at last: nothing in the editor wants it, so it is freed.
+			await act(async () => late({ ok: true }));
+			await waitUntil(() => calls.closed === 1, "the late port freed");
+
+			act(() => button("Connecter")!.click());
+			await waitUntil(() => document.body.textContent!.includes("prêt"), "the connection");
+			expect(calls.opened).toHaveLength(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	// #319: a failed read of the port reconnected in a loop, without a word.
+	it("says why the board can no longer be read, and waits for Connect", async () => {
+		const calls = board([]);
+		window.s2a_monitor_state = async () => {
+			throw new Error("Le port a disparu.");
+		};
+		const onError = vi.fn();
+		show({ onError });
+		act(() => button("Connecter")!.click());
+		await waitUntil(() => onError.mock.calls.length > 0, "the error");
+		expect(onError).toHaveBeenCalledWith("Le port a disparu.");
+		await waitUntil(() => button("Connecter") !== undefined, "the Connect button");
+		await act(async () => new Promise((done) => setTimeout(done, 300)));
+		expect(calls.opened).toHaveLength(1); // no reconnection by itself
 	});
 
 	it("frees the port when it is closed", async () => {
