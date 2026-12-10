@@ -8,8 +8,10 @@
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
+#include <system_error>
 #include <thread>
 
 #ifdef _WIN32
@@ -111,7 +113,7 @@ bool wait(Native socket, bool forWriting, std::chrono::milliseconds timeout) {
     entry.events = forWriting ? POLLOUT : POLLIN;
     for (;;) {
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
-        const int status = ::poll(&entry, 1, static_cast<int>(std::max<std::int64_t>(left.count(), 0)));
+        const int status = ::poll(&entry, 1, static_cast<int>(std::clamp<std::int64_t>(left.count(), 0, std::numeric_limits<int>::max())));
         if (status > 0) {
             return true; // ready, or failed (POLLERR / POLLHUP): the read or connect check tells which
         }
@@ -158,12 +160,10 @@ struct Lookup {
     }
 };
 
-/// getaddrinfo() before `deadline`: a name such as s2a-1234.local (mDNS) can block 5 to 30 s with
-/// no way to cancel it, so it runs on a helper thread that is left behind when time is up
-/// (audit #302). Null with `failure` set when nothing was found in time.
-std::shared_ptr<Lookup> resolveBefore(const std::string& host, int port, Clock::time_point deadline,
-                                      std::string& failure) {
-    auto lookup = std::make_shared<Lookup>();
+/// Starts getaddrinfo() on a helper thread that fills `lookup`. Throws std::system_error when no
+/// thread can be started. A lookup given up on keeps its thread until getaddrinfo returns (at most
+/// the system's resolver timeout, about 30 s); the thread is left running when the app exits.
+void startLookup(const std::shared_ptr<Lookup>& lookup, const std::string& host, int port) {
     std::thread([lookup, host, service = std::to_string(port)] {
         addrinfo hints{};
         hints.ai_family = AF_UNSPEC;
@@ -176,6 +176,20 @@ std::shared_ptr<Lookup> resolveBefore(const std::string& host, int port, Clock::
         lookup->finished = true;
         lookup->done.notify_all();
     }).detach();
+}
+
+/// getaddrinfo() before `deadline`: a name such as s2a-1234.local (mDNS) can block 5 to 30 s with
+/// no way to cancel it, so it runs on a helper thread that is left behind when time is up
+/// (audit #302). Null with `failure` set when nothing was found in time.
+std::shared_ptr<Lookup> resolveBefore(const std::string& host, int port, Clock::time_point deadline,
+                                      std::string& failure) {
+    auto lookup = std::make_shared<Lookup>();
+    try {
+        startLookup(lookup, host, port);
+    } catch (const std::system_error& error) {
+        failure = std::string("the address cannot be looked for (") + error.what() + ")";
+        return nullptr;
+    }
     std::unique_lock<std::mutex> lock(lookup->mutex);
     if (!lookup->done.wait_until(lock, deadline, [&] { return lookup->finished; })) {
         failure = "address not found in time";

@@ -325,8 +325,9 @@ Result<CommandOutcome> ArduinoCli::installPlatform(std::string_view platform, st
         if (!index.ok()) {
             return index.error();
         }
-        // Offline with an index already there: the install may still work from the downloads.
-        if (!index.value().succeeded() && !haveIndex) {
+        // Offline with an index already there: the install may still work from the downloads. Not
+        // when the app is closing: the install could not be stopped any more (audit #302).
+        if (!index.value().succeeded() && (!haveIndex || index.value().cancelled)) {
             return commandOutcome(index.value());
         }
     }

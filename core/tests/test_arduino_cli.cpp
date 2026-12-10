@@ -229,6 +229,21 @@ TEST(ArduinoCli, InstallsOfflineWhenAnIndexIsAlreadyThere) {
     EXPECT_EQ(fake.commands[1].args.at(1), "install");
 }
 
+TEST(ArduinoCli, DoesNotInstallWhenTheIndexUpdateWasStopped) {
+    // Closing the app stops the index update: the install, which cannot be stopped, must not
+    // start after it (audit #302).
+    const SeededInstall install("s2a-seed-stopped-test");
+    FakeRunner fake;
+    Output stopped = reply("", 1);
+    stopped.cancelled = true;
+    fake.replies = {stopped, reply("{}")};
+    const ArduinoCli cli(install.cli(), install.directories, fake.runner());
+    const auto outcome = cli.installPlatform("esp32:esp32");
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_FALSE(outcome.value().success);
+    EXPECT_EQ(fake.commands.size(), 1U);
+}
+
 TEST(ArduinoCli, DetectsPortsAndBoards) {
     FakeRunner fake;
     fake.replies = {reply(std::string(kBoardList))};
