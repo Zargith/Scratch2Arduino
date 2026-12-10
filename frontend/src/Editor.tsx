@@ -1,5 +1,6 @@
 import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { KeyboardNavigation } from "@blockly/keyboard-navigation";
 import * as Blockly from "scratch-blocks";
 
 import {
@@ -27,8 +28,9 @@ import {
 } from "@/blocks/functions";
 import type { Board, Language } from "@/catalog";
 import { FunctionDialog, type FunctionDraft } from "@/FunctionDialog";
+import { KeyboardHelp } from "@/KeyboardHelp";
 import { promptSlot } from "@/promptSlot";
-import { translate } from "@/i18n";
+import { translate, type MessageKey } from "@/i18n";
 import { groupToBlocks, stackToGroup, type SavedGroup, type VariableInfo } from "@/myBlocks";
 import { blocksThumbnail } from "@/thumbnail";
 import type { BlockState, Project, WorkspaceState } from "@/project/convert";
@@ -205,6 +207,57 @@ function markLooseBlocks(workspace: Blockly.WorkspaceSvg) {
 	}
 }
 
+let keyboardStyles = false;
+/** The focus rings of the keyboard navigation: once per page, before the first editor. */
+function registerKeyboardStyles(): void {
+	if (keyboardStyles) return;
+	keyboardStyles = true;
+	KeyboardNavigation.registerKeyboardNavigationStyles();
+	// The palette's own arrow keys would answer each key a second time: the plugin moves in it.
+	(Blockly.Toolbox.prototype as unknown as { onKeyDown_: (event: KeyboardEvent) => void }).onKeyDown_ = () => undefined;
+}
+
+/**
+ * Keyboard navigation in the blocks (audit #324): arrows, Enter, T for the palette, M to move...
+ * Its "/" opens our own help (in the user's language) instead of the plugin's English list.
+ */
+function startKeyboardNavigation(
+	workspace: Blockly.WorkspaceSvg,
+	language: Language,
+	showHelp: () => void
+): { dispose: () => void } {
+	// Its menu items read these messages, which the scratch-blocks ones do not have.
+	const say = (key: MessageKey) => translate(language, key);
+	Object.assign(Blockly.Msg, {
+		MOVE_BLOCK: say("kbnav.move_block"),
+		MOVE_COMMENT: say("kbnav.move_comment"),
+		EDIT_BLOCK_CONTENTS: say("kbnav.edit"),
+		CUT_SHORTCUT: say("kbnav.cut"),
+		COPY_SHORTCUT: say("kbnav.copy"),
+		PASTE_SHORTCUT: say("kbnav.paste"),
+		DELETE_BLOCK: say("kbnav.delete"),
+		HELP_PROMPT: say("kbnav.help_prompt"),
+	});
+	const registry = Blockly.ShortcutRegistry.registry;
+	// scratch-blocks maps Ctrl+C (and others) twice to the same shortcut: unregistering removes one
+	// of them only, and the plugin, which replaces copy, cut and paste, then finds them taken.
+	registry.setKeyMap(Object.fromEntries(Object.entries(registry.getKeyMap()).map(([key, names]) => [key, [...new Set(names)]])));
+	const navigation = new KeyboardNavigation(workspace);
+	const helpShortcut = "list_shortcuts";
+	const pluginHelp = registry.getRegistry()[helpShortcut];
+	if (pluginHelp) {
+		registry.unregister(helpShortcut);
+		registry.register({
+			...pluginHelp,
+			callback: () => {
+				showHelp();
+				return true;
+			},
+		});
+	}
+	return { dispose: () => navigation.dispose() };
+}
+
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 	{ language, board, initialState, onChange, onLoadError, library, onSaveGroup, onManageLibrary, userDeclarations = noDeclarations, onOpenCode, lockedBlocks = noLocks },
 	ref
@@ -231,6 +284,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 		questions.current.show(request);
 		setPrompt(request);
 	};
+	const [keysShown, setKeysShown] = useState(false);
 	/** Function window: the function changed (its id), or "" for a new one; null when closed. */
 	const [functionWindow, setFunctionWindow] = useState<{ id: string; draft: FunctionDraft | null } | null>(null);
 	const glowing = useRef<Set<string>>(new Set());
@@ -292,6 +346,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 		// The palette's variable and function blocks are added once the project is loaded: built
 		// before, they point at variables the workspace does not have yet, and Blockly invents
 		// names for them that can clash with the project's own ("Variable "i" is already in use").
+		registerKeyboardStyles();
 		const created = Blockly.inject(element, {
 			toolbox: toolbox(language, [], labels, [], libraryToolbox(), myCode()),
 			theme: blocksTheme(),
@@ -416,6 +471,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 			}
 		});
 		workspace.current = created;
+		const keyboard = startKeyboardNavigation(created, language, () => setKeysShown(true));
 
 		// Blockly listens to the keyboard on its own area only, for the block that has the
 		// keyboard focus. In the application window that focus is often on the page instead (a
@@ -434,6 +490,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 		resize.observe(element);
 		const asked = questions.current;
 		return () => {
+			try {
+				keyboard.dispose();
+			} catch (error) {
+				// The rest must still run: a workspace left behind would keep its handlers.
+				console.error("cannot stop the keyboard navigation", error);
+			}
 			document.removeEventListener("keydown", forwardShortcut);
 			resize.disconnect();
 			// Only this editor's own handlers: a newer editor may have set its own already (audit #196).
@@ -540,6 +602,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 					</Stack>
 				</form>
 			</Modal>
+			<KeyboardHelp opened={keysShown} t={(key) => translate(language, key)} onClose={() => setKeysShown(false)} />
 			<FunctionDialog
 				opened={functionWindow !== null}
 				language={language}

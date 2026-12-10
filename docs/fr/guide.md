@@ -572,6 +572,23 @@ Les programmes s'envoient toujours avec le câble USB.
 
 Quand tu tapes dans une case (un nombre, un texte, le nom du projet), ces touches agissent sur le texte.
 
+### Construire un programme sans souris
+
+Les blocs se lisent, se posent et se modifient aussi au clavier. Appuie sur Tab jusqu'à la zone des
+blocs (ou clique dedans), puis :
+
+| Touche | Action |
+|---|---|
+| Flèches | Passer d'un bloc ou d'une case à l'autre |
+| N / B | Aller au groupe de blocs suivant ou précédent |
+| Entrée | Modifier la case choisie, ou poser le bloc choisi dans la palette |
+| T | Ouvrir la palette pour choisir un bloc |
+| M | Déplacer le bloc avec les flèches, Entrée pour le poser |
+| X | Détacher le bloc de ceux du dessus |
+| Échap | Sortir de la palette ou d'un déplacement |
+| / | Montrer ces touches dans l'application |
+
+
 ## 15. En cas de problème
 
 | Ce qui se passe | Que faire |

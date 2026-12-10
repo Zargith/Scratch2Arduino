@@ -92,6 +92,64 @@ describe("App flows", () => {
 		expect(mounted.errors).toEqual([]);
 	}, 60_000);
 
+	it("moves through the blocks with the arrows and shows the keys with /", async () => {
+		// Audit #324: the block area can be used without a mouse (@blockly/keyboard-navigation).
+		const shown = recordTitles();
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_startup_project: startupProject(project("Clavier", { id: "led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+		const workspace = mounted.workspace()!;
+		const focus = Blockly.getFocusManager();
+		await act(async () => focus.focusNode(workspace.getBlockById("start")!));
+		const press = (key: string, keyCode: number) =>
+			act(async () => {
+				const target = document.activeElement ?? document.body;
+				target.dispatchEvent(new KeyboardEvent("keydown", { key, keyCode, bubbles: true, cancelable: true }));
+			});
+
+		await press("ArrowDown", 40);
+		expect(focus.getFocusedNode()).toBe(workspace.getBlockById("led"));
+
+		// Our help, in the user's language, not the plugin's English list: also after the editors
+		// of the tests above were removed (each new editor puts it back).
+		await press("/", 191);
+		const help = () => document.querySelector("[role=dialog]")?.textContent?.includes(t("keys.title")) === true;
+		await waitUntil(help, "the keys help");
+		await press("Escape", 27);
+		await waitUntil(() => !help(), "the keys help closed");
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
+	it("copies and pastes the chosen block with Ctrl+C and Ctrl+V pressed outside the blocks", async () => {
+		// The keyboard navigation replaces Blockly's copy and paste: the keys pressed while the page
+		// has the focus (often the case in the application window) must still reach the block.
+		const shown = recordTitles();
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_startup_project: startupProject(project("Copie", { id: "led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+		const workspace = mounted.workspace()!;
+		const leds = () => workspace.getAllBlocks(false).filter((block) => block.type === "pins_builtin_led").length;
+		await act(async () => Blockly.getFocusManager().focusNode(workspace.getBlockById("led")!));
+		const ctrl = (key: string, keyCode: number) =>
+			act(async () => {
+				document.body.dispatchEvent(new KeyboardEvent("keydown", { key, keyCode, ctrlKey: true, bubbles: true, cancelable: true }));
+			});
+
+		await ctrl("c", 67);
+		await ctrl("v", 86);
+
+		await waitUntil(() => leds() === 2, "the pasted block");
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
 	it("offers the project that was not saved at start-up and brings it back", async () => {
 		installHost({
 			...defaultHost(),
