@@ -373,6 +373,10 @@ work". Update both languages in the same pull request.
   `project.json` numbers are finite: infinity and NaN are saved as 0 (JSON has no such numbers).
 - **Every validator rule has a test**: rules loop up to `Rule::Count`, so a new rule without French and
   English messages fails `EveryRuleHasMessagesInBothLanguages`.
+- **The child gets a friendly message, the helper gets the reason**: a bridge call that fails with a
+  core `Error` goes through `failWith` / `userErrorFor` (`apps/webview/bridge/bridge.cpp`), which writes
+  the detail (path, system message, arduino-cli text) to stderr. The bridge language follows
+  `s2a_save_settings` at once (`language_` is atomic), so calls that do not send it answer in the new one.
 - **No call from the editor may end the program**: a synchronous bind goes through `Bridge::bindSync`
   (`apps/webview/bridge/bridge.cpp`), which turns any exception into a rejected promise with a friendly
   message (details on stderr); a call that can take a while (opening a port, starting or stopping Live)

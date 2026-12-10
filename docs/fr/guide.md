@@ -624,5 +624,5 @@ blocs (ou clique dedans), puis :
 | Une LED ne s'allume pas | Elle est peut-être à l'envers, ou sans résistance (elle a pu griller). Essaie-la avec le bloc *mettre la broche ... à l'état HAUT* tout seul. |
 | Le buzzer ne joue qu'un seul son | Utilise un buzzer **passif** pour jouer des notes ; un buzzer actif ne fait qu'un seul son. |
 | L'écran LCD reste vide | Tourne le petit potentiomètre de contraste (à l'arrière du module I2C, ou celui branché sur V0 pour un écran à 16 broches). |
-| L'enregistrement du projet échoue | Vérifie que le dossier existe et que le disque a de la place, puis enregistre de nouveau, dans le même dossier ou dans un autre. Un enregistrement raté ne modifie pas le fichier déjà enregistré. |
+| L'enregistrement du projet échoue | Vérifie que le dossier existe et que le disque a de la place, puis enregistre de nouveau, dans le même dossier ou dans un autre. Un enregistrement raté ne modifie pas le fichier déjà enregistré. Pour connaître la raison exacte (disque plein, dossier protégé, fichier ouvert ailleurs), lance Scratch2Arduino depuis un terminal : elle y est écrite. |
 | "Oups, l'éditeur s'est arrêté" | Clique sur *Recommencer* : tes projets enregistrés ne sont pas touchés. Si cela recommence, envoie les détails affichés aux développeurs (voir [contribuer](../../CONTRIBUTING.md)). |

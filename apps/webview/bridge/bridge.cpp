@@ -63,11 +63,15 @@ struct UserError {
 /// Rejects a call with the child's message for `error`. Its detail (the path, the system's
 /// message, the text of arduino-cli) goes to stderr for whoever helps: without it a full disk, a
 /// read-only folder and a locked file all looked the same (audit #303).
-[[noreturn]] void failWith(const Error& error, Language language) {
+UserError userErrorFor(const Error& error, Language language) {
     if (!error.detail.empty()) {
         std::cerr << "Scratch2Arduino: " << errorMessageKey(error.code) << ": " << error.detail << '\n';
     }
-    throw UserError{tr(errorMessageKey(error.code), language)};
+    return UserError{tr(errorMessageKey(error.code), language)};
+}
+
+[[noreturn]] void failWith(const Error& error, Language language) {
+    throw userErrorFor(error, language);
 }
 
 /// Rejection of a call that failed unexpectedly: a friendly message for the child, the
@@ -454,7 +458,7 @@ std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, 
         retireLive(); // the port is needed
     }
     waitForLiveClosed();
-    const auto failure = [&](const Error& error) { return UserError{tr(errorMessageKey(error.code), language)}; };
+    const auto failure = [&](const Error& error) { return userErrorFor(error, language); };
     auto opened = serial::SerialPort::open(port, live::kBaud);
     if (!opened.ok()) {
         throw failure(opened.error());
@@ -1227,7 +1231,7 @@ void Bridge::bind() {
                 }
                 const auto found = cli.searchLibraries(stringArg(args, 0), 50);
                 if (!found.ok()) {
-                    throw UserError{indexError.empty() ? tr(errorMessageKey(found.error().code), language) : indexError};
+                    throw indexError.empty() ? userErrorFor(found.error(), language) : UserError{indexError};
                 }
                 Json list = Json::array();
                 for (const auto& library : found.value()) {
@@ -1590,7 +1594,7 @@ void Bridge::bind() {
                     throw UserError{tr("live.wifi_upload", language)};
                 }
                 const auto failure = [&](const Error& error) {
-                    return UserError{tr(errorMessageKey(error.code), language)};
+                    return userErrorFor(error, language);
                 };
                 const auto connection = openLiveOverUsb(*board, port, language);
                 live::LiveLink link(*connection);
@@ -1663,7 +1667,7 @@ void Bridge::bind() {
                 const auto connection = openLiveOverUsb(*board, port, language);
                 live::LiveLink link(*connection);
                 const auto failure = [&](const Error& error) {
-                    return UserError{tr(errorMessageKey(error.code), language)};
+                    return userErrorFor(error, language);
                 };
                 if (const auto saved = link.setBluetoothModule(wanted); !saved.ok()) {
                     throw failure(saved.error());
