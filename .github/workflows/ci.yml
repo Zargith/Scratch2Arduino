@@ -639,9 +639,12 @@ jobs:
           }
           $setup = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Inno Setup setup failed with code $($setup.ExitCode)" }
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          $version = (Get-Item $iscc).VersionInfo.ProductVersion
-          if (-not $version.StartsWith('6.7.1')) { throw "ISCC.exe is version $version, not 6.7.1" }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { throw 'ISCC.exe is missing' }
+          # ISCC.exe carries no version: the one Inno Setup registers for its uninstaller is read instead.
+          $keys = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+                  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'
+          $version = ($keys | Where-Object { Test-Path $_ } | ForEach-Object { (Get-ItemProperty $_).DisplayVersion } | Select-Object -First 1)
+          if ($version -ne '6.7.1') { throw "Inno Setup $version is installed, not 6.7.1" }
           "Inno Setup $version"
 
       - name: Build Scratch2Arduino_installer.exe
