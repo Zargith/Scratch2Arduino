@@ -20,8 +20,9 @@ namespace s2a::userdata {
 /// Not created here: the Store creates it on the first write.
 [[nodiscard]] std::filesystem::path defaultDirectory();
 
-/// Writes `bytes` to `path` through a temporary file, so the old content is never left
-/// half-written. Creates the parent folders.
+/// Writes `bytes` to `path` through a temporary file flushed to the disk, so the old content is
+/// never left half-written or empty, even after a power cut. Creates the parent folders; keeps
+/// a symbolic link and the old file's permissions (POSIX).
 [[nodiscard]] Status writeFileAtomically(const std::filesystem::path& path, std::string_view bytes);
 
 /// Identifies "My blocks" files (library.json, exported .s2ablocks) and their version.
