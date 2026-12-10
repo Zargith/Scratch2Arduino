@@ -60,5 +60,9 @@ list in [docs/architecture.md](../docs/architecture.md#14-ci-and-releases)).
   (`i18n`, fr and en); the caller decides how to show it.
 - Project and user data files are read with `parseUntrustedJson` (`src/json_input.hpp`), which is
   used by `project.cpp` and `userdata.cpp`.
+- Every external program and network call has a time limit, and a stop from the app (`process::stopAllPrograms`)
+  ends the ones that are not `mustFinish`. The index updates of arduino-cli are not `mustFinish` (5 minutes at
+  most); a Wi-Fi address is looked up within the connection time limit (`network::detail::resolveBefore`).
+  The "Closing the app never hangs" rule of the developer guide lists the details.
 - Block and board data come from `blocks/` and `resources/`: add a block there, not in the code only.
   The developer guide lists the other places a block needs (validator, codegen, Live, tests).

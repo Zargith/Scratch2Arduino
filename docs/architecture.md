@@ -358,7 +358,8 @@ classDiagram
 Check validates the blocks, writes the sketch and compiles it; Upload does the same, then flashes the
 board (`toolchain::buildProject`, with a port for Upload). Problems found by the validator come back
 tied to block ids, which the editor highlights; the editor itself never shows an error while the child
-builds.
+builds. Compiler errors are mapped back the same way (`blocksAt` in `build.cpp`): a line is the block whose
+code starts there, and on a line shared by a hat (or "forever") and its first block, it is that inner block.
 
 ```mermaid
 sequenceDiagram
@@ -610,6 +611,8 @@ flowchart LR
 - What can be repaired is repaired when reading rather than refused: a second variable or function
   with the same id is dropped and the first kept (`project.cpp`), a thumbnail over the size limit is
   left out (`archive.cpp`, `kMaxThumbnailSize`).
+- The thumbnail shown in the recent projects list is read straight from the file (`thumbnailOf`): miniz
+  reads the zip directory and that one entry through a callback, so the whole project is not loaded.
 - Autosave (every 15 s) and the recent projects list are kept by `userdata::Store` in the user's data
   folder.
 
