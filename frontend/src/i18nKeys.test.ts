@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
@@ -8,7 +7,8 @@ import { describe, expect, it } from "vitest";
 // list them here so that the test below does not report them as unused.
 const DYNAMIC_KEYS: readonly string[] = [];
 
-const SRC = fileURLToPath(new URL(".", import.meta.url));
+// __dirname, not import.meta.url: under jsdom the module URL is not a file: URL.
+const SRC = __dirname;
 const I18N = join(SRC, "i18n.ts");
 
 function sourceFiles(dir: string): string[] {
