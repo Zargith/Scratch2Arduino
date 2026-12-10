@@ -166,9 +166,10 @@ flowchart TB
 ```
 
 `result` (the `Result<T>`, `Status` and `Error` types with their translated messages), `i18n` and
-`version` are used almost everywhere and are left out of the arrows. Two headers live in `core/src`
-rather than in the public folder: `json_input.hpp` (`parseUntrustedJson`, for every file a user opens)
-and `project_format.hpp` (format details shared by `project.cpp` and `archive.cpp`).
+`version` are used almost everywhere and are left out of the arrows. Three headers live in `core/src`
+rather than in the public folder: `json_input.hpp` (`parseUntrustedJson`, for every file a user opens),
+`project_format.hpp` (format details shared by `project.cpp` and `archive.cpp`) and `atomic_file.hpp`
+(`writeFileAtomically`, the durable write used by `archive.cpp` and `userdata.cpp`).
 
 | Module | Role | Main types and functions |
 |---|---|---|
@@ -610,6 +611,14 @@ flowchart LR
 - What can be repaired is repaired when reading rather than refused: a second variable or function
   with the same id is dropped and the first kept (`project.cpp`), a thumbnail over the size limit is
   left out (`archive.cpp`, `kMaxThumbnailSize`).
+- Saves are durable: `archive.cpp` and `userdata.cpp` write through `atomic_file.cpp` (a temporary file of
+  its own beside the target, flushed to the disk, F_FULLFSYNC on macOS, then renamed over the old file), so a
+  crash or a power cut during a save keeps the previous file. A symbolic link is followed and kept, the
+  permissions of the old file are kept (POSIX), and a project save needs its folder to exist (only user data
+  creates folders).
+- Numbers in `project.json` are written finite: infinity and NaN become 0. A `null` number is read as its
+  default, so files written before that change still open. A `project.json` that starts with a UTF-8 byte
+  order mark (Windows Notepad) is read without it.
 - Autosave (every 15 s) and the recent projects list are kept by `userdata::Store` in the user's data
   folder.
 

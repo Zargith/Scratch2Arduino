@@ -476,6 +476,8 @@ libraries that may contain it.
   holds the whole project: it is what you send to someone, copy to a USB stick or hand in to your teacher.
   If you type a name without `.s2a` and a project already has that name, Scratch2Arduino asks before
   replacing it.
+  The new file is written beside the old one and replaces it only once it is complete: if the computer
+  stops during a save, the previous version stays.
   It is a zip archive: renamed to `.zip`, it shows `project.json` (the blocks) and the code you typed
   ("My code" in `my_code.cpp`, `.py` or `.js`; a program written as text in `program.cpp`, `.py` or `.js`).
 - **Open** reads a `.s2a` back. On Windows, double-clicking a `.s2a` opens it too, and a project can be
@@ -586,4 +588,5 @@ click in it), then:
 | An LED does not light | It may be the wrong way round, or without a resistor (it may have burnt out). Try it with the block *set pin ... to HIGH* alone. |
 | The buzzer plays only one sound | Use a **passive** buzzer to play notes; an active buzzer only makes one sound. |
 | The LCD screen stays blank | Turn the small contrast potentiometer (on the back of the I2C module, or the one wired to V0 for a 16-pin screen). |
+| Saving the project fails | Check that the folder exists and that the disk has room, then save again, in the same folder or another one. The file saved before is not changed by a failed save. |
 | "Oops, the editor stopped" | Click *Start again*: your saved projects are not touched. If it happens again, send the details shown to the developers (see [contributing](../../CONTRIBUTING.md)). |

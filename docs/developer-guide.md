@@ -59,7 +59,8 @@ The same picture as diagrams, with the classes and the order of the calls:
 | `usercode` | The functions and variables of the "My code" file, which become blocks |
 | `convert` | Converts a program between C++, Python and JavaScript (My code, expert modes) |
 | `wiring` (+ `wiring_svg.cpp`, `code_wiring.cpp`) | Components and pins used by the blocks (or by text code), warnings, breadboard SVG |
-| `userdata` | Recent projects, autosave, "My blocks" library, settings |
+| `userdata` | Recent projects, autosave, "My blocks" library, settings; its files are written by `atomic_file` |
+| `atomic_file` (internal, `atomic_file.cpp`) | Durable writes: temporary file beside the target, flush to disk, rename over it; links and permissions kept. Used by `archive.cpp` (save) and `userdata.cpp` |
 | `process` | Runs programs (arduino-cli, compilers) with time limits and cancellation; environment paths |
 | `integrity` | SHA-256 checks of downloads against a release's `SHA256SUMS.txt` |
 | `rosetta` | Rosetta 2 on Macs with an Apple chip: whether it is missing, its install |
@@ -359,7 +360,11 @@ work". Update both languages in the same pull request.
   (`core/src/json_input.hpp`, refuses text nested too deep), and read each field with `find` plus a type
   check, never `json::value()`, which throws when a field has another type. What can be repaired is repaired
   rather than refused: a second variable or function with the same id is dropped (the first is kept), a
-  thumbnail too large is left out of the saved file.
+  thumbnail too large is left out of the saved file. A file a user opens may start with a UTF-8 byte order mark
+  (Windows Notepad adds one to `project.json`): `archive.cpp` drops it before parsing.
+- **Saves never leave a half-written file**: write saved files only through `s2a::detail::writeFileAtomically`
+  (`core/src/atomic_file.hpp`: temporary file, `fsync`, rename), never through a plain stream on the final path.
+  `project.json` numbers are finite: infinity and NaN are saved as 0 (JSON has no such numbers).
 - **Every validator rule has a test**: rules loop up to `Rule::Count`, so a new rule without French and
   English messages fails `EveryRuleHasMessagesInBothLanguages`.
 - **No call from the editor may end the program**: a synchronous bind goes through `Bridge::bindSync`
