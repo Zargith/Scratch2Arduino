@@ -124,6 +124,13 @@ bool startsANumber(const std::string& code, std::size_t at) {
     return std::isdigit(static_cast<unsigned char>(code[start])) != 0;
 }
 
+/// True when the ' at `at` is a digit separator (1'000'000, 0xFF'FF), not a character literal.
+bool isDigitSeparator(const std::string& code, std::size_t at) {
+    const auto hexDigit = [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; };
+    return at > 0 && at + 1 < code.size() && hexDigit(code[at - 1]) && hexDigit(code[at + 1]) &&
+           startsANumber(code, at);
+}
+
 /// `code` with its comments, strings and character literals blanked out (same length, line
 /// breaks kept), so that a "void setup(" written in them is not taken for the function.
 std::string withoutCommentsAndStrings(const std::string& code) {
@@ -158,11 +165,7 @@ std::string withoutCommentsAndStrings(const std::string& code) {
                 end = code.find(close, open + 1);
                 end = end == std::string::npos ? code.size() : end + close.size();
             }
-        } else if (c == '\'' && i > 0 && std::isxdigit(static_cast<unsigned char>(code[i - 1])) != 0 && next != '\0' &&
-                   std::isxdigit(static_cast<unsigned char>(next)) != 0 && startsANumber(code, i)) {
-            ++i; // a digit separator (1'000'000), not a character
-            continue;
-        } else if (c == '"' || c == '\'') {
+        } else if (c == '"' || (c == '\'' && !isDigitSeparator(code, i))) {
             end = i + 1;
             while (end < code.size() && code[end] != c && code[end] != '\n') {
                 end += code[end] == '\\' ? 2 : 1;
