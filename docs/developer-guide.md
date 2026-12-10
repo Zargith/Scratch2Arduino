@@ -59,7 +59,8 @@ The same picture as diagrams, with the classes and the order of the calls:
 | `usercode` | The functions and variables of the "My code" file, which become blocks |
 | `convert` | Converts a program between C++, Python and JavaScript (My code, expert modes) |
 | `wiring` (+ `wiring_svg.cpp`, `code_wiring.cpp`) | Components and pins used by the blocks (or by text code), warnings, breadboard SVG |
-| `userdata` | Recent projects, autosave, "My blocks" library, settings |
+| `userdata` | Recent projects, autosave, "My blocks" library, settings; its files are written by `atomic_file` |
+| `atomic_file` (internal, `atomic_file.cpp`) | Durable writes: temporary file beside the target, flush to disk, rename over it; links and permissions kept. Used by `archive.cpp` (save) and `userdata.cpp` |
 | `process` | Runs programs (arduino-cli, compilers) with time limits and cancellation; environment paths |
 | `integrity` | SHA-256 checks of downloads against a release's `SHA256SUMS.txt` |
 | `rosetta` | Rosetta 2 on Macs with an Apple chip: whether it is missing, its install |
@@ -231,7 +232,10 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
    `ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS`) and an `estimate` in bytes (`download` and `disk`, measured by
    installing it in an empty folder: `s2a-cli board install <id>` then `s2a-cli board list`). The Windows
    installer offers it as a task (`installer/windows/board-packages.cmake`), the settings and `s2a-cli
-   board` list it. Only the Arduino AVR package is `shipped` (its archives come with the installers).
+   board` list it. Only the Arduino AVR package is `shipped`: its archives come with the Windows installer
+   (`-DS2A_BUNDLE_ARDUINO_CORES=arduino:avr`). The `.deb`, `.rpm` and `Scratch2Arduino_installer.sh` builds
+   do not pass that option and the macOS bundle does not support it: there, the package is downloaded at the
+   first Check, Upload or Live.
 3. Make sure `firmware/s2a_live` compiles for it, and add it to the CI compile steps. A new USB vendor goes
    into the Linux rule `resources/linux/60-scratch2arduino.rules` (a test checks every `usb` vendor is
    there), plus a `usb` subsystem line when the upload goes through a USB device that is not a serial port
@@ -359,13 +363,21 @@ work". Update both languages in the same pull request.
   (`core/src/json_input.hpp`, refuses text nested too deep), and read each field with `find` plus a type
   check, never `json::value()`, which throws when a field has another type. What can be repaired is repaired
   rather than refused: a second variable or function with the same id is dropped (the first is kept), a
-  thumbnail too large is left out of the saved file.
+  thumbnail too large is left out of the saved file. A file a user opens may start with a UTF-8 byte order mark
+  (Windows Notepad adds one to `project.json`): `archive.cpp` drops it before parsing.
+- **Saves never leave a half-written file**: write saved files only through `s2a::detail::writeFileAtomically`
+  (`core/src/atomic_file.hpp`: temporary file, `fsync`, rename), never through a plain stream on the final path.
+  `project.json` numbers are finite: infinity and NaN are saved as 0 (JSON has no such numbers).
 - **No `std::regex` on text of unknown size**: it recurses once per character in libstdc++ and MSVC, so
   a long compiler message or a minified sketch overflowed the stack. Compiler messages and typed sketches
   are read by hand (`parseCompilerLine`, `explainCompilerMessage`, `definesFunction` in `build.cpp`, which
   also skips comments and strings).
 - **Every validator rule has a test**: rules loop up to `Rule::Count`, so a new rule without French and
   English messages fails `EveryRuleHasMessagesInBothLanguages`.
+- **The child gets a friendly message, the helper gets the reason**: a bridge call that fails with a
+  core `Error` goes through `failWith` / `userErrorFor` (`apps/webview/bridge/bridge.cpp`), which writes
+  the detail (path, system message, arduino-cli text) to stderr. The bridge language follows
+  `s2a_save_settings` at once (`language_` is atomic), so calls that do not send it answer in the new one.
 - **No call from the editor may end the program**: a synchronous bind goes through `Bridge::bindSync`
   (`apps/webview/bridge/bridge.cpp`), which turns any exception into a rejected promise with a friendly
   message (details on stderr); a call that can take a while (opening a port, starting or stopping Live)

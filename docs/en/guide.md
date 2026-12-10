@@ -155,7 +155,8 @@ version found, without checking again; you can also check there, or switch this 
 
 ### The boards' tools
 
-The tools for the Arduino Uno, Nano, Mega, Leonardo and Micro come with Scratch2Arduino. The other boards are **optional
+The Windows installer ships the tools for the Arduino Uno, Nano, Mega, Leonardo and Micro. On macOS and Linux, they are
+downloaded at the first Check, Upload or Live (Internet needed once). The other boards are **optional
 packages**, downloaded only if you want them (Internet needed that time, then never again):
 
 | Package | Boards | To download | On the disk |
@@ -187,7 +188,7 @@ computer.
    GP28 (as printed on the board) and the on-board LED is the pin "LED".
 3. Choose the **Port**: the list shows the plugged-in boards. If it is empty, click
    **Look for plugged-in boards** (the circular arrow next to it). When a recognised board replaces the
-   one you had chosen, or when the chosen board is unplugged, a message says so.
+   one you had chosen, or when the chosen board is unplugged, a message says so. If the boards cannot be looked for (board tools missing), nothing is shown at start-up: clicking the circular arrow tells why, and the chosen port stays. While Live mode runs or a Check or Upload is under way, the chosen port does not change.
 
 > Always unplug the board before changing wires, and check the circuit before plugging it back in.
 
@@ -476,6 +477,8 @@ libraries that may contain it.
   holds the whole project: it is what you send to someone, copy to a USB stick or hand in to your teacher.
   If you type a name without `.s2a` and a project already has that name, Scratch2Arduino asks before
   replacing it.
+  The new file is written beside the old one and replaces it only once it is complete: if the computer
+  stops during a save, the previous version stays.
   It is a zip archive: renamed to `.zip`, it shows `project.json` (the blocks) and the code you typed
   ("My code" in `my_code.cpp`, `.py` or `.js`; a program written as text in `program.cpp`, `.py` or `.js`).
 - **Open** reads a `.s2a` back. On Windows, double-clicking a `.s2a` opens it too, and a project can be
@@ -566,7 +569,7 @@ click in it), then:
 
 | What happens | What to do |
 |---|---|
-| The port list is empty | Click *Look for plugged-in boards*. Try another cable (some carry no data) or another USB port. On Linux, check the `dialout` group ([install](#1-install-scratch2arduino)). "Compatible" boards with a CH340 chip sometimes need a driver on Windows and macOS. |
+| The port list is empty | Click *Look for plugged-in boards*: if the boards cannot be looked for, a message tells why (nothing is shown at start-up). Try another cable (some carry no data) or another USB port. On Linux, check the `dialout` group ([install](#1-install-scratch2arduino)). "Compatible" boards with a CH340 chip sometimes need a driver on Windows and macOS. |
 | "This board's tools need Rosetta" (Mac with an Apple chip) | Click *Install Rosetta* in the notice (or type `softwareupdate --install-rosetta --agree-to-license` in the Terminal), then try again. |
 | macOS: the port list shows `/dev/cu.debug-console` or `Bluetooth-Incoming-Port` | These ports belong to macOS, not to a board: update to 1.3.2 or newer, which hides them. With no board plugged in, choose *Virtual board*. |
 | "The board's port cannot be used" | Another program uses the board: close the Arduino IDE or another serial monitor, then try again. |
@@ -586,4 +589,5 @@ click in it), then:
 | An LED does not light | It may be the wrong way round, or without a resistor (it may have burnt out). Try it with the block *set pin ... to HIGH* alone. |
 | The buzzer plays only one sound | Use a **passive** buzzer to play notes; an active buzzer only makes one sound. |
 | The LCD screen stays blank | Turn the small contrast potentiometer (on the back of the I2C module, or the one wired to V0 for a 16-pin screen). |
+| Saving the project fails | Check that the folder exists and that the disk has room, then save again, in the same folder or another one. The file saved before is not changed by a failed save. To see the exact reason (full disk, protected folder, file open elsewhere), start Scratch2Arduino from a terminal: it is written there. |
 | "Oops, the editor stopped" | Click *Start again*: your saved projects are not touched. If it happens again, send the details shown to the developers (see [contributing](../../CONTRIBUTING.md)). |

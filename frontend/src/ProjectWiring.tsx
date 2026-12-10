@@ -7,6 +7,7 @@ import type { Language } from "@/catalog";
 import type { Example } from "@/examples";
 import type { MessageKey } from "@/i18n";
 import type { Project } from "@/project/convert";
+import { loadImage } from "@/thumbnail";
 import { ZoomableImage } from "@/ZoomableImage";
 
 interface ProjectWiringProps {
@@ -238,12 +239,7 @@ export function svgUrl(svg: string): string {
 
 /** The SVG drawn twice as big on a canvas, as a PNG data URL. */
 async function svgToPng(svg: string): Promise<string> {
-	const image = new Image();
-	await new Promise<void>((done, fail) => {
-		image.onload = () => done();
-		image.onerror = () => fail(new Error("SVG"));
-		image.src = svgUrl(svg);
-	});
+	const image = await loadImage(svgUrl(svg)); // never waits forever (#319)
 	const canvas = document.createElement("canvas");
 	canvas.width = image.naturalWidth * 2;
 	canvas.height = image.naturalHeight * 2;

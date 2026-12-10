@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include "json_input.hpp"
 
 #include <nlohmann/json.hpp>
@@ -90,6 +91,9 @@ double numberAt(const Json& object, const char* key, const std::string& path, do
         return fallback;
     }
     const Json& value = object.at(key);
+    if (value.is_null()) {
+        return fallback; // a non-finite number written by an older version (audit #296)
+    }
     if (!value.is_number()) {
         throw FormatError(path + "." + key, "must be a number");
     }
@@ -372,15 +376,21 @@ Project newProject(Language language) {
 
 namespace {
 
+/// A number JSON can hold: infinity and NaN would be written as null and refused when the
+/// project is opened again (audit #296), so they are saved as 0.
+double finite(double value) {
+    return std::isfinite(value) ? value : 0.0;
+}
+
 /// project.json as a JSON document. With CodeStorage::InArchive, the code goes to `files`.
 Json projectDocument(const Project& project, CodeStorage storage, Files* files) {
     Json variables = Json::array();
     for (const Variable& variable : project.variables) {
-        variables.push_back({{"id", variable.id}, {"name", variable.name}, {"initialValue", variable.initialValue}});
+        variables.push_back({{"id", variable.id}, {"name", variable.name}, {"initialValue", finite(variable.initialValue)}});
     }
     Json scripts = Json::array();
     for (const Script& script : project.scripts) {
-        scripts.push_back({{"x", script.x}, {"y", script.y}, {"blocks", stackToJson(script.blocks)}});
+        scripts.push_back({{"x", finite(script.x)}, {"y", finite(script.y)}, {"blocks", stackToJson(script.blocks)}});
     }
     const bool text = project.language != ProgramLanguage::Blocks;
     const bool userCode = project.userCode.has_value();

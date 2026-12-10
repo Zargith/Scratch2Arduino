@@ -4,11 +4,11 @@ import { act } from "react";
 import * as Blockly from "scratch-blocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { HostFunctions, LiveSnapshot, Outcome } from "@/bridge";
+import type { HostFunctions, LiveSnapshot, Outcome, SimState } from "@/bridge";
 import type { Project } from "@/project/convert";
 import { defaultHost, installHost, mountApp, startupProject, waitUntil, type FakeHost, type MountedApp } from "@/test/app";
 import { translate } from "@/i18n";
-import { button } from "@/test/render";
+import { button, input } from "@/test/render";
 
 const project = (name: string, ...blocks: Project["scripts"][number]["blocks"]): Project => ({
 	format: "scratch2arduino-project",
@@ -87,6 +87,37 @@ describe("Live and Upload flows", () => {
 		expect(host.s2a_live_start).toHaveBeenCalledTimes(1);
 	}, 60_000);
 
+	it("keeps the USB port while Live runs, even when a detection no longer lists it (#323)", async () => {
+		// A USB port replaced by the virtual board would drive the simulation while the real board runs.
+		const uno = { address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" };
+		let plugged = true;
+		const ports: string[] = [];
+		const { host } = liveHost(() => ({ state: "running" }), {
+			s2a_ports: async () => (plugged ? [uno] : []),
+			s2a_live_start: vi.fn(async (_project: Project, port: string) => {
+				ports.push(port);
+				return { ok: true };
+			}),
+		});
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+		const portField = () => input(translate("fr", "port.label")) ?? input(translate("en", "port.label"));
+		await waitUntil(() => portField()?.value === uno.label, "the board found at start-up");
+
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => liveButton("stop") !== undefined, "Live mode running");
+		expect(ports).toEqual([uno.address]);
+
+		plugged = false;
+		const refresh = () => button(translate("fr", "port.refresh")) ?? button(translate("en", "port.refresh"));
+		await act(async () => refresh()!.click());
+		await act(async () => new Promise((done) => setTimeout(done, 50)));
+		expect(portField()?.value).toBe(uno.label);
+		expect(liveButton("stop")).toBeDefined();
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
 	it("stops Live mode once when Stop is pressed", async () => {
 		const { host, stop } = liveHost(() => ({ state: "running" }));
 		installHost(host);
@@ -98,6 +129,80 @@ describe("Live and Upload flows", () => {
 		await act(async () => liveButton("stop")!.click());
 		await waitUntil(() => liveButton("start") !== undefined, "Live mode stopped");
 		expect(stop).toHaveBeenCalledTimes(1);
+	}, 60_000);
+
+	// #319: the virtual board was asked every 100 ms whatever the answers, and answered after Stop.
+	it("asks the virtual board again only once it answered, and not after Stop", async () => {
+		let inFlight = 0;
+		let most = 0;
+		let asked = 0;
+		const { host } = liveHost(() => ({ state: "running" }), {
+			s2a_sim_state: async () => {
+				asked += 1;
+				inFlight += 1;
+				most = Math.max(most, inFlight);
+				await new Promise((done) => setTimeout(done, 400));
+				inFlight -= 1;
+				return null;
+			},
+		});
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => asked >= 3, "three questions to the virtual board");
+		expect(most).toBe(1);
+		await act(async () => liveButton("stop")!.click());
+		await waitUntil(() => inFlight === 0, "the last answer");
+		const askedAtStop = asked;
+		await act(async () => new Promise((done) => setTimeout(done, 300)));
+		expect(asked).toBe(askedAtStop);
+	}, 60_000);
+
+	// #319: an answer of the virtual board that arrived after Stop was still drawn, over the next session.
+	it("drops an answer of the virtual board that arrives after Stop", async () => {
+		let release: (state: SimState) => void = () => undefined;
+		let session = 1;
+		const { host } = liveHost(() => ({ state: "running" }), {
+			s2a_sim_state: () =>
+				session === 1
+					? new Promise<SimState>((done) => (release = done)) // held until the next session runs
+					: new Promise<SimState>(() => undefined), // the next session waits: nothing draws over
+		});
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+		const empty = () => [translate("fr", "sim.empty"), translate("en", "sim.empty")].some((text) => mounted!.text().includes(text));
+
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => liveButton("stop") !== undefined && empty(), "the empty virtual board");
+		await act(async () => new Promise((done) => setTimeout(done, 300))); // the first question is asked
+		await act(async () => liveButton("stop")!.click());
+		await waitUntil(() => liveButton("start") !== undefined, "Live mode stopped");
+		session = 2;
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => liveButton("stop") !== undefined && empty(), "the second session");
+
+		const lit: SimState = {
+			modes: { "13": "output" },
+			outputs: { "13": { level: 255, pwm: false } },
+			servos: {},
+			tones: {},
+			lcd: [],
+			lcd16: [],
+			oled: [],
+			pixels: {},
+			matrices: {},
+			phone: [],
+			pressed: {},
+			analog: {},
+			distances: {},
+			climates: {},
+		};
+		await act(async () => release(lit));
+		await act(async () => new Promise((done) => setTimeout(done, 300)));
+		expect(empty()).toBe(true); // the board of the first session is not drawn
 	}, 60_000);
 
 	it("says why Live mode cannot start with a half-built program, only once Live is pressed (#179)", async () => {

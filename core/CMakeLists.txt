@@ -15,6 +15,7 @@ add_library(s2a_core STATIC
     src/boards.cpp
     src/diagnostics.cpp
     src/archive.cpp
+    src/atomic_file.cpp
     src/i18n.cpp
     src/integrity.cpp
     src/process.cpp

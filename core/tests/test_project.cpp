@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <limits>
 #include <map>
 #include <miniz.h>
 #include <optional>
@@ -649,6 +650,99 @@ TEST(ProjectFile, OpensABareProjectJson) {
     ASSERT_TRUE(loaded.ok()) << loaded.error().detail;
     EXPECT_EQ(loaded.value().name, blink().name);
     EXPECT_EQ(loaded.value().scripts.size(), blink().scripts.size());
+}
+
+} // namespace
+
+namespace {
+
+// --- Audit #296: a saved project can always be reopened -----------------------------------
+
+TEST(ProjectJson, SavesNonFiniteNumbersAsZero) {
+    Project project = blink();
+    project.variables[0].initialValue = std::numeric_limits<double>::infinity();
+    project.scripts[0].x = std::numeric_limits<double>::quiet_NaN();
+    const auto reopened = fromJson(toJson(project));
+    ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
+    EXPECT_EQ(reopened.value().variables[0].initialValue, 0.0);
+    EXPECT_EQ(reopened.value().scripts[0].x, 0.0);
+    EXPECT_EQ(reopened.value().scripts[0].y, 60.25);
+}
+
+TEST(ProjectJson, ReadsANullNumberAsItsDefault) {
+    // Written by an older version for a non-finite number: the project must still open.
+    std::string json = toJson(blink());
+    const std::string x = "\"x\": 40.0";
+    const auto at = json.find(x);
+    ASSERT_NE(at, std::string::npos) << json;
+    json.replace(at, x.size(), "\"x\": null");
+    const auto reopened = fromJson(json);
+    ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
+    EXPECT_EQ(reopened.value().scripts[0].x, 0.0);
+}
+
+TEST(ProjectFile, OpensAProjectJsonWithAByteOrderMark) {
+    // Windows Notepad adds one when it saves a project.json.
+    TempDir directory;
+    const fs::path path = directory.path() / "project.json";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "\xEF\xBB\xBF" << toJson(blink());
+    }
+    const auto reopened = load(path);
+    ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
+    EXPECT_EQ(reopened.value().name, blink().name);
+}
+
+#ifndef _WIN32
+TEST(ProjectFile, SavingKeepsThePermissionsAndTheSymbolicLink) {
+    TempDir directory;
+    const fs::path target = directory.path() / "real.s2a";
+    const fs::path link = directory.path() / "link.s2a";
+    ASSERT_TRUE(save(blink(), target).ok());
+    fs::permissions(target, fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
+    fs::create_symlink(target, link);
+
+    ASSERT_TRUE(save(blink(), link).ok());
+
+    EXPECT_TRUE(fs::is_symlink(link));
+    EXPECT_EQ(fs::status(target).permissions() & fs::perms::all,
+              fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
+    EXPECT_TRUE(load(link).ok());
+    // No temporary file left behind.
+    std::size_t files = 0;
+    for ([[maybe_unused]] const auto& entry : fs::directory_iterator(directory.path())) {
+        ++files;
+    }
+    EXPECT_EQ(files, 2U);
+}
+
+TEST(ProjectFile, SavingThroughALinkToAFileNotCreatedYetKeepsTheLink) {
+    TempDir directory;
+    const fs::path link = directory.path() / "link.s2a";
+    fs::create_symlink("later.s2a", link); // relative and dangling
+    ASSERT_TRUE(save(blink(), link).ok());
+    EXPECT_TRUE(fs::is_symlink(link));
+    EXPECT_TRUE(fs::is_regular_file(directory.path() / "later.s2a"));
+    EXPECT_TRUE(load(link).ok());
+}
+#endif
+
+TEST(ProjectFile, SavingIntoAMissingFolderCreatesNothing) {
+    TempDir directory;
+    EXPECT_EQ(save(blink(), directory.path() / "missing" / "p.s2a").error().code, ErrorCode::WriteFailed);
+    EXPECT_FALSE(fs::exists(directory.path() / "missing"));
+}
+
+TEST(ProjectFile, SavedNonFiniteNumbersReopenFromTheFile) {
+    TempDir directory;
+    Project project = blink();
+    project.variables[0].initialValue = std::numeric_limits<double>::infinity();
+    const fs::path path = directory.path() / "p.s2a";
+    ASSERT_TRUE(save(project, path).ok());
+    const auto reopened = load(path);
+    ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
+    EXPECT_EQ(reopened.value().variables[0].initialValue, 0.0);
 }
 
 } // namespace

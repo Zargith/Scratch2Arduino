@@ -354,4 +354,77 @@ describe("App flows", () => {
 		expect(mounted.text()).not.toContain(t("tour.locked"));
 		expect(mounted.errors).toEqual([]);
 	}, 60_000);
+
+	// Audit #323: a board detection that fails at start-up (arduino-cli missing) must not greet the
+	// child with an error before they did anything; the refresh button, a request, tells it.
+	it("says nothing when the start-up board detection fails, and tells it on the refresh button", async () => {
+		const failure = "arduino-cli est introuvable.";
+		let detections = 0;
+		const shown = recordTitles();
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_ports: async () => {
+				detections += 1;
+				throw failure;
+			},
+		});
+		mounted = await mountApp();
+		await waitUntil(() => shown.titles.length > 0 && detections === 1, "the start-up detection");
+		await act(async () => new Promise((done) => setTimeout(done, 50)));
+
+		expect(mounted.text()).not.toContain(failure);
+
+		await act(async () => button(t("port.refresh"))!.click());
+		await waitUntil(() => mounted!.text().includes(failure), "the error after the refresh button");
+		expect(detections).toBe(2);
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
+	it("keeps the chosen port when a detection fails, and tells the error on the refresh button", async () => {
+		// An error is not "no board": a passing arduino-cli failure must not forget the USB port.
+		const uno = { address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" };
+		const failure = "arduino-cli est introuvable.";
+		let working = true;
+		const shown = recordTitles();
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_startup_project: startupProject(project("Ports")),
+			s2a_ports: async () => {
+				if (working) return [uno];
+				throw failure;
+			},
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+		await waitUntil(() => input(t("port.label"))?.value === uno.label, "the board found at start-up");
+
+		working = false;
+		await act(async () => button(t("port.refresh"))!.click());
+		await waitUntil(() => mounted!.text().includes(failure), "the error after the refresh button");
+		expect(input(t("port.label"))?.value).toBe(uno.label);
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
+	it("goes back to the virtual board when a detection no longer finds the chosen board", async () => {
+		const uno = { address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" };
+		let plugged = true;
+		const shown = recordTitles();
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_startup_project: startupProject(project("Ports")),
+			s2a_ports: async () => (plugged ? [uno] : []),
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+		await waitUntil(() => input(t("port.label"))?.value === uno.label, "the board found at start-up");
+
+		plugged = false;
+		await act(async () => button(t("port.refresh"))!.click());
+		await waitUntil(() => input(t("port.label"))?.value === t("port.simulation"), "the unplugged board forgotten");
+		expect(mounted.text()).toContain(translate("fr", "status.port_lost", { port: uno.address }));
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
 });
