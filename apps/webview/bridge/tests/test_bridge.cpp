@@ -233,6 +233,16 @@ TEST_F(BridgeTest, KeepsTheSettingsItSaves) {
     EXPECT_EQ(settings["theme"], "dark");
 }
 
+TEST_F(BridgeTest, AnswersInTheLanguageJustChosen) {
+    // Calls that do not send the language (autosave, ports, library) follow the new setting at
+    // once, not after a restart (audit #303).
+    for (const std::string language : {"en", "fr", "en"}) {
+        ASSERT_TRUE(window_.call("s2a_save_settings", Json::array({Json{{"language", language}}})).ok);
+        const Json hello = Json::parse(window_.call("s2a_hello", Json::array()).result);
+        EXPECT_EQ(hello["language"], language);
+    }
+}
+
 TEST_F(BridgeTest, LiveIsStoppedAtFirst) {
     const Answer answer = window_.call("s2a_live_state", Json::array());
     ASSERT_TRUE(answer.ok);
