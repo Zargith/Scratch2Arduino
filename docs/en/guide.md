@@ -155,7 +155,8 @@ version found, without checking again; you can also check there, or switch this 
 
 ### The boards' tools
 
-The tools for the Arduino Uno, Nano, Mega, Leonardo and Micro come with Scratch2Arduino. The other boards are **optional
+The Windows installer ships the tools for the Arduino Uno, Nano, Mega, Leonardo and Micro. On macOS and Linux, they are
+downloaded at the first Check, Upload or Live (Internet needed once). The other boards are **optional
 packages**, downloaded only if you want them (Internet needed that time, then never again):
 
 | Package | Boards | To download | On the disk |

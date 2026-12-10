@@ -20,7 +20,7 @@ It bridges the gap between visual programming and physical computing: LEDs blink
 
 - **Accessible**: designed for children, classrooms and workshops; French by default, English available.
 - **Forgiving**: the editor never shows errors while you build. Problems are reported only when you click **Build** or **Run**, with clear, friendly messages that point to the block involved.
-- **Native and offline**: a C/C++ application built with CMake, like the Arduino IDE. No website, no account, no internet needed once installed.
+- **Native and offline**: a C/C++ application built with CMake, like the Arduino IDE. No website, no account, no internet needed once installed and once the board tools are there (the Windows installer ships the Arduino AVR ones; elsewhere they are downloaded at the first Check, Upload or Live).
 - **Open**: community-driven, with contributions, bug reports and feature requests welcome.
 
 ## Features
@@ -146,8 +146,10 @@ system (step by step, with troubleshooting: part 1 of the [guide](docs/en/guide.
 
 The Linux packages install in `/usr` with a menu entry and a udev rule (`/usr/lib/udev/rules.d/60-scratch2arduino.rules`)
 that gives the logged-in user the serial ports of Arduino, CH340, CP210x, FTDI and Espressif boards: no `dialout`
-group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) and installs
-them to check them before attaching them to the release.
+group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) before attaching them to the
+release: it installs the `.deb` on Ubuntu (files, menu entry, udev rule, `s2a-cli`, then removes it), only reads
+the dependencies of the `.rpm` (`rpm -qp --requires`, it is not installed), and mounts each `.dmg` to check the
+application inside (files, signature, processor) without installing it.
 
 ### Windows
 
@@ -190,8 +192,10 @@ cmake --preset core-only && cmake --build --preset core-only   # core + tests, n
 
 ### Board packages
 
-The Arduino AVR boards (Uno, Nano, Mega, Leonardo, Micro) come with Scratch2Arduino and work without the Internet. The other
-board families are **optional packages** ([`resources/board-packages.json`](resources/board-packages.json)), each
+The Windows installer ships the Arduino AVR boards (Uno, Nano, Mega, Leonardo, Micro): they work without the Internet
+from the start. The `.deb`, `.rpm`, `.dmg` and `Scratch2Arduino_installer.sh` installations do not ship them: their tools are
+downloaded at the first Check, Upload or Live (Internet needed once, then never again), or beforehand with `s2a-cli setup`.
+The other board families are **optional packages** ([`resources/board-packages.json`](resources/board-packages.json)), each
 one an `arduino-cli` platform at a fixed version:
 
 | Package | Boards | To download | On the disk |
@@ -222,7 +226,7 @@ friendly messages, and is handy to check a classroom computer before a workshop:
 ```bash
 s2a-cli boards                                        # supported boards
 s2a-cli ports                                         # plugged-in boards (port and board name)
-s2a-cli setup                                         # install the tools of the shipped boards (Uno, Nano, Mega)
+s2a-cli setup                                         # install the tools of the Arduino AVR boards (Uno, Nano, Mega), Internet needed outside the Windows installer
 s2a-cli board list                                    # board packages: installed or not, size to download / on the disk
 s2a-cli board install esp32                           # download an optional board package (Internet needed)
 s2a-cli board remove esp32                            # remove it and its downloaded archives
