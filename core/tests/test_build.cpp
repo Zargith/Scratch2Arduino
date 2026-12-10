@@ -163,6 +163,35 @@ TEST_F(Build, PointsCompilerErrorsAtBlocks) {
     EXPECT_EQ(result.blockIds, std::vector<std::string>{"wait"});
 }
 
+TEST_F(Build, PointsAnErrorOnALineSharedWithAHatAtTheInnerBlock) {
+    // The hat and "forever" share their line with the first block inside them: the error is
+    // about that block, whatever the ids (audit #302).
+    const auto sketch = s2a::codegen::generate(blink());
+    ASSERT_FALSE(sketch.wrapperBlocks.empty());
+    int checked = 0;
+    for (const std::string& wrapper : sketch.wrapperBlocks) {
+        const int line = sketch.blockLines.at(wrapper);
+        std::string inner;
+        for (const auto& [id, at] : sketch.blockLines) {
+            if (at == line && sketch.wrapperBlocks.count(id) == 0) {
+                inner = id;
+            }
+        }
+        if (inner.empty()) {
+            continue;
+        }
+        const std::string failure = R"j({"compiler_out": "", "compiler_err": "/w/Clignotant_ete/Clignotant_ete.ino:)j" +
+                                    std::to_string(line) +
+                                    R"j(:3: error: 'oops' was not declared in this scope\n",
+      "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";
+        fake.replies = {reply(kInstalled), reply(failure, 1)};
+        const auto result = s2a::toolchain::buildProject(cli(), blink(), Language::French, options);
+        EXPECT_EQ(result.blockIds, std::vector<std::string>{inner}) << wrapper;
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
 TEST_F(Build, UploadsWhenAPortIsGiven) {
     fake.replies = {reply(kInstalled), reply(kCompileSuccess), reply("{}")};
     options.port = "/dev/ttyACM0";
