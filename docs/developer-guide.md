@@ -151,7 +151,14 @@ ASan and UBSan, runs clang-tidy on the core, validates the block catalogs agains
 type-checks and tests the frontend, compiles every example and the firmware for every board, and
 builds both installers. To keep it fast, it caches the pnpm store, ccache (Linux and macOS builds) and,
 on Linux, the board archives (keyed on the versions in `resources/board-packages.json`: changing one
-downloads them again). A stale compiler cache is harmless: ccache checks every input.
+downloads them again). A stale compiler cache is harmless: ccache checks every input. It also caches the
+sources CMake fetches (`.fetchcontent/`, keyed on the CMake files that pin them with their SHA256; checked
+when downloaded, not again when restored: a cache is only read by its branch, the pull requests based on it
+and the runs of the default branch), the apt `.deb` files of
+the Linux build (renewed each month and when `APT_PACKAGES` changes), ninja and ccache on macOS (official
+universal binaries, pinned with their SHA256, instead of `brew install`, which could hang for the whole
+job) and the Inno Setup installer (pinned with its SHA256). To update a pinned tool, change its version,
+its SHA256 and its cache key together.
 
 Working with Claude Code: [Claude Code setup](claude-code.md) lists the review agents and skills the
 project uses, and the hooks in `.claude/` that require them before a pull request. It also explains

@@ -26,6 +26,8 @@ jobs:
       # ccache (Linux, macOS): unchanged files are not compiled again on the next run (audit #204).
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 500M
+      # The apt packages of the build, also the key of their cache below.
+      APT_PACKAGES: cmake ninja-build pkg-config libwebkit2gtk-4.1-dev rpm dpkg-dev ccache
     strategy:
       fail-fast: false
       matrix:
@@ -37,19 +39,86 @@ jobs:
       - uses: ./.github/actions/setup-apt
         if: runner.os == 'Linux'
 
+      # The .deb files of the last run (about 85 MB), renewed each month and when APT_PACKAGES changes:
+      # apt installs them without downloading, so a slow Ubuntu mirror costs little. A file that is
+      # out of date (a newer package in the index) is simply downloaded again.
+      - name: Key of the apt packages cache (Linux)
+        if: runner.os == 'Linux'
+        id: apt-key
+        run: echo "key=apt-${{ matrix.os }}-$(date +%Y-%m)-$(echo "$APT_PACKAGES" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the apt packages (Linux)
+        if: runner.os == 'Linux'
+        id: apt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.apt-key.outputs.key }}
+          restore-keys: apt-${{ matrix.os }}-
+
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
         # About 85 MB of packages: 2 minutes on a good mirror (setup-apt puts the fastest first; a mirror
-        # that stalls is replaced by the next one after 9 minutes).
+        # that stalls is replaced by the next one after 9 minutes), seconds when they come from the cache.
         timeout-minutes: 25
         run: |
+          if compgen -G "$HOME/apt-archives/*.deb" >/dev/null; then
+            sudo cp "$HOME"/apt-archives/*.deb /var/cache/apt/archives/
+          fi
           sudo apt-get update
+          # Files of versions no longer in the index are dropped, so the cache does not grow every month.
+          sudo apt-get autoclean -y
           # rpm: rpmbuild for the .rpm package (the .deb uses dpkg-shlibdeps from dpkg-dev).
-          .github/scripts/apt-mirror.sh install cmake ninja-build pkg-config libwebkit2gtk-4.1-dev rpm dpkg-dev ccache
+          # shellcheck disable=SC2086 # one word per package
+          .github/scripts/apt-mirror.sh install $APT_PACKAGES
+          # The files apt kept, for the cache (none when the image already had every package).
+          rm -rf "$HOME/apt-archives" && mkdir -p "$HOME/apt-archives"
+          if compgen -G "/var/cache/apt/archives/*.deb" >/dev/null; then
+            cp /var/cache/apt/archives/*.deb "$HOME/apt-archives/"
+          fi
+          du -sh "$HOME/apt-archives"
+
+      - name: Save the apt packages (Linux)
+        if: runner.os == 'Linux' && steps.apt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.apt-key.outputs.key }}
+
+      # ninja and ccache from their official releases (universal binaries, pinned with their SHA256) and
+      # kept in the cache, instead of brew install: Homebrew updated itself for a whole hour, twice on
+      # 2026-12-10, until the job timed out before compiling anything.
+      - name: Restore ninja and ccache (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/s2a-tool-archives
+          key: macos-tools-ninja-1.13.2-ccache-4.14.4
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
-        run: brew install ninja ccache
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          # The archives are checked on every run, from the cache or just downloaded.
+          archives="$HOME/s2a-tool-archives"
+          mkdir -p "$archives"
+          cd "$archives"
+          [ -f ninja-mac.zip ] || curl -fsSL --retry 3 -o ninja-mac.zip \
+            https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip
+          [ -f ccache-darwin.tar.gz ] || curl -fsSL --retry 3 -o ccache-darwin.tar.gz \
+            https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+          printf '%s  %s\n' \
+            c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b ninja-mac.zip \
+            de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72 ccache-darwin.tar.gz \
+            | shasum -a 256 -c -
+          tools="$RUNNER_TEMP/s2a-tools"
+          mkdir -p "$tools"
+          unzip -o -q ninja-mac.zip -d "$tools"
+          tar xzf ccache-darwin.tar.gz --strip-components 1 -C "$tools" ccache-4.14.4-darwin/ccache
+          echo "$tools" >> "$GITHUB_PATH"
+          "$tools/ninja" --version
+          "$tools/ccache" --version | head -n 1
 
       # The compiler cache of the last run of this OS (any branch), updated at the end of the job.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -58,6 +127,16 @@ jobs:
           path: .ccache
           key: ccache-${{ matrix.os }}-${{ github.sha }}
           restore-keys: ccache-${{ matrix.os }}-
+
+      # The sources fetched by CMake (arduino-cli, GoogleTest, QuickJS, pocketpy...: archives pinned
+      # with their SHA256), renewed when a CMake file changes: a fresh configure downloads nothing.
+      - name: Restore the CMake dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .fetchcontent/*-src
+            .fetchcontent/*-subbuild
+          key: fetchcontent-${{ matrix.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'apps/webview/CMakeLists.txt', 'apps/webview/bridge/CMakeLists.txt') }}
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
@@ -90,8 +169,10 @@ jobs:
           if [ "$RUNNER_OS" != Windows ]; then
             launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
           fi
+          # Fetched sources outside build/, where the cache step above finds them (a Windows path for CMake).
+          if [ "$RUNNER_OS" = Windows ]; then fetched="$(pwd -W)/.fetchcontent"; else fetched="$PWD/.fetchcontent"; fi
           cmake -S . -B build "${generator[@]}" "${launcher[@]}" -DCMAKE_BUILD_TYPE=Release \
-            -DS2A_BUILD_TESTS=ON -DS2A_WARNINGS_AS_ERRORS=$werror "${packaging[@]}"
+            -DS2A_BUILD_TESTS=ON -DS2A_WARNINGS_AS_ERRORS=$werror "${packaging[@]}" "-DFETCHCONTENT_BASE_DIR=$fetched"
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -342,9 +423,16 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Restore the CMake dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .fetchcontent/*-src
+            .fetchcontent/*-subbuild
+          key: fetchcontent-sanitizers-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'apps/webview/CMakeLists.txt', 'apps/webview/bridge/CMakeLists.txt') }}
       - name: Build the core with the sanitizers
         run: |
-          cmake -S . -B build-san -DS2A_BUILD_WEBVIEW=OFF -DCMAKE_BUILD_TYPE=Debug \
+          cmake -S . -B build-san -DS2A_BUILD_WEBVIEW=OFF -DCMAKE_BUILD_TYPE=Debug "-DFETCHCONTENT_BASE_DIR=$PWD/.fetchcontent" \
             -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
           cmake --build build-san --parallel
@@ -364,10 +452,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install clang-tidy (pinned, same version as the gate was written with)
         run: pipx install clang-tidy==23.1.4
+      - name: Restore the CMake dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .fetchcontent/*-src
+            .fetchcontent/*-subbuild
+          key: fetchcontent-clang-tidy-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'apps/webview/CMakeLists.txt', 'apps/webview/bridge/CMakeLists.txt') }}
       - name: Compile database (core, tests and s2a-cli; the webview needs no extra packages here)
         run: |
           cmake -S . -B build-tidy -DS2A_BUILD_WEBVIEW=OFF -DS2A_BUILD_TESTS=ON \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Debug
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Debug "-DFETCHCONTENT_BASE_DIR=$PWD/.fetchcontent"
       - name: Run clang-tidy on our sources
         run: |
           # Our own files only: third-party code and fetched dependencies are not checked.
@@ -375,7 +470,7 @@ jobs:
           import json
           for entry in json.load(open("build-tidy/compile_commands.json")):
               path = entry["file"]
-              if "/_deps/" not in path and "/third_party/" not in path and "/build-tidy/" not in path:
+              if all(part not in path for part in ("/_deps/", "/.fetchcontent/", "/third_party/", "/build-tidy/")):
                   print(path)
           EOF
           wc -l < tidy-files.txt
@@ -496,10 +591,19 @@ jobs:
           pnpm --dir frontend install --frozen-lockfile
           pnpm --dir frontend build
 
+      - name: Restore the CMake dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .fetchcontent/*-src
+            .fetchcontent/*-subbuild
+          key: fetchcontent-windows-installer-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'apps/webview/CMakeLists.txt', 'apps/webview/bridge/CMakeLists.txt') }}
+
       - name: Build the prebuilt programs (shipped in Scratch2Arduino_installer.exe)
         run: |
           # The Arduino AVR core (Uno, Nano, Mega) is shipped too: a classroom does not download it on every computer.
-          cmake -S . -B build-win -DS2A_BUILD_TESTS=OFF "-DS2A_FRONTEND_DIST=$PWD\frontend\dist" -DS2A_BUNDLE_ARDUINO_CORES=arduino:avr
+          $fetched = (Join-Path $PWD '.fetchcontent') -replace '\\', '/'
+          cmake -S . -B build-win -DS2A_BUILD_TESTS=OFF "-DS2A_FRONTEND_DIST=$PWD\frontend\dist" -DS2A_BUNDLE_ARDUINO_CORES=arduino:avr "-DFETCHCONTENT_BASE_DIR=$fetched"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build-win --config Release --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -511,9 +615,34 @@ jobs:
           }
           Get-Content installer\windows\prebuilt\bin\arduino-seed\platforms.txt
 
+      # The official Inno Setup installer, kept in the cache (no Chocolatey run on every job).
+      - name: Restore the Inno Setup installer
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/innosetup
+          key: innosetup-6.7.1
+
       - name: Install Inno Setup
         # Pinned (audit #176): a new Inno Setup never changes the installer without a commit here.
-        run: choco install innosetup --version 6.7.1 --allow-downgrade --no-progress -y
+        timeout-minutes: 10
+        run: |
+          $dir = Join-Path $HOME 'innosetup'
+          $exe = Join-Path $dir 'innosetup-6.7.1.exe'
+          if (-not (Test-Path $exe)) {
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_1/innosetup-6.7.1.exe' -OutFile $exe -MaximumRetryCount 3 -RetryIntervalSec 5
+          }
+          $hash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
+          if ($hash -ne '4D11E8050B6185E0D49BD9E8CC661A7A59F44959A621D31D11033124C4E8A7B0') {
+            Remove-Item $exe
+            throw "innosetup-6.7.1.exe: unexpected SHA256 $hash"
+          }
+          $setup = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Inno Setup setup failed with code $($setup.ExitCode)" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $version = (Get-Item $iscc).VersionInfo.ProductVersion
+          if (-not $version.StartsWith('6.7.1')) { throw "ISCC.exe is version $version, not 6.7.1" }
+          "Inno Setup $version"
 
       - name: Build Scratch2Arduino_installer.exe
         run: |
