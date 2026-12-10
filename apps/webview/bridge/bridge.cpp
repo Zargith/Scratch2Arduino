@@ -60,6 +60,16 @@ struct UserError {
     std::string message;
 };
 
+/// Rejects a call with the child's message for `error`. Its detail (the path, the system's
+/// message, the text of arduino-cli) goes to stderr for whoever helps: without it a full disk, a
+/// read-only folder and a locked file all looked the same (audit #303).
+[[noreturn]] void failWith(const Error& error, Language language) {
+    if (!error.detail.empty()) {
+        std::cerr << "Scratch2Arduino: " << errorMessageKey(error.code) << ": " << error.detail << '\n';
+    }
+    throw UserError{tr(errorMessageKey(error.code), language)};
+}
+
 /// Rejection of a call that failed unexpectedly: a friendly message for the child, the
 /// technical details on stderr for whoever helps.
 std::string internalError(const std::exception& error, Language language) {
@@ -565,7 +575,7 @@ std::string Bridge::openedJson(const fs::path& path, Language language, bool acc
         return Json{{"newer", true}, {"name", path.u8string()}}.dump(-1, ' ', false, Json::error_handler_t::replace);
     }
     if (!loaded.ok()) {
-        throw UserError{tr(errorMessageKey(loaded.error().code), language)};
+        failWith(loaded.error(), language);
     }
     {
         const std::lock_guard<std::mutex> lock(userMutex_);
@@ -811,7 +821,7 @@ void Bridge::bind() {
                     }
                 }
                 if (const auto saved = project::save(project, path); !saved.ok()) {
-                    throw UserError{tr(errorMessageKey(saved.error().code), language)};
+                    failWith(saved.error(), language);
                 }
                 {
                     const std::lock_guard<std::mutex> lock(userMutex_);
@@ -839,6 +849,12 @@ void Bridge::bind() {
         settings.language = given.value("language", std::string{});
         settings.checkUpdates = given.value("checkUpdates", true);
         settings.theme = given.value("theme", std::string{});
+        // The calls that do not send the language answer in the new one at once (audit #303).
+        if (settings.language == "fr") {
+            language_ = Language::French;
+        } else if (settings.language == "en") {
+            language_ = Language::English;
+        }
         const std::lock_guard<std::mutex> lock(userMutex_);
         return Json(user_.saveSettings(settings).ok()).dump(-1, ' ', false, Json::error_handler_t::replace);
     });
@@ -986,7 +1002,7 @@ void Bridge::bind() {
                 const project::Project project = projectArg(args, 0, language_);
                 const std::lock_guard<std::mutex> lock(userMutex_);
                 if (const auto saved = user_.autosave(project, fs::u8path(stringArg(args, 1))); !saved.ok()) {
-                    throw UserError{tr(errorMessageKey(saved.error().code), language_)};
+                    failWith(saved.error(), language_);
                 }
                 return std::string("null");
             });
@@ -1053,7 +1069,7 @@ void Bridge::bind() {
                 const std::lock_guard<std::mutex> lock(userMutex_);
                 auto added = user_.addToLibrary(stringArg(args, 0), std::move(blocks));
                 if (!added.ok()) {
-                    throw UserError{tr(errorMessageKey(added.error().code), language_)};
+                    failWith(added.error(), language_);
                 }
                 return groupJson(added.value()).dump(-1, ' ', false, Json::error_handler_t::replace);
             });
@@ -1065,7 +1081,7 @@ void Bridge::bind() {
                 const Json args = Json::parse(request);
                 const std::lock_guard<std::mutex> lock(userMutex_);
                 if (auto renamed = user_.renameInLibrary(stringArg(args, 0), stringArg(args, 1)); !renamed.ok()) {
-                    throw UserError{tr(errorMessageKey(renamed.error().code), language_)};
+                    failWith(renamed.error(), language_);
                 }
                 return std::string("null");
             });
@@ -1077,7 +1093,7 @@ void Bridge::bind() {
                 const Json args = Json::parse(request);
                 const std::lock_guard<std::mutex> lock(userMutex_);
                 if (auto removed = user_.removeFromLibrary(stringArg(args, 0)); !removed.ok()) {
-                    throw UserError{tr(errorMessageKey(removed.error().code), language_)};
+                    failWith(removed.error(), language_);
                 }
                 return std::string("null");
             });
@@ -1096,7 +1112,7 @@ void Bridge::bind() {
                 }
                 const std::lock_guard<std::mutex> lock(userMutex_);
                 if (auto exported = user_.exportLibrary(file); !exported.ok()) {
-                    throw UserError{tr(errorMessageKey(exported.error().code), language)};
+                    failWith(exported.error(), language);
                 }
                 return Json(file.u8string()).dump(-1, ' ', false, Json::error_handler_t::replace);
             });
@@ -1119,7 +1135,7 @@ void Bridge::bind() {
                 const std::lock_guard<std::mutex> lock(userMutex_);
                 auto imported = user_.importLibrary(fs::u8path(files.front()));
                 if (!imported.ok()) {
-                    throw UserError{tr(errorMessageKey(imported.error().code), language)};
+                    failWith(imported.error(), language);
                 }
                 return Json(imported.value()).dump(-1, ' ', false, Json::error_handler_t::replace);
             });
@@ -1133,7 +1149,7 @@ void Bridge::bind() {
                 const auto cli = arduinoCli(language_);
                 const auto detected = cli.detectPorts();
                 if (!detected.ok()) {
-                    throw UserError{tr(errorMessageKey(detected.error().code), language_)};
+                    failWith(detected.error(), language_);
                 }
                 for (const auto& port : detected.value()) {
                     if (port.protocol != "serial") {
@@ -1173,7 +1189,7 @@ void Bridge::bind() {
                 const std::lock_guard<std::mutex> lock(librariesMutex_);
                 const auto libraries = cli.listLibraries();
                 if (!libraries.ok()) {
-                    throw UserError{tr(errorMessageKey(libraries.error().code), language)};
+                    failWith(libraries.error(), language);
                 }
                 Json list = Json::array();
                 for (const auto& library : libraries.value()) {
@@ -1236,7 +1252,7 @@ void Bridge::bind() {
             const std::lock_guard<std::mutex> lock(librariesMutex_);
             const auto outcome = install ? cli.installLibrary(name, stringArg(args, 1)) : cli.uninstallLibrary(name);
             if (!outcome.ok()) {
-                throw UserError{tr(errorMessageKey(outcome.error().code), language)};
+                failWith(outcome.error(), language);
             }
             if (const auto diagnosis = toolchain::diagnoseInstall(outcome.value());
                 diagnosis.problem != toolchain::Problem::None) {
@@ -1272,7 +1288,7 @@ void Bridge::bind() {
                 const auto cli = arduinoCli(language);
                 const auto states = toolchain::packageStates(cli);
                 if (!states.ok()) {
-                    throw UserError{tr(errorMessageKey(states.error().code), language)};
+                    failWith(states.error(), language);
                 }
                 Json list = Json::array();
                 for (const auto& state : states.value()) {
@@ -1302,7 +1318,7 @@ void Bridge::bind() {
             const auto outcome =
                 install ? toolchain::installBoardPackage(cli, *package) : toolchain::removeBoardPackage(cli, *package);
             if (!outcome.ok()) {
-                throw UserError{tr(errorMessageKey(outcome.error().code), language)};
+                failWith(outcome.error(), language);
             }
             if (const auto diagnosis = toolchain::diagnoseInstall(outcome.value());
                 diagnosis.problem != toolchain::Problem::None) {
