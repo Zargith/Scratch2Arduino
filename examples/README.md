@@ -2,11 +2,14 @@
 
 Chaque dossier de [`projects/`](projects) contient un projet (`project.json`, à ouvrir dans
 Scratch2Arduino) et son **schéma de câblage** (`wiring.png`) pour un Arduino Uno. Sur une Nano, les broches
-portent les mêmes noms ; sur une Mega, l'I2C (SDA, SCL) est sur les broches 20 et 21.
+portent les mêmes noms ; sur une Mega, l'I2C (SDA, SCL) est sur les broches 20 et 21. Les dossiers
+`*-advanced` (le niveau avancé d'un exemple, avec **Mon code**) n'ont pas de `wiring.png` : l'éditeur montre
+celui de l'exemple. `all-blocks` n'en a pas non plus.
 
 Every folder of [`projects/`](projects) holds a project (`project.json`, to open in Scratch2Arduino) and its
 **wiring diagram** (`wiring.png`) for an Arduino Uno. A Nano has the same pin names; on a Mega, I2C (SDA,
-SCL) is on pins 20 and 21.
+SCL) is on pins 20 and 21. The `*-advanced` folders (the advanced level of an example, with **My code**)
+have no `wiring.png`: the editor shows the example's. `all-blocks` has none either.
 
 Les projets sont écrits en français. Le fichier `en.json` d'un dossier donne la version anglaise des noms
 de variables et de fonctions, des textes des blocs et de **Mon code** : l'éditeur l'utilise quand il ouvre

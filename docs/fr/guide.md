@@ -263,6 +263,7 @@ cliques sur **Vérifier**, **Téléverser** ou **Live**.
 | Fonctions | Réutiliser un groupe de blocs | *Créer une fonction*, définir ..., appeler ... |
 | Moniteur série | Écrire à l'ordinateur | écrire ... sur le moniteur série |
 | Téléphone (ESP32, ou Arduino avec un module HC-05 / HC-06) | Parler à un téléphone par Bluetooth | module Bluetooth HC-05 / HC-06, le téléphone a envoyé ..., nombre reçu du téléphone, envoyer ... au téléphone |
+| Mon code | Les fonctions et les variables de ton code | un bloc par fonction ou variable de l'onglet **Mon code**, voir [Écrire du code : "Mon code"](#11-écrire-du-code--mon-code) |
 | Mes blocs | Tes groupes de blocs enregistrés | voir [Mes blocs](#mes-blocs) |
 
 Passe la souris sur un bloc de la palette : une bulle explique ce qu'il fait et **comment brancher le

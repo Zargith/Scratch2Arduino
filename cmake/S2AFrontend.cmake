@@ -29,7 +29,7 @@ function(_s2a_frontend_fail reason)
         "  ${reason}\n"
         "  (une version pas encore publiée, comme sur dev, n'a pas d'archive /\n"
         "   a version not released yet, as on dev, has no archive)\n"
-        "  - installe/install Node.js 20+ and pnpm (corepack enable)\n"
+        "  - installe/install Node.js 20.19+ (ou/or 22.13+) and pnpm (corepack enable)\n"
         "  - ou/or -DS2A_FRONTEND_DIST=<folder with index.html>\n"
         "  - ou/or -DS2A_BUILD_WEBVIEW=OFF")
 endfunction()
