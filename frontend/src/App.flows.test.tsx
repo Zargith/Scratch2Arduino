@@ -138,7 +138,6 @@ describe("App flows", () => {
 		const workspace = mounted.workspace()!;
 		const leds = () => workspace.getAllBlocks(false).filter((block) => block.type === "pins_builtin_led").length;
 		await act(async () => Blockly.getFocusManager().focusNode(workspace.getBlockById("led")!));
-		(document.activeElement as HTMLElement | null)?.blur?.();
 		const ctrl = (key: string, keyCode: number) =>
 			act(async () => {
 				document.body.dispatchEvent(new KeyboardEvent("keydown", { key, keyCode, ctrlKey: true, bubbles: true, cancelable: true }));
