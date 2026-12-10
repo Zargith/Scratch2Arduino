@@ -219,8 +219,6 @@ TEST(Convert, KeepsCodeNestedTooDeeplyAsAComment) {
     }
 }
 
-} // namespace
-
 TEST(Convert, NumbersDoNotWrapOnAvrBoards) {
     // int is 16 bits on the Uno: Python and JavaScript numbers become long, "*" of two ints is
     // computed in long, and "/" divides exactly as in Live (#289).
@@ -235,3 +233,23 @@ TEST(Convert, NumbersDoNotWrapOnAvrBoards) {
         EXPECT_TRUE(has(code, "float half = (float)x / 2;")) << code;
     }
 }
+
+TEST(Convert, LocalsAndSumsDoNotWrapOnAvrBoards) {
+    // Locals, loop counters and int + int are known too, and % after an exact division compiles (#289).
+    const std::string source = "def lire():\n"
+                               "    val = analogRead(A0)\n"
+                               "    y = val * 100\n"
+                               "    z = (analogRead(A0) - 512) * 100\n"
+                               "    for i in range(50):\n"
+                               "        w = i * 1000\n"
+                               "    s = millis() / 1000 % 60\n"
+                               "    return y\n";
+    const std::string code = convert(source, kPython, kCpp).code;
+    EXPECT_TRUE(has(code, "int val = analogRead(A0);")) << code;
+    EXPECT_TRUE(has(code, "y = (long)val * 100;")) << code;
+    EXPECT_TRUE(has(code, "z = (long)(analogRead(A0) - 512) * 100;")) << code;
+    EXPECT_TRUE(has(code, "w = (long)i * 1000;")) << code;
+    EXPECT_TRUE(has(code, "s = fmod((float)millis() / 1000, 60);")) << code;
+}
+
+} // namespace

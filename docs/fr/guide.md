@@ -458,7 +458,8 @@ côté des blocs : elles deviennent de nouveaux blocs.
 - En **Python** ou **JavaScript**, ton code tourne sur l'ordinateur, avec le bouton **Live** (avec les
   fonctions `digitalWrite`, `analogRead`, `delay`... de l'Arduino). *Téléverser* marche aussi : ton code
   est alors traduit en C++ et compilé avec les blocs. Si une ligne ne peut pas être traduite, le message
-  donne son numéro.
+  donne son numéro. Les nombres donnent les mêmes résultats qu'en Live : `x * 100` ne déborde pas et
+  `7 / 2` vaut 3,5.
 - Les erreurs de ton code s'affichent sur leur ligne, seulement quand tu cliques sur *Vérifier*,
   *Téléverser* ou *Live*. *Supprimer mon code* (dans l'onglet) l'enlève du projet.
 - **Changer de langage** : choisis un autre langage pour "Mon code" (ou pour le programme en mode

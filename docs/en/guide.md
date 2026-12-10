@@ -435,7 +435,7 @@ blocks: they become new blocks.
 - In **Python** or **JavaScript**, your code runs on the computer, with the **Live** button (with the
   Arduino functions `digitalWrite`, `analogRead`, `delay`...). *Upload* works too: your code is then
   translated to C++ and compiled with the blocks. If a line cannot be translated, the message gives its
-  number.
+  number. Numbers give the same results as in Live: `x * 100` does not wrap and `7 / 2` is 3.5.
 - Errors in your code show on their line, only when you click *Check*, *Upload* or *Live*. *Delete my
   code* (in the tab) removes it from the project.
 - **Change language**: choose another language for "My code" (or for the program in expert mode) and

@@ -361,7 +361,9 @@ work". Update both languages in the same pull request.
   undo replays edits whatever the locks.
 - **Generated code computes in `double`**, as Scratch does: an `int` is 16 bits on AVR boards (Uno, Nano,
   Mega), so `analogRead(A0) * 100` would wrap to a negative number. Add, subtract and multiply cast their
-  first operand to `double`, divide already did.
+  first operand to `double`, divide already did. Python and JavaScript translated to C++ (`convert.cpp`)
+  follow the same rule (#289): their whole numbers become `long`, `*` of two `int` is computed in `long`
+  and `/` divides exactly (`(float)`), as in Live.
 - **Files the user opens are untrusted**: read JSON with `s2a::detail::parseUntrustedJson`
   (`core/src/json_input.hpp`, refuses text nested too deep), and read each field with `find` plus a type
   check, never `json::value()`, which throws when a field has another type. What can be repaired is repaired

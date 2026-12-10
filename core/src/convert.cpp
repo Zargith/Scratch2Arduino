@@ -1249,6 +1249,8 @@ private:
 
 // --- Writing -------------------------------------------------------------------------------------
 
+constexpr int kUnaryPrecedence = 8; ///< A unary operator or a C++ cast.
+
 /// Binding strength of an expression (higher binds tighter); Python's "not" is weaker than a comparison.
 int precedence(const Expr& expr, bool python) {
     switch (expr.kind) {
@@ -1270,7 +1272,7 @@ int precedence(const Expr& expr, bool python) {
         }
         return 7; // * / % //
     case Expr::Kind::Unary:
-        return expr.text == "not" && python ? 4 : 8;
+        return expr.text == "not" && python ? 4 : kUnaryPrecedence;
     default:
         return 10;
     }
@@ -1410,6 +1412,25 @@ private:
         }
         if (expr && expr->kind == Expr::Kind::Unary && expr->text != "not") {
             return cppType(expr->items[0]);
+        }
+        const bool arithmetic = expr && expr->kind == Expr::Kind::Binary && expr->items.size() == 2 &&
+                                (expr->text == "+" || expr->text == "-" || expr->text == "*" || expr->text == "%");
+        if (!arithmetic) {
+            return typeOfExpr(expr);
+        }
+        // As C++ computes it: int + int stays an int, which wraps on AVR boards; "*" gets its (long) cast.
+        const std::string left = cppType(expr->items[0]);
+        const std::string right = cppType(expr->items[1]);
+        if (left == "String" || right == "String") {
+            return "String";
+        }
+        for (const char* type : {"float", "unsigned long", "long"}) {
+            if (left == type || right == type) {
+                return type;
+            }
+        }
+        if (left == "int" && right == "int") {
+            return expr->text == "*" ? "long" : "int";
         }
         return typeOfExpr(expr);
     }
@@ -1566,21 +1587,27 @@ private:
             return python() ? (expr->text == "true" ? "True" : "False") : expr->text;
         case Expr::Kind::Unary:
             if (expr->text == "not") {
-                return python() ? "not " + sub(expr->items[0], 4) : "!" + sub(expr->items[0], 8);
+                return python() ? "not " + sub(expr->items[0], 4) : "!" + sub(expr->items[0], kUnaryPrecedence);
             }
-            return "-" + sub(expr->items[0], 8);
+            return "-" + sub(expr->items[0], kUnaryPrecedence);
         case Expr::Kind::Binary: {
             const int level = precedence(*expr, python());
             std::string op = expr->text;
             if (op == "//" && !python()) {
-                return (cpp() ? "floor(" : "Math.floor(") + sub(expr->items[0], 7) + " / " + sub(expr->items[1], 8) + ")";
+                return (cpp() ? "floor(" : "Math.floor(") + sub(expr->items[0], 7) + " / " + sub(expr->items[1], kUnaryPrecedence) + ")";
             }
             if (!python()) {
                 op = op == "and" ? "&&" : op == "or" ? "||" : op;
             }
+            if (cpp() && op == "%" && (cppType(expr->items[0]) == "float" || cppType(expr->items[1]) == "float")) {
+                // C++ has no % on floats ("millis() / 1000 % 60" divides exactly since #289).
+                return "fmod(" + expression(expr->items[0]) + ", " + expression(expr->items[1]) + ")";
+            }
             // Left-associative: the right operand needs parentheses at the same level ("a - (b - c)").
-            return cppCast(*expr) + sub(expr->items[0], cppCast(*expr).empty() ? level : 8) + " " + op + " " +
-                   sub(expr->items[1], level + 1);
+            // A cast binds like a unary operator: its operand needs parentheses unless it is one too.
+            const std::string cast = cppCast(*expr);
+            const int leftLevel = cast.empty() ? level : kUnaryPrecedence;
+            return cast + sub(expr->items[0], leftLevel) + " " + op + " " + sub(expr->items[1], level + 1);
         }
         case Expr::Kind::Ternary:
             if (python()) {
@@ -1659,7 +1686,9 @@ private:
         if (!loopVariable.empty()) {
             inner.declared.insert(loopVariable);
         }
+        const auto savedTypes = types_; // the locals of the block end with it
         block(out, body, depth, inner, false);
+        types_ = savedTypes;
     }
 
     std::string declaration(const Stmt& stmt, Scope& scope, const std::string& type, bool constant) const {
@@ -1720,12 +1749,16 @@ private:
         }
         case Stmt::Kind::Declare: {
             const bool constant = stmt.constant || (topLevel && !python() && stmt.value && isConstantName(stmt.name));
-            line(out, depth, declaration(stmt, scope, typeOf(stmt), constant));
+            const std::string type = typeOf(stmt);
+            line(out, depth, declaration(stmt, scope, type, constant));
+            types_[stmt.name] = type; // locals too, so that "*" and "/" know them (#289)
             return true;
         }
         case Stmt::Kind::Assign:
             if (stmt.op == "=" && !python() && scope.declared.count(stmt.name) == 0 && globals_.count(stmt.name) == 0) {
-                line(out, depth, declaration(stmt, scope, typeOfExpr(stmt.value), false));
+                const std::string type = typeOfExpr(stmt.value);
+                line(out, depth, declaration(stmt, scope, type, false));
+                types_[stmt.name] = type;
                 return true;
             }
             if (!python() && (stmt.op == "+=" || stmt.op == "-=") && stmt.value->kind == Expr::Kind::Number &&
@@ -1773,12 +1806,19 @@ private:
             subBlock(out, stmt.bodies[0], depth + 1, scope);
             closeBlock(out, depth);
             return true;
-        case Stmt::Kind::ForRange:
+        case Stmt::Kind::ForRange: {
+            const auto savedTypes = types_;
+            if (scope.declared.count(stmt.name) == 0 && globals_.count(stmt.name) == 0) {
+                types_[stmt.name] = "int"; // forRangeHead declares a new counter as an int
+            }
             openBlock(out, depth, forRangeHead(stmt, scope));
             subBlock(out, stmt.bodies[0], depth + 1, scope, stmt.name);
             closeBlock(out, depth);
+            types_ = savedTypes;
             return true;
+        }
         case Stmt::Kind::ForEach: {
+            const auto savedTypes = types_;
             std::string head;
             if (python()) {
                 head = "for " + stmt.name + " in " + expression(stmt.value);
@@ -1788,12 +1828,14 @@ private:
                 const std::string values = stmt.name + "Values";
                 line(out, depth, "const " + type + " " + values + "[] = " + expression(stmt.value) + ";");
                 head = "for (" + type + " " + stmt.name + " : " + values + ")";
+                types_[stmt.name] = type; // restored below, after the loop
             } else {
                 head = "for (const " + stmt.name + " of " + expression(stmt.value) + ")";
             }
             openBlock(out, depth, head);
             subBlock(out, stmt.bodies[0], depth + 1, scope, stmt.name);
             closeBlock(out, depth);
+            types_ = savedTypes;
             return true;
         }
         case Stmt::Kind::Function:
@@ -1866,7 +1908,7 @@ private:
 
     ProgramLanguage language_;
     std::set<std::string> globals_;
-    std::map<std::string, std::string> types_;     ///< Globals (and parameters inside a function): C++ type.
+    std::map<std::string, std::string> types_;     ///< Variables in scope (globals, parameters, locals): C++ type.
     std::map<std::string, std::string> functions_; ///< Function: C++ return type.
     std::vector<int>* toCheck_ = nullptr;
 };
