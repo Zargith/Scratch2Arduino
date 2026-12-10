@@ -6,6 +6,7 @@
 
 #include <array>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +27,9 @@ namespace s2a::codegen {
 struct Sketch {
     std::string source;                    ///< Complete .ino file.
     std::map<std::string, int> blockLines; ///< Block id -> first line (1-based) of its code.
+    /// Hats and the final "forever": they share their line with the first block inside them, which
+    /// is the one a compiler error on that line is about.
+    std::set<std::string> wrapperBlocks;
 };
 
 [[nodiscard]] Sketch generate(const project::Project& project, const BlockCatalog& catalog,

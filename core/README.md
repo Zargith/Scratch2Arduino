@@ -60,6 +60,10 @@ list in [docs/architecture.md](../docs/architecture.md#14-ci-and-releases)).
   (`i18n`, fr and en); the caller decides how to show it.
 - Project and user data files are read with `parseUntrustedJson` (`src/json_input.hpp`), which is
   used by `project.cpp` and `userdata.cpp`.
+- Every external program and network call has a time limit, and a stop from the app (`process::stopAllPrograms`)
+  ends the ones that are not `mustFinish`. The index updates of arduino-cli are not `mustFinish` (5 minutes at
+  most); a Wi-Fi address is looked up within the connection time limit (`network::detail::resolveBefore`).
+  The "Closing the app never hangs" rule of the developer guide lists the details.
 - Files are saved with `s2a::detail::writeFileAtomically` (`src/atomic_file.hpp`): a temporary file of
   its own beside the target, flushed to the disk, then renamed over it. `archive.cpp` (`project::save`)
   and `userdata.cpp` both use it; never write a saved file through a plain stream on its final path.

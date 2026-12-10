@@ -53,6 +53,7 @@ std::string oneLine(std::string text) {
 struct Body {
     std::vector<std::string> lines;
     std::map<std::string, int> blockLines;
+    std::set<std::string> wrappers; ///< Hats and "forever": they share the line of their first block.
 
     void add(int depth, const std::string& text) {
         std::string line;
@@ -65,6 +66,13 @@ struct Body {
     void mark(const std::string& blockId) {
         if (!blockId.empty()) {
             blockLines.emplace(blockId, static_cast<int>(lines.size()));
+        }
+    }
+
+    void markWrapper(const std::string& blockId) {
+        mark(blockId);
+        if (!blockId.empty()) {
+            wrappers.insert(blockId);
         }
     }
 };
@@ -132,19 +140,19 @@ public:
             }
             if (tasks_) {
                 Body task;
-                task.mark(script.blocks.front().id);
+                task.markWrapper(script.blocks.front().id);
                 for (std::size_t i = 1; i < script.blocks.size(); ++i) {
                     statement(task, script.blocks[i], 1);
                 }
                 tasks_bodies_.push_back(std::move(task));
                 continue;
             }
-            setup_.mark(script.blocks.front().id);
+            setup_.markWrapper(script.blocks.front().id);
             const std::size_t last = script.blocks.size() - 1;
             for (std::size_t i = 1; i < script.blocks.size(); ++i) {
                 const Block& block = script.blocks[i];
                 if (i == last && block.type == "control_forever") {
-                    loop_.mark(block.id);
+                    loop_.markWrapper(block.id);
                     statements(loop_, block, "SUBSTACK", 1);
                 } else {
                     statement(setup_, block, 1);
@@ -191,7 +199,7 @@ private:
         signature += ')';
         scopes_.push_back(std::move(scope));
         Body body;
-        body.mark(script.blocks.front().id);
+        body.markWrapper(script.blocks.front().id);
         for (std::size_t i = 1; i < script.blocks.size(); ++i) {
             statement(body, script.blocks[i], 1);
         }
@@ -1297,6 +1305,7 @@ private:
         for (const auto& [id, index] : body.blockLines) {
             sketch.blockLines.emplace(id, firstLine + index);
         }
+        sketch.wrapperBlocks.insert(body.wrappers.begin(), body.wrappers.end());
         out.insert(out.end(), body.lines.begin(), body.lines.end());
     }
 

@@ -200,6 +200,24 @@ Result<Project> fromArchive(std::string_view bytes, ReadOptions options) {
     return project;
 }
 
+namespace {
+
+/// miniz reads the archive through this, straight from the file: only the zip directory and the
+/// thumbnail are read, not the whole project (audit #302). An ifstream opens Unicode paths on
+/// Windows too, which miniz's own fopen does not.
+std::size_t readFileAt(void* opaque, mz_uint64 offset, void* buffer, std::size_t size) {
+    auto& in = *static_cast<std::ifstream*>(opaque);
+    in.clear();
+    in.seekg(static_cast<std::streamoff>(offset));
+    if (!in) {
+        return 0;
+    }
+    in.read(static_cast<char*>(buffer), static_cast<std::streamsize>(size));
+    return static_cast<std::size_t>(in.gcount());
+}
+
+} // namespace
+
 std::string thumbnailOf(const std::filesystem::path& path) {
     std::error_code error;
     const auto size = std::filesystem::file_size(path, error);
@@ -207,9 +225,13 @@ std::string thumbnailOf(const std::filesystem::path& path) {
         return {};
     }
     std::ifstream in(path, std::ios::binary);
-    std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (!in) {
+        return {};
+    }
     Zip zip;
-    if (!in || !mz_zip_reader_init_mem(zip.get(), bytes.data(), bytes.size(), 0)) {
+    zip.get()->m_pRead = readFileAt;
+    zip.get()->m_pIO_opaque = &in;
+    if (!mz_zip_reader_init(zip.get(), size, 0)) {
         return {};
     }
     const int index = mz_zip_reader_locate_file(zip.get(), std::string(kThumbnailEntry).c_str(), nullptr, 0);

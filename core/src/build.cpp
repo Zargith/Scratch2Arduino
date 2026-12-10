@@ -59,9 +59,11 @@ std::string libraryMissingMessage(const ArduinoCli& cli, const Diagnosis& diagno
     return message;
 }
 
-/// Block whose code starts at, or closest before, each compiler error line of the sketch.
-std::vector<std::string> blocksAt(const std::vector<CompilerMessage>& messages,
-                                  const std::map<std::string, int>& blockLines, const std::string& inoName) {
+/// Block whose code starts at, or closest before, each compiler error line of the sketch. On a
+/// line shared by a hat (or "forever") and the first block inside it, the inner block wins, not
+/// the one with the smaller id (audit #302).
+std::vector<std::string> blocksAt(const std::vector<CompilerMessage>& messages, const codegen::Sketch& sketch,
+                                  const std::string& inoName) {
     std::vector<std::string> ids;
     for (const CompilerMessage& message : messages) {
         if (fs::u8path(message.file).filename().u8string() != inoName || message.line <= 0) {
@@ -69,8 +71,10 @@ std::vector<std::string> blocksAt(const std::vector<CompilerMessage>& messages,
         }
         const std::string* best = nullptr;
         int bestLine = 0;
-        for (const auto& [id, line] : blockLines) {
-            if (line <= message.line && line > bestLine) {
+        for (const auto& [id, line] : sketch.blockLines) {
+            const bool inner = best != nullptr && line == bestLine && sketch.wrapperBlocks.count(*best) != 0 &&
+                               sketch.wrapperBlocks.count(id) == 0;
+            if (line <= message.line && (line > bestLine || inner)) {
                 best = &id;
                 bestLine = line;
             }
@@ -249,7 +253,7 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
     std::vector<std::string> warningBlockIds;
     std::string source;
     std::string userSource; ///< "My code" in C++, compiled with the blocks.
-    std::map<std::string, int> blockLines;
+    codegen::Sketch blockMap; // its source is moved out: only the block lines are used
     const bool text = project.language != project::ProgramLanguage::Blocks;
     if (project.language == project::ProgramLanguage::Python ||
         project.language == project::ProgramLanguage::JavaScript) {
@@ -316,7 +320,8 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
         }
         auto generated = codegen::generate(project, BlockCatalog::builtin(), board);
         source = std::move(generated.source);
-        blockLines = std::move(generated.blockLines);
+        blockMap.blockLines = std::move(generated.blockLines);
+        blockMap.wrapperBlocks = std::move(generated.wrapperBlocks);
     }
 
     // Write the sketch. The folder and the .ino must have the same name.
@@ -398,7 +403,7 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
             result.message = libraryMissingMessage(cli, diagnosis, language);
         }
         if (!text) {
-            result.blockIds = blocksAt(diagnosis.messages, blockLines, name + ".ino");
+            result.blockIds = blocksAt(diagnosis.messages, blockMap, name + ".ino");
             result.problems = problemsAt(diagnosis.messages, std::string(codegen::kUserCodeFile), "user", language);
             if (diagnosis.problem == Problem::LibraryMissing && !userSource.empty()) {
                 result.message = libraryMissingMessage(cli, diagnosis, language);

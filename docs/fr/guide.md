@@ -178,6 +178,9 @@ jamais) :
   projet fait pour elle, ou cliquer sur Vérifier, Téléverser ou Live propose de télécharger son paquet, avec
   sa taille. Tu peux répondre *Plus tard* : la carte reste choisie, et la **carte virtuelle** marche déjà avec
   elle.
+- Fermer Scratch2Arduino pendant qu'il actualise la liste des cartes arrête tout de suite, et aucun paquet
+  n'est alors installé (réessaie plus tard). Une fois l'installation d'un paquet commencée, la fermeture attend
+  la fin de l'installation, pour que les outils de la carte ne restent jamais à moitié installés.
 
 Scratch2Arduino garde sa propre copie de ces outils : il ne modifie pas un Arduino IDE installé sur le même
 ordinateur.
@@ -612,7 +615,7 @@ blocs (ou clique dedans), puis :
 | "Le Bluetooth de l'ordinateur est éteint ou absent" | Allume le Bluetooth dans les réglages de l'ordinateur (ou branche un adaptateur Bluetooth), puis clique de nouveau sur *Chercher les cartes*. |
 | "Le Bluetooth a besoin du paquet bluez" (Linux) | Installe-le (`sudo apt install bluez`), puis réessaie. |
 | "Impossible de joindre la carte par le Bluetooth" | La carte doit être allumée, près de l'ordinateur et avoir le programme Live (nom S2A-...) ; un module HC-05 / HC-06 doit d'abord être appairé avec l'ordinateur. |
-| "L'adresse de la carte est introuvable sur le réseau" (Wi-Fi) | Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau "S2A-..."). |
+| "L'adresse de la carte est introuvable sur le réseau" (Wi-Fi) | Le message arrive au bout de 5 secondes au plus. Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau "S2A-..."). |
 | "La connexion avec la carte a été coupée" (Wi-Fi, Bluetooth) | La carte s'est éteinte ou est trop loin : vérifie-la, puis relance le mode Live. |
 | Le premier téléversement est long | Normal : les outils de la carte se téléchargent une seule fois (il faut Internet). |
 | Le programme est envoyé mais rien ne se passe | Ouvre le *Schéma de câblage* et compare avec ton montage : une LED montée à l'envers (patte longue = +), un fil dans la mauvaise colonne de la platine, un GND oublié... |

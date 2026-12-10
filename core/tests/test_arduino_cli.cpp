@@ -123,8 +123,10 @@ TEST(ArduinoCli, InstallsPlatformsAfterUpdatingTheIndex) {
     ASSERT_EQ(fake.commands.size(), 2U);
     EXPECT_EQ(fake.commands[0].args.at(1), "update-index");
     EXPECT_EQ(fake.commands[1].args.at(2), "arduino:avr");
-    // A half-installed package would be broken: closing the app lets these finish (audit #167).
-    EXPECT_TRUE(fake.commands[0].mustFinish);
+    // A half-installed package would be broken: closing the app lets the install finish (audit
+    // #167). The index update can be stopped (it is done again next time), within minutes (#302).
+    EXPECT_FALSE(fake.commands[0].mustFinish);
+    EXPECT_LE(fake.commands[0].timeout, std::chrono::minutes(5));
     EXPECT_TRUE(fake.commands[1].mustFinish);
 }
 
@@ -225,6 +227,21 @@ TEST(ArduinoCli, InstallsOfflineWhenAnIndexIsAlreadyThere) {
     EXPECT_TRUE(outcome.value().success);
     ASSERT_EQ(fake.commands.size(), 2U);
     EXPECT_EQ(fake.commands[1].args.at(1), "install");
+}
+
+TEST(ArduinoCli, DoesNotInstallWhenTheIndexUpdateWasStopped) {
+    // Closing the app stops the index update: the install, which cannot be stopped, must not
+    // start after it (audit #302).
+    const SeededInstall install("s2a-seed-stopped-test");
+    FakeRunner fake;
+    Output stopped = reply("", 1);
+    stopped.cancelled = true;
+    fake.replies = {stopped, reply("{}")};
+    const ArduinoCli cli(install.cli(), install.directories, fake.runner());
+    const auto outcome = cli.installPlatform("esp32:esp32");
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_FALSE(outcome.value().success);
+    EXPECT_EQ(fake.commands.size(), 1U);
 }
 
 TEST(ArduinoCli, DetectsPortsAndBoards) {

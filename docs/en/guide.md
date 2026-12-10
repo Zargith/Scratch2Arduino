@@ -172,6 +172,9 @@ packages**, downloaded only if you want them (Internet needed that time, then ne
 - In the **Board** list, a board whose package is missing shows "(to install)". Choosing it, opening a project
   made for it, or clicking Check, Upload or Live offers to download its package, with its size. You can say
   *Later*: the board stays chosen, and the **virtual board** already works with it.
+- Closing Scratch2Arduino while it refreshes the list of boards stops that at once, and no package is installed
+  then (try again later). Once a package is being installed, closing waits for the end of the installation, so
+  that the board's tools are never left half installed.
 
 Scratch2Arduino keeps its own copy of those tools: it does not change an Arduino IDE installed on the same
 computer.
@@ -583,7 +586,7 @@ click in it), then:
 | "The computer's Bluetooth is off or missing" | Switch Bluetooth on in the computer's settings (or plug in a Bluetooth adapter), then click *Look for boards* again. |
 | "Bluetooth needs the bluez package" (Linux) | Install it (`sudo apt install bluez`), then try again. |
 | "The board cannot be reached over Bluetooth" | The board must be on, close to the computer and running the Live program (name S2A-...); an HC-05 / HC-06 module must first be paired with the computer. |
-| "The board's address cannot be found on the network" (Wi-Fi) | Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network "S2A-..."). |
+| "The board's address cannot be found on the network" (Wi-Fi) | The message comes within 5 seconds at most. Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network "S2A-..."). |
 | "The connection with the board was lost" (Wi-Fi, Bluetooth) | The board went off or too far away: check it, then start the Live mode again. |
 | The first upload is slow | Normal: the board's tools are downloaded once (Internet needed). |
 | The program is sent but nothing happens | Open the *Wiring diagram* and compare it with your circuit: an LED the wrong way round (long leg = +), a wire in the wrong breadboard column, a missing GND... |

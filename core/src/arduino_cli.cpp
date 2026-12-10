@@ -23,6 +23,8 @@ constexpr auto kQuickTimeout = 60s;
 constexpr auto kCompileTimeout = 10min;
 constexpr auto kUploadTimeout = 3min;
 constexpr auto kInstallTimeout = 30min;
+/// The board and library lists are small: past this the network is stuck (a captive portal).
+constexpr auto kIndexTimeout = 5min;
 
 std::string stringOr(const Json& node, const char* key) {
     return node.contains(key) && node.at(key).is_string() ? node.at(key).get<std::string>() : std::string{};
@@ -176,7 +178,8 @@ bool changesBoardOrInstall(const std::vector<std::string>& args) {
     }
     if ((args[0] == "core" || args[0] == "lib") && args.size() > 1) {
         const std::string& action = args[1];
-        return action == "install" || action == "uninstall" || action == "upgrade" || action == "update-index";
+        // Not "update-index": it only downloads the lists again and is done again next time (#302).
+        return action == "install" || action == "uninstall" || action == "upgrade";
     }
     return false;
 }
@@ -318,12 +321,13 @@ Result<CommandOutcome> ArduinoCli::installPlatform(std::string_view platform, st
         if (!version.empty()) {
             target += "@" + std::string(version);
         }
-        auto index = run({"core", "update-index"}, kInstallTimeout);
+        auto index = run({"core", "update-index"}, kIndexTimeout);
         if (!index.ok()) {
             return index.error();
         }
-        // Offline with an index already there: the install may still work from the downloads.
-        if (!index.value().succeeded() && !haveIndex) {
+        // Offline with an index already there: the install may still work from the downloads. Not
+        // when the app is closing: the install could not be stopped any more (audit #302).
+        if (!index.value().succeeded() && (!haveIndex || index.value().cancelled)) {
             return commandOutcome(index.value());
         }
     }
@@ -422,7 +426,7 @@ Result<std::vector<InstalledLibrary>> ArduinoCli::listLibraries() const {
 }
 
 Result<CommandOutcome> ArduinoCli::updateLibraryIndex() const {
-    auto index = run({"lib", "update-index"}, kInstallTimeout);
+    auto index = run({"lib", "update-index"}, kIndexTimeout);
     if (!index.ok()) {
         return index.error();
     }
@@ -510,7 +514,7 @@ Result<CommandOutcome> ArduinoCli::uninstallLibrary(std::string_view name) const
 }
 
 Result<CommandOutcome> ArduinoCli::installLibraries(const std::vector<std::string>& names) const {
-    auto index = run({"lib", "update-index"}, kInstallTimeout);
+    auto index = run({"lib", "update-index"}, kIndexTimeout);
     if (!index.ok()) {
         return index.error();
     }

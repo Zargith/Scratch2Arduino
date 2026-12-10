@@ -8,7 +8,10 @@
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <limits>
+#include <memory>
 #include <mutex>
+#include <system_error>
 #include <thread>
 
 #ifdef _WIN32
@@ -30,6 +33,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -100,6 +104,24 @@ struct RfcommAddress {             // struct sockaddr_rc
 
 /// Waits until `socket` can be read (or written); false when `timeout` passed first.
 bool wait(Native socket, bool forWriting, std::chrono::milliseconds timeout) {
+#ifndef _WIN32
+    // poll(), not select(): FD_SET on a descriptor of 1024 or more writes out of bounds, and a
+    // signal (EINTR) is not "no answer" (audit #302).
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    pollfd entry{};
+    entry.fd = socket;
+    entry.events = forWriting ? POLLOUT : POLLIN;
+    for (;;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        const int status = ::poll(&entry, 1, static_cast<int>(std::clamp<std::int64_t>(left.count(), 0, std::numeric_limits<int>::max())));
+        if (status > 0) {
+            return true; // ready, or failed (POLLERR / POLLHUP): the read or connect check tells which
+        }
+        if (status == 0 || errno != EINTR) {
+            return false;
+        }
+    }
+#else
     fd_set set;
     FD_ZERO(&set);
     FD_SET(socket, &set);
@@ -120,6 +142,64 @@ bool wait(Native socket, bool forWriting, std::chrono::milliseconds timeout) {
     const int status = ::select(static_cast<int>(socket + 1), forWriting ? nullptr : &set,
                                 forWriting ? &set : nullptr, failed, &limit);
     return status > 0;
+#endif
+}
+
+/// What a name lookup on its helper thread found; shared, so that a lookup given up on can
+/// still finish and free its answer.
+struct Lookup {
+    std::mutex mutex;
+    std::condition_variable done;
+    bool finished = false;
+    int status = 0;
+    addrinfo* found = nullptr;
+    ~Lookup() {
+        if (found != nullptr) {
+            freeaddrinfo(found);
+        }
+    }
+};
+
+/// Starts getaddrinfo() on a helper thread that fills `lookup`. Throws std::system_error when no
+/// thread can be started. A lookup given up on keeps its thread until getaddrinfo returns (at most
+/// the system's resolver timeout, about 30 s); the thread is left running when the app exits.
+void startLookup(const std::shared_ptr<Lookup>& lookup, const std::string& host, int port) {
+    std::thread([lookup, host, service = std::to_string(port)] {
+        addrinfo hints{};
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_STREAM;
+        addrinfo* found = nullptr;
+        const int status = getaddrinfo(host.c_str(), service.c_str(), &hints, &found);
+        const std::lock_guard<std::mutex> lock(lookup->mutex);
+        lookup->status = status;
+        lookup->found = found;
+        lookup->finished = true;
+        lookup->done.notify_all();
+    }).detach();
+}
+
+/// getaddrinfo() before `deadline`: a name such as s2a-1234.local (mDNS) can block 5 to 30 s with
+/// no way to cancel it, so it runs on a helper thread that is left behind when time is up
+/// (audit #302). Null with `failure` set when nothing was found in time.
+std::shared_ptr<Lookup> resolveBefore(const std::string& host, int port, Clock::time_point deadline,
+                                      std::string& failure) {
+    auto lookup = std::make_shared<Lookup>();
+    try {
+        startLookup(lookup, host, port);
+    } catch (const std::system_error& error) {
+        failure = std::string("the address cannot be looked for (") + error.what() + ")";
+        return nullptr;
+    }
+    std::unique_lock<std::mutex> lock(lookup->mutex);
+    if (!lookup->done.wait_until(lock, deadline, [&] { return lookup->finished; })) {
+        failure = "address not found in time";
+        return nullptr;
+    }
+    if (lookup->status != 0 || lookup->found == nullptr) {
+        failure = "address not found (" + std::string(gai_strerror(lookup->status)) + ")";
+        return nullptr;
+    }
+    return lookup;
 }
 
 
@@ -480,17 +560,14 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openTcp(const std::s
     if (!startNetworking()) {
         return networkError(ErrorCode::NetworkFailed, host, "the network cannot be used");
     }
-    addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    addrinfo* found = nullptr;
-    if (const int status = getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &found);
-        status != 0 || found == nullptr) {
-        return networkError(ErrorCode::AddressNotFound, host,
-                            "address not found (" + std::string(gai_strerror(status)) + ")");
-    }
+    // The time limit counts from here: finding the name is part of it.
     const auto deadline = Clock::now() + timeout;
     std::string failure = "no answer";
+    const auto lookup = resolveBefore(host, port, deadline, failure);
+    if (!lookup) {
+        return networkError(ErrorCode::AddressNotFound, host, failure);
+    }
+    const addrinfo* found = lookup->found;
     int candidatesLeft = 0;
     for (const addrinfo* candidate = found; candidate != nullptr; candidate = candidate->ai_next) {
         ++candidatesLeft;
@@ -514,13 +591,11 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openTcp(const std::s
 #ifdef SO_NOSIGPIPE
         setsockopt(native, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled));
 #endif
-        freeaddrinfo(found);
         auto socket = std::make_unique<Socket>();
         socket->native = native;
         socket->host = host;
         return std::unique_ptr<SocketConnection>(new SocketConnection(std::move(socket)));
     }
-    freeaddrinfo(found);
     return networkError(ErrorCode::NetworkFailed, host, failure);
 }
 

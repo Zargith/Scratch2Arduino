@@ -291,8 +291,10 @@ work". Update both languages in the same pull request.
   format is refused with an "update" message rather than misread.
 - **Offline first**: the app runs without a network once the board tools are installed.
 - **French first, English second**, for every user-facing text.
-- **A board that is off fails fast**: network connections wait on the write set and, on Windows, the
-  except set (Winsock reports a refused connect there); each address gets its share of the time.
+- **A board that is off fails fast**: network connections wait with `poll()` on macOS and Linux (`select()`
+  cannot take a descriptor of 1024 or more, and a signal is not "no answer") and on the write set on
+  Windows, where they also wait on the except set (Winsock reports a refused connect there); each address
+  gets its share of the time.
 - **Uninstall leaves nothing of ours**: `cmake/S2AUninstall.cmake.in` removes the installed files, then
   the folders below the prefix that name Scratch2Arduino once they are empty; shared folders (`bin`,
   `share/applications`) always stay. `cmake --install` also installs it with a copy of the manifest
@@ -389,6 +391,9 @@ work". Update both languages in the same pull request.
   by `process::run` (a compile, a query) and makes `run` start no new one; their `Output` has `cancelled`
   set. A `Command` with `mustFinish` (arduino-cli upload, board package or library install, Rosetta
   install) is left to finish: a half-flashed board or a half-installed package would be broken.
+  The index updates (`core update-index`, `lib update-index`) are not `mustFinish`: they are done again
+  next time, and they have 5 minutes at most (`kIndexTimeout`, `arduino_cli.cpp`); after a stopped index
+  update, `installPlatform` starts no install.
   A caller that must stop its own programs gives them a `process::Canceller` (`Command::canceller`):
   `Canceller::cancel()` ends them the same way, and `run` then starts none of them, not even a
   `mustFinish` one. Stop in Live mode uses it while the firmware is uploaded (`Session::stop`): the
@@ -396,7 +401,9 @@ work". Update both languages in the same pull request.
   upload already started finishes, and the session ends as Stopped.
   A connection to a board always has a time limit: a call that the system only offers as blocking (the
   Bluetooth `connect()` of Windows) runs through `network::detail::finishBefore`, which stops waiting at
-  the deadline and lets its helper thread close the socket when the call returns.
+  the deadline and lets its helper thread close the socket when the call returns. The name lookup of a
+  Wi-Fi address (`getaddrinfo`, which can take 5 to 30 s for a `.local` name) counts in the same time limit:
+  `network::detail::resolveBefore` runs it on a helper thread that is left behind at the deadline.
 - **No question is left unanswered**: one question at a time in the editor (`frontend/src/promptSlot.ts`):
   showing another one answers the open one with "cancel". A second request while one is asked (unsaved
   changes before an update) waits for the same answer, and module-level handlers are only cleared by the
