@@ -92,6 +92,9 @@ cd frontend && pnpm install && pnpm test && pnpm dev   # editor in a browser (ho
 cd frontend && pnpm lint && pnpm typecheck              # ESLint (React hooks rules) and TypeScript, as in CI
 ```
 
+The GoogleTest programs are run once at build time to list their tests (`gtest_discover_tests`), with
+`DISCOVERY_TIMEOUT 60`: the default 5 s made a busy Windows runner fail the build. Keep it on new test targets.
+
 CI fails on any compiler warning (`-DS2A_WARNINGS_AS_ERRORS=ON`, `/WX` with MSVC) and on the clang-tidy checks
 of `tools/ci/clang-tidy-gate.yml` (the bug-finding families: `bugprone-*`, `performance-*`). The wider
 `.clang-tidy` at the root is a guide for editors, not a gate. To run the gate locally (the version CI uses):

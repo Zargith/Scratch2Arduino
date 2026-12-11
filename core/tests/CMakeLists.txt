@@ -55,7 +55,9 @@ if(S2A_ARDUINO_CLI_EXECUTABLE)
 endif()
 
 include(GoogleTest)
-gtest_discover_tests(s2a_core_tests)
+# Listing the tests runs the test program at build time: 5 s by default, too short on a busy
+# Windows runner (the build failed on it on 2026-12-11), so give it a minute.
+gtest_discover_tests(s2a_core_tests DISCOVERY_TIMEOUT 60)
 
 # Parity of the Live interpreter and the generated sketch (parity/test_parity.cpp): the code of
 # some examples is generated at build time and built with a fake Arduino core.
@@ -83,4 +85,4 @@ target_compile_definitions(s2a_parity_tests PRIVATE
     S2A_PARITY_DIR="$<TARGET_FILE_DIR:s2a_parity_blink>"
     S2A_EXE_SUFFIX="${CMAKE_EXECUTABLE_SUFFIX}"
     S2A_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples/projects")
-gtest_discover_tests(s2a_parity_tests)
+gtest_discover_tests(s2a_parity_tests DISCOVERY_TIMEOUT 60)
