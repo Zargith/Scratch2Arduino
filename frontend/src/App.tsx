@@ -149,6 +149,9 @@ function messageBlocks(outcome: Outcome): string[] {
 	return [...new Set(ids.filter((id) => id !== ""))];
 }
 
+/** Id of the title of the My blocks notice: it names the card for screen readers. */
+const LIBRARY_NOTICE_TITLE = "library-notice-title";
+
 export function App() {
 	const [language, setLanguage] = useState<Language>(detectLanguage);
 	// The page says its language: screen readers and voices read English with English rules (audit #211).
@@ -239,6 +242,8 @@ export function App() {
 	const [version, setVersion] = useState("");
 	/** Mac with an Apple chip without Rosetta: why the board compilers cannot run (null: hidden). */
 	const [rosetta, setRosetta] = useState<string | null>(null);
+	/** Why "My blocks" are shown empty or partial (#305): stays until the child closes it. */
+	const [libraryNotice, setLibraryNotice] = useState<string | null>(null);
 	const [installingRosetta, setInstallingRosetta] = useState(false);
 	/** Page of the Tutorials panel, null when it is closed. */
 	const [tutorialPage, setTutorialPage] = useState<DocPath | null>(null);
@@ -478,6 +483,11 @@ export function App() {
 				void bridge
 					.rosettaState(info.language)
 					.then((state) => setRosetta(state.missing ? state.message : null))
+					.catch(() => undefined);
+				// My blocks shown empty or partial are explained, never silently (#305), in the user's language.
+				void bridge
+					.libraryProblem(info.language)
+					.then((problem) => setLibraryNotice(problem?.message ?? null))
 					.catch(() => undefined);
 				const saved = await bridge.settings().catch(() => null);
 				if (!saved) return;
@@ -1583,6 +1593,36 @@ export function App() {
 						</Button>
 						<Button size="xs" loading={installingRosetta} onClick={() => void installRosetta()}>
 							{t("rosetta.install")}
+						</Button>
+					</Group>
+				</Card>
+			)}
+			{libraryNotice && (
+				<Card
+					withBorder
+					shadow="md"
+					padding="sm"
+					w={460}
+					role="status"
+					aria-labelledby={LIBRARY_NOTICE_TITLE}
+					style={{
+						position: "fixed",
+						// Below the update and Rosetta cards when they are shown.
+						top: 76 + (update && !updater.later ? 160 : 0) + (rosetta ? 160 : 0),
+						left: "50%",
+						transform: "translateX(-50%)",
+						zIndex: 200,
+					}}
+				>
+					<Text id={LIBRARY_NOTICE_TITLE} size="sm" fw={600}>
+						{t("library.title")}
+					</Text>
+					<Text size="xs" c="dimmed" mt={4}>
+						{libraryNotice}
+					</Text>
+					<Group gap="xs" mt="sm" justify="flex-end">
+						<Button size="xs" variant="subtle" color="gray" onClick={() => setLibraryNotice(null)}>
+							{t("status.close")}
 						</Button>
 					</Group>
 				</Card>

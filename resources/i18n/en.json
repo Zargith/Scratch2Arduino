@@ -32,7 +32,8 @@
     "bluetooth_unsupported": "This computer cannot open Bluetooth connections. Connect the board with the USB cable instead.",
     "wrong_board_password": "The board has another Wi-Fi password than this project. Put the \"board's Wi-Fi password\" block in the project with the right password, or plug the board in with USB and start the Live mode once: it then takes the project's one (scratch2arduino without the block).",
     "rosetta_missing": "This board's tools need Rosetta, an Apple component for Macs with an Apple chip (M1, M2, M3, M4). Click \"Install Rosetta\" (macOS asks for your password), then try again.",
-    "tool_wrong_cpu": "This board's tools do not exist for this computer's processor. Try another board or another computer."
+    "tool_wrong_cpu": "This board's tools do not exist for this computer's processor. Try another board or another computer.",
+    "library_too_new": "The groups of My blocks were saved by a newer version of Scratch2Arduino. Update Scratch2Arduino to see them and save new ones."
   },
   "toolchain": {
     "none": "Everything went fine.",
@@ -95,6 +96,12 @@
     "compiled": "Well done, your program is correct! It uses {text_percent}% of the memory of the {board} board.",
     "uploaded": "Here we go: your program is now running on the {board} board!",
     "compiled_no_size": "Well done, your program is correct! It is ready for the {board} board."
+  },
+  "library": {
+    "cannot_open": "The My blocks file cannot be opened right now (another program may be using it), so the list is empty. Nothing is changed in it: close Scratch2Arduino and open it again in a moment. The file is in {folder}.",
+    "unreadable": "The My blocks file cannot be read, so the list is empty. Nothing is lost: when you save a group, a copy of the old file is kept in {folder} (its name starts with library.damaged).",
+    "newer_version": "The groups of My blocks were saved by a newer version of Scratch2Arduino, so they are not shown here. They are kept as they are: update Scratch2Arduino to see them.",
+    "damaged_groups": "{count} group(s) of My blocks are damaged and are not shown. Nothing is lost: at your next change, a copy of the whole file is kept in {folder} (its name starts with library.damaged)."
   },
   "webview": {
     "update_failed": "Could not download or start the update. Download it from the release page.",

@@ -111,7 +111,7 @@ TEST(DefaultTranslator, EveryErrorCodeHasAMessage) {
           ErrorCode::PortFailed, ErrorCode::BoardNotResponding, ErrorCode::NetworkFailed, ErrorCode::ToolCannotRun,
           ErrorCode::WrongBoardPassword, ErrorCode::BluetoothFailed, ErrorCode::BluetoothOff,
           ErrorCode::BluetoothToolMissing, ErrorCode::BluetoothUnsupported, ErrorCode::AddressNotFound,
-          ErrorCode::ConnectionLost}) {
+          ErrorCode::ConnectionLost, ErrorCode::LibraryTooNew}) {
         EXPECT_NE(s2a::errorMessageKey(code), "error.unknown");
         for (const Language language : s2a::kLanguages) {
             EXPECT_TRUE(s2a::defaultTranslator().has(s2a::errorMessageKey(code), language))

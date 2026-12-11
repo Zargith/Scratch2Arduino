@@ -21,6 +21,7 @@ export function defaultHost(): FakeHost {
 		s2a_autosave: async () => null,
 		s2a_autosave_clear: async () => null,
 		s2a_library: async () => [],
+		s2a_library_problem: async () => null,
 		s2a_recent: async () => [],
 		s2a_generate: async () => "void setup() {}\nvoid loop() {}\n",
 		s2a_code_declarations: async () => [],

@@ -1,5 +1,7 @@
 #include "s2a/userdata.hpp"
 
+#include <algorithm>
+
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -306,6 +308,158 @@ TEST(UserData, KeepsAnUnreadableLibraryAsideBeforeWriting) {
     std::ifstream in(backups[0], std::ios::binary);
     EXPECT_EQ(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()), "{ damaged");
     EXPECT_EQ(store.library().size(), 1U);
+}
+
+std::vector<fs::path> damagedCopies(const fs::path& dir) {
+    std::vector<fs::path> copies;
+    for (const auto& entry : fs::directory_iterator(dir)) {
+        if (entry.path().filename().u8string().rfind("library.damaged", 0) == 0) {
+            copies.push_back(entry.path());
+        }
+    }
+    return copies;
+}
+
+std::string contentOf(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// Issue #305: an unreadable library looked empty without a word. The editor is now told.
+TEST(UserData, ReportsAnUnreadableLibrary) {
+    const TempDir dir;
+    const Store store(dir.path());
+    EXPECT_EQ(store.readLibrary().problem, s2a::userdata::LibraryProblem::None);
+    write(dir.path() / "library.json", "{ damaged");
+    const auto contents = store.readLibrary();
+    EXPECT_EQ(contents.problem, s2a::userdata::LibraryProblem::Unreadable);
+    EXPECT_TRUE(contents.groups.empty());
+}
+
+// Issue #305: a library saved by a newer version looked empty, and the next saved group moved
+// all the previous ones into a file the child did not know about. It is now left untouched.
+TEST(UserData, NeverOverwritesALibraryFromANewerVersion) {
+    const TempDir dir;
+    Store store(dir.path());
+    std::string future = s2a::userdata::libraryToJson({{"g1", "old", group()}});
+    future.replace(future.find("\"formatVersion\": 1"), 18, "\"formatVersion\": 99");
+    write(dir.path() / "library.json", future);
+
+    const auto contents = store.readLibrary();
+    EXPECT_EQ(contents.problem, s2a::userdata::LibraryProblem::NewerVersion);
+    EXPECT_TRUE(contents.groups.empty());
+
+    const auto added = store.addToLibrary("new", group());
+    ASSERT_FALSE(added.ok());
+    EXPECT_EQ(added.error().code, s2a::ErrorCode::LibraryTooNew);
+    const fs::path file = dir.path() / "other.s2ablocks";
+    ASSERT_TRUE(Store(dir.path() / "other").exportLibrary(file).ok());
+    const auto imported = store.importLibrary(file);
+    ASSERT_FALSE(imported.ok());
+    EXPECT_EQ(imported.error().code, s2a::ErrorCode::LibraryTooNew);
+
+    EXPECT_EQ(contentOf(dir.path() / "library.json"), future);
+    EXPECT_TRUE(damagedCopies(dir.path()).empty());
+}
+
+// Issue #305: a group whose blocks do not load was skipped, and the next rename wrote the file
+// without it: lost for good. The whole file is now copied aside before it is rewritten.
+TEST(UserData, KeepsACopyBeforeDroppingADamagedGroup) {
+    const TempDir dir;
+    Store store(dir.path());
+    std::string mixed = s2a::userdata::libraryToJson({{"g1", "ok", group()}});
+    mixed.replace(mixed.find("\"groups\": ["), 11, R"("groups": [{"id": "g0", "name": "broken", "blocks": 3},)");
+    write(dir.path() / "library.json", mixed);
+
+    const auto contents = store.readLibrary();
+    EXPECT_EQ(contents.problem, s2a::userdata::LibraryProblem::DamagedGroups);
+    EXPECT_EQ(contents.skippedGroups, 1U);
+    ASSERT_EQ(contents.groups.size(), 1U);
+    EXPECT_EQ(contents.groups[0].name, "ok");
+
+    ASSERT_TRUE(store.renameInLibrary("g1", "renamed").ok());
+    const auto copies = damagedCopies(dir.path());
+    ASSERT_EQ(copies.size(), 1U);
+    EXPECT_EQ(contentOf(copies[0]), mixed);
+    EXPECT_EQ(store.readLibrary().problem, s2a::userdata::LibraryProblem::None);
+    EXPECT_EQ(store.library()[0].name, "renamed");
+}
+
+// Two damaged libraries kept aside in the same second must not overwrite each other.
+TEST(UserData, KeepsEveryDamagedCopy) {
+    const TempDir dir;
+    Store store(dir.path());
+    write(dir.path() / "library.json", "{ first");
+    ASSERT_TRUE(store.addToLibrary("a", group()).ok());
+    write(dir.path() / "library.json", "{ second");
+    ASSERT_TRUE(store.addToLibrary("b", group()).ok());
+    const auto copies = damagedCopies(dir.path());
+    ASSERT_EQ(copies.size(), 2U);
+    std::vector<std::string> contents{contentOf(copies[0]), contentOf(copies[1])};
+    std::sort(contents.begin(), contents.end());
+    EXPECT_EQ(contents, (std::vector<std::string>{"{ first", "{ second"}));
+}
+
+// Review of #305: a library.json that cannot be opened right now (locked by an antivirus, a read
+// error) is not damaged: it is neither copied aside nor replaced, and the change is refused.
+TEST(UserData, NeverReplacesALibraryThatCannotBeOpened) {
+    const TempDir dir;
+    Store store(dir.path());
+    fs::create_directories(dir.path() / "library.json"); // exists, but cannot be read as a file
+    EXPECT_EQ(store.readLibrary().problem, s2a::userdata::LibraryProblem::CannotOpen);
+    const auto added = store.addToLibrary("new", group());
+    ASSERT_FALSE(added.ok());
+    EXPECT_EQ(added.error().code, s2a::ErrorCode::ReadFailed);
+    const auto exported = store.exportLibrary(dir.path() / "out.s2ablocks");
+    ASSERT_FALSE(exported.ok());
+    EXPECT_EQ(exported.error().code, s2a::ErrorCode::ReadFailed);
+    EXPECT_TRUE(fs::is_directory(dir.path() / "library.json"));
+    EXPECT_TRUE(damagedCopies(dir.path()).empty());
+}
+
+// Review of #305: an export of a library that cannot be read looked like a backup but was empty.
+TEST(UserData, ExportRefusesALibraryItCannotRead) {
+    const TempDir dir;
+    const Store store(dir.path());
+    const fs::path out = dir.path() / "out.s2ablocks";
+
+    write(dir.path() / "library.json", "{ damaged");
+    auto exported = store.exportLibrary(out);
+    ASSERT_FALSE(exported.ok());
+    EXPECT_EQ(exported.error().code, s2a::ErrorCode::ReadFailed);
+    EXPECT_FALSE(fs::exists(out));
+
+    std::string future = s2a::userdata::libraryToJson({{"g1", "old", group()}});
+    future.replace(future.find("\"formatVersion\": 1"), 18, "\"formatVersion\": 99");
+    write(dir.path() / "library.json", future);
+    exported = store.exportLibrary(out);
+    ASSERT_FALSE(exported.ok());
+    EXPECT_EQ(exported.error().code, s2a::ErrorCode::LibraryTooNew);
+    EXPECT_FALSE(fs::exists(out));
+
+    // With damaged groups, the readable ones are exported.
+    std::string mixed = s2a::userdata::libraryToJson({{"g1", "ok", group()}});
+    mixed.replace(mixed.find("\"groups\": ["), 11, R"("groups": [{"id": "g0", "blocks": 3},)");
+    write(dir.path() / "library.json", mixed);
+    ASSERT_TRUE(store.exportLibrary(out).ok());
+    const auto groups = s2a::userdata::libraryFromJson(contentOf(out));
+    ASSERT_TRUE(groups.ok());
+    ASSERT_EQ(groups.value().size(), 1U);
+    EXPECT_EQ(groups.value()[0].name, "ok");
+}
+
+TEST(UserData, EveryLibraryProblemHasAMessage) {
+    using s2a::userdata::LibraryProblem;
+    for (const LibraryProblem problem :
+         {LibraryProblem::Unreadable, LibraryProblem::CannotOpen, LibraryProblem::NewerVersion,
+          LibraryProblem::DamagedGroups}) {
+        const std::string key(s2a::userdata::libraryProblemKey(problem));
+        ASSERT_FALSE(key.empty());
+        for (const s2a::Language language : s2a::kLanguages) {
+            EXPECT_TRUE(s2a::defaultTranslator().has(key, language)) << key;
+        }
+    }
+    EXPECT_TRUE(s2a::userdata::libraryProblemKey(LibraryProblem::None).empty());
 }
 
 // Audit 2026-11-24 (#187): a file name in Latin-1 (Linux) threw out of the recent projects.

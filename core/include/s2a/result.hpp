@@ -32,6 +32,7 @@ enum class ErrorCode {
     BluetoothUnsupported, ///< This computer cannot open Bluetooth connections (#210).
     ToolCannotRun,      ///< A board tool is built for another processor (Rosetta missing on Apple chips).
     WrongBoardPassword, ///< Over Wi-Fi, the board's own network has another password (audit #175).
+    LibraryTooNew,      ///< "My blocks" were saved by a newer version: not written over (#305).
 };
 
 /// Translation key of the user-facing message for `code` (e.g. "error.file_not_found").

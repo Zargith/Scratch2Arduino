@@ -57,6 +57,13 @@ export function checkAutosaved(answer: unknown): AutosavedProject | null {
 	throw new HostAnswerError("s2a_autosaved");
 }
 
+/** s2a_library_problem: null when My blocks were read without trouble (#305). */
+export function checkLibraryProblem(answer: unknown): { message: string } | null {
+	if (answer === null) return null;
+	if (isObject(answer) && isString(answer.message)) return { message: answer.message };
+	throw new HostAnswerError("s2a_library_problem");
+}
+
 const liveStates: ReadonlySet<unknown> = new Set<LiveSnapshot["state"]>([
 	"connecting",
 	"flashing",

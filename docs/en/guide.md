@@ -412,6 +412,12 @@ blocks** (the blocks attached below are kept too). The group appears in the *My 
 it to add it to your project. **Manage my blocks** renames, deletes, **exports** (a `.s2ablocks` file)
 and **imports** them on another computer.
 
+If your saved groups cannot be read (a damaged file, or groups saved by a newer version of
+Scratch2Arduino), a message says so when the editor starts. Nothing is lost: groups from a newer version
+are left as they are (update Scratch2Arduino to see them), and before a damaged file is replaced, a copy
+named `library.damaged-....json` is kept in your data folder (the message tells where). If the file is
+only busy (another program is using it), nothing is changed: start Scratch2Arduino again a moment later.
+
 ![The My blocks category: the Manage my blocks button and the group "Button that lights an LED" that was just saved](../images/en/my-blocks.png)
 
 ## 11. Write code: "My code"

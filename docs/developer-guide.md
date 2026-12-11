@@ -59,7 +59,7 @@ The same picture as diagrams, with the classes and the order of the calls:
 | `usercode` | The functions and variables of the "My code" file, which become blocks |
 | `convert` | Converts a program between C++, Python and JavaScript (My code, expert modes) |
 | `wiring` (+ `wiring_svg.cpp`, `code_wiring.cpp`) | Components and pins used by the blocks (or by text code), warnings, breadboard SVG |
-| `userdata` | Recent projects, autosave, "My blocks" library, settings; its files are written by `atomic_file` |
+| `userdata` | Recent projects, autosave, "My blocks" library (`readLibrary()` also says what could not be read, #305), settings; its files are written by `atomic_file` |
 | `atomic_file` (internal, `atomic_file.cpp`) | Durable writes: temporary file beside the target, flush to disk, rename over it; links and permissions kept. Used by `archive.cpp` (save) and `userdata.cpp` |
 | `process` | Runs programs (arduino-cli, compilers) with time limits and cancellation; environment paths |
 | `integrity` | SHA-256 checks of downloads against a release's `SHA256SUMS.txt` |
