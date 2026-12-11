@@ -460,6 +460,12 @@ def _scan(lines: Iterable[str]) -> tuple[list, set, set, dict]:
         if not isinstance(entry, dict) or entry.get("isSidechain"):
             continue
         content = (entry.get("message") or {}).get("content")
+        attachment = entry.get("attachment")
+        if entry.get("type") == "attachment" and isinstance(attachment, dict):
+            # Background agents' end notices are written as a "queued_command" attachment.
+            for tool_id, status in NOTIFICATION.findall(_text_of(attachment.get("prompt"))):
+                statuses[tool_id] = status.lower()
+            continue
         if entry.get("type") == "user":
             for tool_id, status in NOTIFICATION.findall(_text_of(content)):
                 statuses[tool_id] = status.lower()

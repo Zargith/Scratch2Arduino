@@ -281,6 +281,18 @@ class TranscriptOrdering(unittest.TestCase):
         note = "<task-notification>\n<tool-use-id>2</tool-use-id>\n<status>completed</status>\n</task-notification>"
         self.assertEqual(self.missing([*lines, entry("user", note)], ["core/a.cpp", "docs/x.md"]), {})
 
+    def test_background_agent_completed_in_a_queued_command_attachment(self):
+        # The form Claude Code writes the notification in: an "attachment" entry, text in "prompt".
+        launched = json.dumps({"type": "user", "toolUseResult": {"status": "async_launched", "isAsync": True},
+                               "message": {"content": [{"type": "tool_result", "tool_use_id": "2", "content": "x"}]}})
+        note = "<task-notification>\n<tool-use-id>2</tool-use-id>\n<status>completed</status>\n</task-notification>"
+        attachment = json.dumps({"type": "attachment", "isSidechain": False,
+                                 "attachment": {"type": "queued_command", "prompt": note}})
+        lines = [use("2", "Agent", subagent_type="ecc:cpp-reviewer"), launched, attachment]
+        self.assertEqual(self.missing(lines, ["core/a.cpp", "docs/x.md"]), {})
+        failed = attachment.replace("completed", "failed")
+        self.assertIn("ecc:cpp-reviewer", self.missing([*lines[:2], failed], ["core/a.cpp", "docs/x.md"]))
+
     def test_skill_and_short_agent_names(self):
         lines = [use("1", "Skill", skill="ecc:i18n-sync"), use("2", "Agent", subagent_type="doc-updater")]
         self.assertEqual(self.missing(lines, ["blocks/catalog/io.json"]), {})
