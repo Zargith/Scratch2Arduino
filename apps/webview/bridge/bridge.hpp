@@ -14,6 +14,7 @@
 #include <future>
 #include <list>
 #include <memory>
+#include <set>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -74,6 +75,10 @@ private:
     std::atomic<bool> closing_{false}; ///< The app is closing: open dialogs close themselves.
     std::mutex liveMutex_;
     std::unique_ptr<live::Session> live_; ///< Live mode, when started.
+    std::string livePort_; ///< Port (or "sim:" / wireless target) of live_, guarded by liveMutex_.
+    /// Ports an upload is using, guarded by liveMutex_: Live and the serial monitor answer "port
+    /// busy" there until the upload ends, instead of taking the port in the middle of it (#298).
+    std::multiset<std::string> uploadPorts_;
     /// Teardown of the last stopped session (outputs off, port closed), guarded by liveMutex_:
     /// whatever needs the port again waits for it (audit #167).
     std::shared_future<void> liveClosing_;
