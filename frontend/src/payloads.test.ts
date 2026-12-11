@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { HostAnswerError, checkAutosaved, checkLiveSnapshot, checkOpened } from "@/payloads";
+import { HostAnswerError, checkAutosaved, checkLibraryProblem, checkLiveSnapshot, checkOpened } from "@/payloads";
 
 const project = { format: "scratch2arduino-project", formatVersion: 1, name: "Blink", board: "uno", variables: [], scripts: [] };
 
@@ -44,6 +44,15 @@ describe("checkAutosaved", () => {
 	it("rejects a copy without its time or project", () => {
 		expect(() => checkAutosaved({ project, path: "" })).toThrow(HostAnswerError);
 		expect(() => checkAutosaved({ project: null, path: "", savedAt: 1 })).toThrow(HostAnswerError);
+	});
+});
+
+describe("checkLibraryProblem", () => {
+	it("accepts null or a message, and refuses anything else", () => {
+		expect(checkLibraryProblem(null)).toBeNull();
+		expect(checkLibraryProblem({ message: "Rien n'est perdu." })).toEqual({ message: "Rien n'est perdu." });
+		expect(() => checkLibraryProblem({ message: 3 })).toThrow(HostAnswerError);
+		expect(() => checkLibraryProblem("oops")).toThrow(HostAnswerError);
 	});
 });
 

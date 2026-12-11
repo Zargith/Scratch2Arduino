@@ -6,7 +6,7 @@ import type { SavedGroup } from "@/myBlocks";
 import type { UserDeclaration } from "@/blocks/definitions";
 import type { CodeProblem } from "@/program";
 import type { Project } from "@/project/convert";
-import { HostAnswerError, checkAutosaved, checkLiveSnapshot, checkOpened } from "@/payloads";
+import { HostAnswerError, checkAutosaved, checkLibraryProblem, checkLiveSnapshot, checkOpened } from "@/payloads";
 
 export interface HostInfo {
 	language: Language;
@@ -297,7 +297,7 @@ export interface HostFunctions {
 	s2a_autosave_clear(): Promise<null>;
 	s2a_library(): Promise<SavedGroup[]>;
 	/** What went wrong when "My blocks" were read (#305): a message for the user, or null. */
-	s2a_library_problem(): Promise<{ message: string } | null>;
+	s2a_library_problem(language: Language): Promise<{ message: string } | null>;
 	s2a_library_add(name: string, blocks: Project): Promise<SavedGroup>;
 	s2a_library_rename(id: string, name: string): Promise<null>;
 	s2a_library_remove(id: string): Promise<null>;
@@ -427,7 +427,8 @@ export const bridge = {
 	autosaved: async () => checkAutosaved(await host("s2a_autosaved")()),
 	autosaveClear: () => host("s2a_autosave_clear")(),
 	library: () => host("s2a_library")(),
-	libraryProblem: () => host("s2a_library_problem")(),
+	/** Async: a missing host function then rejects instead of throwing at the call. */
+	libraryProblem: async (language: Language) => checkLibraryProblem(await host("s2a_library_problem")(language)),
 	libraryAdd: (name: string, blocks: Project) => host("s2a_library_add")(name, blocks),
 	libraryRename: (id: string, name: string) => host("s2a_library_rename")(id, name),
 	libraryRemove: (id: string) => host("s2a_library_remove")(id),

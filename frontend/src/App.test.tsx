@@ -58,6 +58,32 @@ describe("application start-up", () => {
 		expect(mounted.errors).toEqual([]);
 	}, 60_000);
 
+	// A host without the call (older build) or a call that fails gives no notice and no error.
+	it("shows no My blocks notice when the host cannot tell", async () => {
+		let asked = 0;
+		installHost({
+			...defaultHost(),
+			s2a_library_problem: async () => {
+				asked += 1;
+				throw new Error("no library");
+			},
+		});
+		mounted = await mountApp();
+		await waitUntil(() => asked > 0, "the library question");
+		await waitUntil(() => mounted!.workspace() !== null, "the editor");
+		expect(mounted.container.querySelector("#library-notice-title")).toBeNull();
+		expect(mounted.errors).toEqual([]);
+		await mounted.unmount();
+
+		const host = defaultHost();
+		delete host.s2a_library_problem;
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace() !== null, "the editor");
+		expect(mounted.container.querySelector("#library-notice-title")).toBeNull();
+		expect(mounted.errors).toEqual([]);
+	}, 60_000);
+
 	// Regression: what was typed in "My code" came back as the starter code after going to the
 	// blocks (or to the other tab) and back, until the project was saved and opened again.
 	it("keeps what was typed in My code when switching tabs and views", async () => {

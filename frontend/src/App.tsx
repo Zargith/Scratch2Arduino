@@ -149,6 +149,9 @@ function messageBlocks(outcome: Outcome): string[] {
 	return [...new Set(ids.filter((id) => id !== ""))];
 }
 
+/** Id of the title of the My blocks notice: it names the card for screen readers. */
+const LIBRARY_NOTICE_TITLE = "library-notice-title";
+
 export function App() {
 	const [language, setLanguage] = useState<Language>(detectLanguage);
 	// The page says its language: screen readers and voices read English with English rules (audit #211).
@@ -481,6 +484,11 @@ export function App() {
 					.rosettaState(info.language)
 					.then((state) => setRosetta(state.missing ? state.message : null))
 					.catch(() => undefined);
+				// My blocks shown empty or partial are explained, never silently (#305), in the user's language.
+				void bridge
+					.libraryProblem(info.language)
+					.then((problem) => setLibraryNotice(problem?.message ?? null))
+					.catch(() => undefined);
 				const saved = await bridge.settings().catch(() => null);
 				if (!saved) return;
 				setSettings(saved);
@@ -577,13 +585,6 @@ export function App() {
 			.library()
 			.then(setLibrary)
 			.catch(() => setLibrary([]));
-		// A library shown empty or partial is explained, never silently (#305).
-		bridge
-			.libraryProblem()
-			.then((problem) => {
-				if (problem?.message) setLibraryNotice(problem.message);
-			})
-			.catch(() => undefined);
 	}, []);
 
 	const saveGroup = async (blocks: Project, groupName: string) => {
@@ -1603,6 +1604,7 @@ export function App() {
 					padding="sm"
 					w={460}
 					role="status"
+					aria-labelledby={LIBRARY_NOTICE_TITLE}
 					style={{
 						position: "fixed",
 						// Below the update and Rosetta cards when they are shown.
@@ -1612,7 +1614,7 @@ export function App() {
 						zIndex: 200,
 					}}
 				>
-					<Text size="sm" fw={600}>
+					<Text id={LIBRARY_NOTICE_TITLE} size="sm" fw={600}>
 						{t("library.title")}
 					</Text>
 					<Text size="xs" c="dimmed" mt={4}>
