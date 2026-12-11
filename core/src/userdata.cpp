@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <thread>
 #include "atomic_file.hpp"
 #include "json_input.hpp"
 
@@ -278,6 +279,9 @@ Result<LibraryContents> parseLibrary(std::string_view json) {
 }
 
 /// Copies a damaged library aside, under a name no other copy has, before it is written over.
+/// The copy is not flushed to the disk (fsync): it only has to outlive the final write, and the
+/// damaged original stays in place when that write fails. While the final write keeps failing
+/// (disk full, folder not writable), every attempt adds one more copy.
 Status keepAside(const fs::path& file) {
     const auto stamp =
         std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -314,6 +318,8 @@ std::string_view libraryProblemKey(LibraryProblem problem) noexcept {
         return "";
     case LibraryProblem::Unreadable:
         return "library.unreadable";
+    case LibraryProblem::CannotOpen:
+        return "library.cannot_open";
     case LibraryProblem::NewerVersion:
         return "library.newer_version";
     case LibraryProblem::DamagedGroups:
@@ -322,31 +328,71 @@ std::string_view libraryProblemKey(LibraryProblem problem) noexcept {
     return "";
 }
 
-LibraryContents Store::readLibrary() const {
-    const fs::path file = directory_ / kLibraryFile;
+namespace {
+
+enum class LibraryFile { Missing, Read, TooBig, CannotOpen };
+
+/// Reads library.json once: Missing, Read (into `bytes`), TooBig, or CannotOpen.
+LibraryFile readLibraryFileOnce(const fs::path& file, std::string& bytes) {
     std::error_code error;
     if (!fs::exists(file, error) && !error) {
+        return LibraryFile::Missing;
+    }
+    const auto size = fs::file_size(file, error);
+    if (error) {
+        return LibraryFile::CannotOpen;
+    }
+    if (size > kMaxLibrarySize) {
+        return LibraryFile::TooBig;
+    }
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        return LibraryFile::CannotOpen;
+    }
+    bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    return in.bad() ? LibraryFile::CannotOpen : LibraryFile::Read;
+}
+
+/// Reads library.json, trying once more after a short wait when it cannot be opened: an
+/// antivirus or a backup tool often holds a file for a moment.
+LibraryFile readLibraryFile(const fs::path& file, std::string& bytes) {
+    constexpr auto kRetryDelay = std::chrono::milliseconds(200);
+    const LibraryFile first = readLibraryFileOnce(file, bytes);
+    if (first != LibraryFile::CannotOpen) {
+        return first;
+    }
+    std::this_thread::sleep_for(kRetryDelay);
+    return readLibraryFileOnce(file, bytes);
+}
+
+LibraryContents withProblem(LibraryProblem problem) {
+    LibraryContents contents;
+    contents.problem = problem;
+    return contents;
+}
+
+} // namespace
+
+LibraryContents Store::readLibrary() const {
+    std::string bytes;
+    switch (readLibraryFile(directory_ / kLibraryFile, bytes)) {
+    case LibraryFile::Missing:
         return {};
+    case LibraryFile::TooBig:
+        return withProblem(LibraryProblem::Unreadable);
+    case LibraryFile::CannotOpen:
+        return withProblem(LibraryProblem::CannotOpen);
+    case LibraryFile::Read:
+        break;
     }
-    LibraryContents unreadable;
-    unreadable.problem = LibraryProblem::Unreadable;
-    const auto bytes = readSmallFile(file, kMaxLibrarySize);
-    if (!bytes) {
-        return unreadable;
-    }
-    auto contents = parseLibrary(*bytes);
+    auto contents = parseLibrary(bytes);
     if (contents.ok()) {
         return std::move(contents).value();
     }
     const bool fromNewerVersion =
         contents.error().code == ErrorCode::UnsupportedVersion &&
-        integerField(detail::parseUntrustedJson(*bytes), "formatVersion") > kLibraryFormatVersion;
-    if (fromNewerVersion) {
-        LibraryContents newer;
-        newer.problem = LibraryProblem::NewerVersion;
-        return newer;
-    }
-    return unreadable;
+        integerField(detail::parseUntrustedJson(bytes), "formatVersion") > kLibraryFormatVersion;
+    return withProblem(fromNewerVersion ? LibraryProblem::NewerVersion : LibraryProblem::Unreadable);
 }
 
 std::vector<SavedBlocks> Store::library() const {
@@ -359,6 +405,9 @@ Status Store::writeLibrary(const std::vector<SavedBlocks>& groups, const Library
     case LibraryProblem::NewerVersion:
         // Its groups cannot be read here: writing would hide them from the newer version too.
         return Error{ErrorCode::LibraryTooNew, "the library was saved by a newer version"};
+    case LibraryProblem::CannotOpen:
+        // Not damaged, only out of reach for now: nothing is copied or replaced.
+        return Error{ErrorCode::ReadFailed, "cannot open " + file.u8string()};
     case LibraryProblem::Unreadable:
     case LibraryProblem::DamagedGroups:
         // Writing would lose what could not be read: a copy is kept first (audit #190, #305).
@@ -407,7 +456,18 @@ Status Store::removeFromLibrary(std::string_view id) {
 }
 
 Status Store::exportLibrary(const fs::path& file) const {
-    return writeFileAtomically(file, libraryToJson(library()));
+    const LibraryContents contents = readLibrary();
+    switch (contents.problem) {
+    case LibraryProblem::NewerVersion:
+        return Error{ErrorCode::LibraryTooNew, "the library was saved by a newer version"};
+    case LibraryProblem::Unreadable:
+    case LibraryProblem::CannotOpen:
+        return Error{ErrorCode::ReadFailed, "the library cannot be read: nothing to export"};
+    case LibraryProblem::DamagedGroups:
+    case LibraryProblem::None:
+        break;
+    }
+    return writeFileAtomically(file, libraryToJson(contents.groups));
 }
 
 Result<std::size_t> Store::importLibrary(const fs::path& file) {

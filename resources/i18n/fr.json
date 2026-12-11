@@ -98,6 +98,7 @@
     "compiled_no_size": "Bravo, ton programme est correct ! Il est prêt pour la carte {board}."
   },
   "library": {
+    "cannot_open": "Le fichier de Mes blocs ne peut pas être ouvert pour le moment (un autre programme l'utilise peut-être), la liste est donc vide. Rien n'y est modifié : ferme Scratch2Arduino et rouvre-le dans un moment. Le fichier est dans {folder}.",
     "unreadable": "Le fichier de Mes blocs ne peut pas être lu, la liste est donc vide. Rien n'est perdu : quand tu enregistres un groupe, une copie de l'ancien fichier est gardée dans {folder} (son nom commence par library.damaged).",
     "newer_version": "Les groupes de Mes blocs ont été enregistrés par une version plus récente de Scratch2Arduino, ils ne sont donc pas affichés ici. Ils sont gardés tels quels : mets à jour Scratch2Arduino pour les voir.",
     "damaged_groups": "{count} groupe(s) de Mes blocs sont abîmés et ne sont pas affichés. Rien n'est perdu : à ta prochaine modification, une copie de tout le fichier est gardée dans {folder} (son nom commence par library.damaged)."

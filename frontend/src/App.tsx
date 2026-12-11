@@ -239,6 +239,8 @@ export function App() {
 	const [version, setVersion] = useState("");
 	/** Mac with an Apple chip without Rosetta: why the board compilers cannot run (null: hidden). */
 	const [rosetta, setRosetta] = useState<string | null>(null);
+	/** Why "My blocks" are shown empty or partial (#305): stays until the child closes it. */
+	const [libraryNotice, setLibraryNotice] = useState<string | null>(null);
 	const [installingRosetta, setInstallingRosetta] = useState(false);
 	/** Page of the Tutorials panel, null when it is closed. */
 	const [tutorialPage, setTutorialPage] = useState<DocPath | null>(null);
@@ -579,7 +581,7 @@ export function App() {
 		bridge
 			.libraryProblem()
 			.then((problem) => {
-				if (problem?.message) setStatus({ kind: "info", message: problem.message });
+				if (problem?.message) setLibraryNotice(problem.message);
 			})
 			.catch(() => undefined);
 	}, []);
@@ -1590,6 +1592,35 @@ export function App() {
 						</Button>
 						<Button size="xs" loading={installingRosetta} onClick={() => void installRosetta()}>
 							{t("rosetta.install")}
+						</Button>
+					</Group>
+				</Card>
+			)}
+			{libraryNotice && (
+				<Card
+					withBorder
+					shadow="md"
+					padding="sm"
+					w={460}
+					role="status"
+					style={{
+						position: "fixed",
+						// Below the update and Rosetta cards when they are shown.
+						top: 76 + (update && !updater.later ? 160 : 0) + (rosetta ? 160 : 0),
+						left: "50%",
+						transform: "translateX(-50%)",
+						zIndex: 200,
+					}}
+				>
+					<Text size="sm" fw={600}>
+						{t("library.title")}
+					</Text>
+					<Text size="xs" c="dimmed" mt={4}>
+						{libraryNotice}
+					</Text>
+					<Group gap="xs" mt="sm" justify="flex-end">
+						<Button size="xs" variant="subtle" color="gray" onClick={() => setLibraryNotice(null)}>
+							{t("status.close")}
 						</Button>
 					</Group>
 				</Card>

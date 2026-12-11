@@ -47,7 +47,8 @@ struct SavedBlocks {
 /// instead of showing an empty or partial library without a word.
 enum class LibraryProblem {
     None,
-    Unreadable,    ///< library.json is damaged, too big or not readable: shown empty.
+    Unreadable,    ///< library.json is damaged or too big: shown empty.
+    CannotOpen,    ///< library.json cannot be opened now (locked, read error): shown empty, never written over.
     NewerVersion,  ///< Saved by a newer Scratch2Arduino: shown empty and never written over.
     DamagedGroups, ///< Some groups could not be read: the others are shown.
 };
@@ -128,8 +129,9 @@ public:
 
     /// The library and what went wrong while reading it. Before a change is written, a damaged
     /// library.json (unreadable, or with groups that were left out) is copied aside as
-    /// library.damaged-<seconds>[-<n>].json in directory(); a library from a newer version is
-    /// never written over: every change gives ErrorCode::LibraryTooNew.
+    /// library.damaged-<seconds>[-<n>].json in directory(). A library from a newer version, or
+    /// one that cannot be opened now, is never written over: every change gives
+    /// ErrorCode::LibraryTooNew or ErrorCode::ReadFailed.
     [[nodiscard]] LibraryContents readLibrary() const;
 
     /// Saves a group (`blocks`: a project holding its script(s) and the variables and
@@ -144,6 +146,8 @@ public:
     [[nodiscard]] Status removeFromLibrary(std::string_view id);
 
     /// Writes the whole library to a .s2ablocks file, to share it or take it to another computer.
+    /// Refused (LibraryTooNew, ReadFailed) when the library cannot be read: an empty export would
+    /// look like a backup. With damaged groups, the readable ones are exported.
     [[nodiscard]] Status exportLibrary(const std::filesystem::path& file) const;
 
     /// Adds the groups of a .s2ablocks file to the library (new ids, a name already used gets

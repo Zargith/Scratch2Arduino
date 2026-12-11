@@ -98,6 +98,7 @@
     "compiled_no_size": "Well done, your program is correct! It is ready for the {board} board."
   },
   "library": {
+    "cannot_open": "The My blocks file cannot be opened right now (another program may be using it), so the list is empty. Nothing is changed in it: close Scratch2Arduino and open it again in a moment. The file is in {folder}.",
     "unreadable": "The My blocks file cannot be read, so the list is empty. Nothing is lost: when you save a group, a copy of the old file is kept in {folder} (its name starts with library.damaged).",
     "newer_version": "The groups of My blocks were saved by a newer version of Scratch2Arduino, so they are not shown here. They are kept as they are: update Scratch2Arduino to see them.",
     "damaged_groups": "{count} group(s) of My blocks are damaged and are not shown. Nothing is lost: at your next change, a copy of the whole file is kept in {folder} (its name starts with library.damaged)."
