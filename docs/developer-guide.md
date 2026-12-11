@@ -151,11 +151,13 @@ ASan and UBSan, runs clang-tidy on the core, validates the block catalogs agains
 `CMakeLists.txt` (`tools/ci/version.sh --check`, the script every CI step reads the version with), lints,
 type-checks and tests the frontend, compiles every example and the firmware for every board, and
 builds both installers. The packages are installed where they go: the `.deb` on Ubuntu, the `.rpm` in
-Fedora 40 and openSUSE Tumbleweed containers (`tools/ci/rpm-install-test.sh`: files, libraries found by
-`ldd`, `s2a-cli version`, then removal). `Scratch2Arduino_installer.sh` and the `Makefile` run on Ubuntu and
+Fedora 44 and openSUSE Tumbleweed containers (`rpm-install` job, after `build`, with the `packages-linux`
+artifact; `tools/ci/rpm-install-test.sh`: files, libraries found by `ldd`, `s2a-cli version`, then removal;
+the Tumbleweed leg is advisory). `Scratch2Arduino_installer.sh` and the `Makefile` run on Ubuntu and
 macOS (`install-scripts` job: install, update, uninstall; on macOS with `--no-deps` and `make uninstall`
 removing the whole `.app`), and `Scratch2Arduino_installer.sh --deps-only` runs in Fedora and Arch Linux
-containers (`install-deps` job), so a wrong name in the dnf or pacman package list fails the CI. To keep it fast, it caches the pnpm store, ccache (Linux and macOS builds) and,
+containers (`install-deps` job, advisory: the release does not wait for it), so a wrong name in the dnf
+or pacman package list shows in the CI. To keep it fast, it caches the pnpm store, ccache (Linux and macOS builds) and,
 on Linux, the board archives (keyed on the versions in `resources/board-packages.json`: changing one
 downloads them again). A stale compiler cache is harmless: ccache checks every input. It also caches the
 sources CMake fetches (`.fetchcontent/`, keyed on the CMake files that pin them with their SHA256; checked

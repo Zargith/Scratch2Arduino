@@ -113,7 +113,7 @@ sudo apt install ./scratch2arduino_*_amd64.deb
 
 (Double-clicking the file also opens the Software centre, which can install it.)
 
-**Fedora 40 or newer, openSUSE Tumbleweed**: download `scratch2arduino-<version>-1.x86_64.rpm`, then:
+**Fedora 44 or newer, openSUSE Tumbleweed**: download `scratch2arduino-<version>-1.x86_64.rpm`, then:
 
 ```bash
 sudo dnf install ./scratch2arduino-*.x86_64.rpm        # Fedora

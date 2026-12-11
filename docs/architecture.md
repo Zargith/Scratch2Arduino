@@ -721,16 +721,18 @@ flowchart TB
 ```mermaid
 flowchart LR
     trigger(["push or pull request"]) --> build & data & sanitizers & tidy & frontend & scripts & deps & wininst & version
-    build["build<br/>Ubuntu, macOS arm64, macOS Intel, Windows:<br/>configure, build, test, install,<br/>compile examples and firmware, packages<br/>(.rpm installed on Fedora 40 and openSUSE)"]
+    build --> rpm
+    build["build<br/>Ubuntu, macOS arm64, macOS Intel, Windows:<br/>configure, build, test, install,<br/>compile examples and firmware, packages"]
     data["data<br/>version only in CMakeLists.txt,<br/>catalog schema, wiring tool tests, ruff, mypy"]
     sanitizers["sanitizers<br/>core tests under ASan and UBSan"]
     tidy["clang-tidy<br/>bug-finding checks on the core"]
     frontend["frontend<br/>typecheck, lint, tests, bundle"]
     scripts["install-scripts<br/>Scratch2Arduino_installer.sh, Makefile<br/>Ubuntu and macOS"]
-    deps["install-deps<br/>installer.sh --deps-only<br/>Fedora, Arch Linux containers"]
+    deps["install-deps, advisory<br/>installer.sh --deps-only<br/>Fedora, Arch Linux containers"]
+    rpm["rpm-install<br/>.rpm installed on Fedora 44<br/>and openSUSE Tumbleweed (advisory)"]
     wininst["windows-installer<br/>Inno Setup installer.exe"]
     version["version<br/>VERSION bumped, PR to main"]
-    build & data & sanitizers & tidy & frontend & scripts & deps & wininst --> release
+    build & data & sanitizers & tidy & frontend & scripts & rpm & wininst --> release
     release["release, push to main only<br/>vX.Y.Z: installer.exe, .deb, .rpm, .dmg,<br/>frontend archive, SHA256SUMS.txt,<br/>build provenance attestation"]
 ```
 

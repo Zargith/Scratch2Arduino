@@ -141,13 +141,13 @@ system (step by step, with troubleshooting: part 1 of the [guide](docs/en/guide.
 | macOS, Apple chip (M1 to M4) | `Scratch2Arduino-<version>-macos-arm64.dmg` | drag the app to Applications; first time: *System Settings > Privacy & Security > Open Anyway* (signed ad hoc, not by Apple); the board compilers need Rosetta, the app offers to install it |
 | macOS, Intel processor | `Scratch2Arduino-<version>-macos-x86_64.dmg` | same as above (no Rosetta needed) |
 | Ubuntu 24.04+, Debian 13, Mint 22 | `scratch2arduino_<version>_amd64.deb` | `sudo apt install ./scratch2arduino_*_amd64.deb` |
-| Fedora 40+, openSUSE | `scratch2arduino-<version>-1.x86_64.rpm` | `sudo dnf install ./scratch2arduino-*.rpm` |
+| Fedora 44+, openSUSE Tumbleweed | `scratch2arduino-<version>-1.x86_64.rpm` | `sudo dnf install ./scratch2arduino-*.rpm` |
 | Others (Arch, Raspberry Pi...) | *Source code* | `./Scratch2Arduino_installer.sh` (below) |
 
 The Linux packages install in `/usr` with a menu entry and a udev rule (`/usr/lib/udev/rules.d/60-scratch2arduino.rules`)
 that gives the logged-in user the serial ports of Arduino, CH340, CP210x, FTDI, Espressif and Raspberry Pi Pico boards: no `dialout`
 group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) before attaching them to the
-release: it installs the `.deb` on Ubuntu and the `.rpm` on Fedora 40 and openSUSE Tumbleweed, in containers (files,
+release: it installs the `.deb` on Ubuntu and the `.rpm` on Fedora 44 and openSUSE Tumbleweed, in containers (files,
 menu entry, udev rule, libraries found, `s2a-cli`, then removes them), and mounts each `.dmg` to check the
 application inside (files, signature, processor) without installing it.
 
