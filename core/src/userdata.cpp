@@ -243,9 +243,8 @@ long long integerField(const Json& object, const char* key) {
     return found != object.end() && found->is_number_integer() ? found->get<long long>() : 0;
 }
 
-} // namespace
-
-Result<std::vector<SavedBlocks>> libraryFromJson(std::string_view json) {
+/// Parses the library format; `problem` and `skippedGroups` tell which groups were left out.
+Result<LibraryContents> parseLibrary(std::string_view json) {
     const Json document = detail::parseUntrustedJson(json);
     if (document.is_discarded()) {
         return Error{ErrorCode::InvalidJson, "the blocks file is not valid JSON"};
@@ -258,81 +257,152 @@ Result<std::vector<SavedBlocks>> libraryFromJson(std::string_view json) {
     if (version < 1 || version > kLibraryFormatVersion) {
         return Error{ErrorCode::UnsupportedVersion, "blocks file version " + std::to_string(version)};
     }
-    std::vector<SavedBlocks> groups;
+    LibraryContents contents;
     for (const Json& item : document["groups"]) {
-        if (!item.is_object() || !item.contains("blocks")) {
+        // A saved block group, not a project: the blocks it can read are worth keeping.
+        auto blocks = item.is_object() && item.contains("blocks")
+                          ? project::fromJson(item["blocks"].dump(), project::ReadOptions{true})
+                          : Result<project::Project>{Error{ErrorCode::InvalidFormat, "not a group"}};
+        if (!blocks.ok()) {
+            ++contents.skippedGroups; // one damaged group does not hide the others
             continue;
         }
-        // A saved block group, not a project: the blocks it can read are worth keeping.
-        auto blocks = project::fromJson(item["blocks"].dump(), project::ReadOptions{true});
-        if (!blocks.ok()) {
-            continue; // one damaged group does not hide the others
-        }
         const auto id = textField(item, "id");
-        groups.push_back({id.empty() ? project::newId() : id, cleanName(textField(item, "name")),
-                          std::move(blocks).value()});
+        contents.groups.push_back({id.empty() ? project::newId() : id, cleanName(textField(item, "name")),
+                                   std::move(blocks).value()});
     }
-    return groups;
+    if (contents.skippedGroups > 0) {
+        contents.problem = LibraryProblem::DamagedGroups;
+    }
+    return contents;
+}
+
+/// Copies a damaged library aside, under a name no other copy has, before it is written over.
+Status keepAside(const fs::path& file) {
+    const auto stamp =
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const std::string base = "library.damaged-" + std::to_string(stamp);
+    constexpr int kMaxCopiesPerSecond = 1000;
+    std::error_code error;
+    fs::path copy = file.parent_path() / (base + ".json");
+    for (int n = 2; fs::exists(copy, error); ++n) {
+        if (n > kMaxCopiesPerSecond) {
+            return Error{ErrorCode::WriteFailed, "cannot name the copy of the damaged library"};
+        }
+        copy = file.parent_path() / (base + "-" + std::to_string(n) + ".json");
+    }
+    fs::copy_file(file, copy, fs::copy_options::none, error);
+    if (error) {
+        return Error{ErrorCode::WriteFailed, "cannot keep the damaged library aside: " + error.message()};
+    }
+    return success();
+}
+
+} // namespace
+
+Result<std::vector<SavedBlocks>> libraryFromJson(std::string_view json) {
+    auto contents = parseLibrary(json);
+    if (!contents.ok()) {
+        return contents.error();
+    }
+    return std::move(contents.value().groups);
+}
+
+std::string_view libraryProblemKey(LibraryProblem problem) noexcept {
+    switch (problem) {
+    case LibraryProblem::None:
+        return "";
+    case LibraryProblem::Unreadable:
+        return "library.unreadable";
+    case LibraryProblem::NewerVersion:
+        return "library.newer_version";
+    case LibraryProblem::DamagedGroups:
+        return "library.damaged_groups";
+    }
+    return "";
+}
+
+LibraryContents Store::readLibrary() const {
+    const fs::path file = directory_ / kLibraryFile;
+    std::error_code error;
+    if (!fs::exists(file, error) && !error) {
+        return {};
+    }
+    LibraryContents unreadable;
+    unreadable.problem = LibraryProblem::Unreadable;
+    const auto bytes = readSmallFile(file, kMaxLibrarySize);
+    if (!bytes) {
+        return unreadable;
+    }
+    auto contents = parseLibrary(*bytes);
+    if (contents.ok()) {
+        return std::move(contents).value();
+    }
+    const bool newer = contents.error().code == ErrorCode::UnsupportedVersion &&
+                       integerField(detail::parseUntrustedJson(*bytes), "formatVersion") > kLibraryFormatVersion;
+    if (newer) {
+        LibraryContents newer;
+        newer.problem = LibraryProblem::NewerVersion;
+        return newer;
+    }
+    return unreadable;
 }
 
 std::vector<SavedBlocks> Store::library() const {
-    const auto bytes = readSmallFile(directory_ / kLibraryFile, kMaxLibrarySize);
-    if (!bytes) {
-        return {};
-    }
-    auto groups = libraryFromJson(*bytes);
-    return groups.ok() ? std::move(groups).value() : std::vector<SavedBlocks>{};
+    return readLibrary().groups;
 }
 
-Status Store::writeLibrary(const std::vector<SavedBlocks>& groups) const {
-    // A library.json that cannot be read looked empty: writing over it would lose every saved group.
-    // It is kept aside first (audit #190).
+Status Store::writeLibrary(const std::vector<SavedBlocks>& groups, const LibraryContents& before) const {
     const fs::path file = directory_ / kLibraryFile;
-    std::error_code error;
-    if (fs::exists(file, error)) {
-        const auto bytes = readSmallFile(file, kMaxLibrarySize);
-        if (!bytes || !libraryFromJson(*bytes).ok()) {
-            const auto stamp = std::chrono::duration_cast<std::chrono::seconds>(
-                                   std::chrono::system_clock::now().time_since_epoch())
-                                   .count();
-            fs::rename(file, directory_ / ("library.damaged-" + std::to_string(stamp) + ".json"), error);
-            if (error) {
-                return Error{ErrorCode::WriteFailed, "cannot keep the damaged library aside: " + error.message()};
-            }
+    switch (before.problem) {
+    case LibraryProblem::NewerVersion:
+        // Its groups cannot be read here: writing would hide them from the newer version too.
+        return Error{ErrorCode::LibraryTooNew, "the library was saved by a newer version"};
+    case LibraryProblem::Unreadable:
+    case LibraryProblem::DamagedGroups:
+        // Writing would lose what could not be read: a copy is kept first (audit #190, #305).
+        if (auto kept = keepAside(file); !kept.ok()) {
+            return kept;
         }
+        break;
+    case LibraryProblem::None:
+        break;
     }
     return writeFileAtomically(file, libraryToJson(groups));
 }
 
 Result<SavedBlocks> Store::addToLibrary(std::string name, project::Project blocks) {
-    std::vector<SavedBlocks> groups = library();
+    const LibraryContents before = readLibrary();
+    std::vector<SavedBlocks> groups = before.groups;
     blocks.assets.clear(); // a group is blocks only
     SavedBlocks group{project::newId(), cleanName(std::move(name)), std::move(blocks)};
     groups.push_back(group);
-    if (auto written = writeLibrary(groups); !written.ok()) {
+    if (auto written = writeLibrary(groups, before); !written.ok()) {
         return written.error();
     }
     return group;
 }
 
 Status Store::renameInLibrary(std::string_view id, std::string name) {
-    std::vector<SavedBlocks> groups = library();
+    const LibraryContents before = readLibrary();
+    std::vector<SavedBlocks> groups = before.groups;
     const auto found = std::find_if(groups.begin(), groups.end(), [id](const SavedBlocks& group) { return group.id == id; });
     if (found == groups.end()) {
         return Error{ErrorCode::FileNotFound, "no group " + std::string(id) + " in the library"};
     }
     found->name = cleanName(std::move(name));
-    return writeLibrary(groups);
+    return writeLibrary(groups, before);
 }
 
 Status Store::removeFromLibrary(std::string_view id) {
-    std::vector<SavedBlocks> groups = library();
+    const LibraryContents before = readLibrary();
+    std::vector<SavedBlocks> groups = before.groups;
     const auto found = std::find_if(groups.begin(), groups.end(), [id](const SavedBlocks& group) { return group.id == id; });
     if (found == groups.end()) {
         return Error{ErrorCode::FileNotFound, "no group " + std::string(id) + " in the library"};
     }
     groups.erase(found);
-    return writeLibrary(groups);
+    return writeLibrary(groups, before);
 }
 
 Status Store::exportLibrary(const fs::path& file) const {
@@ -352,7 +422,8 @@ Result<std::size_t> Store::importLibrary(const fs::path& file) {
     if (!imported.ok()) {
         return imported.error();
     }
-    std::vector<SavedBlocks> groups = library();
+    const LibraryContents before = readLibrary();
+    std::vector<SavedBlocks> groups = before.groups;
     const auto nameUsed = [&groups](const std::string& name) {
         return std::any_of(groups.begin(), groups.end(), [&name](const SavedBlocks& group) { return group.name == name; });
     };
@@ -367,7 +438,7 @@ Result<std::size_t> Store::importLibrary(const fs::path& file) {
         }
         groups.push_back(std::move(group));
     }
-    if (auto written = writeLibrary(groups); !written.ok()) {
+    if (auto written = writeLibrary(groups, before); !written.ok()) {
         return written.error();
     }
     return imported.value().size();

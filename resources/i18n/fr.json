@@ -32,7 +32,8 @@
     "bluetooth_unsupported": "Cet ordinateur ne peut pas ouvrir de connexion Bluetooth. Branche plutôt la carte avec le câble USB.",
     "wrong_board_password": "La carte a un autre mot de passe Wi-Fi que celui de ce projet. Mets dans le projet le bloc \"mot de passe du Wi-Fi de la carte\" avec le bon mot de passe, ou branche la carte en USB et lance le mode Live une fois : elle prend alors celui du projet (scratch2arduino sans le bloc).",
     "rosetta_missing": "Les outils de cette carte ont besoin de Rosetta, un composant d'Apple pour les Mac à puce Apple (M1, M2, M3, M4). Clique sur \"Installer Rosetta\" (macOS demande ton mot de passe), puis réessaie.",
-    "tool_wrong_cpu": "Les outils de cette carte n'existent pas pour le processeur de cet ordinateur. Essaie avec une autre carte ou un autre ordinateur."
+    "tool_wrong_cpu": "Les outils de cette carte n'existent pas pour le processeur de cet ordinateur. Essaie avec une autre carte ou un autre ordinateur.",
+    "library_too_new": "Les groupes de Mes blocs ont été enregistrés par une version plus récente de Scratch2Arduino. Mets à jour Scratch2Arduino pour les voir et en enregistrer de nouveaux."
   },
   "toolchain": {
     "none": "Tout s'est bien passé.",
@@ -95,6 +96,11 @@
     "compiled": "Bravo, ton programme est correct ! Il utilise {text_percent} % de la mémoire de la carte {board}.",
     "uploaded": "C'est parti : ton programme tourne maintenant sur la carte {board} !",
     "compiled_no_size": "Bravo, ton programme est correct ! Il est prêt pour la carte {board}."
+  },
+  "library": {
+    "unreadable": "Le fichier de Mes blocs ne peut pas être lu, la liste est donc vide. Rien n'est perdu : quand tu enregistres un groupe, une copie de l'ancien fichier est gardée dans {folder} (son nom commence par library.damaged).",
+    "newer_version": "Les groupes de Mes blocs ont été enregistrés par une version plus récente de Scratch2Arduino, ils ne sont donc pas affichés ici. Ils sont gardés tels quels : mets à jour Scratch2Arduino pour les voir.",
+    "damaged_groups": "{count} groupe(s) de Mes blocs sont abîmés et ne sont pas affichés. Rien n'est perdu : à ta prochaine modification, une copie de tout le fichier est gardée dans {folder} (son nom commence par library.damaged)."
   },
   "webview": {
     "update_failed": "Impossible de télécharger ou de lancer la mise à jour. Télécharge-la depuis la page de la version.",

@@ -1063,6 +1063,26 @@ void Bridge::bind() {
                 return list.dump(-1, ' ', false, Json::error_handler_t::replace);
             });
         });
+    // What went wrong when the library was read (#305): null, or {message} for the user.
+    window_.bind(
+        "s2a_library_problem",
+        [this](const std::string& id, const std::string& /*request*/) {
+            async(id, [this]() -> std::string {
+                userdata::LibraryContents contents;
+                {
+                    const std::lock_guard<std::mutex> lock(userMutex_);
+                    contents = user_.readLibrary();
+                }
+                const std::string_view key = userdata::libraryProblemKey(contents.problem);
+                if (key.empty()) {
+                    return "null";
+                }
+                const std::string message =
+                    tr(key, language_,
+                       {{"folder", user_.directory().u8string()}, {"count", std::to_string(contents.skippedGroups)}});
+                return Json{{"message", message}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+            });
+        });
     // (name, blocks as a project) -> the saved group.
     window_.bind(
         "s2a_library_add",

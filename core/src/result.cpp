@@ -44,6 +44,8 @@ std::string_view errorMessageKey(ErrorCode code) noexcept {
         return "error.bluetooth_unsupported";
     case ErrorCode::WrongBoardPassword:
         return "error.wrong_board_password";
+    case ErrorCode::LibraryTooNew:
+        return "error.library_too_new";
     case ErrorCode::ToolCannotRun:
 #if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
         return "error.rosetta_missing";

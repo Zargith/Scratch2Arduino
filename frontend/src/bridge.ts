@@ -296,6 +296,8 @@ export interface HostFunctions {
 	s2a_autosaved(): Promise<AutosavedProject | null>;
 	s2a_autosave_clear(): Promise<null>;
 	s2a_library(): Promise<SavedGroup[]>;
+	/** What went wrong when "My blocks" were read (#305): a message for the user, or null. */
+	s2a_library_problem(): Promise<{ message: string } | null>;
 	s2a_library_add(name: string, blocks: Project): Promise<SavedGroup>;
 	s2a_library_rename(id: string, name: string): Promise<null>;
 	s2a_library_remove(id: string): Promise<null>;
@@ -425,6 +427,7 @@ export const bridge = {
 	autosaved: async () => checkAutosaved(await host("s2a_autosaved")()),
 	autosaveClear: () => host("s2a_autosave_clear")(),
 	library: () => host("s2a_library")(),
+	libraryProblem: () => host("s2a_library_problem")(),
 	libraryAdd: (name: string, blocks: Project) => host("s2a_library_add")(name, blocks),
 	libraryRename: (id: string, name: string) => host("s2a_library_rename")(id, name),
 	libraryRemove: (id: string) => host("s2a_library_remove")(id),

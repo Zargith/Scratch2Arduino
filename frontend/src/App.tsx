@@ -575,6 +575,13 @@ export function App() {
 			.library()
 			.then(setLibrary)
 			.catch(() => setLibrary([]));
+		// A library shown empty or partial is explained, never silently (#305).
+		bridge
+			.libraryProblem()
+			.then((problem) => {
+				if (problem?.message) setStatus({ kind: "info", message: problem.message });
+			})
+			.catch(() => undefined);
 	}, []);
 
 	const saveGroup = async (blocks: Project, groupName: string) => {

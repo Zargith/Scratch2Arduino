@@ -43,6 +43,27 @@ struct SavedBlocks {
 /// a library at all is an error.
 [[nodiscard]] Result<std::vector<SavedBlocks>> libraryFromJson(std::string_view json);
 
+/// What went wrong when the user's library was read (issue #305). The editor tells the user,
+/// instead of showing an empty or partial library without a word.
+enum class LibraryProblem {
+    None,
+    Unreadable,    ///< library.json is damaged, too big or not readable: shown empty.
+    NewerVersion,  ///< Saved by a newer Scratch2Arduino: shown empty and never written over.
+    DamagedGroups, ///< Some groups could not be read: the others are shown.
+};
+
+/// Translation key of the message telling the user about `problem` ("" for None). The message
+/// takes a {folder} parameter (where the copies of a damaged library are kept) and, for
+/// DamagedGroups, a {count} one.
+[[nodiscard]] std::string_view libraryProblemKey(LibraryProblem problem) noexcept;
+
+/// The user's library as read from the disk.
+struct LibraryContents {
+    std::vector<SavedBlocks> groups;
+    LibraryProblem problem = LibraryProblem::None;
+    std::size_t skippedGroups = 0; ///< Groups left out (DamagedGroups).
+};
+
 /// The user's preferences (the Settings window of the editor).
 struct Settings {
     /// "fr" or "en"; empty: the language of the system.
@@ -105,6 +126,12 @@ public:
     /// The library, in the order the groups were saved.
     [[nodiscard]] std::vector<SavedBlocks> library() const;
 
+    /// The library and what went wrong while reading it. Before a change is written, a damaged
+    /// library.json (unreadable, or with groups that were left out) is copied aside as
+    /// library.damaged-<seconds>[-<n>].json in directory(); a library from a newer version is
+    /// never written over: every change gives ErrorCode::LibraryTooNew.
+    [[nodiscard]] LibraryContents readLibrary() const;
+
     /// Saves a group (`blocks`: a project holding its script(s) and the variables and
     /// functions it uses). The name is trimmed; an empty one becomes "?". Returns the
     /// stored group, with its new id.
@@ -132,7 +159,8 @@ public:
     [[nodiscard]] Status saveSettings(const Settings& settings) const;
 
 private:
-    [[nodiscard]] Status writeLibrary(const std::vector<SavedBlocks>& groups) const;
+    /// Writes `groups` over the library read as `before` (see readLibrary()).
+    [[nodiscard]] Status writeLibrary(const std::vector<SavedBlocks>& groups, const LibraryContents& before) const;
 
     [[nodiscard]] std::vector<std::filesystem::path> readRecent() const;
 
