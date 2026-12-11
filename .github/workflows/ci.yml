@@ -337,20 +337,6 @@ jobs:
           sudo apt-get remove -y scratch2arduino
           test ! -e /usr/bin/scratch2arduino
 
-      # #316: the .rpm, built here on Ubuntu, installed where it is meant to go: dnf and zypper fail when a
-      # requirement found by rpmbuild has another name there. Fedora 40 is the oldest release the guides
-      # promise (same glibc as Ubuntu 24.04), openSUSE Tumbleweed the other one. A few minutes each,
-      # while the macOS and Windows builds still run.
-      - name: Install the .rpm on Fedora 40 and openSUSE Tumbleweed and check it (Linux)
-        if: runner.os == 'Linux'
-        timeout-minutes: 20
-        run: |
-          for image in fedora:40 opensuse/tumbleweed; do
-            echo "::group::$image"
-            docker run --rm -v "$PWD/build:/pkgs:ro" -v "$PWD/tools/ci:/ci:ro" "$image" bash /ci/rpm-install-test.sh
-            echo "::endgroup::"
-          done
-
       - name: Open the .dmg and check the application (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -527,6 +513,40 @@ jobs:
           name: frontend
           path: scratch2arduino-frontend.zip
 
+  rpm-install:
+    name: Install the .rpm (${{ matrix.image }})
+    # #316: the .rpm, built on Ubuntu by the build job, installed where it is meant to go: dnf and zypper
+    # fail when a requirement found by rpmbuild has another name there (tools/ci/rpm-install-test.sh).
+    # Its own job, so a distribution mirror that hangs does not fail the build.
+    needs: build
+    runs-on: ubuntu-24.04
+    # Usually 2 to 5 minutes.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Fedora still supported (Fedora 43 ended on 2026-12-02): blocks the release.
+          - image: 'fedora:44'
+            advisory: false
+          # Rolling release: a failure there is a warning only, it never blocks a release.
+          - image: 'opensuse/tumbleweed'
+            advisory: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download the Linux packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: packages-linux
+          path: packages
+
+      - name: Install, check and remove the .rpm
+        continue-on-error: ${{ matrix.advisory }}
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker run --rm -v "$PWD/packages:/pkgs:ro" -v "$PWD/tools/ci:/ci:ro" "$IMAGE" bash /ci/rpm-install-test.sh
+
   install-scripts:
     name: Scratch2Arduino_installer.sh and Makefile (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
@@ -646,8 +666,9 @@ jobs:
     # #316: the dnf and pacman package lists of Scratch2Arduino_installer.sh, installed in a fresh
     # container: --deps-only installs them, then checks that everything needed to build is there
     # (deps_present, CMake version). No build: the Linux install-scripts job builds with apt.
+    # Rolling images: advisory only, the release job does not wait for this job.
     runs-on: ubuntu-24.04
-    container: ${{ matrix.image }}
+    continue-on-error: true
     # Usually 2 to 5 minutes.
     timeout-minutes: 20
     strategy:
@@ -656,20 +677,20 @@ jobs:
         # The current releases, where people install from the sources.
         image: ['fedora:latest', 'archlinux:latest']
     steps:
+      # Checked out on the runner and mounted in the container: the bare images have no git or tar.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # The Arch Linux image ships without its package database (a real system has it).
-      - name: Refresh the package database (Arch Linux)
-        if: startsWith(matrix.image, 'archlinux')
-        run: pacman -Syu --noconfirm
-
-      - name: Scratch2Arduino_installer.sh --deps-only
-        run: ./Scratch2Arduino_installer.sh --deps-only --yes
-
-      - name: Run again (the dependencies are found, nothing is installed)
+      - name: Scratch2Arduino_installer.sh --deps-only, twice (the second run installs nothing)
+        env:
+          IMAGE: ${{ matrix.image }}
         run: |
-          ./Scratch2Arduino_installer.sh --deps-only --yes | tee again.log
-          grep -q "Dependencies already installed\|Dépendances déjà installées" again.log
+          # The Arch Linux image ships without its package database (a real system has it).
+          docker run --rm -v "$PWD:/src:ro" -w /src "$IMAGE" bash -c '
+            set -euo pipefail
+            if command -v pacman >/dev/null; then pacman -Syu --noconfirm; fi
+            ./Scratch2Arduino_installer.sh --deps-only --yes
+            ./Scratch2Arduino_installer.sh --deps-only --yes | tee /tmp/again.log
+            grep -q "Dependencies already installed\|Dépendances déjà installées" /tmp/again.log'
 
   windows-installer:
     name: Scratch2Arduino_installer.exe (Windows)
@@ -929,7 +950,7 @@ jobs:
     name: Release (main)
     # Publishes vX.Y.Z (version from CMakeLists.txt) once every other job of a push to main passed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, data, sanitizers, clang-tidy, frontend, install-scripts, install-deps, windows-installer]
+    needs: [build, data, sanitizers, clang-tidy, frontend, install-scripts, rpm-install, windows-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

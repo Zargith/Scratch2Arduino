@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the .rpm built on Ubuntu in a Fedora or openSUSE container, checks it, then removes it (#316).
-# The CI runs it as root: docker run -v "$PWD/build:/pkgs:ro" -v "$PWD/tools/ci:/ci:ro" <image> bash /ci/rpm-install-test.sh
+# The CI (rpm-install job) runs it as root: docker run -v "$PWD/packages:/pkgs:ro" -v "$PWD/tools/ci:/ci:ro" <image> bash /ci/rpm-install-test.sh
 # The requirements found by rpmbuild come from Ubuntu libraries: dnf or zypper fails here when one of
 # them has another name (or a newer version) in the distribution.
 set -euo pipefail
