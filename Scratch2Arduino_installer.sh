@@ -6,6 +6,7 @@
 #   ./Scratch2Arduino_installer.sh --user             install for the current user only (~/.local on Linux)
 #   ./Scratch2Arduino_installer.sh --boards esp32     also download optional boards (esp32, esp8266...)
 #   ./Scratch2Arduino_installer.sh --uninstall        remove a previous installation
+#   ./Scratch2Arduino_installer.sh --deps-only        only install the system dependencies (no build)
 #   ./Scratch2Arduino_installer.sh --help             all options
 set -euo pipefail
 
@@ -13,6 +14,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OS="$(uname -s)"
 PREFIX=""
 INSTALL_DEPS=1
+DEPS_ONLY=0
 ASSUME_YES=0
 UNINSTALL=0
 BOARDS=""
@@ -34,6 +36,7 @@ usage() {
   --prefix DIR      installation prefix (macOS: folder receiving the .app bundle)
   --user            per-user install (Linux: ~/.local, macOS: ~/Applications)
   --no-deps         do not install system dependencies
+  --deps-only       only install the system dependencies, then stop (no build)
   --build-dir DIR   build directory (default: build/install-release)
   -y, --yes         do not ask for confirmation when installing packages
   --boards LIST     also download these optional board packages, comma-separated
@@ -51,6 +54,7 @@ while [ $# -gt 0 ]; do
         --prefix=*) PREFIX="${1#*=}" ;;
         --user) if [ "$OS" = Darwin ]; then PREFIX="$HOME/Applications"; else PREFIX="$HOME/.local"; fi ;;
         --no-deps) INSTALL_DEPS=0 ;;
+        --deps-only) DEPS_ONLY=1 ;;
         --build-dir) BUILD_DIR="${2:?--build-dir needs a directory}"; shift ;;
         -y|--yes) ASSUME_YES=1 ;;
         --boards) BOARDS="${2:?--boards needs a list such as esp32,esp8266}"; shift ;;
@@ -61,6 +65,13 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+if [ "$DEPS_ONLY" -eq 1 ] && [ "$INSTALL_DEPS" -eq 0 ]; then
+    fail "--deps-only et --no-deps ne vont pas ensemble." "--deps-only and --no-deps cannot be used together."
+fi
+if [ "$DEPS_ONLY" -eq 1 ] && [ "$UNINSTALL" -eq 1 ]; then
+    fail "--deps-only et --uninstall ne vont pas ensemble." "--deps-only and --uninstall cannot be used together."
+fi
 
 if [ -z "$PREFIX" ]; then
     if [ "$OS" = Darwin ]; then PREFIX="$HOME/Applications"; else PREFIX="/usr/local"; fi
@@ -182,6 +193,21 @@ cmake_version="$(cmake --version | head -n1 | awk '{print $3}')"
 if [ "$(printf '%s\n%s\n' "$CMAKE_MIN" "$cmake_version" | sort -V | head -n1)" != "$CMAKE_MIN" ]; then
     fail "CMake $cmake_version est trop ancien (>= $CMAKE_MIN requis)." \
          "CMake $cmake_version is too old (>= $CMAKE_MIN required)."
+fi
+
+# --deps-only (run by the CI in Fedora and Arch Linux containers, #316): what was just installed must
+# be enough to build (CMake recent enough included), so a wrong name in a package list above fails.
+if [ "$DEPS_ONLY" -eq 1 ]; then
+    if ! deps_present; then
+        if [ "$OS" = Linux ]; then
+            fail "Des dépendances manquent encore après leur installation (compilateur C++, make ou ninja, CMake, pkg-config, WebKitGTK 4.1, zenity ou kdialog)." \
+                 "Some dependencies are still missing after installing them (C++ compiler, make or ninja, CMake, pkg-config, WebKitGTK 4.1, zenity or kdialog)."
+        fi
+        fail "Des dépendances manquent encore après leur installation (outils de ligne de commande Xcode avec make et le compilateur C++, CMake)." \
+             "Some dependencies are still missing after installing them (Xcode command line tools with make and the C++ compiler, CMake)."
+    fi
+    step "Dépendances installées (CMake $cmake_version)" "Dependencies installed (CMake $cmake_version)"
+    exit 0
 fi
 
 # A build tool for CMake: make, else ninja (used for a new build folder when make is missing).

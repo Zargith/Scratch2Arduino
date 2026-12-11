@@ -113,7 +113,7 @@ sudo apt install ./scratch2arduino_*_amd64.deb
 
 (Double-clicking the file also opens the Software centre, which can install it.)
 
-**Fedora 40 or newer, openSUSE Tumbleweed**: download `scratch2arduino-<version>-1.x86_64.rpm`, then:
+**Fedora 44 or newer, openSUSE Tumbleweed**: download `scratch2arduino-<version>-1.x86_64.rpm`, then:
 
 ```bash
 sudo dnf install ./scratch2arduino-*.x86_64.rpm        # Fedora
@@ -136,6 +136,8 @@ The script needs `make` (or `ninja`), and the administrator rights (root or `sud
 missing packages or to install outside your own folders: without them, it stops and suggests `--user`.
 In that case, on Linux, to be allowed to send programs to the board, type once
 `sudo usermod -aG dialout $USER`, then log out and back in.
+With `--no-deps` the script does not touch the system packages (install them yourself first);
+`--deps-only` only installs them, then stops. `./Scratch2Arduino_installer.sh --help` lists every option.
 
 ### Updates
 
