@@ -519,6 +519,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # #315: the uninstall script refuses manifest lines outside the prefix (CMake only, no build).
+      - name: Uninstall guard tests
+        run: ./tools/ci/uninstall-guard-test.sh
+
       - uses: ./.github/actions/setup-apt
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6

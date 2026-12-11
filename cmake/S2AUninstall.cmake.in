@@ -22,6 +22,53 @@ foreach(copy IN ITEMS install_manifest.txt uninstall.cmake)
     endif()
 endforeach()
 list(REMOVE_DUPLICATES installed_files)
+
+# Every line is checked before anything is removed (#315): the build folder's manifest belongs to
+# the user, and `sudo make uninstall` must not remove a path someone added to it. A line is refused
+# unless it is an absolute path strictly below the install prefix, without a ".." part, and its
+# folder, once symbolic links are resolved, is still below the prefix. One bad line refuses all.
+string(REGEX REPLACE "/+$" "" s2a_prefix_raw "@S2A_UNINSTALL_PREFIX@")
+if(s2a_prefix_raw STREQUAL "" OR NOT IS_ABSOLUTE "@S2A_UNINSTALL_PREFIX@")
+    message(FATAL_ERROR "Uninstall refused: the install prefix \"@S2A_UNINSTALL_PREFIX@\" is not an absolute folder below the root.")
+endif()
+set(s2a_top "$ENV{DESTDIR}${s2a_prefix_raw}")
+file(REAL_PATH "${s2a_top}" s2a_prefix_real)
+set(s2a_refused "")
+foreach(installed_file IN LISTS installed_files)
+    set(reason "")
+    string(FIND "${installed_file}" "${s2a_prefix_raw}/" at)
+    if(NOT IS_ABSOLUTE "${installed_file}")
+        set(reason "not an absolute path")
+    elseif(installed_file MATCHES "(^|[/\\])\\.\\.([/\\]|$)")
+        set(reason "contains \"..\"")
+    elseif(NOT at EQUAL 0)
+        set(reason "outside the install prefix ${s2a_prefix_raw}")
+    else()
+        # The deepest folder of the path that still exists, links resolved, must be below the
+        # prefix (one already gone is checked from its nearest existing parent).
+        get_filename_component(probe "$ENV{DESTDIR}${installed_file}" DIRECTORY)
+        while(NOT IS_DIRECTORY "${probe}" AND NOT probe STREQUAL "${s2a_top}")
+            get_filename_component(probe "${probe}" DIRECTORY)
+        endwhile()
+        if(IS_DIRECTORY "${probe}")
+            file(REAL_PATH "${probe}" probe_real)
+            string(FIND "${probe_real}/" "${s2a_prefix_real}/" at_real)
+            if(NOT at_real EQUAL 0)
+                set(reason "its folder leads outside the install prefix (symbolic link to ${probe_real})")
+            endif()
+        endif()
+    endif()
+    if(reason)
+        list(APPEND s2a_refused "  ${installed_file}: ${reason}")
+    endif()
+endforeach()
+if(s2a_refused)
+    string(REPLACE ";" "\n" s2a_refused_text "${s2a_refused}")
+    message(FATAL_ERROR "Uninstall refused, nothing was removed: ${manifest} lists paths that were not installed "
+        "by Scratch2Arduino under ${s2a_prefix_raw}:\n${s2a_refused_text}\n"
+        "Check this file (was it edited?), or remove Scratch2Arduino by hand.")
+endif()
+
 set(folders "")
 foreach(installed_file IN LISTS installed_files)
     set(path "$ENV{DESTDIR}${installed_file}")

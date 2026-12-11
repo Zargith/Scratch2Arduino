@@ -132,6 +132,8 @@ sources. Download *Source code* (zip or tar.gz), unpack it, then in that folder,
 The script installs what is missing (apt, dnf, pacman or brew), builds and installs Scratch2Arduino.
 To uninstall it: `./Scratch2Arduino_installer.sh --uninstall` (add `--user` if you installed it with `--user`),
 even if you deleted the build folder.
+The script needs `make` (or `ninja`), and the administrator rights (root or `sudo`) only to install the
+missing packages or to install outside your own folders: without them, it stops and suggests `--user`.
 In that case, on Linux, to be allowed to send programs to the board, type once
 `sudo usermod -aG dialout $USER`, then log out and back in.
 

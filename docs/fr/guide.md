@@ -134,6 +134,9 @@ sources. Télécharge *Source code* (zip ou tar.gz), décompresse-le, puis dans 
 toi). Le script installe ce qui manque (apt, dnf, pacman ou brew), compile et installe Scratch2Arduino.
 Pour le désinstaller : `./Scratch2Arduino_installer.sh --uninstall` (ajoute `--user` si tu l'as installé avec
 `--user`), même si tu as supprimé le dossier de compilation.
+Le script a besoin de `make` (ou `ninja`), et des droits administrateur (root ou `sudo`) seulement pour
+installer les paquets manquants ou pour installer hors de tes dossiers : sans eux, il s'arrête et
+propose `--user`.
 Dans ce cas, sur Linux, pour pouvoir envoyer les programmes sur la carte, tape une fois
 `sudo usermod -aG dialout $USER` puis ferme ta session et rouvre-la.
 

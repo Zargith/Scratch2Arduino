@@ -307,6 +307,14 @@ work". Update both languages in the same pull request.
   `share/applications`) always stay. `cmake --install` also installs it with a copy of the manifest
   (`share/scratch2arduino/uninstall.cmake`, inside the `.app` on macOS; `cmake/S2AInstallUninstaller.cmake.in`),
   so `make uninstall` and `Scratch2Arduino_installer.sh --uninstall` work once the build folder is deleted.
+  Both prefer that installed copy (root-owned after `sudo make install`) to the build folder's files.
+  Before removing anything, the script checks every line of its manifest (#315): an absolute path
+  strictly below the prefix, without `..`, whose nearest existing folder, links resolved, is still
+  below the prefix; one bad line refuses the whole uninstall. `tools/ci/uninstall-guard-test.sh` tests
+  it with a fake prefix (CMake only, run by the `install-scripts` CI job).
+- **`make` works offline**: plain `make` configures a new build folder with `S2A_BUILD_TESTS=OFF` (no
+  GoogleTest download, pinned by `URL_HASH` when `make test` needs it); `make test` turns it on for that
+  folder. Other downloads (webview, file dialogs, arduino-cli) happen once, at the first configure.
 - **A program never crashes the application**: QuickJS has a memory limit and a stack limit (256 KB,
   below the 1 MB of a Windows thread); a test runs endless recursion in Python and JavaScript on a 512 KB
   thread. pocketpy (Python) is compiled through `core/third_party/s2a_pocketpy.c`, which counts its

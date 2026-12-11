@@ -165,8 +165,17 @@ application inside (files, signature, processor) without installing it.
 
 # or, with the dependencies already installed:
 make && sudo make install
+make test                # builds and runs the unit tests (plain `make` skips them)
 sudo make uninstall      # without the build folder: sudo make uninstall PREFIX=<prefix used>
 ```
+
+Plain `make` does not build the tests, so it does not download GoogleTest: once the sources and the
+dependencies downloaded by the first build are there, `make && sudo make install` works offline.
+The installer script needs `make` or `ninja`, and root or `sudo` only to install packages or to write
+to a prefix you do not own (else it stops with a message suggesting `--user`); a relative `--prefix`
+is taken from the current folder. `make uninstall` and `--uninstall` only remove the installed files
+below the prefix: if the list of installed files names any other path (relative, with `..`, outside
+the prefix or through a symbolic link leading out of it), they refuse and remove nothing.
 
 ### Manual build
 
