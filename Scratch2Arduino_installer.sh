@@ -198,9 +198,14 @@ fi
 # --deps-only (run by the CI in Fedora and Arch Linux containers, #316): what was just installed must
 # be enough to build (CMake recent enough included), so a wrong name in a package list above fails.
 if [ "$DEPS_ONLY" -eq 1 ]; then
-    deps_present ||
-        fail "Des dépendances manquent encore après leur installation (compilateur C++, make ou ninja, CMake, pkg-config, WebKitGTK 4.1, zenity ou kdialog)." \
-             "Some dependencies are still missing after installing them (C++ compiler, make or ninja, CMake, pkg-config, WebKitGTK 4.1, zenity or kdialog)."
+    if ! deps_present; then
+        if [ "$OS" = Linux ]; then
+            fail "Des dépendances manquent encore après leur installation (compilateur C++, make ou ninja, CMake, pkg-config, WebKitGTK 4.1, zenity ou kdialog)." \
+                 "Some dependencies are still missing after installing them (C++ compiler, make or ninja, CMake, pkg-config, WebKitGTK 4.1, zenity or kdialog)."
+        fi
+        fail "Des dépendances manquent encore après leur installation (outils de ligne de commande Xcode avec make et le compilateur C++, CMake)." \
+             "Some dependencies are still missing after installing them (Xcode command line tools with make and the C++ compiler, CMake)."
+    fi
     step "Dépendances installées (CMake $cmake_version)" "Dependencies installed (CMake $cmake_version)"
     exit 0
 fi
