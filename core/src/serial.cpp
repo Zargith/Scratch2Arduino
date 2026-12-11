@@ -16,6 +16,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 #endif
@@ -28,6 +29,11 @@ using Clock = std::chrono::steady_clock;
 
 Error portError(const std::string& port, const std::string& detail) {
     return Error{ErrorCode::PortFailed, port + ": " + detail};
+}
+
+/// The port is already open elsewhere (another program, another app window): a clear "port busy".
+Error portBusy(const std::string& port, const std::string& detail) {
+    return Error{ErrorCode::PortBusy, port + ": " + detail};
 }
 
 } // namespace
@@ -101,7 +107,13 @@ Result<std::unique_ptr<SerialPort>> SerialPort::open(const std::string& port, in
     const std::wstring path = L"\\\\.\\" + std::filesystem::u8path(port).wstring();
     HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
-        return portError(port, "CreateFile failed, error " + std::to_string(GetLastError()));
+        const DWORD error = GetLastError();
+        const std::string detail = "CreateFile failed, error " + std::to_string(error);
+        // Opened without sharing (share mode 0): a port in use elsewhere gives "access denied".
+        if (error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION) {
+            return portBusy(port, detail);
+        }
+        return portError(port, detail);
     }
     DCB settings{};
     settings.DCBlength = sizeof(settings);
@@ -216,12 +228,24 @@ Result<std::unique_ptr<SerialPort>> SerialPort::open(const std::string& port, in
     }
     const int fd = ::open(port.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
-        return portError(port, std::strerror(errno)); // NOLINT(concurrency-mt-unsafe)
+        const int error = errno;
+        if (error == EBUSY) { // put in exclusive use by another program (TIOCEXCL)
+            return portBusy(port, std::strerror(error)); // NOLINT(concurrency-mt-unsafe)
+        }
+        return portError(port, std::strerror(error)); // NOLINT(concurrency-mt-unsafe)
     }
     termios settings{};
     if (tcgetattr(fd, &settings) != 0) {
         ::close(fd);
         return portError(port, "not a serial port");
+    }
+    // Exclusive use, as on Windows (#298): until it is closed, any other open of the port (avrdude,
+    // the Arduino IDE, a second app window) fails with EBUSY instead of sharing the bytes.
+    if (::ioctl(fd, TIOCEXCL) != 0) {
+        const int error = errno;
+        ::close(fd);
+        return portError(port, std::string("cannot keep the port for itself: ") +
+                                   std::strerror(error)); // NOLINT(concurrency-mt-unsafe)
     }
     cfmakeraw(&settings);
     cfsetispeed(&settings, speedOf(baud));
@@ -231,6 +255,7 @@ Result<std::unique_ptr<SerialPort>> SerialPort::open(const std::string& port, in
     settings.c_cc[VMIN] = 0;
     settings.c_cc[VTIME] = 0;
     if (tcsetattr(fd, TCSANOW, &settings) != 0) {
+        (void)::ioctl(fd, TIOCNXCL); // freed for the next open, as in the destructor
         ::close(fd);
         return portError(port, "cannot configure the port");
     }
@@ -243,6 +268,9 @@ Result<std::unique_ptr<SerialPort>> SerialPort::open(const std::string& port, in
 
 SerialPort::~SerialPort() {
     if (handle_ && handle_->fd >= 0) {
+        // The exclusive flag belongs to the terminal, not to this fd: cleared before closing so the
+        // next open (Live again, the serial monitor, arduino-cli for an upload) is not refused.
+        (void)::ioctl(handle_->fd, TIOCNXCL);
         ::close(handle_->fd);
     }
 }
