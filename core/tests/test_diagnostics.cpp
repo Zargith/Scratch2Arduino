@@ -125,6 +125,13 @@ TEST(DiagnoseUpload, PortProblems) {
                              "/dev/ttyACM0")
                   .problem,
               Problem::PortBusy);
+    // arduino-cli itself (1200-bps touch of a Leonardo) when Scratch2Arduino holds the port in
+    // exclusive use (#298).
+    EXPECT_EQ(diagnoseUpload(failedUpload("Cannot perform port reset: 1200-bps touch: opening port at 1200bps: "
+                                          "Serial port busy"),
+                             "/dev/ttyACM0")
+                  .problem,
+              Problem::PortBusy);
     // Windows.
     EXPECT_EQ(diagnoseUpload(failedUpload("avrdude: ser_open(): can't open device \"\\\\.\\COM3\": Access is denied."),
                              "COM3")

@@ -22,6 +22,7 @@ enum class ErrorCode {
     UnknownBoard,
     ProcessFailed,
     PortFailed,         ///< The serial port cannot be opened or used.
+    PortBusy,           ///< The serial port is already open in another program or window (#298).
     BoardNotResponding, ///< The board does not answer the Live protocol.
     NetworkFailed,      ///< The board cannot be reached over Wi-Fi.
     AddressNotFound,    ///< Over Wi-Fi, the board's address is not found on the network (#210).

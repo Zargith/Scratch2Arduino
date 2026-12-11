@@ -110,6 +110,50 @@ TEST(SerialPortPty, ReportsAnUnpluggedBoard) {
     EXPECT_EQ(line.error().code, s2a::ErrorCode::PortFailed);
 }
 
+// Like on Windows, a port in use is not shared: a second program (avrdude during an upload, a
+// second app window) gets a clear "port busy" instead of stealing half of the bytes (#298).
+TEST(SerialPortPty, OpensThePortForItselfOnly) {
+    FakeBoardEnd board;
+    S2A_NEED_PTY(board);
+    if (geteuid() == 0) {
+        GTEST_SKIP() << "root may open a port in exclusive use";
+    }
+    auto first = s2a::serial::SerialPort::open(board.port(), 115200);
+    ASSERT_TRUE(first.ok()) << first.error().detail;
+    const auto second = s2a::serial::SerialPort::open(board.port(), 115200);
+    if (second.ok()) {
+        // CAP_SYS_ADMIN (privileged container) ignores TIOCEXCL, even when not root.
+        GTEST_SKIP() << "this process may open a port in exclusive use";
+    }
+    EXPECT_EQ(second.error().code, s2a::ErrorCode::PortBusy);
+    EXPECT_NE(second.error().detail.find(board.port()), std::string::npos);
+    // Other programs are refused too, not only Scratch2Arduino itself.
+    const int other = ::open(board.port().c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    EXPECT_LT(other, 0);
+    if (other >= 0) {
+        ::close(other);
+    }
+}
+
+TEST(SerialPortPty, FreesThePortWhenClosed) {
+    // Live, the serial monitor and uploads take turns on the same port: closing must free it.
+    FakeBoardEnd board;
+    S2A_NEED_PTY(board);
+    for (int round = 0; round < 3; ++round) {
+        auto port = s2a::serial::SerialPort::open(board.port(), 115200);
+        ASSERT_TRUE(port.ok()) << "round " << round << ": " << port.error().detail;
+    }
+    {
+        auto port = s2a::serial::SerialPort::open(board.port(), 115200);
+        ASSERT_TRUE(port.ok()) << port.error().detail;
+    }
+    const int other = ::open(board.port().c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    EXPECT_GE(other, 0) << "another program (arduino-cli) can open the port once it is closed";
+    if (other >= 0) {
+        ::close(other);
+    }
+}
+
 TEST(SerialPortPty, RefusesWhatIsNotASerialPort) {
     const auto missing = s2a::serial::SerialPort::open("/dev/s2a-no-such-port", 115200);
     ASSERT_FALSE(missing.ok());

@@ -3,12 +3,15 @@
 
 #include <atomic>
 #include <deque>
+#include <filesystem>
 #include <gtest/gtest.h>
 #include <map>
 #include <sstream>
 #include <thread>
 #include <algorithm>
 #include <memory>
+#include <random>
+#include <system_error>
 
 namespace {
 
@@ -1782,6 +1785,60 @@ TEST(Session, RunsAgainOnceTheBoardIsPluggedBackIn) {
     Session session(blink("0.05"), uno(), "COM1", s2a::Language::English, opener, noFlash);
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
     ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
+}
+
+// arduino-cli replies by command: platform installed, no library, the firmware compiles, and the
+// upload finds the port held by another program (#298).
+s2a::Result<s2a::process::Output> busyPortCli(const s2a::process::Command& command) {
+    const auto has = [&command](const char* word) {
+        return std::find(command.args.begin(), command.args.end(), word) != command.args.end();
+    };
+    s2a::process::Output output;
+    output.exitCode = 0;
+    if (has("upload")) {
+        output.err = "Cannot perform port reset: 1200-bps touch: opening port at 1200bps: Serial port busy\n";
+        output.exitCode = 1;
+    } else if (has("compile")) {
+        output.out = R"j({"compiler_out": "", "compiler_err": "", "builder_result": {}, "success": true})j";
+    } else if (has("core")) {
+        output.out = R"j({"platforms": [{"id": "arduino:avr", "installed_version": "1.8.8"}]})j";
+    } else if (has("lib") && has("list")) {
+        output.out = R"j({"installed_libraries": []})j";
+    } else {
+        output.out = "{}"; // library install, index update
+    }
+    return output;
+}
+
+/// A folder of its own under the temporary directory (several test runs may share the machine),
+/// removed even when an assertion fails.
+class FirmwareWorkDir {
+public:
+    FirmwareWorkDir()
+        : path_(std::filesystem::temp_directory_path() /
+                ("s2a-firmware-" + std::to_string(std::random_device{}()) + "-" + std::to_string(counter_++))) {}
+    FirmwareWorkDir(const FirmwareWorkDir&) = delete;
+    FirmwareWorkDir& operator=(const FirmwareWorkDir&) = delete;
+    ~FirmwareWorkDir() {
+        std::error_code error;
+        std::filesystem::remove_all(path_, error);
+    }
+    [[nodiscard]] const std::filesystem::path& path() const { return path_; }
+
+private:
+    static inline std::atomic<int> counter_{0};
+    std::filesystem::path path_;
+};
+
+TEST(UploadFirmware, ReportsABusyPort) {
+    const FirmwareWorkDir work;
+    const s2a::toolchain::ArduinoCli cli("arduino-cli", {"/data", "/downloads", "/user"}, busyPortCli);
+    std::string details;
+    const auto uploaded = s2a::live::uploadFirmware(cli, *s2a::BoardDatabase::builtin().find("uno"),
+                                                    "/dev/ttyACM0", work.path(), details);
+    ASSERT_FALSE(uploaded.ok());
+    EXPECT_EQ(uploaded.error().code, s2a::ErrorCode::PortBusy) << uploaded.error().detail;
+    EXPECT_NE(details.find("Serial port busy"), std::string::npos);
 }
 
 } // namespace

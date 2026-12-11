@@ -22,6 +22,7 @@
     "process_failed": "A tool needed by Scratch2Arduino could not be started. Reinstall the software.",
     "unknown_board": "This Arduino board is not supported (yet).",
     "port_failed": "The board's port cannot be used. Check the cable, and that no other program (serial monitor, Arduino IDE) is using the board.",
+    "port_busy": "The board's port is already used by another program or another Scratch2Arduino window (serial monitor, Arduino IDE...). Close that program or window, then try again.",
     "board_not_responding": "The board does not answer. Unplug it, plug it back in, then try again.",
     "network_failed": "The board cannot be reached over Wi-Fi. Check that the board is on and that the computer is on the same network (or on the board's own network \"S2A-...\", password scratch2arduino, or the one of the \"board's Wi-Fi password\" block).",
     "address_not_found": "The board's address cannot be found on the network. Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network \"S2A-...\").",

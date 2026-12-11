@@ -310,7 +310,7 @@ Diagnosis diagnoseUpload(const CommandOutcome& outcome, std::string_view port) {
         if (containsAny(text, {"Permission denied", "permission denied"})) {
             problem = Problem::PortPermissionDenied;
         } else if (containsAny(text, {"Device or resource busy", "Resource busy", "Access is denied",
-                                      "Accès refusé", "port is busy"})) {
+                                      "Accès refusé", "port is busy", "port busy"})) {
             problem = Problem::PortBusy;
         } else if (containsAny(text, {"could not open port", "cannot open port", "unable to open port",
                                       "port not found", "Port not found", "no such port"}) ||

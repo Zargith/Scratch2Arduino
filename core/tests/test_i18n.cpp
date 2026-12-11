@@ -108,7 +108,8 @@ TEST(DefaultTranslator, EveryErrorCodeHasAMessage) {
          {ErrorCode::FileNotFound, ErrorCode::ReadFailed, ErrorCode::WriteFailed,
           ErrorCode::InvalidArchive, ErrorCode::InvalidJson, ErrorCode::InvalidFormat,
           ErrorCode::UnsupportedVersion, ErrorCode::InvalidCatalog, ErrorCode::UnknownBoard, ErrorCode::ProcessFailed,
-          ErrorCode::PortFailed, ErrorCode::BoardNotResponding, ErrorCode::NetworkFailed, ErrorCode::ToolCannotRun,
+          ErrorCode::PortFailed, ErrorCode::PortBusy, ErrorCode::BoardNotResponding, ErrorCode::NetworkFailed,
+          ErrorCode::ToolCannotRun,
           ErrorCode::WrongBoardPassword, ErrorCode::BluetoothFailed, ErrorCode::BluetoothOff,
           ErrorCode::BluetoothToolMissing, ErrorCode::BluetoothUnsupported, ErrorCode::AddressNotFound,
           ErrorCode::ConnectionLost, ErrorCode::LibraryTooNew}) {

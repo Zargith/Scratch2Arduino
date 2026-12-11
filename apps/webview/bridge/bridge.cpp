@@ -397,6 +397,7 @@ void Bridge::retireLive() {
     }
     live_->stop(); // the old blocks stop driving the board at once
     std::unique_ptr<live::Session> old = std::move(live_);
+    livePort_.clear();
     try {
         std::shared_future<void> previous = liveClosing_;
         liveClosing_ = std::async(std::launch::async,
@@ -460,6 +461,9 @@ std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, 
     closeMonitor();
     {
         const std::lock_guard<std::mutex> lock(liveMutex_);
+        if (uploadPorts_.count(port) != 0) {
+            throw userErrorFor(Error{ErrorCode::PortBusy, port + ": an upload is running"}, language);
+        }
         retireLive(); // the port is needed
     }
     waitForLiveClosed();
@@ -1390,6 +1394,21 @@ void Bridge::bind() {
             const Language language = languageArg(args, upload ? 2 : 1, language_);
             const project::Project project = projectArg(args, 0, language);
             toolchain::BuildOptions options;
+            // Ends the "upload running" mark of the port, even when the build throws.
+            struct UploadMark {
+                Bridge* bridge = nullptr;
+                std::string port;
+                UploadMark() = default;
+                UploadMark(const UploadMark&) = delete;
+                UploadMark& operator=(const UploadMark&) = delete;
+                ~UploadMark() {
+                    if (bridge != nullptr) {
+                        const std::lock_guard<std::mutex> lock(bridge->liveMutex_);
+                        bridge->uploadPorts_.erase(bridge->uploadPorts_.find(port));
+                    }
+                }
+            };
+            UploadMark mark;
             if (upload) {
                 options.port = stringArg(args, 1);
                 if (network::isWireless(options.port)) {
@@ -1399,7 +1418,22 @@ void Bridge::bind() {
                     throw UserError{tr("live.sim_upload", language)};
                 }
                 closeMonitor(); // the editor opens it again after the upload
-                waitForLiveClosed(); // a Live session just stopped may still hold the port
+                {
+                    const std::lock_guard<std::mutex> lock(liveMutex_);
+                    // A Live session on this port holds it, now in exclusive use (#298). One on the
+                    // simulator, over Wi-Fi / Bluetooth or on another board's port keeps running.
+                    if (live_ && livePort_ == options.port) {
+                        retireLive();
+                    }
+                    // Until the upload ends, Live and the monitor stay off this port.
+                    uploadPorts_.insert(options.port);
+                    mark.bridge = this;
+                    mark.port = options.port;
+                }
+                // Again, now that the port is marked: a monitor open that passed its check before
+                // the mark could have finished opening in between.
+                closeMonitor();
+                waitForLiveClosed(); // its teardown releases the port
             }
             const auto cli = arduinoCli(language);
             return outcomeJson(toolchain::buildProject(cli, project, language, options));
@@ -1420,6 +1454,9 @@ void Bridge::bind() {
             }
             closeMonitor(); // Live mode needs the port; its output is shown instead
             const std::lock_guard<std::mutex> lock(liveMutex_);
+            if (uploadPorts_.count(port) != 0) { // an upload uses the port (#298)
+                return Json{{"ok", false}, {"message", tr(errorMessageKey(ErrorCode::PortBusy), language)}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+            }
             retireLive(); // stopping takes a moment (outputs switched off): not on the UI thread
             // The new session connects on its own thread: it waits there until the old one has
             // released the port, so the old "switch everything off" cannot reach the new program.
@@ -1441,6 +1478,7 @@ void Bridge::bind() {
                         return std::unique_ptr<serial::LineTransport>(std::make_unique<sim::Connection>(simulated));
                     },
                     live::Session::Flasher{});
+                livePort_ = port;
                 return Json{{"ok", true}}.dump(-1, ' ', false, Json::error_handler_t::replace);
             }
             // Over Wi-Fi or Bluetooth the firmware cannot be uploaded: the board must already run it.
@@ -1450,6 +1488,7 @@ void Bridge::bind() {
                 std::move(project), *board, port, language, afterClosing(live::Session::opener()),
                 network::isWireless(port) ? live::Session::Flasher{} : live::Session::arduinoCliFlasher(*board, port),
                 mayUploadFirmware);
+            livePort_ = port;
             return Json{{"ok", true}}.dump(-1, ' ', false, Json::error_handler_t::replace);
         } catch (const UserError& error) {
             message = error.message;
@@ -1570,9 +1609,10 @@ void Bridge::bind() {
         }
         {
             // A Live session (maybe still connecting) owns the port: its output is shown instead.
+            // An upload running on the port keeps it too (#298).
             const std::lock_guard<std::mutex> lock(liveMutex_);
-            if (live_) {
-                return Json{{"ok", false}, {"message", tr(errorMessageKey(ErrorCode::PortFailed), language)}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+            if (live_ || uploadPorts_.count(port) != 0) {
+                return Json{{"ok", false}, {"message", tr(errorMessageKey(ErrorCode::PortBusy), language)}}.dump(-1, ' ', false, Json::error_handler_t::replace);
             }
         }
         closeMonitor();
