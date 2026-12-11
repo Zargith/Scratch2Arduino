@@ -56,7 +56,7 @@ endif()
 
 include(GoogleTest)
 # Listing the tests runs the test program at build time: 5 s by default, too short on a busy
-# Windows runner (the build failed on it on 2026-12-11), so give it a minute.
+# Windows runner, so give it a minute.
 gtest_discover_tests(s2a_core_tests DISCOVERY_TIMEOUT 60)
 
 # Parity of the Live interpreter and the generated sketch (parity/test_parity.cpp): the code of
