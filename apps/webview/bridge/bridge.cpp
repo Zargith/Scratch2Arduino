@@ -1430,6 +1430,9 @@ void Bridge::bind() {
                     mark.bridge = this;
                     mark.port = options.port;
                 }
+                // Again, now that the port is marked: a monitor open that passed its check before
+                // the mark could have finished opening in between.
+                closeMonitor();
                 waitForLiveClosed(); // its teardown releases the port
             }
             const auto cli = arduinoCli(language);
