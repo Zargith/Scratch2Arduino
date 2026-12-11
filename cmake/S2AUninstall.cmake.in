@@ -13,6 +13,8 @@ if(NOT EXISTS "${manifest}")
 endif()
 
 file(STRINGS "${manifest}" installed_files)
+# Blank lines (a hand-edited manifest, CRLF residue) are not paths: skip them instead of refusing.
+list(FILTER installed_files EXCLUDE REGEX "^[ \t\r]*$")
 # The copy of this script and of the manifest written at install time (S2AInstallUninstaller.cmake.in):
 # the build folder's manifest does not list them. Missing for a .deb, .rpm or .dmg.
 foreach(copy IN ITEMS install_manifest.txt uninstall.cmake)

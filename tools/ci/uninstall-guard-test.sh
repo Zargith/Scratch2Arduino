@@ -83,6 +83,17 @@ setup already_removed
 echo "$PREFIX/share/scratch2arduino/gone/old.json" >> "$MANIFEST"
 run "line whose folder is already gone" ok
 
+setup blank_lines
+printf '\n%s\n\n' "$PREFIX/bin/scratch2arduino" > "$MANIFEST.tmp" && cat "$MANIFEST" >> "$MANIFEST.tmp" && printf '\n' >> "$MANIFEST.tmp"
+mv "$MANIFEST.tmp" "$MANIFEST"
+run "blank lines in the manifest" ok
+
+setup symlinked_file
+ln -s "$OUTSIDE/victim" "$PREFIX/share/scratch2arduino/blocks/link.json"
+echo "$PREFIX/share/scratch2arduino/blocks/link.json" >> "$MANIFEST"
+run "symbolic link file inside the prefix" ok
+if [ -f "$OUTSIDE/victim" ]; then pass "only the link is removed, not its target"; else fail "the target of a link was removed"; fi
+
 if [ "$failures" -ne 0 ]; then
     printf '%d test(s) failed\n' "$failures"
     exit 1

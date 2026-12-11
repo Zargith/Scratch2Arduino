@@ -72,7 +72,7 @@ case "$PREFIX" in
     *) PREFIX="$PWD/$PREFIX" ;;
 esac
 if [ -d "$PREFIX" ]; then PREFIX="$(cd "$PREFIX" && pwd)"; fi
-PREFIX="${PREFIX%/}"
+while [ "${PREFIX%/}" != "$PREFIX" ]; do PREFIX="${PREFIX%/}"; done
 [ -n "$PREFIX" ] || fail "Le préfixe d'installation ne peut pas être la racine /." "The installation prefix cannot be the root folder /."
 
 SUDO=""

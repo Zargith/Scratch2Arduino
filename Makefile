@@ -32,7 +32,7 @@ all: build
 configure:
 	$(CMAKE) -S . -B "$(BUILD_DIR)" \
 	    -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
-	    $(if $(PREFIX),-DCMAKE_INSTALL_PREFIX="$(PREFIX)") \
+	    $(if $(PREFIX),-DCMAKE_INSTALL_PREFIX="$(abspath $(PREFIX))") \
 	    $(if $(WEBVIEW),-DS2A_BUILD_WEBVIEW="$(WEBVIEW)") \
 	    $(if $(TESTS),-DS2A_BUILD_TESTS="$(TESTS)",$(if $(wildcard $(BUILD_DIR)/CMakeCache.txt),,-DS2A_BUILD_TESTS=OFF)) \
 	    $(CMAKE_ARGS)
@@ -54,7 +54,7 @@ install:
 # The prefix is PREFIX, else the one of the build folder, else /usr/local. Either script checks
 # every line of its manifest and refuses paths outside the prefix (#315).
 uninstall:
-	@script=""; prefix="$(PREFIX)"; \
+	@script=""; prefix="$(if $(PREFIX),$(abspath $(PREFIX)))"; \
 	if [ -z "$$prefix" ] && [ -f "$(BUILD_DIR)/CMakeCache.txt" ]; then \
 	    prefix="$$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$(BUILD_DIR)/CMakeCache.txt")"; \
 	fi; \
