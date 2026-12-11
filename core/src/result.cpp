@@ -26,6 +26,8 @@ std::string_view errorMessageKey(ErrorCode code) noexcept {
         return "error.process_failed";
     case ErrorCode::PortFailed:
         return "error.port_failed";
+    case ErrorCode::PortBusy:
+        return "error.port_busy";
     case ErrorCode::BoardNotResponding:
         return "error.board_not_responding";
     case ErrorCode::NetworkFailed:

@@ -22,6 +22,7 @@
     "process_failed": "Un outil nécessaire à Scratch2Arduino n'a pas pu être lancé. Réinstalle le logiciel.",
     "unknown_board": "Cette carte Arduino n'est pas (encore) prise en charge.",
     "port_failed": "Impossible d'utiliser le port de la carte. Vérifie le câble, et qu'aucun autre programme (moniteur série, Arduino IDE) n'utilise la carte.",
+    "port_busy": "Le port de la carte est déjà utilisé par un autre programme ou une autre fenêtre de Scratch2Arduino (moniteur série, Arduino IDE...). Ferme-le, puis réessaie.",
     "board_not_responding": "La carte ne répond pas. Débranche-la, rebranche-la, puis réessaie.",
     "network_failed": "Impossible de joindre la carte par le Wi-Fi. Vérifie que la carte est allumée et que l'ordinateur est sur le même réseau qu'elle (ou sur son propre réseau \"S2A-...\", mot de passe scratch2arduino, ou celui du bloc \"mot de passe du Wi-Fi de la carte\").",
     "address_not_found": "L'adresse de la carte est introuvable sur le réseau. Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau \"S2A-...\").",
