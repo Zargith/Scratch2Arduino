@@ -514,7 +514,7 @@ std::optional<fs::path> Cli::sketchFor(const fs::path& path, const s2a::Board*& 
     // "blink/project.json" is named after its folder, "blink.s2a" after the file.
     const fs::path named = hasJsonExtension(path) ? path.parent_path() : path;
     const std::string name = s2a::codegen::identifier(named.stem().u8string());
-    const fs::path folder = s2a::toolchain::userDataDirectory() / "sketches" / name;
+    fs::path folder = s2a::toolchain::userDataDirectory() / "sketches" / name;
     if (fs::create_directories(folder, error); error) {
         fileFailed(folder, s2a::ErrorCode::WriteFailed);
         return std::nullopt;
