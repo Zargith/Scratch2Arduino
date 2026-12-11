@@ -8,10 +8,13 @@ cmake -S . -B build-win -DS2A_BUILD_TESTS=OFF -DS2A_FRONTEND_DIST="$PWD\frontend
 cmake --build build-win --config Release --parallel
 cmake --install build-win --config Release --prefix installer\windows\prebuilt
 cmake -P installer\windows\board-packages.cmake   # the optional board packages become tasks
-iscc /DAppVersion=1.3.4 /DPrebuiltDir="$PWD\installer\windows\prebuilt" installer\windows\scratch2arduino.iss
+$version = bash tools/ci/version.sh   # VERSION of CMakeLists.txt, the only place it is written (Git Bash or WSL)
+iscc /DAppVersion=$version /DPrebuiltDir="$PWD\installer\windows\prebuilt" installer\windows\scratch2arduino.iss
 ```
 
-Without `/DPrebuiltDir`, the installer can only build from the sources (below).
+Without `/DPrebuiltDir`, the installer can only build from the sources (below). Without `/DAppVersion`, `iscc` stops
+with an error: the script has no version of its own, so a local build cannot show an old version in Windows'
+installed programs or to the update check (#317).
 
 ## What it does
 

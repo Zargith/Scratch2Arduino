@@ -382,6 +382,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: The version is only written in CMakeLists.txt (tools/ci/version.sh, #317)
+        run: ./tools/ci/version.sh --check
       - name: Validate block catalogs
         run: pipx run check-jsonschema --schemafile blocks/schema/catalog.schema.json blocks/catalog/*.json
       - name: Wiring picture tool (tools/wiring, its tests draw an example)
@@ -406,7 +408,7 @@ jobs:
           fetch-depth: 0
       - name: VERSION is newer than the last release
         run: |
-          version=$(sed -n 's/^ *VERSION \([0-9][0-9.]*\)$/\1/p' CMakeLists.txt | head -n 1)
+          version=$(./tools/ci/version.sh)
           latest=$(git tag --list 'v*' --sort=-v:refname | head -n 1 | sed 's/^v//')
           echo "VERSION $version, last release ${latest:-none}"
           newest=$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)
@@ -651,13 +653,24 @@ jobs:
           if ($version -ne '6.7.1') { throw "Inno Setup $version is installed, not 6.7.1" }
           "Inno Setup $version"
 
+      - name: Read the version (tools/ci/version.sh, from CMakeLists.txt)
+        id: version
+        # Git Bash, named explicitly: a bare "bash" from PowerShell can be the WSL one.
+        shell: bash
+        run: |
+          version=$(./tools/ci/version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Build Scratch2Arduino_installer.exe
+        env:
+          S2A_VERSION: ${{ steps.version.outputs.version }}
         run: |
           # The optional board packages (resources/board-packages.json) become tasks of the installer.
           cmake -P installer\windows\board-packages.cmake
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Scratch2Arduino_installer.exe takes its version from CMakeLists.txt.
-          $version = (Select-String -Path CMakeLists.txt -Pattern '^\s*VERSION ([0-9.]+)$' | Select-Object -First 1).Matches[0].Groups[1].Value
+          # Scratch2Arduino_installer.exe takes its version from CMakeLists.txt (step above); the .iss stops without it.
+          $version = $env:S2A_VERSION
+          if (-not $version) { throw 'no version read from CMakeLists.txt' }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" "/DPrebuiltDir=$PWD\installer\windows\prebuilt" installer\windows\scratch2arduino.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $size = (Get-Item installer\windows\Output\Scratch2Arduino_installer.exe).Length / 1MB
@@ -833,8 +846,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(sed -n 's/^ *VERSION \([0-9][0-9.]*\)$/\1/p' CMakeLists.txt | head -n 1)
-          test -n "$version"
+          version=$(./tools/ci/version.sh)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # A release left as a draft by a cancelled run is removed and published again.
           if gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null | grep -q true; then

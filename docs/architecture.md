@@ -722,7 +722,7 @@ flowchart TB
 flowchart LR
     trigger(["push or pull request"]) --> build & data & sanitizers & tidy & frontend & scripts & wininst & version
     build["build<br/>Ubuntu, macOS arm64, macOS Intel, Windows:<br/>configure, build, test, install,<br/>compile examples and firmware, packages"]
-    data["data<br/>catalog schema, wiring tool tests, ruff, mypy"]
+    data["data<br/>version only in CMakeLists.txt,<br/>catalog schema, wiring tool tests, ruff, mypy"]
     sanitizers["sanitizers<br/>core tests under ASan and UBSan"]
     tidy["clang-tidy<br/>bug-finding checks on the core"]
     frontend["frontend<br/>typecheck, lint, tests, bundle"]
