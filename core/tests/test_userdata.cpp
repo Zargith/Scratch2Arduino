@@ -400,10 +400,59 @@ TEST(UserData, KeepsEveryDamagedCopy) {
     EXPECT_EQ(contents, (std::vector<std::string>{"{ first", "{ second"}));
 }
 
+// Review of #305: a library.json that cannot be opened right now (locked by an antivirus, a read
+// error) is not damaged: it is neither copied aside nor replaced, and the change is refused.
+TEST(UserData, NeverReplacesALibraryThatCannotBeOpened) {
+    const TempDir dir;
+    Store store(dir.path());
+    fs::create_directories(dir.path() / "library.json"); // exists, but cannot be read as a file
+    EXPECT_EQ(store.readLibrary().problem, s2a::userdata::LibraryProblem::CannotOpen);
+    const auto added = store.addToLibrary("new", group());
+    ASSERT_FALSE(added.ok());
+    EXPECT_EQ(added.error().code, s2a::ErrorCode::ReadFailed);
+    const auto exported = store.exportLibrary(dir.path() / "out.s2ablocks");
+    ASSERT_FALSE(exported.ok());
+    EXPECT_EQ(exported.error().code, s2a::ErrorCode::ReadFailed);
+    EXPECT_TRUE(fs::is_directory(dir.path() / "library.json"));
+    EXPECT_TRUE(damagedCopies(dir.path()).empty());
+}
+
+// Review of #305: an export of a library that cannot be read looked like a backup but was empty.
+TEST(UserData, ExportRefusesALibraryItCannotRead) {
+    const TempDir dir;
+    const Store store(dir.path());
+    const fs::path out = dir.path() / "out.s2ablocks";
+
+    write(dir.path() / "library.json", "{ damaged");
+    auto exported = store.exportLibrary(out);
+    ASSERT_FALSE(exported.ok());
+    EXPECT_EQ(exported.error().code, s2a::ErrorCode::ReadFailed);
+    EXPECT_FALSE(fs::exists(out));
+
+    std::string future = s2a::userdata::libraryToJson({{"g1", "old", group()}});
+    future.replace(future.find("\"formatVersion\": 1"), 18, "\"formatVersion\": 99");
+    write(dir.path() / "library.json", future);
+    exported = store.exportLibrary(out);
+    ASSERT_FALSE(exported.ok());
+    EXPECT_EQ(exported.error().code, s2a::ErrorCode::LibraryTooNew);
+    EXPECT_FALSE(fs::exists(out));
+
+    // With damaged groups, the readable ones are exported.
+    std::string mixed = s2a::userdata::libraryToJson({{"g1", "ok", group()}});
+    mixed.replace(mixed.find("\"groups\": ["), 11, R"("groups": [{"id": "g0", "blocks": 3},)");
+    write(dir.path() / "library.json", mixed);
+    ASSERT_TRUE(store.exportLibrary(out).ok());
+    const auto groups = s2a::userdata::libraryFromJson(contentOf(out));
+    ASSERT_TRUE(groups.ok());
+    ASSERT_EQ(groups.value().size(), 1U);
+    EXPECT_EQ(groups.value()[0].name, "ok");
+}
+
 TEST(UserData, EveryLibraryProblemHasAMessage) {
     using s2a::userdata::LibraryProblem;
     for (const LibraryProblem problem :
-         {LibraryProblem::Unreadable, LibraryProblem::NewerVersion, LibraryProblem::DamagedGroups}) {
+         {LibraryProblem::Unreadable, LibraryProblem::CannotOpen, LibraryProblem::NewerVersion,
+          LibraryProblem::DamagedGroups}) {
         const std::string key(s2a::userdata::libraryProblemKey(problem));
         ASSERT_FALSE(key.empty());
         for (const s2a::Language language : s2a::kLanguages) {
