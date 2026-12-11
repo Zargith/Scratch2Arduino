@@ -540,7 +540,9 @@ Une carte ESP32 ou ESP8266 peut être commandée en mode Live **sans câble** :
   "S2A-..." avec ce mot de passe. En Python ou en JavaScript, écris `boardWifiPassword("...")`. Le mode
   Live par le Bluetooth l'utilise aussi. Le mot de passe est enregistré dans le projet : quelqu'un à qui
   tu donnes le projet peut le lire. Le bouton **Wi-Fi** permet aussi de lui faire rejoindre
-  le réseau de la maison ou de l'école (l'ordinateur garde alors Internet).
+  le réseau de la maison ou de l'école (l'ordinateur garde alors Internet). Si la carte n'a pas
+  encore le programme Live, Scratch2Arduino demande d'abord s'il peut l'envoyer (le programme déjà sur la carte est
+  remplacé) ; **Annuler** n'envoie rien.
 - **Bluetooth** (ESP32) : lance une fois le mode Live par le câble USB, puis bouton **Bluetooth** ->
   **Chercher les cartes** -> choisis ta carte "S2A-...". Sur Mac, connecte d'abord "S2A-..." dans
   *Réglages Système > Bluetooth*.
@@ -549,8 +551,10 @@ Une carte ESP32 ou ESP8266 peut être commandée en mode Live **sans câble** :
   1. Branche le module : VCC sur 5V, GND sur GND, **TXD** du module sur la broche qui reçoit (10 par
      défaut), **RXD** du module sur la broche qui envoie (11 par défaut) à travers un pont diviseur
      (1 kΩ entre la broche et RXD, 2 kΩ entre RXD et GND), car RXD n'accepte que 3,3 V.
-  2. Carte branchée en USB, choisis les broches et clique sur **Enregistrer sur la carte** : le
-     programme Live s'installe si besoin et la carte retient les broches.
+  2. Carte branchée en USB, choisis les broches et clique sur **Enregistrer sur la carte** : la
+     carte retient les broches. Si elle n'a pas encore le programme Live, Scratch2Arduino demande
+     d'abord s'il peut l'envoyer (le programme déjà sur la carte est remplacé) ; **Annuler** laisse la
+     carte comme elle est.
   3. Dans les réglages Bluetooth de l'ordinateur, appaire "HC-05" (ou "HC-06") avec le code **1234**
      (ou 0000), puis **Chercher les cartes** -> choisis ton module. Sur Mac, choisis ensuite le port
      "Bluetooth - HC-05" dans la liste des ports.

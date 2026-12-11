@@ -19,6 +19,8 @@ export interface HostInfo {
 export interface WifiSetup {
 	ok: boolean;
 	message: string;
+	/** The board does not run the Live firmware: the user must agree to send it first (issue #306). */
+	needsFirmware?: boolean;
 	accessPoint: string;
 	accessPointAddress: string;
 	/** On the home network, "" when not joined. */
@@ -97,6 +99,8 @@ export interface BluetoothModule {
 export interface ModuleSetup {
 	ok: boolean;
 	message: string;
+	/** The board does not run the Live firmware: the user must agree to send it first (issue #306). */
+	needsFirmware?: boolean;
 }
 
 /** Result of s2a_bluetooth_search. */
@@ -309,13 +313,21 @@ export interface HostFunctions {
 	s2a_board_packages(language: Language): Promise<BoardPackage[]>;
 	s2a_board_package_install(id: string, language: Language): Promise<LibraryChange>;
 	s2a_board_package_remove(id: string, language: Language): Promise<LibraryChange>;
-	s2a_wifi_setup(port: string, name: string, password: string, boardId: string, language: Language): Promise<WifiSetup>;
+	s2a_wifi_setup(
+		port: string,
+		name: string,
+		password: string,
+		boardId: string,
+		language: Language,
+		mayUploadFirmware: boolean
+	): Promise<WifiSetup>;
 	s2a_bluetooth_search(language: Language): Promise<BluetoothSearch>;
 	s2a_bluetooth_module(
 		port: string,
 		boardId: string,
 		module: BluetoothModule | null,
 		language: Language,
+		mayUploadFirmware: boolean,
 	): Promise<ModuleSetup>;
 	s2a_build(project: Project, language: Language): Promise<Outcome>;
 	s2a_upload(project: Project, port: string, language: Language): Promise<Outcome>;
@@ -446,14 +458,31 @@ export const bridge = {
 	boardPackageInstall: (id: string, language: Language) => host("s2a_board_package_install")(id, language),
 	/** Removes a board package and the archives only it used. */
 	boardPackageRemove: (id: string, language: Language) => host("s2a_board_package_remove")(id, language),
-	/** Saves the home Wi-Fi on the board over its USB port (empty name: forget it). */
-	wifiSetup: (port: string, name: string, password: string, boardId: string, language: Language) =>
-		host("s2a_wifi_setup")(port, name, password, boardId, language),
+	/**
+	 * Saves the home Wi-Fi on the board over its USB port (empty name: forget it). `mayUploadFirmware`:
+	 * the user agreed to replace the board's program with the Live firmware (issue #306).
+	 */
+	wifiSetup: (
+		port: string,
+		name: string,
+		password: string,
+		boardId: string,
+		language: Language,
+		mayUploadFirmware = false
+	) => host("s2a_wifi_setup")(port, name, password, boardId, language, mayUploadFirmware),
 	/** Bluetooth boards around the computer (about 8 seconds). */
 	bluetoothSearch: (language: Language) => host("s2a_bluetooth_search")(language),
-	/** Saves the pins of an HC-05 / HC-06 module on the board over its USB port (null: forget it). */
-	bluetoothModule: (port: string, boardId: string, module: BluetoothModule | null, language: Language) =>
-		host("s2a_bluetooth_module")(port, boardId, module, language),
+	/**
+	 * Saves the pins of an HC-05 / HC-06 module on the board over its USB port (null: forget it).
+	 * `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware (issue #306).
+	 */
+	bluetoothModule: (
+		port: string,
+		boardId: string,
+		module: BluetoothModule | null,
+		language: Language,
+		mayUploadFirmware = false
+	) => host("s2a_bluetooth_module")(port, boardId, module, language, mayUploadFirmware),
 	build: (project: Project, language: Language) => host("s2a_build")(project, language),
 	upload: (project: Project, port: string, language: Language) => host("s2a_upload")(project, port, language),
 	setTitle: (title: string) => host("s2a_set_title")(title),

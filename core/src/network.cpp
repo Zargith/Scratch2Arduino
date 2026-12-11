@@ -424,9 +424,9 @@ Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds du
     }
     return parseBluetoothctlDevices(listed.value().out);
 #else
+    // Not "no board found": this computer cannot search (issue #306).
     (void)duration;
-    (void)unavailable;
-    return std::vector<BluetoothDevice>{};
+    return unavailable(ErrorCode::BluetoothUnsupported, "Bluetooth search is not supported on this computer");
 #endif
 }
 
