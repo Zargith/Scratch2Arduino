@@ -1,70 +1,63 @@
-# s2a-cli (command line tool)
+# s2a-cli
 
-`s2a-cli` gives the core library (`core/`) on the command line: list the boards and the ports, install
-the tools of a board, print the Arduino code of a project, compile or upload a project or a sketch, run
-the blocks in Live mode, and print the wiring a project needs. It is the same code the application
-runs, so it is handy to test a project without the window. The CI uses it to compile every example and
-the Live firmware for every board.
-
-For the place of the tool in the whole program see
-[docs/architecture.md](../../docs/architecture.md#1-the-parts-of-the-application). For the core
-modules it calls, see [core/README.md](../../core/README.md).
-
-## Build
-
-The target `s2a-cli` is added when the root option `S2A_BUILD_CLI` is on (it is on by default):
-
-```bash
-cmake --preset debug
-cmake --build --preset debug --target s2a-cli
-```
-
-The binary is produced in the build folder of the preset (`build/debug/...`). Run `s2a-cli help` (or
-`s2a-cli --version`) to print the usage text of your build.
+`s2a-cli` gives the Scratch2Arduino core on the command line: the same bundled `arduino-cli`, the same
+code generator, validator, Live mode and friendly messages as the application. It is installed next
+to the application and is handy to check a computer before a workshop, or to drive the toolchain
+from a script. Examples of use: [README](../../README.md#check-the-toolchain-with-s2a-cli).
 
 ## Commands
 
-A project is a `.s2a` file or a `project.json`; its board is used unless `--board` is given.
-
-| Command | What it does |
-|---|---|
-| `boards` | the supported boards and their ids (for `--board`) |
-| `ports` | the boards plugged in, with their ports |
-| `bluetooth` | the Bluetooth boards around (ESP32), as `bt:<address>` ports |
-| `setup [--board <id>]` | installs the tools of a board (by default: the boards shipped with the application, Arduino AVR; the optional packages come with `board install`) |
-| `generate <project>` | prints the Arduino code of a project |
-| `convert <file> --to <cpp\|python\|javascript>` | converts a program between the text languages |
-| `wiring <project> [--svg <file>]` | the components to wire, their pins and the warnings; `--svg` writes the diagram |
-| `compile <sketch\|project> [--board <id>]` | compiles a sketch folder or a project |
-| `upload <sketch\|project> --port <port> [--board <id>]` | compiles and uploads |
-| `live <project> --port <port> [--seconds <n>]` | runs the blocks live on the board (Ctrl+C stops) |
-| `lib list`, `lib search <text>`, `lib install <name>`, `lib remove <name>` | the Arduino libraries |
-| `board list`, `board install <id>...`, `board remove <id>` | the optional board packages |
-| `version` | the version of the tool |
-
-Options: `--board` (or `-b`), `--port` (or `-p`), `--lang fr|en` (the language of the messages),
-`--verbose` (or `-v`).
-
-The usage comment at the top of `main.cpp` lists the first commands only; the dispatch in `Cli::run`
-(near the end of the file) has the full list above.
-
-## Layout
-
-| Path | Role |
-|---|---|
-| `main.cpp` | the whole tool: argument parsing (`parse`), one function per command (`*Command`), the messages |
-| `CMakeLists.txt` | the `s2a-cli` executable, linked with `s2a_core` |
-
-## Examples
-
-```bash
-s2a-cli boards
-s2a-cli ports
-s2a-cli generate examples/projects/blink/project.json
-s2a-cli compile examples/projects/blink/project.json --board uno
-s2a-cli upload examples/projects/blink/project.json --port /dev/ttyACM0 --board uno
-s2a-cli wiring examples/projects/blink/project.json --svg wiring.svg
+```text
+s2a-cli boards                                   supported boards
+s2a-cli ports                                    plugged-in boards
+s2a-cli bluetooth                                Bluetooth boards around (ESP32), as bt:<address> ports
+s2a-cli setup [--board <id>]                     install the tools for a board (by default: the shipped boards)
+s2a-cli board list|install <package>...|remove <package>   optional board packages (ESP32, ESP8266...)
+s2a-cli generate <project>                       print the Arduino code of a project
+s2a-cli wiring <project> [--svg <file>]          components to wire, their pins and the warnings
+s2a-cli compile <folder|project> [--board <id>]  compile a sketch folder or a project
+s2a-cli upload <folder|project> --port <port> [--board <id>]
+s2a-cli live <project> --port <port> [--seconds <n>]   run the blocks live (Ctrl+C stops)
+s2a-cli convert <file> --to cpp|python|javascript      rewrite a .ino/.cpp, .py or .js program
+s2a-cli lib list|search <words>|install <name>[@<version>]|remove <name>   Arduino libraries
+s2a-cli version
 ```
 
-The example folders are in `examples/projects` (each holds a `project.json`). Serial port names
-depend on the system.
+A project is a `.s2a` file or a `project.json` (the extension in any case); its board is used unless
+`--board` is given. `compile` and `upload` run the validator on the blocks first, as Check and Upload
+do in the application.
+
+## Options
+
+- `--board <id>` (`-b`), `--port <port>` (`-p`), `--lang fr|en`, `--to <language>`, `--svg <file>`,
+  `--seconds <n>`, `--verbose` (`-v`).
+- An option with a value also takes the `--board=uno` form. An empty or wrong value (`--board=`,
+  `--seconds abc`) is refused and the message names the option.
+- An argument that starts with `-` and is not an option (`--bord`, `--verbos`) is refused: it is
+  never taken as the command or as a file name. `--` ends the options, so a file whose name starts
+  with `-` goes after it: `s2a-cli generate -- -draft.s2a`.
+- Messages are in the system language unless `--lang` is given; errors about the command line use
+  the `--lang` given before them.
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | done (`help` too) |
+| 1 | the work failed: unreadable project, project whose own board is unknown, mistake in the blocks, file that cannot be read or written, compilation, upload, board that does not answer |
+| 2 | wrong command line: unknown command or option, missing argument or option value, unknown `--board` |
+
+On exit code 2 the usage goes to the error output; normal output goes to the standard output only.
+A command that succeeds but cannot write its output (full disk, closed pipe) exits with 1.
+
+## Live mode
+
+The outputs of the board are turned off on every way out of `live`: the end of the blocks, Ctrl+C,
+the end of `--seconds`, `SIGTERM`, a closed terminal (`SIGHUP`), a closed console on Windows, a link
+error or an unexpected exception. When the board does not answer that reset, `live` says so and exits
+with 1. A second Ctrl+C quits at once.
+
+## Tests
+
+`tests/` runs `s2a-cli` with good and bad arguments and checks the exit code and both outputs
+(CTest label `s2a-cli`, no arduino-cli or board needed): `ctest --preset core-only -L s2a-cli`.

@@ -9,6 +9,9 @@ configure_file("${blink}" "${work}/Blink.JSON" COPYONLY)
 # A project without any block: the validator refuses it ("does not start anywhere").
 file(WRITE "${work}/empty/project.json"
     "{\"format\": \"scratch2arduino-project\", \"formatVersion\": 1, \"name\": \"Empty\", \"board\": \"uno\", \"variables\": [], \"scripts\": []}\n")
+# A project for a board that does not exist.
+file(WRITE "${work}/strange-board/project.json"
+    "{\"format\": \"scratch2arduino-project\", \"formatVersion\": 1, \"name\": \"Strange\", \"board\": \"nope\", \"variables\": [], \"scripts\": []}\n")
 # A regular file used as the user data folder: no folder can be created inside it.
 file(WRITE "${work}/not-a-folder" "")
 
@@ -46,7 +49,22 @@ s2a_cli_test(unknown_option_after_command CODE 2 ARGS lib search --verbos --lang
     STDOUT_EMPTY STDERR_MATCH "--verbos")
 s2a_cli_test(unknown_command CODE 2 ARGS frobnicate --lang en STDOUT_EMPTY STDERR_MATCH "Usage")
 s2a_cli_test(missing_argument CODE 2 ARGS generate --lang en STDOUT_EMPTY STDERR_MATCH "Usage")
-s2a_cli_test(missing_option_value CODE 2 ARGS generate "${blink}" --board STDOUT_EMPTY STDERR_MATCH "s2a-cli")
+s2a_cli_test(missing_option_value CODE 2 ARGS generate "${blink}" --lang en --board
+    STDOUT_EMPTY STDERR_MATCH "\"--board\" needs a correct value.*Usage")
+s2a_cli_test(empty_option_value CODE 2 ARGS generate "${blink}" --lang en --board=
+    STDOUT_EMPTY STDERR_MATCH "\"--board\" needs a correct value")
+s2a_cli_test(wrong_option_value CODE 2 ARGS live "${blink}" --port x --seconds abc --lang en
+    STDOUT_EMPTY STDERR_MATCH "\"--seconds\" needs a correct value")
+# The usage follows the --lang already given, even when an option is wrong.
+s2a_cli_test(bad_option_in_french CODE 2 ARGS --lang fr generate --bord STDOUT_EMPTY STDERR_MATCH "Utilisation")
+s2a_cli_test(live_missing_port CODE 2 ARGS live "${blink}" --lang en STDOUT_EMPTY STDERR_MATCH "Usage")
+s2a_cli_test(live_unknown_board CODE 2 ARGS live "${blink}" --port x --board nope --lang en
+    STDOUT_EMPTY STDERR_MATCH "Unknown board")
+# A project whose own board is unknown: the work fails (1), the command line was right.
+s2a_cli_test(wiring_unknown_project_board CODE 1 ARGS wiring "${work}/strange-board/project.json" --lang en
+    STDOUT_EMPTY STDERR_MATCH "Unknown board \"nope\"")
+s2a_cli_test(generate_unknown_project_board CODE 1 ARGS generate "${work}/strange-board/project.json" --lang en
+    STDOUT_EMPTY STDERR_MATCH "Unknown board \"nope\"")
 # "--" ends the options: what follows is a file name, even with a dash.
 s2a_cli_test(double_dash CODE 1 ARGS generate --lang en -- --not-an-option.s2a STDOUT_EMPTY
     STDERR_MATCH "not-an-option")

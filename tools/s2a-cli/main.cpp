@@ -83,23 +83,31 @@ struct Options {
     std::string svg;    ///< wiring: also write the diagram to this SVG file.
     std::string to;     ///< convert: target language (cpp, python, javascript).
     std::string unknownOption; ///< first argument starting with "-" that is not an option (refused).
+    std::string badOption;     ///< first option whose value is missing, empty or wrong (refused).
 };
 
 std::atomic<bool> stopRequested{false};
 /// Live mode turned the board's outputs off (a closed Windows console waits for it).
 std::atomic<bool> outputsReset{false};
 
-extern "C" void onStopSignal(int /*signal*/) {
-    stopRequested = true;
+static_assert(std::atomic<bool>::is_always_lock_free, "the signal handlers need lock-free flags");
+
+/// The first signal asks Live mode to stop (outputs turned off); a second one, while the reset
+/// does not answer, quits at once.
+extern "C" void onStopSignal(int signal) {
+    if (stopRequested.exchange(true)) {
+        std::signal(signal, SIG_DFL);
+        std::raise(signal);
+    }
 }
 
 #ifdef _WIN32
 /// Windows ends the process as soon as this returns for a closed console, a logoff or a shutdown:
 /// wait (less than the 5 seconds Windows grants) until Live mode has turned the outputs off.
 BOOL WINAPI onConsoleEvent(DWORD event) {
-    stopRequested = true;
+    const bool again = stopRequested.exchange(true);
     if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) {
-        return TRUE;
+        return again ? FALSE : TRUE; // FALSE: the default handler ends the process
     }
     constexpr int kWaitSteps = 80; // 80 x 50 ms = 4 s
     for (int step = 0; step < kWaitSteps && !outputsReset; ++step) {
@@ -235,7 +243,14 @@ private:
         return kFailure;
     }
 
-    [[nodiscard]] const s2a::Board* board() const;
+    [[nodiscard]] const s2a::Board* board() const { return findBoard(options_.boardId); }
+    /// The board with this id, or nullptr after printing the known ids.
+    [[nodiscard]] const s2a::Board* findBoard(const std::string& id) const;
+    /// --board when given, else the project's board; nullptr after printing why, with the exit code
+    /// in `status`: 2 for a wrong --board, 1 for a project whose board is unknown.
+    [[nodiscard]] const s2a::Board* boardFor(const s2a::project::Project& project, int& status) const;
+    /// Turns the outputs off and prints `key`; 1 with the message when the board did not answer.
+    int stopLive(s2a::live::LiveLink& link, std::string_view key) const;
     [[nodiscard]] std::optional<ArduinoCli> arduinoCli() const;
     int ensurePlatform(const ArduinoCli& cli, const s2a::Board& board) const;
     int ensureLibraries(const ArduinoCli& cli, const fs::path& ino) const;
@@ -268,17 +283,32 @@ private:
     Options options_;
 };
 
-const s2a::Board* Cli::board() const {
+const s2a::Board* Cli::findBoard(const std::string& id) const {
     const auto& database = s2a::BoardDatabase::builtin();
-    if (const auto* found = database.find(options_.boardId)) {
+    if (const auto* found = database.find(id)) {
         return found;
     }
     std::string ids;
     for (const auto& known : database.boards()) {
         ids += (ids.empty() ? "" : ", ") + known.id;
     }
-    fail("cli.unknown_board", {{"board", options_.boardId}, {"boards", ids}});
+    fail("cli.unknown_board", {{"board", id}, {"boards", ids}});
     return nullptr;
+}
+
+const s2a::Board* Cli::boardFor(const s2a::project::Project& project, int& status) const {
+    status = options_.boardGiven ? kUsage : kFailure;
+    return findBoard(options_.boardGiven ? options_.boardId : project.boardId);
+}
+
+int Cli::stopLive(s2a::live::LiveLink& link, std::string_view key) const {
+    link.reset();
+    if (const auto error = link.takeError()) {
+        std::cerr << tr(s2a::errorMessageKey(error->code)) << '\n'; // the outputs may still be on
+        return kFailure;
+    }
+    print(key);
+    return kSuccess;
 }
 
 std::optional<ArduinoCli> Cli::arduinoCli() const {
@@ -468,9 +498,8 @@ std::optional<fs::path> Cli::sketchFor(const fs::path& path, const s2a::Board*& 
         return std::nullopt;
     }
     if (!options_.boardGiven) {
-        board = s2a::BoardDatabase::builtin().find(project->boardId);
+        board = findBoard(project->boardId);
         if (board == nullptr) {
-            fail("cli.unknown_board_short");
             return std::nullopt;
         }
     }
@@ -528,9 +557,10 @@ int Cli::generateCommand() const {
     if (!project) {
         return kFailure;
     }
-    const s2a::Board* selected = options_.boardGiven ? board() : s2a::BoardDatabase::builtin().find(project->boardId);
-    if (options_.boardGiven && selected == nullptr) {
-        return kUsage; // "unknown board" printed, and no code for another board (#310)
+    int status = kSuccess;
+    const s2a::Board* selected = boardFor(*project, status);
+    if (selected == nullptr) {
+        return status; // "unknown board" printed, and no code for another board (#310)
     }
     if (project->language != s2a::project::ProgramLanguage::Blocks) {
         std::cout << project->code; // a program typed as text is its own code
@@ -595,9 +625,10 @@ int Cli::wiringCommand() const {
     if (!project) {
         return kFailure;
     }
-    const s2a::Board* selected = options_.boardGiven ? board() : s2a::BoardDatabase::builtin().find(project->boardId);
+    int status = kSuccess;
+    const s2a::Board* selected = boardFor(*project, status);
     if (selected == nullptr) {
-        return kUsage;
+        return status;
     }
     const auto plan = s2a::wiring::plan(*project, s2a::BlockCatalog::builtin(), *selected, options_.language);
     for (const auto& warning : plan.warnings) {
@@ -644,7 +675,11 @@ int Cli::setup() const {
         // (s2a-cli board install).
         for (const auto& package : s2a::toolchain::BoardPackages::builtin().packages()) {
             if (package.shipped && !package.boards.empty()) {
-                boards.push_back(s2a::BoardDatabase::builtin().find(package.boards.front()));
+                const auto* first = findBoard(package.boards.front());
+                if (first == nullptr) {
+                    return kFailure; // board-packages.json names a board that does not exist
+                }
+                boards.push_back(first);
             }
         }
     }
@@ -724,13 +759,10 @@ int Cli::liveCommand() const {
     if (!project) {
         return kFailure;
     }
-    const s2a::Board* selected = options_.boardGiven ? board() : s2a::BoardDatabase::builtin().find(project->boardId);
-    if (options_.boardGiven && selected == nullptr) {
-        return kUsage;
-    }
+    int status = kSuccess;
+    const s2a::Board* selected = boardFor(*project, status);
     if (selected == nullptr) {
-        fail("cli.unknown_board_short");
-        return kFailure;
+        return status;
     }
     if (project->language == s2a::project::ProgramLanguage::Cpp) {
         fail("text.live_cpp");
@@ -810,8 +842,7 @@ int Cli::liveCommand() const {
         }
         std::this_thread::sleep_for(milliseconds(10));
     }
-    print(interpreter.finished() ? "cli.live_finished" : "cli.live_stopped");
-    return kSuccess;
+    return stopLive(link, interpreter.finished() ? "cli.live_finished" : "cli.live_stopped");
 }
 
 int Cli::runScript(const s2a::project::Project& project, const s2a::Board& selected, s2a::live::LiveLink& link) const {
@@ -836,16 +867,15 @@ int Cli::runScript(const s2a::project::Project& project, const s2a::Board& selec
         return true;
     };
     const auto error = s2a::script::run(project.language, project.code, host, options_.language);
-    link.reset(); // before the messages; liveCommand's guard resets again on the way out
     if (error) {
+        link.reset(); // before the message; liveCommand's guard resets again on the way out
         std::cerr << s2a::script::describe(*error, options_.language) << '\n';
         if (options_.verbose) {
             std::cerr << error->details << '\n';
         }
         return kFailure;
     }
-    print(stopRequested ? "cli.live_stopped" : "cli.live_finished");
-    return kSuccess;
+    return stopLive(link, stopRequested ? "cli.live_stopped" : "cli.live_finished");
 }
 
 int Cli::libCommand() const {
@@ -1143,9 +1173,10 @@ bool setOption(Options& options, const std::string& name, const std::string& val
     return true;
 }
 
-/// nullopt for a missing or wrong option value. An unknown option ("--bord", "--verbos") is kept in
-/// unknownOption to be refused, never taken as the command or a file name; "--" ends the options.
-std::optional<Options> parse(const std::vector<std::string>& args) {
+/// A missing, empty or wrong option value is kept in badOption, an unknown option ("--bord",
+/// "--verbos") in unknownOption, to be refused: never taken as the command or a file name.
+/// "--" ends the options.
+Options parse(const std::vector<std::string>& args) {
     Options options;
     bool optionsEnded = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -1154,12 +1185,12 @@ std::optional<Options> parse(const std::vector<std::string>& args) {
         const auto equals = arg.rfind("--", 0) == 0 ? arg.find('=') : std::string::npos;
         const std::string name = looksLikeOption ? arg.substr(0, equals) : arg;
         if (looksLikeOption && takesValue(name)) {
-            if (equals == std::string::npos && i + 1 >= args.size()) {
-                return std::nullopt;
-            }
-            const std::string value = equals != std::string::npos ? arg.substr(equals + 1) : args[++i];
-            if (!setOption(options, name, value)) {
-                return std::nullopt;
+            const bool hasValue = equals != std::string::npos || i + 1 < args.size();
+            const std::string value = !hasValue ? std::string{}
+                                      : equals != std::string::npos ? arg.substr(equals + 1)
+                                                                    : args[++i];
+            if ((value.empty() || !setOption(options, name, value)) && options.badOption.empty()) {
+                options.badOption = name;
             }
         } else if (looksLikeOption && arg == "--") {
             optionsEnded = true;
@@ -1213,20 +1244,21 @@ int main(int argc, char* argv[]) {
     SetConsoleOutputCP(CP_UTF8); // accents in French messages
 #endif
     const std::vector<std::string> args = utf8Arguments(argc, argv);
-    auto options = parse(args);
-    if (!options) {
-        std::cerr << s2a::tr("cli.usage", s2a::detectSystemLanguage()) << '\n';
-        return kUsage;
-    }
-    if (!options->unknownOption.empty()) {
-        // "--bord" or "--verbos" is a typo: refused, not taken as a command or a file name (#310).
-        std::cerr << s2a::tr("cli.unknown_option", options->language, {{"option", options->unknownOption}}) << '\n'
-                  << s2a::tr("cli.usage", options->language) << '\n';
+    Options options = parse(args);
+    // "--bord" or "--verbos" is a typo: refused, not taken as a command or a file name (#310).
+    if (!options.badOption.empty() || !options.unknownOption.empty()) {
+        std::cerr << (options.badOption.empty()
+                          ? s2a::tr("cli.unknown_option", options.language, {{"option", options.unknownOption}})
+                          : s2a::tr("cli.bad_option_value", options.language, {{"option", options.badOption}}))
+                  << '\n'
+                  << s2a::tr("cli.usage", options.language) << '\n';
         return kUsage;
     }
     // Caught here so that the stack unwinds: Live mode's guard turns the outputs off on the way.
     try {
-        return Cli(std::move(*options)).run();
+        const int status = Cli(std::move(options)).run();
+        std::cout.flush();
+        return status == kSuccess && !std::cout ? kFailure : status; // output lost (full disk, closed pipe)
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; // unexpected: a crash would tell less
         return kFailure;
