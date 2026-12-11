@@ -338,9 +338,10 @@ LibraryContents Store::readLibrary() const {
     if (contents.ok()) {
         return std::move(contents).value();
     }
-    const bool newer = contents.error().code == ErrorCode::UnsupportedVersion &&
-                       integerField(detail::parseUntrustedJson(*bytes), "formatVersion") > kLibraryFormatVersion;
-    if (newer) {
+    const bool fromNewerVersion =
+        contents.error().code == ErrorCode::UnsupportedVersion &&
+        integerField(detail::parseUntrustedJson(*bytes), "formatVersion") > kLibraryFormatVersion;
+    if (fromNewerVersion) {
         LibraryContents newer;
         newer.problem = LibraryProblem::NewerVersion;
         return newer;
