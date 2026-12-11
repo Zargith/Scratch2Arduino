@@ -60,6 +60,9 @@ brings the review agents, the hooks and the rules the project uses
 The GitHub Actions of `.github/workflows/ci.yml` are pinned by commit SHA (the tag in a comment), and
 Dependabot proposes their updates to `dev` once a month. Downloaded sources (FetchContent) carry a
 SHA-256 hash. The workflow is read-only by default; only the release job may write.
+The distribution images of the package and dependency tests (`fedora:40`, `fedora:latest`,
+`opensuse/tumbleweed`, `archlinux:latest`) are not pinned: they follow the distributions on purpose,
+so a package renamed there fails the CI before it reaches a user.
 
 ## Releases
 

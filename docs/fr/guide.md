@@ -139,6 +139,8 @@ installer les paquets manquants ou pour installer hors de tes dossiers : sans eu
 propose `--user`.
 Dans ce cas, sur Linux, pour pouvoir envoyer les programmes sur la carte, tape une fois
 `sudo usermod -aG dialout $USER` puis ferme ta session et rouvre-la.
+Avec `--no-deps`, le script ne touche pas aux paquets du système (installe-les toi-même avant) ;
+`--deps-only` les installe seulement, puis s'arrête. `./Scratch2Arduino_installer.sh --help` liste toutes les options.
 
 ### Mises à jour
 

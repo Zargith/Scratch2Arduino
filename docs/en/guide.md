@@ -136,6 +136,8 @@ The script needs `make` (or `ninja`), and the administrator rights (root or `sud
 missing packages or to install outside your own folders: without them, it stops and suggests `--user`.
 In that case, on Linux, to be allowed to send programs to the board, type once
 `sudo usermod -aG dialout $USER`, then log out and back in.
+With `--no-deps` the script does not touch the system packages (install them yourself first);
+`--deps-only` only installs them, then stops. `./Scratch2Arduino_installer.sh --help` lists every option.
 
 ### Updates
 

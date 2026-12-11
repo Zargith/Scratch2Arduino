@@ -147,8 +147,8 @@ system (step by step, with troubleshooting: part 1 of the [guide](docs/en/guide.
 The Linux packages install in `/usr` with a menu entry and a udev rule (`/usr/lib/udev/rules.d/60-scratch2arduino.rules`)
 that gives the logged-in user the serial ports of Arduino, CH340, CP210x, FTDI, Espressif and Raspberry Pi Pico boards: no `dialout`
 group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) before attaching them to the
-release: it installs the `.deb` on Ubuntu (files, menu entry, udev rule, `s2a-cli`, then removes it), only reads
-the dependencies of the `.rpm` (`rpm -qp --requires`, it is not installed), and mounts each `.dmg` to check the
+release: it installs the `.deb` on Ubuntu and the `.rpm` on Fedora 40 and openSUSE Tumbleweed, in containers (files,
+menu entry, udev rule, libraries found, `s2a-cli`, then removes them), and mounts each `.dmg` to check the
 application inside (files, signature, processor) without installing it.
 
 ### Windows
@@ -162,12 +162,18 @@ application inside (files, signature, processor) without installing it.
 ./Scratch2Arduino_installer.sh --user     # same, for the current user only (~/.local)
 ./Scratch2Arduino_installer.sh --boards esp32,esp8266   # also download optional board packages
 ./Scratch2Arduino_installer.sh --uninstall   # works without the build folder (add --user if installed with it)
+./Scratch2Arduino_installer.sh --no-deps     # do not touch the system packages (they are installed already)
+./Scratch2Arduino_installer.sh --deps-only   # only install the system packages, then stop (no build)
 
 # or, with the dependencies already installed:
 make && sudo make install
 make test                # builds and runs the unit tests (plain `make` skips them)
 sudo make uninstall      # without the build folder: sudo make uninstall PREFIX=<prefix used>
 ```
+
+CI runs the script and the `Makefile` on Ubuntu (install, update, uninstall) and on macOS (with `--no-deps`:
+the `.app` in `~/Applications`, then `make uninstall`, which must remove the whole `.app`), and
+`--deps-only` in Fedora and Arch Linux containers, so the dnf and pacman package lists are checked too.
 
 Plain `make` does not build the tests, so it does not download GoogleTest: once the sources and the
 dependencies downloaded by the first build are there, `make && sudo make install` works offline.
