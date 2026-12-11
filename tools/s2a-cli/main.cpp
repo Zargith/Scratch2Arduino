@@ -4,13 +4,18 @@
 //   s2a-cli ports                                  plugged-in boards
 //   s2a-cli bluetooth                              Bluetooth boards around (ESP32), as bt:<address> ports
 //   s2a-cli setup [--board <id>]                   install the tools for a board (by default: the shipped boards)
+//   s2a-cli board list|install <package>...|remove <package>  optional board packages (ESP32, ESP8266...)
 //   s2a-cli generate <project>                     print the Arduino code of a project
 //   s2a-cli wiring <project> [--svg <file>]        components to wire, their pins and the warnings (and the diagram)
 //   s2a-cli compile <sketch|project> [--board <id>] compile a sketch folder or a project
 //   s2a-cli upload <sketch|project> --port <port> [--board <id>]
 //   s2a-cli live <project> --port <port> [--seconds <n>]  run the blocks live (Ctrl+C stops)
+//   s2a-cli convert <file> --to cpp|python|javascript  rewrite a .ino/.cpp, .py or .js program in another language
+//   s2a-cli lib list|search <words>|install <name>[@<version>]|remove <name>  Arduino libraries
+//   s2a-cli version                                this tool's and arduino-cli's versions
 // A project is a .s2a file or a project.json; its board is used unless --board is given.
-//   options: --lang fr|en, --verbose
+//   options: --lang fr|en, --verbose; "--board=uno" works too, "--" ends the options.
+// Exit codes: 0 done, 1 failed, 2 wrong command line (the usage then goes to stderr).
 #include "s2a/arduino_cli.hpp"
 #include "s2a/board_packages.hpp"
 #include "s2a/boards.hpp"
@@ -77,12 +82,99 @@ struct Options {
     double seconds = 0; ///< live: stop after this many seconds (0 = until Ctrl+C).
     std::string svg;    ///< wiring: also write the diagram to this SVG file.
     std::string to;     ///< convert: target language (cpp, python, javascript).
+    std::string unknownOption; ///< first argument starting with "-" that is not an option (refused).
 };
 
 std::atomic<bool> stopRequested{false};
+/// Live mode turned the board's outputs off (a closed Windows console waits for it).
+std::atomic<bool> outputsReset{false};
 
-extern "C" void onInterrupt(int /*signal*/) {
+extern "C" void onStopSignal(int /*signal*/) {
     stopRequested = true;
+}
+
+#ifdef _WIN32
+/// Windows ends the process as soon as this returns for a closed console, a logoff or a shutdown:
+/// wait (less than the 5 seconds Windows grants) until Live mode has turned the outputs off.
+BOOL WINAPI onConsoleEvent(DWORD event) {
+    stopRequested = true;
+    if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) {
+        return TRUE;
+    }
+    constexpr int kWaitSteps = 80; // 80 x 50 ms = 4 s
+    for (int step = 0; step < kWaitSteps && !outputsReset; ++step) {
+        Sleep(50);
+    }
+    return TRUE;
+}
+#endif
+
+/// Ctrl+C, SIGTERM, a closed terminal (SIGHUP) or console (Windows): stop Live mode cleanly.
+void catchStopSignals() {
+    std::signal(SIGINT, onStopSignal);
+    std::signal(SIGTERM, onStopSignal);
+#ifdef _WIN32
+    std::signal(SIGBREAK, onStopSignal);
+    SetConsoleCtrlHandler(onConsoleEvent, TRUE);
+#else
+    std::signal(SIGHUP, onStopSignal);
+    std::signal(SIGPIPE, SIG_IGN); // output piped to a program that quit: keep going to the reset
+#endif
+}
+
+/// Turns the board's outputs off on every way out of Live mode: return, link error, exception.
+/// Without it a motor driven from the command line kept running after an error (#310).
+class OutputsOff {
+public:
+    explicit OutputsOff(s2a::live::LiveLink& link) : link_(link) {}
+    ~OutputsOff() {
+        try {
+            link_.reset();
+        } catch (...) { // NOLINT(bugprone-empty-catch): nothing more can be done in a destructor
+        }
+        outputsReset = true;
+    }
+    OutputsOff(const OutputsOff&) = delete;
+    OutputsOff& operator=(const OutputsOff&) = delete;
+    OutputsOff(OutputsOff&&) = delete;
+    OutputsOff& operator=(OutputsOff&&) = delete;
+
+private:
+    s2a::live::LiveLink& link_;
+};
+
+/// ".json" in any case ("Project.JSON" too).
+bool hasJsonExtension(const fs::path& path) {
+    std::string extension = path.extension().u8string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return extension == ".json";
+}
+
+/// The whole file, or nothing when it cannot be opened (missing, a folder, no permission) or read.
+std::optional<std::string> readFile(const fs::path& path) {
+    std::error_code error;
+    if (!fs::is_regular_file(path, error)) {
+        return std::nullopt;
+    }
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return std::nullopt;
+    }
+    std::ostringstream content;
+    content << file.rdbuf();
+    if (file.bad()) {
+        return std::nullopt;
+    }
+    return content.str();
+}
+
+/// Writes the whole file; false when it cannot be written (full disk, no permission).
+bool writeFile(const fs::path& path, const std::string& content) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file << content;
+    file.close(); // flushes: a full disk shows here
+    return !file.fail();
 }
 
 /// Absolute sketch folder: "." and "blink/" become the folder itself.
@@ -118,6 +210,14 @@ private:
     void fail(std::string_view key, const s2a::TranslationParams& params = {}) const {
         std::cerr << tr(key, params) << '\n';
     }
+    /// A wrong command line: the usage on stderr, exit code 2.
+    int usageError() const {
+        fail("cli.usage");
+        return kUsage;
+    }
+    void fileFailed(const fs::path& path, s2a::ErrorCode code) const {
+        std::cerr << path.u8string() << ": " << tr(s2a::errorMessageKey(code)) << '\n';
+    }
     int report(const s2a::toolchain::Diagnosis& diagnosis) const {
         // No "Install Rosetta" button here: the Terminal command instead.
         if (diagnosis.problem == s2a::toolchain::Problem::ToolWrongProcessor && s2a::rosetta::missing()) {
@@ -142,6 +242,8 @@ private:
     int compile(const ArduinoCli& cli, const s2a::Board& board, const fs::path& sketch, const fs::path& build) const;
 
     [[nodiscard]] std::optional<s2a::project::Project> loadProject(const fs::path& path) const;
+    /// Runs the validator, as Check / Upload / Live in the application: prints the issues, false on an error.
+    [[nodiscard]] bool blocksAreValid(const s2a::project::Project& project, const s2a::Board* board) const;
     /// Sketch folder to compile: the folder itself, or the code generated from a project.
     [[nodiscard]] std::optional<fs::path> sketchFor(const fs::path& path, const s2a::Board*& board) const;
 
@@ -214,9 +316,12 @@ int Cli::ensurePlatform(const ArduinoCli& cli, const s2a::Board& board) const {
 }
 
 int Cli::ensureLibraries(const ArduinoCli& cli, const fs::path& ino) const {
-    std::ifstream file(ino, std::ios::binary);
-    const std::string source((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    const auto missing = s2a::toolchain::missingLibraries(cli, s2a::toolchain::requiredLibraries(source));
+    const auto source = readFile(ino);
+    if (!source) {
+        fileFailed(ino, s2a::ErrorCode::ReadFailed); // not an empty sketch needing no library
+        return kFailure;
+    }
+    const auto missing = s2a::toolchain::missingLibraries(cli, s2a::toolchain::requiredLibraries(*source));
     if (!missing.ok()) {
         std::cerr << tr(s2a::errorMessageKey(missing.error().code)) << '\n';
         if (options_.verbose) {
@@ -288,7 +393,7 @@ int Cli::bluetooth() const {
     print("cli.bluetooth_searching");
     const auto found = s2a::network::findBluetoothBoards(std::chrono::seconds(8));
     if (!found.ok()) {
-        print(s2a::errorMessageKey(found.error().code)); // Bluetooth off, bluez missing... (#210)
+        fail(s2a::errorMessageKey(found.error().code)); // Bluetooth off, bluez missing... (#210)
         if (options_.verbose) {
             std::cerr << found.error().detail << '\n';
         }
@@ -331,14 +436,14 @@ int Cli::ports() const {
 
 std::optional<s2a::project::Project> Cli::loadProject(const fs::path& path) const {
     s2a::Result<s2a::project::Project> project = [&]() -> s2a::Result<s2a::project::Project> {
-        if (path.extension() == ".json") {
-            std::ifstream file(path, std::ios::binary);
-            if (!file) {
-                return s2a::Error{s2a::ErrorCode::FileNotFound, path.u8string()};
+        if (hasJsonExtension(path)) {
+            std::error_code error;
+            const auto content = readFile(path);
+            if (!content) {
+                return s2a::Error{fs::exists(path, error) ? s2a::ErrorCode::ReadFailed : s2a::ErrorCode::FileNotFound,
+                                  path.u8string()};
             }
-            std::ostringstream content;
-            content << file.rdbuf();
-            return s2a::project::fromJson(content.str());
+            return s2a::project::fromJson(*content);
         }
         return s2a::project::load(path);
     }();
@@ -373,41 +478,60 @@ std::optional<fs::path> Cli::sketchFor(const fs::path& path, const s2a::Board*& 
         fail("text.script_upload"); // Python and JavaScript run with "live"
         return std::nullopt;
     }
-    // "blink/project.json" is named after its folder, "blink.s2a" after the file.
-    const fs::path named = path.extension() == ".json" ? path.parent_path() : path;
-    const std::string name = s2a::codegen::identifier(named.stem().u8string());
-    fs::path folder = s2a::toolchain::userDataDirectory() / "sketches" / name;
-    fs::create_directories(folder, error);
-    std::ofstream file(folder / (name + ".ino"), std::ios::binary | std::ios::trunc);
-    file << (project->language == s2a::project::ProgramLanguage::Cpp
-                 ? project->code
-                 : s2a::codegen::generate(*project, s2a::BlockCatalog::builtin(), board).source);
-    if (!file) {
-        fail("cli.sketch_missing", {{"sketch", folder.u8string()}});
+    const bool blocks = project->language == s2a::project::ProgramLanguage::Blocks;
+    if (blocks && !blocksAreValid(*project, board)) {
         return std::nullopt;
     }
-    // "My code" in C++ is a file of the sketch, included by the code of the blocks.
+    // "blink/project.json" is named after its folder, "blink.s2a" after the file.
+    const fs::path named = hasJsonExtension(path) ? path.parent_path() : path;
+    const std::string name = s2a::codegen::identifier(named.stem().u8string());
+    const fs::path folder = s2a::toolchain::userDataDirectory() / "sketches" / name;
+    if (fs::create_directories(folder, error); error) {
+        fileFailed(folder, s2a::ErrorCode::WriteFailed);
+        return std::nullopt;
+    }
+    const fs::path ino = folder / (name + ".ino");
+    if (!writeFile(ino, blocks ? s2a::codegen::generate(*project, s2a::BlockCatalog::builtin(), board).source
+                               : project->code)) {
+        fileFailed(ino, s2a::ErrorCode::WriteFailed);
+        return std::nullopt;
+    }
+    // "My code" in C++ is a file of the sketch, included by the code of the blocks. A stale copy
+    // left by a failed write or removal would be compiled instead: stop there.
     const fs::path userFile = folder / std::string(s2a::codegen::kUserCodeFile);
-    if (project->language == s2a::project::ProgramLanguage::Blocks && project->userCode &&
-        project->userCode->language == s2a::project::ProgramLanguage::Cpp) {
-        std::ofstream user(userFile, std::ios::binary | std::ios::trunc);
-        user << project->userCode->code << '\n';
-    } else {
-        fs::remove(userFile, error);
+    if (blocks && project->userCode && project->userCode->language == s2a::project::ProgramLanguage::Cpp) {
+        if (!writeFile(userFile, project->userCode->code + '\n')) {
+            fileFailed(userFile, s2a::ErrorCode::WriteFailed);
+            return std::nullopt;
+        }
+    } else if (!fs::remove(userFile, error) && error) {
+        fileFailed(userFile, s2a::ErrorCode::WriteFailed);
+        return std::nullopt;
     }
     return folder;
 }
 
+bool Cli::blocksAreValid(const s2a::project::Project& project, const s2a::Board* board) const {
+    const auto issues = s2a::validation::validate(project, s2a::BlockCatalog::builtin(), board, options_.language);
+    for (const auto& issue : issues) {
+        std::cerr << (issue.severity == s2a::validation::Severity::Error ? "x " : "! ")
+                  << s2a::validation::describe(issue, options_.language) << '\n';
+    }
+    return !s2a::validation::hasErrors(issues);
+}
+
 int Cli::generateCommand() const {
     if (options_.positional.size() != 1) {
-        print("cli.usage");
-        return kUsage;
+        return usageError();
     }
     const auto project = loadProject(fs::absolute(fs::u8path(options_.positional[0])));
     if (!project) {
         return kFailure;
     }
     const s2a::Board* selected = options_.boardGiven ? board() : s2a::BoardDatabase::builtin().find(project->boardId);
+    if (options_.boardGiven && selected == nullptr) {
+        return kUsage; // "unknown board" printed, and no code for another board (#310)
+    }
     if (project->language != s2a::project::ProgramLanguage::Blocks) {
         std::cout << project->code; // a program typed as text is its own code
         return kSuccess;
@@ -438,18 +562,20 @@ s2a::project::ProgramLanguage textLanguage(std::string name) {
 int Cli::convertCommand() const {
     using s2a::project::ProgramLanguage;
     if (options_.positional.size() != 1 || textLanguage(options_.to) == ProgramLanguage::Blocks) {
-        print("cli.usage");
-        return kUsage;
+        return usageError();
     }
     const fs::path file = fs::u8path(options_.positional[0]);
     const ProgramLanguage from = textLanguage(file.extension().u8string().substr(file.has_extension() ? 1 : 0));
-    std::ifstream input(file, std::ios::binary);
-    if (from == ProgramLanguage::Blocks || !input) {
-        print("cli.convert_source");
+    if (from == ProgramLanguage::Blocks) {
+        fail("cli.convert_source");
         return kUsage;
     }
-    const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    const auto converted = s2a::convert::convert(source, from, textLanguage(options_.to));
+    const auto source = readFile(file);
+    if (!source) {
+        fileFailed(file, s2a::ErrorCode::ReadFailed);
+        return kFailure;
+    }
+    const auto converted = s2a::convert::convert(*source, from, textLanguage(options_.to));
     std::cout << converted.code;
     if (!converted.toCheck.empty()) {
         std::string lines;
@@ -463,8 +589,7 @@ int Cli::convertCommand() const {
 
 int Cli::wiringCommand() const {
     if (options_.positional.size() != 1) {
-        print("cli.usage");
-        return kUsage;
+        return usageError();
     }
     const auto project = loadProject(fs::absolute(fs::u8path(options_.positional[0])));
     if (!project) {
@@ -493,10 +618,9 @@ int Cli::wiringCommand() const {
         print("cli.wiring_nothing");
     }
     if (!options_.svg.empty()) {
-        std::ofstream file(fs::u8path(options_.svg), std::ios::binary);
-        file << s2a::wiring::svg(plan, *selected, project->name + " - " + selected->name);
-        if (!file) {
-            std::cerr << tr(s2a::errorMessageKey(s2a::ErrorCode::WriteFailed)) << '\n';
+        const fs::path file = fs::u8path(options_.svg);
+        if (!writeFile(file, s2a::wiring::svg(plan, *selected, project->name + " - " + selected->name))) {
+            fileFailed(file, s2a::ErrorCode::WriteFailed);
             return kFailure;
         }
     }
@@ -535,16 +659,19 @@ int Cli::setup() const {
 
 int Cli::compileCommand() const {
     if (options_.positional.size() != 1) {
-        print("cli.usage");
-        return kUsage;
+        return usageError();
     }
     const auto* selected = board();
-    const auto cli = arduinoCli();
-    if (selected == nullptr || !cli) {
-        return kFailure;
+    if (selected == nullptr) {
+        return kUsage;
     }
+    // The project first (validator, sketch written), then the tools: mistakes show even without arduino-cli.
     const auto folder = sketchFor(sketchPath(options_.positional[0]), selected);
     if (!folder) {
+        return kFailure;
+    }
+    const auto cli = arduinoCli();
+    if (!cli) {
         return kFailure;
     }
     const fs::path& sketch = *folder;
@@ -554,16 +681,19 @@ int Cli::compileCommand() const {
 
 int Cli::uploadCommand() const {
     if (options_.positional.size() != 1 || options_.port.empty()) {
-        print("cli.usage");
-        return kUsage;
+        return usageError();
     }
     const auto* selected = board();
-    const auto cli = arduinoCli();
-    if (selected == nullptr || !cli) {
-        return kFailure;
+    if (selected == nullptr) {
+        return kUsage;
     }
+    // The project first (validator, sketch written), then the tools: mistakes show even without arduino-cli.
     const auto folder = sketchFor(sketchPath(options_.positional[0]), selected);
     if (!folder) {
+        return kFailure;
+    }
+    const auto cli = arduinoCli();
+    if (!cli) {
         return kFailure;
     }
     const fs::path& sketch = *folder;
@@ -588,14 +718,16 @@ int Cli::uploadCommand() const {
 int Cli::liveCommand() const {
     using namespace std::chrono;
     if (options_.positional.size() != 1 || options_.port.empty()) {
-        print("cli.usage");
-        return kUsage;
+        return usageError();
     }
     const auto project = loadProject(fs::absolute(fs::u8path(options_.positional[0])));
     if (!project) {
         return kFailure;
     }
     const s2a::Board* selected = options_.boardGiven ? board() : s2a::BoardDatabase::builtin().find(project->boardId);
+    if (options_.boardGiven && selected == nullptr) {
+        return kUsage;
+    }
     if (selected == nullptr) {
         fail("cli.unknown_board_short");
         return kFailure;
@@ -605,14 +737,7 @@ int Cli::liveCommand() const {
         return kFailure;
     }
     const bool scripted = s2a::script::isScript(project->language);
-    const auto issues = scripted ? std::vector<s2a::validation::Issue>{}
-                                 : s2a::validation::validate(*project, s2a::BlockCatalog::builtin(), selected,
-                                                             options_.language);
-    for (const auto& issue : issues) {
-        std::cerr << (issue.severity == s2a::validation::Severity::Error ? "x " : "! ")
-                  << s2a::validation::describe(issue, options_.language) << '\n';
-    }
-    if (s2a::validation::hasErrors(issues)) {
+    if (!scripted && !blocksAreValid(*project, selected)) {
         return kFailure;
     }
 
@@ -654,8 +779,9 @@ int Cli::liveCommand() const {
         return kFailure;
     }
 
+    const OutputsOff outputsOff(link); // every return below, and an exception, turns the outputs off
+    catchStopSignals();
     print("cli.live_running");
-    std::signal(SIGINT, onInterrupt);
     if (scripted) {
         return runScript(*project, *selected, link);
     }
@@ -684,7 +810,6 @@ int Cli::liveCommand() const {
         }
         std::this_thread::sleep_for(milliseconds(10));
     }
-    link.reset();
     print(interpreter.finished() ? "cli.live_finished" : "cli.live_stopped");
     return kSuccess;
 }
@@ -711,7 +836,7 @@ int Cli::runScript(const s2a::project::Project& project, const s2a::Board& selec
         return true;
     };
     const auto error = s2a::script::run(project.language, project.code, host, options_.language);
-    link.reset();
+    link.reset(); // before the messages; liveCommand's guard resets again on the way out
     if (error) {
         std::cerr << s2a::script::describe(*error, options_.language) << '\n';
         if (options_.verbose) {
@@ -731,8 +856,7 @@ int Cli::libCommand() const {
                        : action == "install" || action == "remove" ? args.size() == 2
                                                                     : false;
     if (!valid) {
-        print("cli.usage");
-        return kUsage;
+        return usageError();
     }
     const auto cli = arduinoCli();
     if (!cli) {
@@ -810,8 +934,7 @@ int Cli::boardCommand() const {
                        : action == "remove" ? args.size() == 2
                                             : false;
     if (!valid) {
-        print("cli.usage");
-        return kUsage;
+        return usageError();
     }
     const BoardPackages& packages = BoardPackages::builtin();
     std::vector<const BoardPackage*> selected;
@@ -978,60 +1101,74 @@ int Cli::run() {
     if (options_.command == "version" || options_.command == "--version") {
         return version();
     }
-    print("cli.usage");
-    return options_.command.empty() || options_.command == "help" || options_.command == "--help" ? kSuccess : kUsage;
+    if (options_.command.empty() || options_.command == "help" || options_.command == "--help" ||
+        options_.command == "-h") {
+        print("cli.usage");
+        return kSuccess;
+    }
+    return usageError();
 }
 
+/// Options followed by a value ("--board uno" or "--board=uno").
+bool takesValue(const std::string& name) {
+    return name == "--board" || name == "-b" || name == "--port" || name == "-p" || name == "--lang" ||
+           name == "--to" || name == "--svg" || name == "--seconds";
+}
+
+/// "--help" and "--version" in place of the command ("s2a-cli --help").
+bool isCommandOption(const std::string& arg) {
+    return arg == "--help" || arg == "-h" || arg == "--version";
+}
+
+/// Stores the value of an option of takesValue(); false when it is wrong (not a number of seconds).
+bool setOption(Options& options, const std::string& name, const std::string& value) {
+    if (name == "--board" || name == "-b") {
+        options.boardId = value;
+        options.boardGiven = true;
+    } else if (name == "--port" || name == "-p") {
+        options.port = value;
+    } else if (name == "--lang") {
+        options.language = s2a::languageFromLocale(value);
+    } else if (name == "--to") {
+        options.to = value;
+    } else if (name == "--svg") {
+        options.svg = value;
+    } else { // --seconds
+        char* end = nullptr;
+        options.seconds = std::strtod(value.c_str(), &end);
+        if (end == value.c_str() || *end != '\0' || !std::isfinite(options.seconds) || options.seconds < 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// nullopt for a missing or wrong option value. An unknown option ("--bord", "--verbos") is kept in
+/// unknownOption to be refused, never taken as the command or a file name; "--" ends the options.
 std::optional<Options> parse(const std::vector<std::string>& args) {
     Options options;
+    bool optionsEnded = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& arg = args[i];
-        const auto value = [&]() -> std::optional<std::string> {
-            return i + 1 < args.size() ? std::optional(args[++i]) : std::nullopt;
-        };
-        if (arg == "--board" || arg == "-b") {
-            const auto board = value();
-            if (!board) {
+        const bool looksLikeOption = !optionsEnded && arg.size() > 1 && arg[0] == '-';
+        const auto equals = arg.rfind("--", 0) == 0 ? arg.find('=') : std::string::npos;
+        const std::string name = looksLikeOption ? arg.substr(0, equals) : arg;
+        if (looksLikeOption && takesValue(name)) {
+            if (equals == std::string::npos && i + 1 >= args.size()) {
                 return std::nullopt;
             }
-            options.boardId = *board;
-            options.boardGiven = true;
-        } else if (arg == "--port" || arg == "-p") {
-            const auto port = value();
-            if (!port) {
+            const std::string value = equals != std::string::npos ? arg.substr(equals + 1) : args[++i];
+            if (!setOption(options, name, value)) {
                 return std::nullopt;
             }
-            options.port = *port;
-        } else if (arg == "--lang") {
-            const auto language = value();
-            if (!language) {
-                return std::nullopt;
-            }
-            options.language = s2a::languageFromLocale(*language);
-        } else if (arg == "--to") {
-            const auto target = value();
-            if (!target) {
-                return std::nullopt;
-            }
-            options.to = *target;
-        } else if (arg == "--svg") {
-            const auto file = value();
-            if (!file) {
-                return std::nullopt;
-            }
-            options.svg = *file;
-        } else if (arg == "--seconds") {
-            const auto seconds = value();
-            if (!seconds) {
-                return std::nullopt;
-            }
-            char* end = nullptr;
-            options.seconds = std::strtod(seconds->c_str(), &end);
-            if (end == seconds->c_str() || *end != '\0' || !std::isfinite(options.seconds) || options.seconds < 0) {
-                return std::nullopt; // not a number of seconds
-            }
-        } else if (arg == "--verbose" || arg == "-v") {
+        } else if (looksLikeOption && arg == "--") {
+            optionsEnded = true;
+        } else if (looksLikeOption && (arg == "--verbose" || arg == "-v")) {
             options.verbose = true;
+        } else if (looksLikeOption && !(options.command.empty() && isCommandOption(arg))) {
+            if (options.unknownOption.empty()) {
+                options.unknownOption = arg;
+            }
         } else if (options.command.empty()) {
             options.command = arg;
         } else {
@@ -1040,6 +1177,7 @@ std::optional<Options> parse(const std::vector<std::string>& args) {
     }
     return options;
 }
+
 
 /// Arguments in UTF-8. On Windows argv uses the ANSI code page, so read the UTF-16 command
 /// line instead (paths with accents would not be found otherwise).
@@ -1080,10 +1218,19 @@ int main(int argc, char* argv[]) {
         std::cerr << s2a::tr("cli.usage", s2a::detectSystemLanguage()) << '\n';
         return kUsage;
     }
+    if (!options->unknownOption.empty()) {
+        // "--bord" or "--verbos" is a typo: refused, not taken as a command or a file name (#310).
+        std::cerr << s2a::tr("cli.unknown_option", options->language, {{"option", options->unknownOption}}) << '\n'
+                  << s2a::tr("cli.usage", options->language) << '\n';
+        return kUsage;
+    }
+    // Caught here so that the stack unwinds: Live mode's guard turns the outputs off on the way.
     try {
         return Cli(std::move(*options)).run();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; // unexpected: a crash would tell less
+        return kFailure;
+    } catch (...) {
         return kFailure;
     }
 }
