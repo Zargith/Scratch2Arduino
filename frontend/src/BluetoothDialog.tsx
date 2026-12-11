@@ -1,6 +1,6 @@
 import { Alert, Button, Divider, Group, Loader, Modal, Select, Stack, Text, Title } from "@mantine/core";
 import { IconBluetooth } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { type BluetoothBoard, hasBluetoothModule } from "@/bluetooth";
 import { bridge, type BluetoothModule } from "@/bridge";
@@ -27,6 +27,13 @@ type Search =
 	| { state: "pairInSettings" }
 	| { state: "failed"; message: string };
 
+/** What is saved on the board: kept with the question, so that the agreement is for this board. */
+interface ModuleRequest {
+	port: string;
+	boardId: string;
+	wanted: BluetoothModule | null;
+}
+
 const SPEEDS = ["9600", "19200", "38400", "57600", "115200"];
 /** Pins 0 and 1 carry the USB link. */
 const USB_PINS = ["0", "1"];
@@ -41,8 +48,16 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 	const [module, setModule] = useState<BluetoothModule>({ rx: "10", tx: "11", baud: 9600 });
 	const [saving, setSaving] = useState(false);
 	const [saved, setSaved] = useState<{ ok: boolean; message: string } | null>(null);
-	/** The board needs the Live program: what to save once the user agrees (issue #306). */
-	const [firmwareAsk, setFirmwareAsk] = useState<{ wanted: BluetoothModule | null; message: string } | null>(null);
+	/** The board needs the Live program: the request to send again once the user agrees (issue #306). */
+	const [firmwareAsk, setFirmwareAsk] = useState<{ request: ModuleRequest; message: string } | null>(null);
+	/** The user said no to the Live program: nothing was sent. */
+	const [declined, setDeclined] = useState(false);
+	// A question or an answer is about one board: closing the window or changing the board drops it.
+	useEffect(() => {
+		setFirmwareAsk(null);
+		setDeclined(false);
+		setSaved(null);
+	}, [opened, boardId, usbPort]);
 	const withModule = hasBluetoothModule(boardId);
 	const pins = useMemo(
 		() =>
@@ -64,15 +79,21 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 		}
 	};
 
-	const save = async (wanted: BluetoothModule | null, mayUploadFirmware = false) => {
-		if (!usbPort) return;
+	const save = async (request: ModuleRequest, mayUploadFirmware = false) => {
 		setSaving(true);
 		setSaved(null);
 		setFirmwareAsk(null);
+		setDeclined(false);
 		try {
-			const result = await bridge.bluetoothModule(usbPort, boardId, wanted, language, mayUploadFirmware);
+			const result = await bridge.bluetoothModule(
+				request.port,
+				request.boardId,
+				request.wanted,
+				language,
+				mayUploadFirmware
+			);
 			if (result.needsFirmware) {
-				setFirmwareAsk({ wanted, message: result.message });
+				setFirmwareAsk({ request, message: result.message });
 				return;
 			}
 			setSaved({ ok: result.ok, message: result.message });
@@ -81,6 +102,9 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 		} finally {
 			setSaving(false);
 		}
+	};
+	const saveModule = (wanted: BluetoothModule | null) => {
+		if (usbPort) void save({ port: usbPort, boardId, wanted });
 	};
 
 	const searching = search.state === "searching";
@@ -134,10 +158,10 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 							</Alert>
 						)}
 						<Group>
-							<Button loading={saving} disabled={!usbPort || searching} onClick={() => void save(module)}>
+							<Button loading={saving} disabled={!usbPort || searching} onClick={() => saveModule(module)}>
 								{t("bluetooth.module_save")}
 							</Button>
-							<Button variant="subtle" color="gray" disabled={!usbPort || busy} onClick={() => void save(null)}>
+							<Button variant="subtle" color="gray" disabled={!usbPort || busy} onClick={() => saveModule(null)}>
 								{t("bluetooth.module_forget")}
 							</Button>
 						</Group>
@@ -145,9 +169,17 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 							<FirmwareQuestion
 								message={firmwareAsk.message}
 								t={t}
-								onSend={() => void save(firmwareAsk.wanted, true)}
-								onCancel={() => setFirmwareAsk(null)}
+								onSend={() => void save(firmwareAsk.request, true)}
+								onCancel={() => {
+									setFirmwareAsk(null);
+									setDeclined(true);
+								}}
 							/>
+						)}
+						{declined && (
+							<Text size="sm" c="dimmed">
+								{t("setup.nothing_sent")}
+							</Text>
 						)}
 						{saved && (
 							<Alert color={saved.ok ? "green" : "orange"} variant="light">

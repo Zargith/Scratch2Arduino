@@ -31,11 +31,29 @@ function show(usbPort: string | null, answer: () => Promise<WifiSetup>) {
 		},
 	});
 	const onJoined = vi.fn();
-	rendered = renderUi(
-		<WifiDialog opened language="fr" boardId="esp32" usbPort={usbPort} t={t} onJoined={onJoined} onClose={vi.fn()} />
+	const dialog = (props: { opened?: boolean; boardId?: string; usbPort?: string | null } = {}) => (
+		<WifiDialog
+			opened={props.opened ?? true}
+			language="fr"
+			boardId={props.boardId ?? "esp32"}
+			usbPort={props.usbPort === undefined ? usbPort : props.usbPort}
+			t={t}
+			onJoined={onJoined}
+			onClose={vi.fn()}
+		/>
 	);
-	return { sent, onJoined };
+	rendered = renderUi(dialog());
+	return { sent, onJoined, dialog };
 }
+
+/** Asks to send "Maison" and waits for the question about the Live program. */
+async function askForFirmware() {
+	typeInto(input("Nom du réseau Wi-Fi")!, "Maison");
+	act(() => button("Envoyer à la carte")!.click());
+	await waitUntil(() => button(t("setup.firmware_send")) !== undefined, "the question");
+}
+
+const needsFirmware = () => setup({ ok: false, needsFirmware: true, message: "Il faut le programme du mode Live." });
 
 // Audit #201: the Wi-Fi window had no test.
 describe("WifiDialog", () => {
@@ -90,8 +108,42 @@ describe("WifiDialog", () => {
 		act(() => button(t("dialog.cancel"))!.click());
 		expect(button(t("setup.firmware_send"))).toBeUndefined();
 		expect(document.body.textContent).not.toContain("Il faut le programme du mode Live.");
+		expect(document.body.textContent).toContain(t("setup.nothing_sent"));
 		expect(sent).toHaveLength(1);
 		expect(onJoined).not.toHaveBeenCalled();
+	});
+
+	it("puts the focus on the send button of the question", async () => {
+		show("COM5", async () => needsFirmware());
+		await askForFirmware();
+		expect(document.activeElement).toBe(button(t("setup.firmware_send")));
+	});
+
+	it("keeps the network fields still while the question is shown", async () => {
+		show("COM5", async () => needsFirmware());
+		await askForFirmware();
+		expect(input("Nom du réseau Wi-Fi")!.disabled).toBe(true);
+		expect(input("Mot de passe")!.disabled).toBe(true);
+	});
+
+	it("forgets the question when the window is closed", async () => {
+		const { dialog } = show("COM5", async () => needsFirmware());
+		await askForFirmware();
+		rendered!.update(dialog({ opened: false }));
+		rendered!.update(dialog({ opened: true }));
+		expect(button(t("setup.firmware_send"))).toBeUndefined();
+		expect(document.body.textContent).not.toContain("Il faut le programme du mode Live.");
+	});
+
+	it("forgets the question when the board or its port changes", async () => {
+		const { dialog, sent } = show("COM5", async () => needsFirmware());
+		await askForFirmware();
+		rendered!.update(dialog({ usbPort: "COM6" }));
+		expect(button(t("setup.firmware_send"))).toBeUndefined();
+		await askForFirmware();
+		rendered!.update(dialog({ usbPort: "COM6", boardId: "esp8266" }));
+		expect(button(t("setup.firmware_send"))).toBeUndefined();
+		expect(sent.every((args) => args[5] === false)).toBe(true);
 	});
 
 	it("needs the board on USB to send anything", () => {

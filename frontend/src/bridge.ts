@@ -458,16 +458,31 @@ export const bridge = {
 	boardPackageInstall: (id: string, language: Language) => host("s2a_board_package_install")(id, language),
 	/** Removes a board package and the archives only it used. */
 	boardPackageRemove: (id: string, language: Language) => host("s2a_board_package_remove")(id, language),
-	/** Saves the home Wi-Fi on the board over its USB port (empty name: forget it). */
-	/** `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware (issue #306). */
-	wifiSetup: (port: string, name: string, password: string, boardId: string, language: Language, mayUploadFirmware = false) =>
-		host("s2a_wifi_setup")(port, name, password, boardId, language, mayUploadFirmware),
+	/**
+	 * Saves the home Wi-Fi on the board over its USB port (empty name: forget it). `mayUploadFirmware`:
+	 * the user agreed to replace the board's program with the Live firmware (issue #306).
+	 */
+	wifiSetup: (
+		port: string,
+		name: string,
+		password: string,
+		boardId: string,
+		language: Language,
+		mayUploadFirmware = false
+	) => host("s2a_wifi_setup")(port, name, password, boardId, language, mayUploadFirmware),
 	/** Bluetooth boards around the computer (about 8 seconds). */
 	bluetoothSearch: (language: Language) => host("s2a_bluetooth_search")(language),
-	/** Saves the pins of an HC-05 / HC-06 module on the board over its USB port (null: forget it). */
-	/** `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware (issue #306). */
-	bluetoothModule: (port: string, boardId: string, module: BluetoothModule | null, language: Language, mayUploadFirmware = false) =>
-		host("s2a_bluetooth_module")(port, boardId, module, language, mayUploadFirmware),
+	/**
+	 * Saves the pins of an HC-05 / HC-06 module on the board over its USB port (null: forget it).
+	 * `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware (issue #306).
+	 */
+	bluetoothModule: (
+		port: string,
+		boardId: string,
+		module: BluetoothModule | null,
+		language: Language,
+		mayUploadFirmware = false
+	) => host("s2a_bluetooth_module")(port, boardId, module, language, mayUploadFirmware),
 	build: (project: Project, language: Language) => host("s2a_build")(project, language),
 	upload: (project: Project, port: string, language: Language) => host("s2a_upload")(project, port, language),
 	setTitle: (title: string) => host("s2a_set_title")(title),

@@ -101,6 +101,11 @@ std::string stringArg(const Json& args, std::size_t index) {
     return index < args.size() && args[index].is_string() ? args[index].get<std::string>() : std::string{};
 }
 
+/// The boolean argument at `index`; false when missing or of another type.
+bool boolArg(const Json& args, std::size_t index) {
+    return index < args.size() && args[index].is_boolean() && args[index].get<bool>();
+}
+
 /// Documents/Scratch2Arduino, created on first use: where dialogs open by default.
 fs::path projectsDirectory() {
 #ifdef _WIN32
@@ -1419,7 +1424,7 @@ void Bridge::bind() {
             }
             // Over Wi-Fi or Bluetooth the firmware cannot be uploaded: the board must already run it.
             // The 4th argument: the user agreed to replace the board's program with the Live firmware.
-            const bool mayUploadFirmware = args.size() > 3 && args[3].is_boolean() && args[3].get<bool>();
+            const bool mayUploadFirmware = boolArg(args, 3);
             live_ = std::make_unique<live::Session>(
                 std::move(project), *board, port, language, afterClosing(live::Session::opener()),
                 network::isWireless(port) ? live::Session::Flasher{} : live::Session::arduinoCliFlasher(*board, port),
@@ -1601,7 +1606,7 @@ void Bridge::bind() {
                 const std::string name = stringArg(args, 1);
                 const std::string password = stringArg(args, 2);
                 const Board* board = BoardDatabase::builtin().find(stringArg(args, 3));
-                const bool mayUploadFirmware = args.size() > 5 && args[5].is_boolean() && args[5].get<bool>();
+                const bool mayUploadFirmware = boolArg(args, 5);
                 if (board == nullptr || port.empty() || network::isWireless(port)) {
                     throw UserError{tr("live.wifi_upload", language)};
                 }
@@ -1654,7 +1659,7 @@ void Bridge::bind() {
                 const Language language = languageArg(args, 3, language_);
                 const std::string port = stringArg(args, 0);
                 const Board* board = BoardDatabase::builtin().find(stringArg(args, 1));
-                const bool mayUploadFirmware = args.size() > 4 && args[4].is_boolean() && args[4].get<bool>();
+                const bool mayUploadFirmware = boolArg(args, 4);
                 if (board == nullptr || port.empty() || network::isWireless(port)) {
                     throw UserError{tr("module.usb", language)};
                 }
