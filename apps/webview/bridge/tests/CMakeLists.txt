@@ -6,4 +6,5 @@ target_compile_definitions(s2a_bridge_tests PRIVATE
 s2a_set_warnings(s2a_bridge_tests)
 
 include(GoogleTest)
-gtest_discover_tests(s2a_bridge_tests)
+# 60 s to list the tests at build time, as in core/tests (5 s by default, too short on a busy runner).
+gtest_discover_tests(s2a_bridge_tests DISCOVERY_TIMEOUT 60)
