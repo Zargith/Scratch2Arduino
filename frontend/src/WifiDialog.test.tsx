@@ -46,7 +46,7 @@ describe("WifiDialog", () => {
 		typeInto(input("Mot de passe")!, "secret");
 		act(() => button("Envoyer à la carte")!.click());
 		await waitUntil(() => document.body.textContent!.includes("La carte a rejoint Maison."), "the answer");
-		expect(sent).toEqual([["COM5", "Maison", "secret", "esp32", "fr"]]);
+		expect(sent).toEqual([["COM5", "Maison", "secret", "esp32", "fr", false]]);
 		expect(onJoined).toHaveBeenCalledWith("192.168.1.42");
 	});
 
@@ -55,6 +55,42 @@ describe("WifiDialog", () => {
 		typeInto(input("Nom du réseau Wi-Fi")!, "Maison");
 		act(() => button("Envoyer à la carte")!.click());
 		await waitUntil(() => document.body.textContent!.includes("Mot de passe refusé."), "the answer");
+		expect(onJoined).not.toHaveBeenCalled();
+	});
+
+	// Issue #306: the program on the board is never replaced by the Live program without asking.
+	it("asks before sending the Live program, then sends the network again", async () => {
+		const answers = [
+			setup({ ok: false, needsFirmware: true, message: "La carte ESP32 ne fait pas encore tourner le programme du mode Live." }),
+			setup({ ok: true, message: "La carte a rejoint Maison.", address: "192.168.1.42" }),
+		];
+		const { sent, onJoined } = show("COM5", async () => answers.shift()!);
+		typeInto(input("Nom du réseau Wi-Fi")!, "Maison");
+		act(() => button("Envoyer à la carte")!.click());
+		await waitUntil(() => button(t("setup.firmware_send")) !== undefined, "the question");
+		expect(document.body.textContent).toContain(t("live.firmware_title"));
+		expect(document.body.textContent).toContain("ne fait pas encore tourner le programme du mode Live");
+		expect(onJoined).not.toHaveBeenCalled();
+		act(() => button(t("setup.firmware_send"))!.click());
+		await waitUntil(() => document.body.textContent!.includes("La carte a rejoint Maison."), "the answer");
+		expect(sent).toEqual([
+			["COM5", "Maison", "", "esp32", "fr", false],
+			["COM5", "Maison", "", "esp32", "fr", true],
+		]);
+		expect(onJoined).toHaveBeenCalledWith("192.168.1.42");
+	});
+
+	it("sends nothing more when the Live program is refused", async () => {
+		const { sent, onJoined } = show("COM5", async () =>
+			setup({ ok: false, needsFirmware: true, message: "Il faut le programme du mode Live." })
+		);
+		typeInto(input("Nom du réseau Wi-Fi")!, "Maison");
+		act(() => button("Envoyer à la carte")!.click());
+		await waitUntil(() => button(t("setup.firmware_send")) !== undefined, "the question");
+		act(() => button(t("dialog.cancel"))!.click());
+		expect(button(t("setup.firmware_send"))).toBeUndefined();
+		expect(document.body.textContent).not.toContain("Il faut le programme du mode Live.");
+		expect(sent).toHaveLength(1);
 		expect(onJoined).not.toHaveBeenCalled();
 	});
 

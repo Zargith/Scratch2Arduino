@@ -451,7 +451,7 @@ Bridge::~Bridge() {
 }
 
 std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, const std::string& port,
-                                                            Language language) {
+                                                            Language language, bool mayUploadFirmware) {
     closeMonitor();
     {
         const std::lock_guard<std::mutex> lock(liveMutex_);
@@ -470,6 +470,9 @@ std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, 
         return connection;
     }
     connection.reset(); // no Live firmware yet: install it, then connect again
+    if (!mayUploadFirmware) {
+        return nullptr; // the program on the board stays until the user agrees (issue #306)
+    }
     std::string details;
     const process::Canceller never; // a setup dialog: the upload goes to the end
     if (const auto flashed = live::Session::arduinoCliFlasher(board, port)(details, never); !flashed.ok()) {
@@ -484,6 +487,13 @@ std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, 
         throw failure(ready.error());
     }
     return connection;
+}
+
+std::string Bridge::needsFirmwareAnswer(const Board& board, Language language) {
+    return Json{{"ok", false},
+                {"needsFirmware", true},
+                {"message", tr("live.setup_needs_firmware", language, {{"board", board.name}})}}
+        .dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 
 template <typename Work> void Bridge::async(const std::string& id, Work work) {
@@ -1578,8 +1588,9 @@ void Bridge::bind() {
         return state.dump(-1, ' ', false, Json::error_handler_t::replace);
     });
 
-    // Wi-Fi of an ESP32, over its USB cable: saves the home network on the board (the Live
-    // firmware is uploaded first if needed), then waits until it joined it.
+    // Wi-Fi of an ESP32, over its USB cable: saves the home network on the board, then waits until
+    // it joined it. The Live firmware is uploaded first only if the user agreed (6th argument,
+    // issue #306); otherwise the answer asks for it ("needsFirmware").
     window_.bind(
         "s2a_wifi_setup",
         [this](const std::string& id, const std::string& request) {
@@ -1590,13 +1601,17 @@ void Bridge::bind() {
                 const std::string name = stringArg(args, 1);
                 const std::string password = stringArg(args, 2);
                 const Board* board = BoardDatabase::builtin().find(stringArg(args, 3));
+                const bool mayUploadFirmware = args.size() > 5 && args[5].is_boolean() && args[5].get<bool>();
                 if (board == nullptr || port.empty() || network::isWireless(port)) {
                     throw UserError{tr("live.wifi_upload", language)};
                 }
                 const auto failure = [&](const Error& error) {
                     return userErrorFor(error, language);
                 };
-                const auto connection = openLiveOverUsb(*board, port, language);
+                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware);
+                if (!connection) {
+                    return needsFirmwareAnswer(*board, language);
+                }
                 live::LiveLink link(*connection);
                 if (const auto joined = link.joinNetwork(name, password); !joined.ok()) {
                     throw failure(joined.error());
@@ -1629,7 +1644,8 @@ void Bridge::bind() {
         });
 
     // HC-05 / HC-06 module of an Arduino board, over its USB cable: saves its pins and speed on
-    // the board (the Live firmware is uploaded first if needed); null forgets it.
+    // the board; null forgets it. The Live firmware is uploaded first only if the user agreed
+    // (5th argument, issue #306); otherwise the answer asks for it ("needsFirmware").
     window_.bind(
         "s2a_bluetooth_module",
         [this](const std::string& id, const std::string& request) {
@@ -1638,6 +1654,7 @@ void Bridge::bind() {
                 const Language language = languageArg(args, 3, language_);
                 const std::string port = stringArg(args, 0);
                 const Board* board = BoardDatabase::builtin().find(stringArg(args, 1));
+                const bool mayUploadFirmware = args.size() > 4 && args[4].is_boolean() && args[4].get<bool>();
                 if (board == nullptr || port.empty() || network::isWireless(port)) {
                     throw UserError{tr("module.usb", language)};
                 }
@@ -1664,7 +1681,10 @@ void Bridge::bind() {
                     }
                     wanted = module;
                 }
-                const auto connection = openLiveOverUsb(*board, port, language);
+                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware);
+                if (!connection) {
+                    return needsFirmwareAnswer(*board, language);
+                }
                 live::LiveLink link(*connection);
                 const auto failure = [&](const Error& error) {
                     return userErrorFor(error, language);

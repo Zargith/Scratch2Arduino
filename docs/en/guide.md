@@ -510,7 +510,8 @@ An ESP32 or ESP8266 board can be driven in Live mode **without a cable**:
   connect the computer to "S2A-..." with that password. In Python or JavaScript, write
   `boardWifiPassword("...")`. The Live mode over Bluetooth uses it too. The password is saved in the
   project: someone you give the project to can read it. The **Wi-Fi** button can also make it join the home or school network
-  (the computer then keeps its Internet).
+  (the computer then keeps its Internet). If the board does not run the Live program yet, Scratch2Arduino first asks
+  whether it may send it (the program already on the board is replaced); **Cancel** sends nothing.
 - **Bluetooth** (ESP32): start Live mode once over the USB cable, then **Bluetooth** button -> **Look for
   boards** -> choose your "S2A-..." board. On a Mac, first connect "S2A-..." in *System Settings > Bluetooth*.
 - **HC-05 / HC-06 Bluetooth module** (Uno, Nano, Mega): an Arduino board has no Bluetooth, but an HC-05
@@ -518,8 +519,9 @@ An ESP32 or ESP8266 board can be driven in Live mode **without a cable**:
   1. Wire the module: VCC to 5V, GND to GND, **TXD** of the module to the pin that receives (10 by
      default), **RXD** of the module to the pin that sends (11 by default) through a voltage divider
      (1 kΩ between the pin and RXD, 2 kΩ between RXD and GND), as RXD only takes 3.3 V.
-  2. With the board plugged in over USB, choose the pins and click **Save on the board**: the Live
-     program is installed if needed and the board remembers the pins.
+  2. With the board plugged in over USB, choose the pins and click **Save on the board**: the board
+     remembers the pins. If it does not run the Live program yet, Scratch2Arduino first asks whether it
+     may send it (the program already on the board is replaced); **Cancel** leaves the board as it is.
   3. In the computer's Bluetooth settings, pair "HC-05" (or "HC-06") with the code **1234** (or 0000),
      then **Look for boards** -> choose your module. On a Mac, then choose the port "Bluetooth - HC-05"
      in the port list.

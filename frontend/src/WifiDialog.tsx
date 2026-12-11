@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { bridge, type WifiSetup } from "@/bridge";
 import type { Language } from "@/catalog";
+import { FirmwareQuestion } from "@/FirmwareQuestion";
 import type { MessageKey } from "@/i18n";
 import { ACCESS_POINT_PASSWORD } from "@/wifi";
 
@@ -25,13 +26,27 @@ export function WifiDialog({ opened, language, boardId, usbPort, t, onJoined, on
 	const [password, setPassword] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+	/** The board needs the Live program: what to send once the user agrees (issue #306). */
+	const [firmwareAsk, setFirmwareAsk] = useState<{ name: string; password: string; message: string } | null>(null);
 
-	const send = async (networkName: string, networkPassword: string) => {
+	const send = async (networkName: string, networkPassword: string, mayUploadFirmware = false) => {
 		if (!usbPort) return;
 		setBusy(true);
 		setResult(null);
+		setFirmwareAsk(null);
 		try {
-			const setup: WifiSetup = await bridge.wifiSetup(usbPort, networkName, networkPassword, boardId, language);
+			const setup: WifiSetup = await bridge.wifiSetup(
+				usbPort,
+				networkName,
+				networkPassword,
+				boardId,
+				language,
+				mayUploadFirmware
+			);
+			if (setup.needsFirmware) {
+				setFirmwareAsk({ name: networkName, password: networkPassword, message: setup.message });
+				return;
+			}
 			setResult({ ok: setup.ok, message: setup.message });
 			if (setup.ok && setup.address) onJoined(setup.address);
 		} catch (error) {
@@ -96,6 +111,14 @@ export function WifiDialog({ opened, language, boardId, usbPort, t, onJoined, on
 					<Text size="sm" c="dimmed">
 						{t("wifi.sending")}
 					</Text>
+				)}
+				{firmwareAsk && !busy && (
+					<FirmwareQuestion
+						message={firmwareAsk.message}
+						t={t}
+						onSend={() => void send(firmwareAsk.name, firmwareAsk.password, true)}
+						onCancel={() => setFirmwareAsk(null)}
+					/>
 				)}
 				{result && (
 					<Alert color={result.ok ? "green" : "orange"} variant="light">

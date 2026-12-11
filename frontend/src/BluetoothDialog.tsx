@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { type BluetoothBoard, hasBluetoothModule } from "@/bluetooth";
 import { bridge, type BluetoothModule } from "@/bridge";
 import { findBoard, type Language } from "@/catalog";
+import { FirmwareQuestion } from "@/FirmwareQuestion";
 import type { MessageKey } from "@/i18n";
 
 interface BluetoothDialogProps {
@@ -40,6 +41,8 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 	const [module, setModule] = useState<BluetoothModule>({ rx: "10", tx: "11", baud: 9600 });
 	const [saving, setSaving] = useState(false);
 	const [saved, setSaved] = useState<{ ok: boolean; message: string } | null>(null);
+	/** The board needs the Live program: what to save once the user agrees (issue #306). */
+	const [firmwareAsk, setFirmwareAsk] = useState<{ wanted: BluetoothModule | null; message: string } | null>(null);
 	const withModule = hasBluetoothModule(boardId);
 	const pins = useMemo(
 		() =>
@@ -61,12 +64,17 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 		}
 	};
 
-	const save = async (wanted: BluetoothModule | null) => {
+	const save = async (wanted: BluetoothModule | null, mayUploadFirmware = false) => {
 		if (!usbPort) return;
 		setSaving(true);
 		setSaved(null);
+		setFirmwareAsk(null);
 		try {
-			const result = await bridge.bluetoothModule(usbPort, boardId, wanted, language);
+			const result = await bridge.bluetoothModule(usbPort, boardId, wanted, language, mayUploadFirmware);
+			if (result.needsFirmware) {
+				setFirmwareAsk({ wanted, message: result.message });
+				return;
+			}
 			setSaved({ ok: result.ok, message: result.message });
 		} catch (error) {
 			setSaved({ ok: false, message: error instanceof Error ? error.message : String(error) });
@@ -133,6 +141,14 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 								{t("bluetooth.module_forget")}
 							</Button>
 						</Group>
+						{firmwareAsk && !saving && (
+							<FirmwareQuestion
+								message={firmwareAsk.message}
+								t={t}
+								onSend={() => void save(firmwareAsk.wanted, true)}
+								onCancel={() => setFirmwareAsk(null)}
+							/>
+						)}
 						{saved && (
 							<Alert color={saved.ok ? "green" : "orange"} variant="light">
 								{saved.message}

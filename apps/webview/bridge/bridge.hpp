@@ -98,10 +98,14 @@ private:
     void retireLive();
     /// Waits until the stopped Live sessions have switched off their outputs and closed the port.
     void waitForLiveClosed();
-    /// The board on the USB `port`, running the Live firmware (uploaded first when it does not
-    /// answer): for settings saved on the board. Stops the Live mode and the serial monitor.
+    /// The board on the USB `port`, running the Live firmware: for settings saved on the board.
+    /// Stops the Live mode and the serial monitor. When the board does not answer, the firmware is
+    /// uploaded only if `mayUploadFirmware` (the user agreed to replace its program, issue #306);
+    /// otherwise nothing is uploaded and the result is null.
     [[nodiscard]] std::unique_ptr<serial::SerialPort> openLiveOverUsb(const Board& board, const std::string& port,
-                                                                      Language language);
+                                                                      Language language, bool mayUploadFirmware);
+    /// Answer of a setup dialog when the board needs the Live firmware and the user was not asked yet.
+    [[nodiscard]] static std::string needsFirmwareAnswer(const Board& board, Language language);
 };
 
 /// Folder holding index.html of the frontend, or empty when it cannot be found.

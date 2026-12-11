@@ -58,7 +58,9 @@ adds `apps/webview/bridge` when the webview or the tests are on).
 ## Entry points
 
 - `Bridge::bind()` (`bridge/bridge.cpp`): the list of every `s2a_*` function.
-- `Bridge::openLiveOverUsb` and `s2a_live_start`: how Live mode gets its port and its session.
+- `Bridge::openLiveOverUsb` and `s2a_live_start`: how Live mode gets its port and its session. Neither
+  uploads the Live firmware without the user's agreement (`mayUploadFirmware`, issues #181 and #306): the
+  Wi-Fi and Bluetooth setup calls answer `needsFirmware` instead, and the dialog asks.
 - `Bridge::~Bridge`: the closing order (dialogs, Live outputs off, programs stopped).
 - `WebviewWindow` (`src/main.cpp`): the window class that wraps the webview library (the bridge only
   sees the `HostWindow` interface).

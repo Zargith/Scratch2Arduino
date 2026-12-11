@@ -230,6 +230,17 @@ TEST(FinishBefore, StopsWaitingAtTheDeadlineAndLetsTheAttemptCleanUp) {
     EXPECT_EQ(cleaned->load(), 3);
 }
 
+// Issue #306: where the search is not written (macOS), the user is told so, not "no board found".
+TEST(FindBluetoothBoards, SaysWhenThisComputerCannotSearch) {
+#if defined(__linux__) || defined(_WIN32)
+    GTEST_SKIP() << "the search exists on this system";
+#else
+    const auto found = s2a::network::findBluetoothBoards(std::chrono::seconds(1));
+    ASSERT_FALSE(found.ok());
+    EXPECT_EQ(found.error().code, s2a::ErrorCode::BluetoothUnsupported);
+#endif
+}
+
 TEST(FinishBefore, DoesNotCleanUpAnAttemptThatWasWaitedFor) {
     auto cleaned = std::make_shared<std::atomic<bool>>(false);
     const auto result = s2a::network::detail::finishBefore([] { return 0; }, [cleaned](int) { cleaned->store(true); },

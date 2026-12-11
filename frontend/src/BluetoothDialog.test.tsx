@@ -61,7 +61,47 @@ describe("BluetoothDialog", () => {
 		});
 		act(() => button("Enregistrer sur la carte")!.click());
 		await waitUntil(() => document.body.textContent!.includes("Module enregistré sur la carte."), "the answer");
-		expect(saved).toEqual([["COM3", "uno", { rx: "10", tx: "11", baud: 9600 }, "fr"]]);
+		expect(saved).toEqual([["COM3", "uno", { rx: "10", tx: "11", baud: 9600 }, "fr", false]]);
+	});
+
+	// Issue #306: the program on the board is never replaced by the Live program without asking.
+	it("asks before sending the Live program, then saves the module again", async () => {
+		const saved: Parameters<HostFunctions["s2a_bluetooth_module"]>[] = [];
+		const answers = [
+			{ ok: false, needsFirmware: true, message: "La carte Uno ne fait pas encore tourner le programme du mode Live." },
+			{ ok: true, message: "Module enregistré sur la carte." },
+		];
+		show("uno", "COM3", {
+			s2a_bluetooth_module: async (...args: Parameters<HostFunctions["s2a_bluetooth_module"]>) => {
+				saved.push(args);
+				return answers.shift()!;
+			},
+		});
+		act(() => button("Enregistrer sur la carte")!.click());
+		await waitUntil(() => button(t("setup.firmware_send")) !== undefined, "the question");
+		expect(document.body.textContent).toContain(t("live.firmware_title"));
+		act(() => button(t("setup.firmware_send"))!.click());
+		await waitUntil(() => document.body.textContent!.includes("Module enregistré sur la carte."), "the answer");
+		const module = { rx: "10", tx: "11", baud: 9600 };
+		expect(saved).toEqual([
+			["COM3", "uno", module, "fr", false],
+			["COM3", "uno", module, "fr", true],
+		]);
+	});
+
+	it("saves nothing when the Live program is refused", async () => {
+		const saved: unknown[] = [];
+		show("uno", "COM3", {
+			s2a_bluetooth_module: async (...args: never[]) => {
+				saved.push(args);
+				return { ok: false, needsFirmware: true, message: "Il faut le programme du mode Live." };
+			},
+		});
+		act(() => button("Enregistrer sur la carte")!.click());
+		await waitUntil(() => button(t("setup.firmware_send")) !== undefined, "the question");
+		act(() => button(t("dialog.cancel"))!.click());
+		expect(button(t("setup.firmware_send"))).toBeUndefined();
+		expect(saved).toHaveLength(1);
 	});
 
 	it("needs the Arduino board on USB to save the module", () => {
