@@ -18,6 +18,8 @@ Scratch2Arduino/                 this repository (start Claude Code here)
     ├── settings.local.json      personal settings (ignored by git)
     ├── hooks/
     │   ├── review-gate.py       blocks `gh pr create` until the required reviews ran
+    │   ├── shellsplit.py        splits a Bash command for review-gate.py
+    │   ├── test_review_gate.py  tests of the review gate
     │   └── reference-repos.sh   updates scratch-blocks and tools-react-components
     └── rules/                   coding rules loaded in every session
 ```
@@ -162,17 +164,20 @@ How it decides:
 
 1. It only acts on a command that creates a pull request: `gh pr create` (or `gh pr new`), also behind
    `cd ... &&`, variable assignments, `command`, `env`, `sudo`, `timeout`, `xargs`, inside `$(...)`,
-   `bash -c` / `sh -c`, `eval`, a heredoc fed to a shell, or a small wrapper script run with `bash x.sh`
-   or `./x.sh`; and `gh api .../pulls` with POST (or with fields, which makes gh post) or a GraphQL
+   `bash -c` / `sh -c`, `eval`, a heredoc fed to a shell, or a small wrapper script under the current
+   folder or the project run with `bash x.sh`, `./x.sh` or `source x.sh`; and `gh api .../pulls` with POST (or with fields, which makes gh post) or a GraphQL
    `createPullRequest`. Text in quotes, comments and heredocs given to other commands (`cat > f <<EOF`)
-   are ignored.
+   are ignored. A PR body written as `--body "$(cat <<'EOF' ... EOF)"` keeps the options that follow
+   it, and short flags can be grouped (`-fB dev`).
 2. It finds the repository and the base branch: `--base` / `-B`, else `origin/HEAD`, else
    `gh repo view --json defaultBranchRef`, else the upstream branch (when it is not the branch itself).
    The release rule is never a guess: when no base is found, the rules of a pull request to `dev`
-   apply.
+   apply. A branch name that is not a plain name (it starts with `-`, holds `..` or a space) is never
+   given to git: the command runs with a warning, without the check.
 3. Feature pull requests go to `dev`: a pull request to `main` from any branch other than `dev` is
    refused, with a hint to add `--base dev` (the repository's default branch is `main`, so a plain
-   `gh pr create` would target it).
+   `gh pr create` would target it). This rule is the `REFUSE_FEATURE_PR_TO_MAIN` constant of the hook:
+   set it to `False` to drop it (a pull request to `main` then gets the release rule).
 4. It lists the changed files with `git diff --name-only origin/<base>...HEAD` and works out the
    required reviews:
 
@@ -191,28 +196,32 @@ How it decides:
    `subagent_type` (a Skill call for `ecc:i18n-sync`; the bare names without `ecc:` also count), made
    after the last Edit or Write of one of the files that review covers. An edit refused by a hook or a
    failed agent (error result, or a background agent whose notification says it failed) does not
-   count. Editing the code after its review means running the review again; editing a doc after the
+   count, and a background agent only counts once its notification says it completed. Editing the code after its review means running the review again; editing a doc after the
    C++ review does not.
 6. Otherwise it denies the command and names the missing reviews and why.
 
 To turn it off for a session, start Claude Code with `S2A_REVIEW_GATE=off`, or use the `/hooks` menu.
 
-The hook's tests (pure functions: command detection, base choice, file groups, transcript order) run
-with `python3 -I -m unittest discover -s .claude/hooks -v`, also in the CI.
+The hook's tests (command detection, base choice, file groups, transcript order, and `check()` on a
+temporary git repository) run with `python3 -I -m unittest discover -s .claude/hooks -v`, also in the CI.
 
 ### Fail-open behaviour and known gaps
 
 The gate is a reminder for an honest session, not a security barrier. It **fails open**: the
-settings run it with `2>/dev/null || true`, so a crash, an unreadable input or a missing `git` lets the
-command run, to never block unrelated work. When it cannot list the changed files (no `origin/<base>`,
+hook catches any error, and the settings also run it with `2>/dev/null || true`, so a crash, an
+unreadable input or a missing `git` lets the command run, to never block unrelated work (start Claude
+Code with `S2A_REVIEW_GATE_DEBUG=1` to see the error on stderr). A command longer than 1 MiB is not
+checked. When it cannot list the changed files (no `origin/<base>`,
 run `git fetch`), it lets the command run with a warning. Known ways around it:
 
 - edits made outside the Edit and Write tools (`sed -i`, a heredoc written by Bash) or by a subagent
   are not seen, so a review run before them still counts;
-- a background review that is still running counts as soon as it is launched;
 - a pull request created by a program other than `gh` (curl to the API, the web page, a script that
-  builds the command at run time, such as `$cmd` or a Python `subprocess`), or a wrapper script larger
-  than 256 KiB, is not detected;
+  builds the command at run time, such as `$cmd` or a Python `subprocess`), a wrapper script larger
+  than 256 KiB or outside the current folder and the project, or one nested more than four levels
+  deep, is not detected;
+- the other way round, a shell function that only defines `gh pr create` (`f() { gh pr create; }`) is
+  checked as if it ran;
 - the gate only sees the current session: a review run in an earlier session does not count.
 
 ## Reference repositories (`reference-repos.sh`)
