@@ -391,10 +391,12 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/wiring"
           "$RUNNER_TEMP/wiring/bin/pip" install --quiet -r tools/wiring/requirements.txt
           "$RUNNER_TEMP/wiring/bin/python" -I -m unittest discover -s tools/wiring -v
+      - name: Review gate hook of Claude Code (.claude/hooks, #318)
+        run: python3 -I -m unittest discover -s .claude/hooks -v
       - name: Lint the Python tools (ruff, mypy; ruff.toml)
         run: |
           "$RUNNER_TEMP/wiring/bin/pip" install --quiet -r tools/requirements-lint.txt
-          "$RUNNER_TEMP/wiring/bin/ruff" check tools
+          "$RUNNER_TEMP/wiring/bin/ruff" check tools .claude/hooks
           "$RUNNER_TEMP/wiring/bin/mypy" --ignore-missing-imports tools/wiring tools/ci
 
   version:
