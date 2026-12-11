@@ -432,6 +432,12 @@ la famille *Mes blocs* : clique dessus pour l'ajouter à ton projet. **Gérer me
 renommer, de les supprimer, de les **exporter** (fichier `.s2ablocks`) et de les **importer** sur un autre
 ordinateur.
 
+Si tes groupes enregistrés ne peuvent pas être lus (un fichier abîmé, ou des groupes enregistrés par une
+version plus récente de Scratch2Arduino), un message le dit au démarrage de l'éditeur. Rien n'est perdu :
+les groupes d'une version plus récente sont laissés tels quels (mets à jour Scratch2Arduino pour les voir),
+et avant de remplacer un fichier abîmé, une copie nommée `library.damaged-....json` est gardée dans ton
+dossier de données (le message dit où).
+
 ![La famille Mes blocs : le bouton Gérer mes blocs et le groupe "Bouton qui allume une LED" qui vient d'être enregistré](../images/fr/my-blocks.png)
 
 ## 11. Écrire du code : "Mon code"

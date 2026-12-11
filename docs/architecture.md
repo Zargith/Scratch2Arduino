@@ -190,7 +190,7 @@ rather than in the public folder: `json_input.hpp` (`parseUntrustedJson`, for ev
 | `usercode` | functions and variables of the My code file, which become blocks | `usercode::declarations`, `Declaration`, `usesUserCode` |
 | `convert` | converts programs between C++, Python and JavaScript | `convert::convert`, `Converted` |
 | `wiring` (+ `wiring_svg.cpp`, `code_wiring.cpp`) | parts and pins used by blocks or by text code, warnings, breadboard SVG | `wiring::plan`, `Plan`, `Component`, `Warning` |
-| `userdata` | recent projects, autosave, My blocks library, settings | `userdata::Store`, `SavedBlocks`, `Settings` |
+| `userdata` | recent projects, autosave, My blocks library, settings | `userdata::Store`, `SavedBlocks`, `LibraryContents`, `Settings` |
 | `i18n` | fr / en messages of the core | `Translator`, `tr` |
 | `resources` | files embedded at build time | `resources::find`, `resources::list` |
 | `process` | runs programs, cancellation, environment | `process::run`, `Command`, `Output`, `Canceller` |
