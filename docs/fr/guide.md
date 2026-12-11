@@ -436,7 +436,8 @@ Si tes groupes enregistrés ne peuvent pas être lus (un fichier abîmé, ou des
 version plus récente de Scratch2Arduino), un message le dit au démarrage de l'éditeur. Rien n'est perdu :
 les groupes d'une version plus récente sont laissés tels quels (mets à jour Scratch2Arduino pour les voir),
 et avant de remplacer un fichier abîmé, une copie nommée `library.damaged-....json` est gardée dans ton
-dossier de données (le message dit où).
+dossier de données (le message dit où). Si le fichier est seulement occupé (un autre programme l'utilise),
+rien n'est modifié : relance Scratch2Arduino un peu plus tard.
 
 ![La famille Mes blocs : le bouton Gérer mes blocs et le groupe "Bouton qui allume une LED" qui vient d'être enregistré](../images/fr/my-blocks.png)
 
