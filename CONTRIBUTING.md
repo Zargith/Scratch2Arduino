@@ -70,6 +70,12 @@ If that tag already exists nothing is published: bump `VERSION` on `dev` before 
 release is created as a draft, every file is uploaded (with `SHA256SUMS.txt` and a build provenance
 attestation, `gh attestation verify <file> -R Zargith/Scratch2Arduino`), then it is published; a run
 on `main` is never cancelled by a newer push, and a draft left by a stopped run is replaced.
+`VERSION` in the `project()` call of `CMakeLists.txt` is the only place the version is written: CMake passes it
+to the code, the packages and the macOS bundle, and every CI step that needs it (the "Version bumped" job, the
+Windows installer, the release) reads it with `tools/ci/version.sh`, which fails when it finds no `X.Y.Z` there
+(#317). `installer/windows/scratch2arduino.iss` has no version of its own and stops without `/DAppVersion`;
+`tools/ci/version.sh --check` (run by the `data` CI job) fails if a copy comes back in the `.iss`, the installer
+README or `frontend/package.json` (kept at `0.0.0`).
 Version numbers follow semantic versioning from 0.10.0 on: a release holding only fixes bumps the patch
 number (0.10.1, 0.10.2... as many as needed), a release with new features bumps the minor number (0.11.0).
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`...).

@@ -147,7 +147,8 @@ Flows of the whole editor go in `App.flows.test.tsx`.
 The core-only build downloads `arduino-cli` next to `s2a-cli`
 (`build/core-only/tools/s2a-cli/`), so `s2a-cli compile <project.json> --board uno` compiles locally.
 CI (`.github/workflows/ci.yml`) builds and tests the three OS with warnings as errors, runs the core tests under
-ASan and UBSan, runs clang-tidy on the core, validates the block catalogs against their JSON schema, lints,
+ASan and UBSan, runs clang-tidy on the core, validates the block catalogs against their JSON schema, checks that the version is only written in
+`CMakeLists.txt` (`tools/ci/version.sh --check`, the script every CI step reads the version with), lints,
 type-checks and tests the frontend, compiles every example and the firmware for every board, and
 builds both installers. To keep it fast, it caches the pnpm store, ccache (Linux and macOS builds) and,
 on Linux, the board archives (keyed on the versions in `resources/board-packages.json`: changing one

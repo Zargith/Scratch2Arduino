@@ -1,5 +1,5 @@
 ﻿; Scratch2Arduino - Windows installer (Inno Setup 6).
-; Builds Scratch2Arduino_installer.exe:  iscc installer\windows\scratch2arduino.iss  (Inno Setup 6.3 or later)
+; Builds Scratch2Arduino_installer.exe:  iscc /DAppVersion=X.Y.Z installer\windows\scratch2arduino.iss  (Inno Setup 6.3 or later)
 ;
 ; The wizard first asks for its language (French or English), then for the kind of installation:
 ;  - simple: the usual folder, nothing else to choose;
@@ -23,8 +23,9 @@
 ; installer (they go in his %LOCALAPPDATA%). Packages already there show as installed, greyed.
 
 #define AppName "Scratch2Arduino"
+; The version comes only from CMakeLists.txt (#317): iscc /DAppVersion=<tools/ci/version.sh output>.
 #ifndef AppVersion
-  #define AppVersion "0.10.0"
+  #error AppVersion is not given: run iscc with /DAppVersion=X.Y.Z, read by tools/ci/version.sh from CMakeLists.txt
 #endif
 #define SourceRoot "..\.."
 
