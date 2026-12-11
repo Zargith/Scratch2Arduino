@@ -260,6 +260,13 @@ On Windows the installer does not add Scratch2Arduino to the `PATH`: call it wit
 in PowerShell `& "$env:ProgramFiles\Scratch2Arduino\bin\s2a-cli.exe" ports`.
 
 Messages are in the system language; `--lang en` or `--lang fr` forces one, `--verbose` shows the raw tool output.
+Options also take the `--board=uno` form, and `--` ends the options (a file name starting with `-` comes after it).
+For scripts, the exit code is 0 on success, 1 when the work failed (unreadable project, project whose own board
+is unknown, mistake in the blocks, compilation, upload, file that cannot be written...) and 2 for a wrong command
+line (unknown command or option, missing or wrong option value, missing argument, unknown `--board`), with the
+usage on the error output. `compile` and `upload` check the blocks first, as the application does. Live mode
+turns the board's outputs off when it stops, whether by Ctrl+C, the end of `--seconds`, an error, or the
+terminal being closed. Details: [tools/s2a-cli](tools/s2a-cli/README.md).
 Scratch2Arduino keeps its own copy of the Arduino cores and libraries (in `~/.local/share/Scratch2Arduino`,
 `~/Library/Application Support/Scratch2Arduino` or `%LOCALAPPDATA%\Scratch2Arduino`), so it never changes an
 Arduino IDE installed on the same computer.

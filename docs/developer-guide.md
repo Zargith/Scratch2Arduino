@@ -85,6 +85,7 @@ The same picture as diagrams, with the classes and the order of the calls:
 
 ```bash
 cmake --preset core-only && cmake --build --preset core-only && ctest --preset core-only   # core, bridge, s2a-cli
+ctest --preset core-only -L s2a-cli                                                       # s2a-cli only (exit codes, outputs)
 cmake --preset debug && cmake --build --preset debug                                      # the app (WebKitGTK 4.1 on Linux)
 
 cd frontend && pnpm install && pnpm test && pnpm dev   # editor in a browser (host calls report they need the app)
@@ -127,6 +128,11 @@ clock that prints every output change), then `s2a_parity_tests` runs each one ne
 both reading the same inputs (`parity_inputs.hpp`), and compares the changes of each pin, buzzer, servo and
 serial line, and when they happen. To check another example, add it to `S2A_PARITY_EXAMPLES` in
 `core/tests/CMakeLists.txt` and a `TEST` in `test_parity.cpp` (the fake core may need the functions it uses).
+
+`tools/s2a-cli/tests/` runs `s2a-cli` itself (CTest label `s2a-cli`, a `cmake -P` script, so it works on
+every OS) and checks its exit code (0 done, 1 failed, 2 wrong command line), what goes to stdout and to
+stderr: add one `s2a_cli_test(...)` line per case. These tests need neither arduino-cli nor a board, so
+`compile` and `upload` check the project (and write the sketch) before they look for arduino-cli.
 
 C++ tests follow the same rule: a test that stops a running program waits until the program has started (a file it creates or a line it prints), not for a fixed delay, so a slow runner does not make it flaky.
 
@@ -335,6 +341,9 @@ work". Update both languages in the same pull request.
   characters (a picture array of 20 000 bytes crashed them). The converter (`core/src/convert.cpp`)
   follows at most 100 levels of nesting and keeps expression trees at most 500 deep: deeper, the
   statement stays as a comment to convert by hand.
+- **Live mode leaves the board quiet**: whatever ends a Live run (Stop, Ctrl+C, `SIGTERM`, a closed
+  terminal, an error or an exception), the outputs are reset: `s2a-cli live` holds its `LiveLink` with a
+  guard that calls `reset()` on every return.
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.
 - **The page never chooses a file to read or write**: a path sent by the editor is used only when it is a
