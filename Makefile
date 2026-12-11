@@ -1,11 +1,14 @@
 # Scratch2Arduino - convenience wrapper around CMake (Linux and macOS).
 #
 #   make                         configure and build (Release)
-#   make test                    run the unit tests
+#   make test                    build with the unit tests and run them
 #   sudo make install            install the build (prefix chosen at `make` time)
-#   sudo make uninstall          remove what `make install` installed
+#   sudo make uninstall          remove what `make install` installed (only files below the prefix)
 #   make debug                   Debug build in build/make-debug
 #   make PREFIX=$HOME/.local WEBVIEW=OFF   options: PREFIX, WEBVIEW, TESTS, BUILD_TYPE
+#
+# Plain `make` does not build the tests (no GoogleTest download, #315): once the sources and the
+# downloaded dependencies are there (build/.../_deps), it works offline. `make test` turns them on.
 #
 # For a one-command install with dependencies, use ./Scratch2Arduino_installer.sh instead.
 
@@ -13,8 +16,9 @@ CMAKE      ?= cmake
 CTEST      ?= ctest
 BUILD_TYPE ?= Release
 BUILD_DIR  ?= build/make-$(shell echo $(BUILD_TYPE) | tr A-Z a-z)
-# PREFIX (default /usr/local), WEBVIEW and TESTS (default ON) are only passed to CMake
-# when given, so a later plain `make` or `make test` keeps the values chosen earlier.
+# PREFIX (default /usr/local), WEBVIEW and TESTS are only passed to CMake when given, so a later
+# plain `make` keeps the values chosen earlier. TESTS is OFF at the first configure (`make test`
+# turns it ON and it stays ON for that build folder: GoogleTest is then already downloaded).
 PREFIX     ?=
 WEBVIEW    ?=
 TESTS      ?=
@@ -28,15 +32,16 @@ all: build
 configure:
 	$(CMAKE) -S . -B "$(BUILD_DIR)" \
 	    -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
-	    $(if $(PREFIX),-DCMAKE_INSTALL_PREFIX="$(PREFIX)") \
+	    $(if $(PREFIX),-DCMAKE_INSTALL_PREFIX="$(abspath $(PREFIX))") \
 	    $(if $(WEBVIEW),-DS2A_BUILD_WEBVIEW="$(WEBVIEW)") \
-	    $(if $(TESTS),-DS2A_BUILD_TESTS="$(TESTS)") \
+	    $(if $(TESTS),-DS2A_BUILD_TESTS="$(TESTS)",$(if $(wildcard $(BUILD_DIR)/CMakeCache.txt),,-DS2A_BUILD_TESTS=OFF)) \
 	    $(CMAKE_ARGS)
 
 build: configure
 	$(CMAKE) --build "$(BUILD_DIR)" --config $(BUILD_TYPE) --parallel $(JOBS)
 
-test: build
+test:
+	$(MAKE) build TESTS=ON
 	$(CTEST) --test-dir "$(BUILD_DIR)" -C $(BUILD_TYPE) --output-on-failure
 
 # install/uninstall never rebuild, so `sudo make install` does not create root-owned build files.
@@ -44,15 +49,21 @@ install:
 	@test -f "$(BUILD_DIR)/CMakeCache.txt" || { echo "Run 'make' first."; exit 1; }
 	$(CMAKE) --install "$(BUILD_DIR)" --config $(BUILD_TYPE)
 
-# The build folder's script once something was installed from it, else the copy installed with the
-# program (`make uninstall PREFIX=...` when the prefix was not the default /usr/local).
+# The copy installed with the program first: written by `make install` in the prefix (owned by root
+# after `sudo make install`), it is safer than the build folder's files, which the user can edit.
+# The prefix is PREFIX, else the one of the build folder, else /usr/local. Either script checks
+# every line of its manifest and refuses paths outside the prefix (#315).
 uninstall:
-	@script=""; prefix="$(or $(PREFIX),/usr/local)"; \
-	if [ -f "$(BUILD_DIR)/install_manifest.txt" ]; then script="$(BUILD_DIR)/cmake_uninstall.cmake"; fi; \
+	@script=""; prefix="$(if $(PREFIX),$(abspath $(PREFIX)))"; \
+	if [ -z "$$prefix" ] && [ -f "$(BUILD_DIR)/CMakeCache.txt" ]; then \
+	    prefix="$$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$(BUILD_DIR)/CMakeCache.txt")"; \
+	fi; \
+	prefix="$${prefix:-/usr/local}"; \
 	for candidate in "$$prefix/share/scratch2arduino/uninstall.cmake" \
 	    "$$prefix/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake"; do \
 	    if [ -z "$$script" ] && [ -f "$$candidate" ]; then script="$$candidate"; fi; \
 	done; \
+	if [ -z "$$script" ] && [ -f "$(BUILD_DIR)/install_manifest.txt" ]; then script="$(BUILD_DIR)/cmake_uninstall.cmake"; fi; \
 	if [ -z "$$script" ]; then \
 	    echo "Nothing to uninstall: no installation from $(BUILD_DIR) and no uninstall.cmake under $$prefix (give PREFIX=... if it was not /usr/local)."; \
 	    exit 1; \
@@ -66,4 +77,4 @@ clean:
 	$(CMAKE) -E rm -rf build/make-release build/make-debug
 
 help:
-	@sed -n '1,12p' Makefile
+	@sed -n '1,13p' Makefile
