@@ -439,10 +439,13 @@ parameters (`void s2a_function_biper(double arg_fois, double arg_duree)`).
 The **serial monitor** button (top bar) opens a panel showing what the board writes. Use the block
 **write ... to the serial monitor** (category *Serial monitor*), upload, then click **Connect** (9600 bauds,
 the speed of the generated code). A line typed at the bottom is sent to the board. Uploading pauses the
-monitor and reconnects it afterwards; in Live mode the panel shows what the blocks write. The port is
-opened for Scratch2Arduino alone on Windows, Linux and macOS: while the monitor or Live mode uses it, the Arduino IDE,
-another serial monitor or a second Scratch2Arduino window gets a clear "port already used" message instead of
-sharing the board's bytes, and the other way round.
+monitor and reconnects it afterwards; in Live mode the panel shows what the blocks write. While the monitor
+or Live mode uses the port, other programs that try to open it afterwards (the Arduino IDE, another serial
+monitor, a second Scratch2Arduino window) are refused instead of sharing the board's bytes. When another
+program already holds the port, Scratch2Arduino shows a clear "port already used" message. On Windows the
+port is always opened for one program at a time; on Linux and macOS a program that opened the port before
+Scratch2Arduino without asking for exclusive use is not refused, so close it first. Some adapters (and
+Bluetooth `rfcomm` ports) cannot be kept exclusive: they still work, shared as before.
 
 ### Working on the block editor
 
