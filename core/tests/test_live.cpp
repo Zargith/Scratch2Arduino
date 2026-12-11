@@ -10,6 +10,8 @@
 #include <thread>
 #include <algorithm>
 #include <memory>
+#include <random>
+#include <system_error>
 
 namespace {
 
@@ -1785,14 +1787,10 @@ TEST(Session, RunsAgainOnceTheBoardIsPluggedBackIn) {
     ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
 }
 
-} // namespace
-
-namespace {
-
 // arduino-cli replies by command: platform installed, no library, the firmware compiles, and the
 // upload finds the port held by another program (#298).
 s2a::Result<s2a::process::Output> busyPortCli(const s2a::process::Command& command) {
-    const auto has = [&](const char* word) {
+    const auto has = [&command](const char* word) {
         return std::find(command.args.begin(), command.args.end(), word) != command.args.end();
     };
     s2a::process::Output output;
@@ -1812,14 +1810,32 @@ s2a::Result<s2a::process::Output> busyPortCli(const s2a::process::Command& comma
     return output;
 }
 
+/// A folder of its own under the temporary directory (several test runs may share the machine),
+/// removed even when an assertion fails.
+class FirmwareWorkDir {
+public:
+    FirmwareWorkDir()
+        : path_(std::filesystem::temp_directory_path() /
+                ("s2a-firmware-" + std::to_string(std::random_device{}()) + "-" + std::to_string(counter_++))) {}
+    FirmwareWorkDir(const FirmwareWorkDir&) = delete;
+    FirmwareWorkDir& operator=(const FirmwareWorkDir&) = delete;
+    ~FirmwareWorkDir() {
+        std::error_code error;
+        std::filesystem::remove_all(path_, error);
+    }
+    [[nodiscard]] const std::filesystem::path& path() const { return path_; }
+
+private:
+    static inline std::atomic<int> counter_{0};
+    std::filesystem::path path_;
+};
+
 TEST(UploadFirmware, ReportsABusyPort) {
-    const auto work = std::filesystem::temp_directory_path() /
-                      ("s2a-firmware-busy-" + std::to_string(::testing::UnitTest::GetInstance()->random_seed()));
+    const FirmwareWorkDir work;
     const s2a::toolchain::ArduinoCli cli("arduino-cli", {"/data", "/downloads", "/user"}, busyPortCli);
     std::string details;
     const auto uploaded = s2a::live::uploadFirmware(cli, *s2a::BoardDatabase::builtin().find("uno"),
-                                                    "/dev/ttyACM0", work, details);
-    std::filesystem::remove_all(work);
+                                                    "/dev/ttyACM0", work.path(), details);
     ASSERT_FALSE(uploaded.ok());
     EXPECT_EQ(uploaded.error().code, s2a::ErrorCode::PortBusy) << uploaded.error().detail;
     EXPECT_NE(details.find("Serial port busy"), std::string::npos);

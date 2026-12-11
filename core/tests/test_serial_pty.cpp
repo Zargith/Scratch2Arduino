@@ -14,7 +14,6 @@
 #include <optional>
 #include <poll.h>
 #include <string>
-#include <sys/types.h>
 #include <unistd.h>
 
 namespace {
