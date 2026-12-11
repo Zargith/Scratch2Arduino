@@ -13,13 +13,27 @@ afterEach(() => {
 	clearHost();
 });
 
-function Session({ editor, handle }: { editor: RefObject<EditorHandle | null>; handle: RefObject<LiveSession | null> }) {
+interface StatusSpies {
+	inform: (message: string) => void;
+	refresh: (message: string) => void;
+}
+
+function Session({
+	editor,
+	handle,
+	status = { inform: vi.fn(), refresh: vi.fn() },
+}: {
+	editor: RefObject<EditorHandle | null>;
+	handle: RefObject<LiveSession | null>;
+	status?: StatusSpies;
+}) {
 	const session = useLiveSession({
 		editor,
 		currentProject: () => ({ format: "scratch2arduino-project", formatVersion: 2, name: "", board: "uno", variables: [], scripts: [] }),
 		t: (key) => key,
 		fail: vi.fn(),
-		inform: vi.fn(),
+		inform: status.inform,
+		refresh: status.refresh,
 		showOutput: vi.fn(),
 		onFailed: vi.fn(),
 		onNeedsFirmware: vi.fn(),
@@ -28,7 +42,101 @@ function Session({ editor, handle }: { editor: RefObject<EditorHandle | null>; h
 	return null;
 }
 
+function quietEditor(): RefObject<EditorHandle | null> {
+	const editor = createRef<EditorHandle>() as RefObject<EditorHandle | null>;
+	editor.current = {
+		save: vi.fn(() => ({})),
+		variables: () => [],
+		thumbnail: async () => null,
+		highlight: vi.fn(),
+		focusBlock: vi.fn(),
+		showRunning: vi.fn(),
+		insert: vi.fn(),
+	};
+	return editor;
+}
+
+const running = "Mode Live : tes blocs s'exécutent sur la carte. Modifie-les, la carte suit !";
+const finished = "Tous les blocs ont été exécutés.";
+
 describe("useLiveSession", () => {
+	// #366: the "running" status came back after every edit, even once the child had closed it.
+	it("does not open the Live status again after an edit", async () => {
+		let polls = 0;
+		installHost({
+			s2a_live_state: async () => {
+				polls += 1;
+				return { state: "running", message: running };
+			},
+			s2a_live_update: async () => ({ ok: true }),
+		});
+		const status = { inform: vi.fn(), refresh: vi.fn() };
+		const handle = createRef<LiveSession>() as RefObject<LiveSession | null>;
+		rendered = renderUi(<Session editor={quietEditor()} handle={handle} status={status} />);
+		await act(async () => handle.current!.start(async () => true));
+		await waitUntil(() => status.inform.mock.calls.length > 0, "the Live status");
+
+		const sent = vi.fn();
+		act(() => handle.current!.scheduleUpdate(sent)); // the child edits the blocks
+		await waitUntil(() => sent.mock.calls.length > 0, "the update sent");
+		const after = polls;
+		await waitUntil(() => polls >= after + 3, "polls after the edit");
+
+		expect(status.inform).toHaveBeenCalledTimes(1);
+		expect(status.refresh).not.toHaveBeenCalled();
+	});
+
+	// #366: blocks that finished start again at an edit: the status follows, but only if still on screen.
+	it("only refreshes a status already shown when the finished blocks start again", async () => {
+		const answers = [running, running, finished, finished, running];
+		let polls = 0;
+		installHost({
+			s2a_live_state: async () => {
+				const message = answers[Math.min(polls, answers.length - 1)];
+				polls += 1;
+				return { state: message === finished ? "finished" : "running", message };
+			},
+		});
+		const status = { inform: vi.fn(), refresh: vi.fn() };
+		const handle = createRef<LiveSession>() as RefObject<LiveSession | null>;
+		rendered = renderUi(<Session editor={quietEditor()} handle={handle} status={status} />);
+		await act(async () => handle.current!.start(async () => true));
+		await waitUntil(() => polls >= answers.length + 2, "the blocks finished and started again");
+
+		expect(status.inform.mock.calls).toEqual([[running], [finished]]);
+		expect(status.refresh.mock.calls).toEqual([[running]]);
+	});
+
+	// A "not applied" hint replaced the status: once the blocks run again, the status replaces the hint.
+	it("replaces a not-applied hint with the Live status once the edit is accepted", async () => {
+		let accepted = false;
+		let polls = 0;
+		installHost({
+			s2a_live_state: async () => {
+				polls += 1;
+				return { state: "running", message: running };
+			},
+			s2a_live_update: async () => (accepted ? { ok: true } : { ok: false, message: "bloc incomplet" }),
+		});
+		const status = { inform: vi.fn(), refresh: vi.fn() };
+		const handle = createRef<LiveSession>() as RefObject<LiveSession | null>;
+		rendered = renderUi(<Session editor={quietEditor()} handle={handle} status={status} />);
+		await act(async () => handle.current!.start(async () => true));
+		await waitUntil(() => status.inform.mock.calls.length > 0, "the Live status");
+
+		act(() => handle.current!.scheduleUpdate(vi.fn()));
+		await waitUntil(() => status.inform.mock.calls.length > 1, "the not-applied hint");
+		expect(status.inform).toHaveBeenLastCalledWith("live.not_applied");
+
+		accepted = true;
+		act(() => handle.current!.scheduleUpdate(vi.fn()));
+		await waitUntil(() => status.refresh.mock.calls.length > 0, "the status back");
+		const after = polls;
+		await waitUntil(() => polls >= after + 3, "more polls");
+		expect(status.refresh.mock.calls).toEqual([[running]]);
+		expect(status.inform).toHaveBeenCalledTimes(2);
+	});
+
 	// #319: each poll serialized the whole workspace only to read the names of the variables.
 	it("reads the variable names without saving the whole workspace at each poll", async () => {
 		let polls = 0;

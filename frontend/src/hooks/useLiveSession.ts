@@ -20,6 +20,8 @@ interface LiveSessionOptions {
 	fail: (error: unknown) => void;
 	/** Shows an information in the status banner. */
 	inform: (message: string) => void;
+	/** Puts a new text in the information banner if it is still on screen; a closed banner stays closed. */
+	refresh: (message: string) => void;
 	/** The program printed its first line in this session: the output panel opens. */
 	showOutput: () => void;
 	/** The program failed on the board (Live mode has stopped). */
@@ -61,8 +63,10 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 	const history = useRef<Map<string, number[]>>(new Map());
 	/** The output panel opened by itself once in this Live session (at the first printed line). */
 	const outputShown = useRef(false);
-	/** Live message on screen: shown again only when it changes (once closed, it stays closed). */
+	/** Last Live message told: the banner changes only when it changes. */
 	const liveMessage = useRef("");
+	/** Live messages already shown in this session: they come back only in a banner still open (#366). */
+	const shownMessages = useRef(new Set<string>());
 	/** Why the last edit is not on the board yet; the Live status waits until the blocks run. */
 	const notApplied = useRef<string | null>(null);
 	const pendingUpdate = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -81,6 +85,16 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 		cancelUpdate();
 	}, [live, cancelUpdate]);
 	useEffect(() => cancelUpdate, [cancelUpdate]);
+
+	/** A Live message seen for the first time opens the banner; one already seen only updates an open banner. */
+	const tell = (message: string) => {
+		if (shownMessages.current.has(message)) {
+			options.refresh(message);
+			return;
+		}
+		shownMessages.current.add(message);
+		options.inform(message);
+	};
 
 	/** One answer of the board: graphs, running blocks, output, and the end of the session. */
 	const received = useEffectEvent((next: LiveSnapshot) => {
@@ -118,7 +132,7 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 			// The status follows the language at the next poll.
 			const message = next.paused && next.state === "running" ? options.t("live.paused") : (next.message ?? "");
 			if (!notApplied.current) {
-				if (message && message !== liveMessage.current) options.inform(message);
+				if (message && message !== liveMessage.current) tell(message);
 				liveMessage.current = message;
 			}
 		}
@@ -133,6 +147,7 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 	useEffect(() => {
 		if (!live) return;
 		liveMessage.current = "";
+		shownMessages.current = new Set();
 		// Each poll starts once the previous one answered (never two in flight), and the first
 		// failure stops Live with one message instead of repeating it (audit #179, #180).
 		let stopped = false;
@@ -194,9 +209,11 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 					if (current !== session.current) return; // Live stopped meanwhile
 					const hint = notAppliedHint(result, options.t);
 					if (hint && hint !== notApplied.current) options.inform(hint);
+					const hintReplaced = notApplied.current !== null && !hint;
 					notApplied.current = hint;
-					// The blocks run again: the next poll shows the Live status again.
-					if (!hint) liveMessage.current = "";
+					// The blocks run again after a hint: the next poll puts the Live status back in its place.
+					// After an edit that went through, nothing changes on screen (#366).
+					if (hintReplaced) liveMessage.current = "";
 				})
 				.catch((error: unknown) => {
 					if (current === session.current) fail(error);

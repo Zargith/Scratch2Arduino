@@ -325,6 +325,7 @@ export function App() {
 		t,
 		fail,
 		inform: (message) => setStatus({ kind: "info", message }),
+		refresh: (message) => setStatus((current) => (current?.kind === "info" ? { kind: "info", message } : current)),
 		showOutput: () => setMonitorShown(true),
 		onFailed: (snapshot) => {
 			setStatus({ kind: "error", message: snapshot.message ?? "", details: snapshot.details });
