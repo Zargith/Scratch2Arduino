@@ -367,7 +367,9 @@ Le bouton **Moniteur série** ouvre un panneau qui affiche ce que la carte écri
 *écrire ... sur le moniteur série*. Téléverse ton programme, puis clique sur **Connecter** (vitesse 9600 ; pour un programme écrit en C++, choisis la vitesse de son
 `Serial.begin` : 9600, 19200, 57600 ou 115200).
 Une ligne tapée en bas est envoyée à la carte. Pendant un téléversement le moniteur se met en pause puis
-se reconnecte. En mode Live, le panneau montre ce que les blocs écrivent.
+se reconnecte. En mode Live, le panneau montre ce que les blocs écrivent. Tant que Scratch2Arduino utilise le
+port de la carte, aucun autre programme (Arduino IDE, autre moniteur série, deuxième fenêtre de Scratch2Arduino)
+ne peut l'ouvrir, et inversement.
 
 ## 9. Le schéma de câblage
 
@@ -621,6 +623,7 @@ blocs (ou clique dedans), puis :
 | "Les outils de cette carte ont besoin de Rosetta" (Mac à puce Apple) | Clique sur *Installer Rosetta* dans le message (ou tape `softwareupdate --install-rosetta --agree-to-license` dans le Terminal), puis réessaie. |
 | macOS : la liste des ports montre `/dev/cu.debug-console` ou `Bluetooth-Incoming-Port` | Ces ports appartiennent à macOS, pas à une carte : passe à la version 1.3.2 ou plus récente, qui les cache. Sans carte branchée, choisis *Carte virtuelle*. |
 | "Impossible d'utiliser le port de la carte" | Un autre programme utilise la carte : ferme l'Arduino IDE ou un autre moniteur série, puis réessaie. |
+| "Le port de la carte est déjà utilisé par un autre programme ou une autre fenêtre de Scratch2Arduino" | Ferme l'Arduino IDE, l'autre moniteur série ou l'autre fenêtre de Scratch2Arduino (ou arrête son mode Live et son moniteur série), puis réessaie. |
 | "Un programme Python tourne déjà en mode Live" (Vérifier) | Arrête le mode Live (bouton Stop), puis vérifie de nouveau. |
 | "Ce programme utilise trop de mémoire" (Python) | Une liste ou un texte grandit sans fin dans une boucle : vide-le, ou ne garde que ses dernières valeurs. |
 | "Cette ligne est trop imbriquée" (Python) | Découpe la ligne en plusieurs lignes, avec des variables pour les parties intérieures. |

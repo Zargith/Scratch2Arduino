@@ -350,7 +350,8 @@ The **Serial monitor** button opens a panel showing what the board writes with t
 *write ... to the serial monitor*. Upload your program, then click **Connect** (speed 9600; for a program written in C++, choose the speed of its
 `Serial.begin`: 9600, 19200, 57600 or 115200). A line typed at
 the bottom is sent to the board. During an upload the monitor pauses, then reconnects. In Live mode the
-panel shows what the blocks write.
+panel shows what the blocks write. While Scratch2Arduino uses the board's port, no other program (Arduino IDE,
+another serial monitor, a second Scratch2Arduino window) can open it, and the other way round.
 
 ## 9. Wiring diagram
 
@@ -587,6 +588,7 @@ click in it), then:
 | "This board's tools need Rosetta" (Mac with an Apple chip) | Click *Install Rosetta* in the notice (or type `softwareupdate --install-rosetta --agree-to-license` in the Terminal), then try again. |
 | macOS: the port list shows `/dev/cu.debug-console` or `Bluetooth-Incoming-Port` | These ports belong to macOS, not to a board: update to 1.3.2 or newer, which hides them. With no board plugged in, choose *Virtual board*. |
 | "The board's port cannot be used" | Another program uses the board: close the Arduino IDE or another serial monitor, then try again. |
+| "The board's port is already used by another program or another Scratch2Arduino window" | Close the Arduino IDE, the other serial monitor or the other Scratch2Arduino window (or stop its Live mode and its serial monitor), then try again. |
 | "A Python program is already running in Live mode" (Check) | Stop the Live mode (Stop button), then check again. |
 | "This program uses too much memory" (Python) | A list or a text grows without end in a loop: empty it, or keep only its last values. |
 | "This line is nested too deeply" (Python) | Split the line into several lines, with variables for the inner parts. |

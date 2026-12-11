@@ -184,7 +184,7 @@ rather than in the public folder: `json_input.hpp` (`parseUntrustedJson`, for ev
 | `diagnostics` | compiler / uploader output to friendly messages, mapped to blocks | `diagnoseInstall`, `diagnoseCompile`, `diagnoseUpload`, `Diagnosis` |
 | `live` | Live mode: protocol client, interpreter, session | `LiveLink`, `Interpreter`, `Session`, `Pins`, `checkWiring` |
 | `simulator` | the virtual board, answering like the firmware | `sim::VirtualBoard`, `sim::Connection` |
-| `serial` | serial ports, line transport, serial monitor | `LineTransport`, `SerialPort`, `Monitor`, `LineBuffer` |
+| `serial` | serial ports (opened for the app alone: busy elsewhere gives `PortBusy`), line transport, serial monitor | `LineTransport`, `SerialPort`, `Monitor`, `LineBuffer` |
 | `network` | Wi-Fi (TCP) and Bluetooth sockets | `SocketConnection`, `BluetoothDevice` |
 | `script` (+ `script_python.cpp`, `script_javascript.cpp`) | Python (pocketpy) and JavaScript (QuickJS) runtimes with the `arduino` API | `script::Module`, `Api`, `Host`, `script::check` |
 | `usercode` | functions and variables of the My code file, which become blocks | `usercode::declarations`, `Declaration`, `usesUserCode` |
