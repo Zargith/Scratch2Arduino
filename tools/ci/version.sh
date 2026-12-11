@@ -74,8 +74,10 @@ if [ "$check" -eq 1 ]; then
 
     package="$ROOT_DIR/frontend/package.json"
     if [ -f "$package" ]; then
-        frontend=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' "$package" | head -n 1)
-        if [ "$frontend" != "0.0.0" ] && [ "$frontend" != "$version" ]; then
+        frontend=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$package" | head -n 1)
+        if [ -z "$frontend" ]; then
+            problem "$package has no \"version\" field: keep \"version\": \"0.0.0\""
+        elif [ "$frontend" != "0.0.0" ] && [ "$frontend" != "$version" ]; then
             problem "$package has version '$frontend': keep 0.0.0 (the version lives in CMakeLists.txt)"
         fi
     fi

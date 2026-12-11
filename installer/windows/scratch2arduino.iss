@@ -1,5 +1,5 @@
 ﻿; Scratch2Arduino - Windows installer (Inno Setup 6).
-; Builds Scratch2Arduino_installer.exe:  iscc installer\windows\scratch2arduino.iss  (Inno Setup 6.3 or later)
+; Builds Scratch2Arduino_installer.exe:  iscc /DAppVersion=X.Y.Z installer\windows\scratch2arduino.iss  (Inno Setup 6.3 or later)
 ;
 ; The wizard first asks for its language (French or English), then for the kind of installation:
 ;  - simple: the usual folder, nothing else to choose;
