@@ -14,6 +14,7 @@
 #include <optional>
 #include <poll.h>
 #include <string>
+#include <sys/types.h>
 #include <unistd.h>
 
 namespace {
@@ -121,7 +122,10 @@ TEST(SerialPortPty, OpensThePortForItselfOnly) {
     auto first = s2a::serial::SerialPort::open(board.port(), 115200);
     ASSERT_TRUE(first.ok()) << first.error().detail;
     const auto second = s2a::serial::SerialPort::open(board.port(), 115200);
-    ASSERT_FALSE(second.ok());
+    if (second.ok()) {
+        // CAP_SYS_ADMIN (privileged container) ignores TIOCEXCL, even when not root.
+        GTEST_SKIP() << "this process may open a port in exclusive use";
+    }
     EXPECT_EQ(second.error().code, s2a::ErrorCode::PortBusy);
     EXPECT_NE(second.error().detail.find(board.port()), std::string::npos);
     // Other programs are refused too, not only Scratch2Arduino itself.

@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <deque>
+#include <filesystem>
 #include <gtest/gtest.h>
 #include <map>
 #include <sstream>
@@ -1782,6 +1783,46 @@ TEST(Session, RunsAgainOnceTheBoardIsPluggedBackIn) {
     Session session(blink("0.05"), uno(), "COM1", s2a::Language::English, opener, noFlash);
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
     ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
+}
+
+} // namespace
+
+namespace {
+
+// arduino-cli replies by command: platform installed, no library, the firmware compiles, and the
+// upload finds the port held by another program (#298).
+s2a::Result<s2a::process::Output> busyPortCli(const s2a::process::Command& command) {
+    const auto has = [&](const char* word) {
+        return std::find(command.args.begin(), command.args.end(), word) != command.args.end();
+    };
+    s2a::process::Output output;
+    output.exitCode = 0;
+    if (has("upload")) {
+        output.err = "Cannot perform port reset: 1200-bps touch: opening port at 1200bps: Serial port busy\n";
+        output.exitCode = 1;
+    } else if (has("compile")) {
+        output.out = R"j({"compiler_out": "", "compiler_err": "", "builder_result": {}, "success": true})j";
+    } else if (has("core")) {
+        output.out = R"j({"platforms": [{"id": "arduino:avr", "installed_version": "1.8.8"}]})j";
+    } else if (has("lib") && has("list")) {
+        output.out = R"j({"installed_libraries": []})j";
+    } else {
+        output.out = "{}"; // library install, index update
+    }
+    return output;
+}
+
+TEST(UploadFirmware, ReportsABusyPort) {
+    const auto work = std::filesystem::temp_directory_path() /
+                      ("s2a-firmware-busy-" + std::to_string(::testing::UnitTest::GetInstance()->random_seed()));
+    const s2a::toolchain::ArduinoCli cli("arduino-cli", {"/data", "/downloads", "/user"}, busyPortCli);
+    std::string details;
+    const auto uploaded = s2a::live::uploadFirmware(cli, *s2a::BoardDatabase::builtin().find("uno"),
+                                                    "/dev/ttyACM0", work, details);
+    std::filesystem::remove_all(work);
+    ASSERT_FALSE(uploaded.ok());
+    EXPECT_EQ(uploaded.error().code, s2a::ErrorCode::PortBusy) << uploaded.error().detail;
+    EXPECT_NE(details.find("Serial port busy"), std::string::npos);
 }
 
 } // namespace
