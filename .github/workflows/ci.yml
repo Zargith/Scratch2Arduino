@@ -337,6 +337,20 @@ jobs:
           sudo apt-get remove -y scratch2arduino
           test ! -e /usr/bin/scratch2arduino
 
+      # #316: the .rpm, built here on Ubuntu, installed where it is meant to go: dnf and zypper fail when a
+      # requirement found by rpmbuild has another name there. Fedora 40 is the oldest release the guides
+      # promise (same glibc as Ubuntu 24.04), openSUSE Tumbleweed the other one. A few minutes each,
+      # while the macOS and Windows builds still run.
+      - name: Install the .rpm on Fedora 40 and openSUSE Tumbleweed and check it (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        run: |
+          for image in fedora:40 opensuse/tumbleweed; do
+            echo "::group::$image"
+            docker run --rm -v "$PWD/build:/pkgs:ro" -v "$PWD/tools/ci:/ci:ro" "$image" bash /ci/rpm-install-test.sh
+            echo "::endgroup::"
+          done
+
       - name: Open the .dmg and check the application (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -514,10 +528,21 @@ jobs:
           path: scratch2arduino-frontend.zip
 
   install-scripts:
-    name: Scratch2Arduino_installer.sh and Makefile (Linux)
-    runs-on: ubuntu-24.04
-    # Usually about 5 minutes.
-    timeout-minutes: 30
+    name: Scratch2Arduino_installer.sh and Makefile (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    # Usually about 5 minutes on Linux, more on macOS (no compiler cache in this job).
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            label: Linux
+          # #316: the Darwin branch of the script (~/Applications, the .app) and make uninstall on macOS
+          # (the uninstall copy inside the .app, S2A_UNINSTALLER_DIR, bug #207). The runner image has
+          # CMake and the Xcode tools: the dependencies are skipped (--no-deps, no Homebrew run).
+          - os: macos-latest
+            label: macOS
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -526,6 +551,7 @@ jobs:
         run: ./tools/ci/uninstall-guard-test.sh
 
       - uses: ./.github/actions/setup-apt
+        if: runner.os == 'Linux'
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
@@ -539,26 +565,54 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Scratch2Arduino_installer.sh --user
-        run: ./Scratch2Arduino_installer.sh --user --yes
+        run: |
+          deps=()
+          if [ "$RUNNER_OS" = macOS ]; then deps=(--no-deps); fi
+          ./Scratch2Arduino_installer.sh --user --yes ${deps[@]+"${deps[@]}"}
 
       - name: Scratch2Arduino_installer.sh --user again (update skips the dependencies and reuses the build)
         run: |
-          ./Scratch2Arduino_installer.sh --user --yes | tee second-run.log
-          grep -q "Dependencies already installed\|Dépendances déjà installées" second-run.log
+          deps=()
+          if [ "$RUNNER_OS" = macOS ]; then deps=(--no-deps); fi
+          ./Scratch2Arduino_installer.sh --user --yes ${deps[@]+"${deps[@]}"} | tee second-run.log
+          grep -q "Previous build found\|Compilation précédente trouvée" second-run.log
+          if [ "$RUNNER_OS" = Linux ]; then
+            grep -q "Dependencies already installed\|Dépendances déjà installées" second-run.log
+          fi
 
-      - name: Check installed files
+      - name: Check installed files (Linux)
+        if: runner.os == 'Linux'
         run: |
           test -x "$HOME/.local/bin/scratch2arduino"
           test -f "$HOME/.local/share/applications/scratch2arduino.desktop"
           test -f "$HOME/.local/share/icons/hicolor/256x256/apps/scratch2arduino.png"
           test -f "$HOME/.local/share/icons/hicolor/512x512/apps/scratch2arduino.png"
+          test -f "$HOME/.local/share/scratch2arduino/uninstall.cmake"
+
+      - name: Check installed files (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          app="$HOME/Applications/Scratch2Arduino.app"
+          for file in "$app/Contents/MacOS/Scratch2Arduino" "$app/Contents/MacOS/s2a-cli" "$app/Contents/MacOS/arduino-cli" \
+                      "$app/Contents/Resources/frontend/index.html" "$app/Contents/Info.plist" \
+                      "$app/Contents/Resources/uninstall/uninstall.cmake"; do
+            test -e "$file" || { echo "::error::missing $file"; exit 1; }
+          done
+          "$app/Contents/MacOS/s2a-cli" version
 
       - name: Scratch2Arduino_installer.sh --uninstall
         run: |
           ./Scratch2Arduino_installer.sh --user --uninstall
-          test ! -e "$HOME/.local/bin/scratch2arduino"
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Audit #207: the whole .app goes, not only its files.
+            test ! -e "$HOME/Applications/Scratch2Arduino.app" || { echo "::error::Scratch2Arduino.app left"; exit 1; }
+          else
+            test ! -e "$HOME/.local/bin/scratch2arduino"
+            test ! -e "$HOME/.local/share/scratch2arduino" || { echo "::error::share/scratch2arduino left"; exit 1; }
+          fi
 
-      - name: make, make test, make install, make uninstall
+      - name: make, make test, make install, make uninstall (Linux)
+        if: runner.os == 'Linux'
         run: |
           make PREFIX="$RUNNER_TEMP/make-prefix"
           make test
@@ -569,6 +623,53 @@ jobs:
           # Audit #207: the folders of Scratch2Arduino go too (an empty .app stayed on macOS).
           left=$(find "$RUNNER_TEMP/make-prefix" -iname '*scratch2arduino*')
           if [ -n "$left" ]; then echo "left after uninstall: $left"; exit 1; fi
+
+      # macOS: the build folder of the script above, so only what depends on the prefix is compiled again
+      # (the unit tests already run on macOS in the build job). make uninstall must remove the whole .app.
+      - name: make, make install, make uninstall (macOS)
+        if: runner.os == 'macOS'
+        env:
+          BUILD_DIR: build/install-release
+        run: |
+          prefix="$RUNNER_TEMP/make-prefix"
+          make BUILD_DIR="$BUILD_DIR" PREFIX="$prefix"
+          make install BUILD_DIR="$BUILD_DIR"
+          test -x "$prefix/Scratch2Arduino.app/Contents/MacOS/Scratch2Arduino"
+          test -f "$prefix/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake"
+          make uninstall BUILD_DIR="$BUILD_DIR"
+          test ! -e "$prefix/Scratch2Arduino.app" || { echo "::error::Scratch2Arduino.app left after make uninstall"; exit 1; }
+          left=$(find "$prefix" -iname '*scratch2arduino*')
+          if [ -n "$left" ]; then echo "::error::left after uninstall: $left"; exit 1; fi
+
+  install-deps:
+    name: Installer dependencies (${{ matrix.image }})
+    # #316: the dnf and pacman package lists of Scratch2Arduino_installer.sh, installed in a fresh
+    # container: --deps-only installs them, then checks that everything needed to build is there
+    # (deps_present, CMake version). No build: the Linux install-scripts job builds with apt.
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    # Usually 2 to 5 minutes.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The current releases, where people install from the sources.
+        image: ['fedora:latest', 'archlinux:latest']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The Arch Linux image ships without its package database (a real system has it).
+      - name: Refresh the package database (Arch Linux)
+        if: startsWith(matrix.image, 'archlinux')
+        run: pacman -Syu --noconfirm
+
+      - name: Scratch2Arduino_installer.sh --deps-only
+        run: ./Scratch2Arduino_installer.sh --deps-only --yes
+
+      - name: Run again (the dependencies are found, nothing is installed)
+        run: |
+          ./Scratch2Arduino_installer.sh --deps-only --yes | tee again.log
+          grep -q "Dependencies already installed\|Dépendances déjà installées" again.log
 
   windows-installer:
     name: Scratch2Arduino_installer.exe (Windows)
@@ -828,7 +929,7 @@ jobs:
     name: Release (main)
     # Publishes vX.Y.Z (version from CMakeLists.txt) once every other job of a push to main passed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, data, sanitizers, clang-tidy, frontend, install-scripts, windows-installer]
+    needs: [build, data, sanitizers, clang-tidy, frontend, install-scripts, install-deps, windows-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
