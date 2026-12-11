@@ -1399,7 +1399,12 @@ void Bridge::bind() {
                     throw UserError{tr("live.sim_upload", language)};
                 }
                 closeMonitor(); // the editor opens it again after the upload
-                waitForLiveClosed(); // a Live session just stopped may still hold the port
+                {
+                    // A Live session still running holds the port, now in exclusive use (#298).
+                    const std::lock_guard<std::mutex> lock(liveMutex_);
+                    retireLive();
+                }
+                waitForLiveClosed(); // its teardown releases the port
             }
             const auto cli = arduinoCli(language);
             return outcomeJson(toolchain::buildProject(cli, project, language, options));
@@ -1572,7 +1577,7 @@ void Bridge::bind() {
             // A Live session (maybe still connecting) owns the port: its output is shown instead.
             const std::lock_guard<std::mutex> lock(liveMutex_);
             if (live_) {
-                return Json{{"ok", false}, {"message", tr(errorMessageKey(ErrorCode::PortFailed), language)}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+                return Json{{"ok", false}, {"message", tr(errorMessageKey(ErrorCode::PortBusy), language)}}.dump(-1, ' ', false, Json::error_handler_t::replace);
             }
         }
         closeMonitor();

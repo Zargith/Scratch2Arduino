@@ -239,13 +239,18 @@ Result<std::unique_ptr<SerialPort>> SerialPort::open(const std::string& port, in
         ::close(fd);
         return portError(port, "not a serial port");
     }
-    // Exclusive use, as on Windows (#298): until it is closed, any other open of the port (avrdude,
-    // the Arduino IDE, a second app window) fails with EBUSY instead of sharing the bytes.
+    // Exclusive use (#298): until it is closed, any later open of the port (avrdude, the Arduino
+    // IDE, a second app window) fails with EBUSY instead of sharing the bytes. Unlike Windows, a
+    // program that opened the port before us is not refused.
     if (::ioctl(fd, TIOCEXCL) != 0) {
         const int error = errno;
-        ::close(fd);
-        return portError(port, std::string("cannot keep the port for itself: ") +
-                                   std::strerror(error)); // NOLINT(concurrency-mt-unsafe)
+        // A driver without TIOCEXCL (some USB-serial adapters, Bluetooth rfcomm): the port still
+        // works, only without exclusivity, as before.
+        if (error != ENOTTY && error != EINVAL) {
+            ::close(fd);
+            return portError(port, std::string("cannot keep the port for itself: ") +
+                                       std::strerror(error)); // NOLINT(concurrency-mt-unsafe)
+        }
     }
     cfmakeraw(&settings);
     cfsetispeed(&settings, speedOf(baud));
