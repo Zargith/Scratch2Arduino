@@ -6,9 +6,9 @@ Code review ensures quality, security, and maintainability before code is merged
 
 ## When to Review
 
-**MANDATORY review triggers:**
+If the project's CLAUDE.md lists which review agents to run and when, follow that list: it replaces the triggers below and the security triggers further down. Otherwise, review:
 
-- After writing or modifying code
+- After a significant code change
 - Before any commit to shared branches
 - When security-sensitive code is changed (auth, payments, user data)
 - When architectural changes are made
@@ -38,7 +38,7 @@ Before marking code complete:
 
 ## Security Review Triggers
 
-**STOP and use security-reviewer agent when:**
+When the project's CLAUDE.md does not say when to run the security-reviewer agent, run it when a change touches:
 
 - Authentication or authorization code
 - User input handling

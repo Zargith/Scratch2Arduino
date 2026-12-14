@@ -1,8 +1,8 @@
 # Coding Style
 
-## Immutability (CRITICAL)
+## Immutability
 
-ALWAYS create new objects, NEVER mutate existing ones:
+Prefer returning new values over changing shared objects in place, because hidden side effects make bugs hard to trace. Mutate in place where copying is wasteful or unidiomatic (C++ hot paths, firmware, local variables nobody else sees):
 
 ```
 // Pseudocode
