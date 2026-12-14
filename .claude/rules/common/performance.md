@@ -2,20 +2,7 @@
 
 ## Model Selection Strategy
 
-**Haiku** (90% of Sonnet capability, 3x cost savings):
-- Lightweight agents with frequent invocation
-- Pair programming and code generation
-- Worker agents in multi-agent systems
-
-**Sonnet** (Best coding model):
-- Main development work
-- Orchestrating multi-agent workflows
-- Complex coding tasks
-
-**Opus** (Deepest reasoning):
-- Complex architectural decisions
-- Maximum reasoning requirements
-- Research and analysis tasks
+Leave a subagent's model unset so it inherits the session model. Choose a cheaper model only for bulk, read-only work such as searching or summarizing many files.
 
 ## Context Window Management
 
@@ -45,16 +32,6 @@ Control thinking via:
 See [Claude Code model configuration](https://code.claude.com/docs/en/model-config#adjust-effort-level)
 and [environment variables](https://code.claude.com/docs/en/env-vars) for supported controls.
 
-For complex tasks requiring deep reasoning:
-1. Choose a higher supported effort level, such as `/effort high`
-2. Enable **Plan Mode** for structured approach
-3. Use multiple critique rounds for thorough analysis
-4. Use split role sub-agents for diverse perspectives
-
 ## Build Troubleshooting
 
-If build fails:
-1. Use **build-error-resolver** agent
-2. Analyze error messages
-3. Fix incrementally
-4. Verify after each fix
+When a build fails, read the error first. For C++ or CMake builds, use the `ecc:cpp-build-resolver` agent; for TypeScript or frontend builds, `ecc:build-error-resolver`.

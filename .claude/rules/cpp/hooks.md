@@ -18,10 +18,10 @@ Run these checks before committing C++ changes:
 
 ```bash
 # Format check
-clang-format --dry-run --Werror src/*.cpp src/*.hpp
+clang-format --dry-run --Werror <changed .cpp/.hpp files>
 
 # Static analysis
-clang-tidy src/*.cpp -- -std=c++17
+clang-tidy -p build <changed .cpp files>
 
 # Build
 cmake --build build

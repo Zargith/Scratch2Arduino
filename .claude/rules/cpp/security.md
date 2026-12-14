@@ -39,7 +39,7 @@ paths:
 
 - Use **clang-tidy** for automated checks:
   ```bash
-  clang-tidy --checks='*' src/*.cpp
+  clang-tidy --checks='*' -p build <changed .cpp files>
   ```
 - Use **cppcheck** for additional analysis:
   ```bash
