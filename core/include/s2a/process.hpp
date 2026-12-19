@@ -22,7 +22,8 @@ namespace s2a::process {
 /// end on their own a moment later.
 class Canceller {
 public:
-    /// Ends the programs of this canceller that are still running (except those with `mustFinish`)
+    /// Ends the programs of this canceller that are still running (except those with `mustFinish`
+    /// that are not `cancellable`)
     /// and makes run() start none of them any more, `mustFinish` ones included. Thread-safe.
     void cancel();
     [[nodiscard]] bool cancelled() const noexcept { return cancelled_.load(); }
@@ -46,6 +47,9 @@ struct Command {
     bool mustFinish = false;
     /// Optional: lets another thread stop this program (see Canceller).
     const Canceller* canceller = nullptr;
+    /// A `mustFinish` program that its canceller may still stop: the user cancels a long install
+    /// on purpose. stopAllPrograms() (the app closing) still leaves it alone.
+    bool cancellable = false;
 };
 
 struct Output {

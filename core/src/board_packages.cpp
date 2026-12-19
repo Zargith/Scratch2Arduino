@@ -484,8 +484,28 @@ Result<std::vector<PackageState>> packageStates(const ArduinoCli& cli, const Boa
     return states;
 }
 
-Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package) {
-    return cli.installPlatform(package.platform, package.version);
+namespace {
+
+bool isInstalled(const ArduinoCli& cli, const std::string& platform) {
+    const auto installed = cli.installedPlatforms();
+    return installed.ok() && std::any_of(installed.value().begin(), installed.value().end(),
+                                         [&platform](const InstalledPlatform& found) { return found.id == platform; });
+}
+
+} // namespace
+
+Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package,
+                                           const process::Canceller* canceller) {
+    // A platform that is already there (an update) stays as it was when the user cancels.
+    const bool wasInstalled = canceller != nullptr && isInstalled(cli, package.platform);
+    auto outcome = cli.installPlatform(package.platform, package.version, canceller);
+    if (outcome.ok() && outcome.value().cancelled && !wasInstalled) {
+        // Stopped halfway: arduino-cli may have left a platform without all its tools, which the
+        // list would show as installed. Removing it (nothing was there before) makes the next
+        // install start clean. A failure here only means there was nothing to remove.
+        (void)cli.uninstallPlatform(package.platform);
+    }
+    return outcome;
 }
 
 Result<CommandOutcome> installPackageOf(const ArduinoCli& cli, const Board& board, const BoardPackages& packages) {

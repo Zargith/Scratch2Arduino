@@ -55,6 +55,7 @@ struct DetectedPort {
 struct CommandOutcome {
     bool success = false;
     bool timedOut = false;
+    bool cancelled = false; ///< The user (or the app closing) stopped it: nothing went wrong.
     std::string out;   ///< Tool output for the user (compiler/uploader messages).
     std::string err;   ///< Tool error output.
     std::string error; ///< arduino-cli's own error message, if any.
@@ -122,7 +123,11 @@ public:
     /// when given, else the latest one. When the installer ships the platform (an "arduino-seed"
     /// folder next to arduino-cli, see seedFromBundle()), the shipped version is installed from the
     /// shipped archives, without the internet.
-    [[nodiscard]] Result<CommandOutcome> installPlatform(std::string_view platform, std::string_view version = {}) const;
+    /// `canceller`: lets the user stop the download and the install at any time (the outcome is
+    /// then `cancelled`; what was installed halfway is left for the caller to clean, see
+    /// installBoardPackage()).
+    [[nodiscard]] Result<CommandOutcome> installPlatform(std::string_view platform, std::string_view version = {},
+                                                         const process::Canceller* canceller = nullptr) const;
 
     /// Removes an installed platform (arduino-cli also removes the tools no other platform needs).
     [[nodiscard]] Result<CommandOutcome> uninstallPlatform(std::string_view platform) const;
@@ -172,7 +177,8 @@ public:
                                                 std::string_view port) const;
 
 private:
-    [[nodiscard]] Result<process::Output> run(std::vector<std::string> args, std::chrono::milliseconds timeout) const;
+    [[nodiscard]] Result<process::Output> run(std::vector<std::string> args, std::chrono::milliseconds timeout,
+                                              const process::Canceller* canceller = nullptr) const;
 
     std::filesystem::path executable_;
     Directories directories_;

@@ -1380,11 +1380,29 @@ void Bridge::bind() {
                 throw UserError{tr("error.unknown_board", language)};
             }
             const auto cli = arduinoCli(language);
+            // Made before waiting for the lock: Cancel pressed while another package is still
+            // being handled stops this one before it starts.
+            const auto canceller = std::make_shared<process::Canceller>();
+            if (install) {
+                const std::lock_guard<std::mutex> cancelLock(packageCancelMutex_);
+                packageCanceller_ = canceller;
+            }
             const std::lock_guard<std::mutex> lock(packagesMutex_);
-            const auto outcome =
-                install ? toolchain::installBoardPackage(cli, *package) : toolchain::removeBoardPackage(cli, *package);
+            const auto outcome = install ? toolchain::installBoardPackage(cli, *package, canceller.get())
+                                         : toolchain::removeBoardPackage(cli, *package);
+            if (install) {
+                const std::lock_guard<std::mutex> cancelLock(packageCancelMutex_);
+                if (packageCanceller_ == canceller) {
+                    packageCanceller_.reset();
+                }
+            }
             if (!outcome.ok()) {
                 failWith(outcome.error(), language);
+            }
+            if (outcome.value().cancelled) {
+                // The user asked for it: neither a failure nor a diagnosis.
+                return Json{{"ok", false}, {"cancelled", true}, {"message", std::string{}}, {"details", std::string{}}}
+                    .dump(-1, ' ', false, Json::error_handler_t::replace);
             }
             if (const auto diagnosis = toolchain::diagnoseInstall(outcome.value());
                 diagnosis.problem != toolchain::Problem::None) {
@@ -1404,6 +1422,14 @@ void Bridge::bind() {
         [packageChange](const std::string& id, const std::string& request) {
             packageChange(id, request, true);
         });
+    // Cancel of the install under way: stops the download at once, whatever it is doing.
+    bindSync("s2a_board_package_cancel", [this](const std::string& /*request*/) {
+        const std::lock_guard<std::mutex> lock(packageCancelMutex_);
+        if (packageCanceller_) {
+            packageCanceller_->cancel();
+        }
+        return std::string{};
+    });
     window_.bind(
         "s2a_board_package_remove",
         [packageChange](const std::string& id, const std::string& request) {

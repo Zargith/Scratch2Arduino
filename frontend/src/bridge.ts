@@ -265,6 +265,11 @@ export interface LibraryChange {
 	details: string;
 }
 
+/** Result of s2a_board_package_install: `cancelled` when the user stopped it (nothing went wrong). */
+export interface BoardPackageChange extends LibraryChange {
+	cancelled?: boolean;
+}
+
 /** An optional family of boards (core toolchain::BoardPackage and its PackageState). */
 export interface BoardPackage {
 	id: string;
@@ -321,7 +326,8 @@ export interface HostFunctions {
 	s2a_library_install(name: string, version: string, language: Language): Promise<LibraryChange>;
 	s2a_library_uninstall(name: string, language: Language): Promise<LibraryChange>;
 	s2a_board_packages(language: Language): Promise<BoardPackage[]>;
-	s2a_board_package_install(id: string, language: Language): Promise<LibraryChange>;
+	s2a_board_package_install(id: string, language: Language): Promise<BoardPackageChange>;
+	s2a_board_package_cancel(): Promise<void>;
 	s2a_board_package_remove(id: string, language: Language): Promise<LibraryChange>;
 	s2a_wifi_setup(
 		port: string,
@@ -469,6 +475,8 @@ export const bridge = {
 	boardPackages: (language: Language) => host("s2a_board_packages")(language),
 	/** Downloads and installs a board package (can take long: about 2 GB for the ESP32). */
 	boardPackageInstall: (id: string, language: Language) => host("s2a_board_package_install")(id, language),
+	/** Stops the install under way, whatever it is doing (the install then answers `cancelled`). */
+	boardPackageCancel: () => host("s2a_board_package_cancel")(),
 	/** Removes a board package and the archives only it used. */
 	boardPackageRemove: (id: string, language: Language) => host("s2a_board_package_remove")(id, language),
 	/**

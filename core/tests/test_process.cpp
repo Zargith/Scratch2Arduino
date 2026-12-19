@@ -214,6 +214,32 @@ TEST(Process, LetsAStartedProgramThatMustFinishRunWhenCancelled) {
     EXPECT_TRUE(result.value().succeeded());
 }
 
+// The user cancels a long install on purpose: its canceller may stop it, though it must finish.
+TEST(Process, StopsAProgramThatMustFinishWhenItsCancellerMayCancelIt) {
+    s2a::process::Canceller canceller;
+    Marked program = marked("cancel_cancellable", {"sleep", "10000"});
+    program.command.mustFinish = true;
+    program.command.cancellable = true;
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = runAndCancel(program, canceller);
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().cancelled);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
+}
+
+// ... but closing the app (stopAllPrograms) still waits for it.
+TEST(Process, LetsACancellableProgramThatMustFinishRunWhenAskedToStopAll) {
+    s2a::process::Canceller canceller;
+    Marked program = marked("stop_all_cancellable", {"sleep", "600"});
+    program.command.mustFinish = true;
+    program.command.cancellable = true;
+    program.command.canceller = &canceller;
+    const auto result = runAndStopAll(program);
+    ASSERT_TRUE(result.ok());
+    EXPECT_FALSE(result.value().cancelled);
+    EXPECT_TRUE(result.value().succeeded());
+}
+
 // A program failing on its own is not reported as stopped because a canceller was used.
 TEST(Process, ReportsAFailureAfterCancelAsAFailure) {
     s2a::process::Canceller canceller;

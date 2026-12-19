@@ -96,7 +96,8 @@ struct PackageState {
                                                               const BoardPackages& packages = BoardPackages::builtin());
 
 /// Installs `package` (its pinned version, or the shipped one).
-[[nodiscard]] Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package);
+[[nodiscard]] Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package,
+                                                         const process::Canceller* canceller = nullptr);
 
 /// Installs the package providing `board` (its platform at the latest version for a board of no package).
 [[nodiscard]] Result<CommandOutcome> installPackageOf(const ArduinoCli& cli, const Board& board,

@@ -96,6 +96,10 @@ private:
     std::mutex librariesMutex_;
     bool libraryIndexReady_ = false; ///< Guarded by librariesMutex_.
     std::mutex packagesMutex_; ///< One board package installed or removed at a time.
+    /// The install under way (or waiting for packagesMutex_), stopped by s2a_board_package_cancel;
+    /// null when none. Guarded by packageCancelMutex_ (never held while installing).
+    std::mutex packageCancelMutex_;
+    std::shared_ptr<process::Canceller> packageCanceller_;
 
     /// Frees the board's port for an upload or the Live mode.
     void closeMonitor();

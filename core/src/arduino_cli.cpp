@@ -75,6 +75,7 @@ std::string identifyBoard(const DetectedPort& port, const BoardDatabase& boards)
 CommandOutcome commandOutcome(const process::Output& output) {
     CommandOutcome outcome;
     outcome.timedOut = output.timedOut;
+    outcome.cancelled = output.cancelled;
     outcome.success = output.succeeded();
     const Json out = parseOutput(output.out);
     const Json err = parseOutput(output.err);
@@ -189,7 +190,8 @@ bool changesBoardOrInstall(const std::vector<std::string>& args) {
 ArduinoCli::ArduinoCli(fs::path executable, Directories directories, process::Runner runner)
     : executable_(std::move(executable)), directories_(std::move(directories)), runner_(std::move(runner)) {}
 
-Result<process::Output> ArduinoCli::run(std::vector<std::string> args, std::chrono::milliseconds timeout) const {
+Result<process::Output> ArduinoCli::run(std::vector<std::string> args, std::chrono::milliseconds timeout,
+                                        const process::Canceller* canceller) const {
     process::Command command;
     command.program = executable_;
     command.args = std::move(args);
@@ -222,6 +224,8 @@ Result<process::Output> ArduinoCli::run(std::vector<std::string> args, std::chro
     command.env["ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL"] = "false";
     command.timeout = timeout;
     command.mustFinish = changesBoardOrInstall(command.args);
+    command.canceller = canceller;
+    command.cancellable = canceller != nullptr; // asked for by the caller: the user may cancel it
     return runner_(command);
 }
 
@@ -325,7 +329,8 @@ std::string ArduinoCli::seededVersion(std::string_view platform) const {
     return {};
 }
 
-Result<CommandOutcome> ArduinoCli::installPlatform(std::string_view platform, std::string_view version) const {
+Result<CommandOutcome> ArduinoCli::installPlatform(std::string_view platform, std::string_view version,
+                                                   const process::Canceller* canceller) const {
     seedFromBundle();
     std::error_code error;
     const bool haveIndex = fs::is_regular_file(directories_.data / "package_index.json", error);
@@ -338,7 +343,7 @@ Result<CommandOutcome> ArduinoCli::installPlatform(std::string_view platform, st
         if (!version.empty()) {
             target += "@" + std::string(version);
         }
-        auto index = run({"core", "update-index"}, kIndexTimeout);
+        auto index = run({"core", "update-index"}, kIndexTimeout, canceller);
         if (!index.ok()) {
             return index.error();
         }
@@ -348,7 +353,7 @@ Result<CommandOutcome> ArduinoCli::installPlatform(std::string_view platform, st
             return commandOutcome(index.value());
         }
     }
-    auto install = run({"core", "install", target}, kInstallTimeout);
+    auto install = run({"core", "install", target}, kInstallTimeout, canceller);
     if (!install.ok()) {
         return install.error();
     }
