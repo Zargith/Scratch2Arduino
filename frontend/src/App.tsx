@@ -356,7 +356,7 @@ export function App() {
 	const { live } = liveMode;
 	/** True while the chosen port is in use (Live, Check, Upload): a port detection then leaves it. */
 	const portLocked = useRef(false);
-	portLocked.current = live || busy;
+	portLocked.current = live || busy || liveMode.starting;
 	const projectIO = useProjectIO({
 		currentProject,
 		thumbnail: async (project) =>
@@ -593,6 +593,8 @@ export function App() {
 		// First, and alone able to throw on a malformed file: the name, board and program of the
 		// project on screen stay its own until the new blocks are ready (audit #320).
 		const state = projectToWorkspace(project);
+		// The board must not keep running the old blocks under the new ones (audit #284).
+		if (live) void liveMode.stop();
 		initialValues.current = Object.fromEntries(project.variables.map((variable) => [variable.id, variable.initialValue]));
 		setName(project.name);
 		setBoardId(findBoard(project.board) ? project.board : defaultBoardId);
@@ -962,7 +964,7 @@ export function App() {
 	const [passwordAsk, setPasswordAsk] = useState<string | null>(null);
 	useEffect(() => setPasswordAsk(null), [port, boardId]);
 	const toggleLive = async (mayUploadFirmware = false, mayChangeBoardPassword = false) => {
-		if (liveMode.starting) return;
+		if (liveMode.starting || busy) return;
 		if (live) {
 			await liveMode.stop();
 			return;
@@ -1159,6 +1161,7 @@ export function App() {
 							}
 						}}
 						allowDeselect={false}
+						disabled={live || liveMode.starting}
 						miw={100}
 						maw={190}
 						style={{ flex: 1, minWidth: 100 }}
@@ -1177,6 +1180,7 @@ export function App() {
 						].map((candidate) => ({ value: candidate.address, label: candidate.label }))}
 						value={port}
 						onChange={setPort}
+						disabled={live || liveMode.starting}
 						miw={100}
 						maw={240}
 						style={{ flex: 1, minWidth: 100 }}
@@ -1300,7 +1304,7 @@ export function App() {
 								aria-label={t("toolbar.build")}
 								px={compact ? "xs" : undefined}
 								loading={busy}
-								disabled={live}
+								disabled={live || liveMode.starting}
 								onClick={() => void run("build")}
 							>
 								{compact ? <IconCheck size={18} /> : t("toolbar.build")}
@@ -1313,7 +1317,7 @@ export function App() {
 								aria-label={t("toolbar.upload")}
 								px={compact ? "xs" : undefined}
 								loading={busy}
-								disabled={live || isScript(program)}
+								disabled={live || liveMode.starting || isScript(program)}
 								onClick={() => void run("upload")}
 							>
 								{compact ? <IconUpload size={18} /> : t("toolbar.upload")}
