@@ -1137,7 +1137,7 @@ TEST(Session, NeverResetsThePasswordOfTheBoardWithoutTheBlock) {
     EXPECT_EQ(startOn(blink(), "/dev/ttyUSB0", firmware), Session::State::Running);
     EXPECT_EQ(firmware->boardPassword, "robot-de-lea");
     for (const std::string& line : firmware->received) {
-        EXPECT_NE(line.rfind("V", 0), 0U) << line; // no V at all
+        EXPECT_NE(line.rfind('V', 0), 0U) << line; // no V at all
     }
 }
 
@@ -1189,7 +1189,7 @@ TEST(Session, UnlocksABluetoothLinkWithTheDefaultPasswordWhenTheProjectHasNone) 
     EXPECT_EQ(startOn(blink(), "/dev/ttyUSB0", owned), Session::State::Failed);
     EXPECT_EQ(owned->boardPassword, "robot-de-lea");
     for (const std::string& line : owned->received) {
-        EXPECT_NE(line.rfind("V", 0), 0U) << line;
+        EXPECT_NE(line.rfind('V', 0), 0U) << line;
     }
 }
 
