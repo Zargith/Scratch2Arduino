@@ -20,7 +20,9 @@ Scratch2Arduino/                 this repository (start Claude Code here)
     │   ├── review-gate.py       blocks `gh pr create` until the required reviews ran
     │   ├── shellsplit.py        splits a Bash command for review-gate.py
     │   ├── test_review_gate.py  tests of the review gate
-    │   └── reference-repos.sh   updates scratch-blocks and tools-react-components
+    │   ├── reference-repos.sh   updates scratch-blocks and tools-react-components
+    │   └── sync-skills.sh       installs the skills of .claude/skills in ~/.claude/skills when missing
+    ├── skills/                  skills shared between machines (ponytail, graphify)
     └── rules/                   coding rules loaded in every session
 ```
 
@@ -75,7 +77,8 @@ tool, skills through the Skill tool.
 | `ecc:doc-updater` | agent | haiku | Read, Write, Edit, Bash, Grep, Glob | When code changes and no documentation does |
 | `ecc:security-reviewer` | agent | sonnet | Read, Grep, Glob, Bash (read only) | Before each release (pull request `dev` to `main`) |
 | `ecc:cpp-build-resolver` | agent | sonnet | Read, Write, Edit, Bash, Grep, Glob | When the CMake build or the CI fails |
-| `graphify` | skill (user) | session model | session tools, subagents | To understand the project: built once, queried, refreshed after merges |
+| `graphify` | skill (repo) | session model | session tools, subagents | To understand the project: built once, queried, refreshed after merges |
+| `ponytail` | skill (repo) | session model | session tools | On any coding task: the smallest change that fully solves it, and a short reply |
 
 The model and tools come from each agent's definition in the plugin (`agents/<name>.md`). Reviewers can
 read and run commands but never edit: their findings come back to the session, which fixes them.
@@ -124,9 +127,10 @@ read and run commands but never edit: their findings come back to the session, w
 - **Does**: builds a knowledge graph of the repository (code, documentation and how they link) that
   Claude Code queries instead of re-reading files, so that it understands the project faster and keeps
   that knowledge from one session to the next.
-- **Comes from**: the `graphify` skill installed in the maintainer's user configuration
-  (`~/.claude/skills/graphify`, Python package `graphifyy`), not from the ECC plugin. It needs no API
-  key: code is read by a parser, documentation by subagents of the session.
+- **Comes from**: the `graphify` skill, versioned in `.claude/skills/graphify` and installed in
+  `~/.claude/skills` by `sync-skills.sh` when missing (see "Skills shared between machines"), not from
+  the ECC plugin. It also needs its Python package `graphifyy` (`pip install graphifyy`) on each
+  machine. It needs no API key: code is read by a parser, documentation by subagents of the session.
 - **Used**: `/graphify .` at the root of the repository builds the graph in `graphify-out/` (ignored
   by git): `GRAPH_REPORT.md` (summary, main modules, unexpected links), `graph.json` and `graph.html`
   (interactive view). `/graphify . --update` refreshes it after merges, reading only the changed
@@ -141,6 +145,27 @@ read and run commands but never edit: their findings come back to the session, w
 - **After documentation changes**: `--update` can refuse to write the graph because nodes of the
   re-read documents changed names. When every missing node comes from a changed file (or has no file),
   writing it anyway is safe; otherwise rebuild with `/graphify . --force`.
+
+### `ponytail`
+
+- **Does**: "lazy senior developer" mode. On a coding task it looks for the smallest change that fully
+  solves the problem (nothing added that was not asked, existing code and libraries first), keeps the
+  callers, tests and fixtures the change breaks in scope, and ends its reply with what it skipped or
+  did not check. Levels: `lite`, `full` (default), `ultra` (also questions the request).
+- **Used**: `/ponytail` (or `/ponytail lite|full|ultra`) in a session; it stays active until "stop
+  ponytail". The retrospective of December 2026 ([retrospective-2026-12.md](retrospective-2026-12.md))
+  was made with it. Not checked by the gate.
+
+### Skills shared between machines
+
+The skills in `.claude/skills/` are copied to `~/.claude/skills/` when missing, at each session start, by
+`.claude/hooks/sync-skills.sh` (a second `SessionStart` hook, next to `reference-repos.sh`), so that
+they are available on every machine and when Claude Code starts in the workspace folder above the
+repository. The script never overwrites a skill that already exists (graphify rewrites its own copy
+when its package is upgraded): to update one, delete `~/.claude/skills/<name>` and start a session.
+The workspace folder needs the same hook entry in its `.claude/settings.json` and a copy of the script
+in its `.claude/hooks/`, as for the other hooks. The copies outlive the repository: delete
+`~/.claude/skills/<name>` to remove a skill.
 
 ## Review gate (`review-gate.py`)
 
