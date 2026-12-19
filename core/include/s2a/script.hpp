@@ -6,6 +6,7 @@
 #include "s2a/project.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <functional>
 #include <map>
@@ -65,6 +66,17 @@ struct Host {
 
 /// True for the languages run by this module (Python and JavaScript).
 [[nodiscard]] bool isScript(project::ProgramLanguage language) noexcept;
+
+/// A script number as a whole number, within +-1e9: converting NaN or a huge double to an integer
+/// is undefined behaviour (`pinMode(13, 1e30)`, `digitalWrite(float('nan'), 1)`, audit #291).
+/// NaN gives `fallback`, which the callers choose so that it is refused (a pin) or harmless.
+[[nodiscard]] inline long long wholeNumber(double value, long long fallback) noexcept {
+    constexpr double kLimit = 1e9;
+    if (std::isnan(value)) {
+        return fallback;
+    }
+    return static_cast<long long>(value < -kLimit ? -kLimit : (value > kLimit ? kLimit : value));
+}
 
 /// Checks that the program can be read (syntax), without running it.
 [[nodiscard]] std::optional<ScriptError> check(project::ProgramLanguage language, const std::string& code,
