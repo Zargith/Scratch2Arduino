@@ -284,6 +284,19 @@ TEST(Interpreter, PlaysATuneAndWaitsForTheEnd) {
     EXPECT_EQ(pins.take(), (std::vector<std::string>{"M13O", "D13=0"}));
 }
 
+// Audit #291: a wait of 1e20 seconds is a day at most (converting it as it was was undefined).
+TEST(Interpreter, CapsAHugeWaitToADay) {
+    FakePins pins;
+    Interpreter interpreter(
+        withScript({block("hat", "events_when_program_starts"), wait("w", "1e20"), led("on", "ON")}),
+        BlockCatalog::builtin(), uno(), pins);
+    interpreter.step(milliseconds(0));
+    interpreter.step(std::chrono::hours(23));
+    EXPECT_TRUE(pins.take().empty());
+    interpreter.step(std::chrono::hours(25));
+    EXPECT_FALSE(pins.take().empty());
+}
+
 TEST(Interpreter, DrivesComponents) {
     FakePins pins;
     Block rgb = block("rgb", "lights_rgb_color");

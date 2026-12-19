@@ -221,6 +221,14 @@ void phoneBlocks(const Stack& stack, std::vector<std::string>& found) {
     }
 }
 
+/// A wait of `seconds` from `now`, at most a day: a bigger or garbled number (1e20, NaN) made the
+/// conversion to milliseconds undefined and the sum overflow (audit #291).
+template <typename TimePoint> TimePoint wakeAfter(TimePoint now, double seconds) {
+    constexpr double kLongestWaitSeconds = 24.0 * 3600.0;
+    const double bounded = std::isnan(seconds) ? 0.0 : std::clamp(seconds, 0.0, kLongestWaitSeconds);
+    return now + std::chrono::milliseconds(static_cast<long long>(bounded * 1000.0));
+}
+
 /// A number of the blocks or of the board as an int in [low, high]: converting a double out of
 /// the int range is undefined behaviour (a garbled "a 14 99999999999999999999", a huge index).
 int toInt(double value, int low = std::numeric_limits<int>::min(), int high = std::numeric_limits<int>::max()) {
@@ -1516,7 +1524,7 @@ bool Interpreter::runPinsAnalogWrite(Thread& /*thread*/, const Block& block, Clo
 
 bool Interpreter::runControlWait(Thread& thread, const Block& block, Clock now) {
     const double seconds = number(block, "SECONDS");
-    thread.wakeAt = now + milliseconds(static_cast<long long>(std::max(0.0, seconds) * 1000));
+    thread.wakeAt = wakeAfter(now, seconds);
     return false;
 }
 
@@ -1553,7 +1561,7 @@ bool Interpreter::runTone(Thread& thread, const Block& block, Clock now) {
         }
     }
     if (type == "sound_play_tone") {
-        thread.wakeAt = now + milliseconds(static_cast<long long>(seconds * 1000));
+        thread.wakeAt = wakeAfter(now, seconds);
         return false;
     }
     return true;
