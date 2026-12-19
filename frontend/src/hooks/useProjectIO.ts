@@ -91,9 +91,9 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	};
 
 	const showOpened = (opened: OpenedProject) => {
+		display(opened.project); // may throw on a malformed file: the path and the dirty flag stay then
 		setPath(opened.path);
 		setDirty(false);
-		display(opened.project);
 		const unknown = unknownBlockTypes(opened.project);
 		autosave.forget();
 		setStatus(
