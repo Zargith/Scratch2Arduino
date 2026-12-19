@@ -500,16 +500,17 @@ std::optional<bool> isInstalled(const ArduinoCli& cli, const std::string& platfo
 
 Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package,
                                            const process::Canceller* canceller) {
-    // A platform that is already there (an update) stays as it was when the install is stopped, and so
-    // does one that arduino-cli could not tell about. The shipped archives are copied first, as
-    // installPlatform() would: they are not an install.
+    // A platform that is already there (an update) stays as it was when the install is stopped,
+    // and so does one that arduino-cli could not tell about. The shipped archives are copied
+    // first, as installPlatform() would: they are not an install.
     std::optional<bool> wasInstalled;
     if (canceller != nullptr) {
         cli.seedFromBundle();
         wasInstalled = isInstalled(cli, package.platform);
     }
     auto outcome = cli.installPlatform(package.platform, package.version, canceller);
-    const bool stoppedHalfway = outcome.ok() && (outcome.value().cancelled || outcome.value().timedOut);
+    const bool stoppedHalfway =
+        outcome.ok() && (outcome.value().cancelled || outcome.value().timedOut);
     if (stoppedHalfway && wasInstalled.has_value() && !*wasInstalled) {
         // Cancelled, or killed by the time limit (audit #299): arduino-cli may have left a platform
         // without all its tools, which the list would show as installed. Removing it (nothing was
