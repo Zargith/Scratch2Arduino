@@ -419,7 +419,8 @@ work". Update both languages in the same pull request.
   English messages fails `EveryRuleHasMessagesInBothLanguages`.
 - **The child gets a friendly message, the helper gets the reason**: a bridge call that fails with a
   core `Error` goes through `failWith` / `userErrorFor` (`apps/webview/bridge/bridge.cpp`), which writes
-  the detail (path, system message, arduino-cli text) to stderr. The bridge language follows
+  the detail (path, system message, arduino-cli text) to stderr (for `ProcessFailed`, whose causes the
+  child cannot guess, its first line is also shown in parentheses after the message). The bridge language follows
   `s2a_save_settings` at once (`language_` is atomic), so calls that do not send it answer in the new one.
 - **No call from the editor may end the program**: a synchronous bind goes through `Bridge::bindSync`
   (`apps/webview/bridge/bridge.cpp`), which turns any exception into a rejected promise with a friendly
