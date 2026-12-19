@@ -72,6 +72,7 @@ const liveStates: ReadonlySet<unknown> = new Set<LiveSnapshot["state"]>([
 	"stopped",
 	"failed",
 	"needs_firmware",
+	"needs_password",
 ]);
 
 const isWiringWarning = (value: unknown) => isObject(value) && isString(value.message) && isStringList(value.blockIds);

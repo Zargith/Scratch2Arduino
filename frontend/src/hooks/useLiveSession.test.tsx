@@ -22,10 +22,12 @@ function Session({
 	editor,
 	handle,
 	status = { inform: vi.fn(), refresh: vi.fn() },
+	onNeedsPassword = vi.fn(),
 }: {
 	editor: RefObject<EditorHandle | null>;
 	handle: RefObject<LiveSession | null>;
 	status?: StatusSpies;
+	onNeedsPassword?: (message: string) => void;
 }) {
 	const session = useLiveSession({
 		editor,
@@ -37,6 +39,7 @@ function Session({
 		showOutput: vi.fn(),
 		onFailed: vi.fn(),
 		onNeedsFirmware: vi.fn(),
+		onNeedsPassword,
 	});
 	useImperativeHandle(handle, () => session, [session]);
 	return null;
@@ -61,6 +64,19 @@ const finished = "Tous les blocs ont été exécutés.";
 
 describe("useLiveSession", () => {
 	// #366: the "running" status came back after every edit, even once the child had closed it.
+	it("asks before the project's Wi-Fi password is saved on the board", async () => {
+		installHost({
+			s2a_live_state: async () => ({ state: "needs_password", message: "Ce projet enregistre un mot de passe." }),
+		});
+		const onNeedsPassword = vi.fn();
+		const handle = createRef<LiveSession>() as RefObject<LiveSession | null>;
+		rendered = renderUi(<Session editor={quietEditor()} handle={handle} onNeedsPassword={onNeedsPassword} />);
+		await act(async () => handle.current!.start(async () => true));
+		await waitUntil(() => onNeedsPassword.mock.calls.length > 0, "the password question");
+
+		expect(onNeedsPassword).toHaveBeenCalledWith("Ce projet enregistre un mot de passe.");
+	});
+
 	it("does not open the Live status again after an edit", async () => {
 		let polls = 0;
 		installHost({

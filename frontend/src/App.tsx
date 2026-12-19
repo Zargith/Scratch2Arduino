@@ -334,6 +334,7 @@ export function App() {
 			if (snapshot.line) showProblems([{ line: snapshot.line, message: snapshot.message ?? "", file: snapshot.file }]);
 		},
 		onNeedsFirmware: (message) => setFirmwareAsk(message),
+		onNeedsPassword: (message) => setPasswordAsk(message),
 	});
 	const { live } = liveMode;
 	/** True while the chosen port is in use (Live, Check, Upload): a port detection then leaves it. */
@@ -919,7 +920,10 @@ export function App() {
 	const [firmwareAsk, setFirmwareAsk] = useState<string | null>(null);
 	// The agreement is for the board that was asked about: another port or board drops the question.
 	useEffect(() => setFirmwareAsk(null), [port, boardId]);
-	const toggleLive = async (mayUploadFirmware = false) => {
+	/** The project saves a Wi-Fi password on the board: the question asked before it is written (SEC-01). */
+	const [passwordAsk, setPasswordAsk] = useState<string | null>(null);
+	useEffect(() => setPasswordAsk(null), [port, boardId]);
+	const toggleLive = async (mayUploadFirmware = false, mayChangeBoardPassword = false) => {
 		if (liveMode.starting) return;
 		if (live) {
 			await liveMode.stop();
@@ -934,10 +938,16 @@ export function App() {
 			return;
 		}
 		// The virtual board needs no board tools.
-		if (!isSimPort(port) && packageMissing(() => void toggleLive(mayUploadFirmware))) return;
+		if (!isSimPort(port) && packageMissing(() => void toggleLive(mayUploadFirmware, mayChangeBoardPassword))) return;
 		showProblems([]);
 		await liveMode.start(async () => {
-			const started = await bridge.liveStart(currentProject(), port, language, mayUploadFirmware);
+			const started = await bridge.liveStart(
+				currentProject(),
+				port,
+				language,
+				mayUploadFirmware,
+				mayChangeBoardPassword
+			);
 			if (!started.ok) {
 				setStatus({ kind: "error", message: started.message ?? "" });
 				return false;
@@ -1565,6 +1575,24 @@ export function App() {
 						}}
 					>
 						{t("live.firmware_send")}
+					</Button>
+				</Group>
+			</Modal>
+			<Modal opened={passwordAsk !== null} onClose={() => setPasswordAsk(null)} title={t("live.password_title")} centered>
+				<Text size="sm" mb="md">
+					{passwordAsk}
+				</Text>
+				<Group justify="flex-end" gap="xs">
+					<Button variant="default" onClick={() => setPasswordAsk(null)}>
+						{t("dialog.cancel")}
+					</Button>
+					<Button
+						onClick={() => {
+							setPasswordAsk(null);
+							void toggleLive(false, true);
+						}}
+					>
+						{t("live.password_change")}
 					</Button>
 				</Group>
 			</Modal>

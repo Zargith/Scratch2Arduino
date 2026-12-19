@@ -128,7 +128,15 @@ export interface Outcome {
 }
 
 /** needs_firmware: the board does not run the Live firmware and the user has not agreed yet to send it. */
-export type LiveState = "connecting" | "flashing" | "running" | "finished" | "stopped" | "failed" | "needs_firmware";
+export type LiveState =
+	| "connecting"
+	| "flashing"
+	| "running"
+	| "finished"
+	| "stopped"
+	| "failed"
+	| "needs_firmware"
+	| "needs_password";
 
 export interface LiveSnapshot {
 	state: LiveState;
@@ -338,7 +346,8 @@ export interface HostFunctions {
 		project: Project,
 		port: string,
 		language: Language,
-		mayUploadFirmware: boolean
+		mayUploadFirmware: boolean,
+		mayChangeBoardPassword: boolean
 	): Promise<{ ok: boolean; message?: string }>;
 	/** ok false: the blocks cannot run yet (half-built); the board keeps the previous ones. */
 	s2a_live_update(project: Project): Promise<{ ok: boolean; message?: string } | undefined>;
@@ -490,9 +499,17 @@ export const bridge = {
 	build: (project: Project, language: Language) => host("s2a_build")(project, language),
 	upload: (project: Project, port: string, language: Language) => host("s2a_upload")(project, port, language),
 	setTitle: (title: string) => host("s2a_set_title")(title),
-	/** `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware. */
-	liveStart: (project: Project, port: string, language: Language, mayUploadFirmware = false) =>
-		host("s2a_live_start")(project, port, language, mayUploadFirmware),
+	/**
+	 * `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware.
+	 * `mayChangeBoardPassword`: the user agreed that the project's Wi-Fi password is saved on the board.
+	 */
+	liveStart: (
+		project: Project,
+		port: string,
+		language: Language,
+		mayUploadFirmware = false,
+		mayChangeBoardPassword = false
+	) => host("s2a_live_start")(project, port, language, mayUploadFirmware, mayChangeBoardPassword),
 	liveUpdate: (project: Project) => host("s2a_live_update")(project),
 	liveStop: () => host("s2a_live_stop")(),
 	/** Step-by-step mode: pause the blocks (true) or let them run (false). */
