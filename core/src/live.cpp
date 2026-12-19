@@ -2354,8 +2354,15 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
         }
     }
     if (auto installed = cli.isPlatformInstalled(board.platform); installed.ok() && !installed.value()) {
-        if (auto outcome = toolchain::installPackageOf(cli, board); !outcome.ok()) {
+        auto outcome = toolchain::installPackageOf(cli, board);
+        if (!outcome.ok()) {
             return outcome.error();
+        }
+        // The install ran but failed (no network, disk full): say so, not "does not compile" (#293).
+        if (const auto diagnosis = toolchain::diagnoseInstall(outcome.value());
+            diagnosis.problem != toolchain::Problem::None) {
+            details = diagnosis.technical;
+            return Error{ErrorCode::ProcessFailed, "the board tools of the live firmware cannot be installed"};
         }
     }
     if (auto missing = toolchain::missingLibraries(cli, toolchain::requiredLibraries(firmwareSource())); !missing.ok()) {

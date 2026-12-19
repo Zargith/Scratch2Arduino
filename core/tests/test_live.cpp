@@ -1882,4 +1882,35 @@ TEST(UploadFirmware, ReportsABusyPort) {
     EXPECT_NE(details.find("Serial port busy"), std::string::npos);
 }
 
+// Audit #293: the board tools of the Live firmware cannot be downloaded (no network): the error
+// names the install and keeps the cause, instead of going on to a compile that must fail.
+s2a::Result<s2a::process::Output> offlineCli(const s2a::process::Command& command) {
+    const auto has = [&command](const char* word) {
+        return std::find(command.args.begin(), command.args.end(), word) != command.args.end();
+    };
+    s2a::process::Output output;
+    output.exitCode = 0;
+    if (has("core") && has("list")) {
+        output.out = R"j({"platforms": [{"id": "arduino:avr", "installed_version": "1.8.8"}]})j";
+    } else if (has("core") && has("install")) {
+        output.err = "Error during install: Get \"https://downloads.arduino.cc\": dial tcp: no such host\n";
+        output.exitCode = 1;
+    } else {
+        output.out = "{}";
+    }
+    return output;
+}
+
+TEST(UploadFirmware, SaysWhenTheBoardToolsCannotBeDownloaded) {
+    const FirmwareWorkDir work;
+    const s2a::toolchain::ArduinoCli cli("arduino-cli", testDirectories(), offlineCli);
+    std::string details;
+    const auto uploaded = s2a::live::uploadFirmware(cli, *s2a::BoardDatabase::builtin().find("esp32"),
+                                                    "/dev/ttyUSB0", work.path(), details);
+    ASSERT_FALSE(uploaded.ok());
+    EXPECT_EQ(uploaded.error().code, s2a::ErrorCode::ProcessFailed);
+    EXPECT_NE(uploaded.error().detail.find("cannot be installed"), std::string::npos) << uploaded.error().detail;
+    EXPECT_NE(details.find("no such host"), std::string::npos) << details;
+}
+
 } // namespace
