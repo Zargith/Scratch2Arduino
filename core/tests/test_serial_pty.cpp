@@ -86,11 +86,11 @@ TEST(SerialPortPty, GivesUpWhenTheBoardNeverTakesTheBytes) {
     const std::string line(1000, 'x');
     const auto start = std::chrono::steady_clock::now();
     bool failed = false;
-    for (int count = 0; count < 2000 && !failed; ++count) {
+    for (int count = 0; count < 100000 && !failed; ++count) {
         failed = !port.value()->writeLine(line).ok();
     }
     EXPECT_TRUE(failed);
-    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(60));
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(30));
 }
 
 TEST(SerialPortPty, ReadsLinesCutAnywhere) {
