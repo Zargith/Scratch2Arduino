@@ -170,7 +170,8 @@ Input bluetooth = {&bluetoothPort, {0}, 0};
 bool bluetoothConnected = false;
 bool bluetoothComputer = false; // false: a phone (or nothing yet)
 bool bluetoothUnlocked = false; // the computer gave the board's password (Z)
-unsigned long bluetoothRefuseUntil = 0; // after wrong passwords: every Z is refused until then
+bool bluetoothRefusing = false;         // after wrong passwords: every Z is refused until...
+unsigned long bluetoothRefuseUntil = 0; // ...this time
 int bluetoothFailures = 0;              // wrong passwords in a row, over all the connections
 #endif
 #if defined(S2A_BLUETOOTH) || defined(S2A_MODULE)
@@ -1266,9 +1267,12 @@ void setup() {
 // commands, as over Wi-Fi (audit #175). False when the line is answered here.
 bool bluetoothAccepted(const char* text) {
   if (text[0] == 'Z' && (text[1] == ' ' || text[1] == '\0')) {
-    if ((long)(millis() - bluetoothRefuseUntil) < 0) {
-      reply("! password"); // wrong passwords were just given: no guessing at full speed
-      return false;
+    if (bluetoothRefusing) {
+      if ((long)(millis() - bluetoothRefuseUntil) < 0) {
+        reply("! password"); // wrong passwords were just given: no guessing at full speed
+        return false;
+      }
+      bluetoothRefusing = false;
     }
     bluetoothUnlocked = strcmp(text[1] == ' ' ? text + 2 : "", boardPassword) == 0;
     if (bluetoothUnlocked) {
@@ -1280,6 +1284,7 @@ bool bluetoothAccepted(const char* text) {
         wait *= 2;
       }
       bluetoothRefuseUntil = millis() + (wait < kBluetoothRefuseMax ? wait : kBluetoothRefuseMax);
+      bluetoothRefusing = true;
       if (bluetoothFailures < 8) {
         ++bluetoothFailures;
       }
