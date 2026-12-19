@@ -513,6 +513,7 @@ TEST(ArduinoCli, RefusesLibraryNamesThatAreOptions) {
     // Unsafe requests of a project are dropped before anything is installed.
     EXPECT_EQ(s2a::toolchain::librariesToInstall({}, {{"--git-url", ""}, {"Servo", "-1"}, {"Bounce2", ""}}, {}),
               (std::vector<std::string>{"Bounce2"}));
+}
 
 TEST(ArduinoCli, RunsInItsOwnFolderWithItsOwnConfiguration) {
     // Never in the current directory, and no arduino-cli.yaml searched in it or above it.

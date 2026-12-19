@@ -211,7 +211,7 @@ Result<process::Output> ArduinoCli::run(std::vector<std::string> args, std::chro
     fs::create_directories(directories_.data, error);
     const fs::path configFile = directories_.data / "arduino-cli.yaml";
     if (!error && !fs::exists(configFile, error)) {
-        std::ofstream(configFile, std::ios::app); // never truncates a file written meanwhile
+        const std::ofstream created(configFile, std::ios::app); // never truncates a file written meanwhile
     }
     if (error || !fs::is_regular_file(configFile, error)) {
         return Error{ErrorCode::ProcessFailed, "cannot prepare the arduino-cli folder " + directories_.data.u8string()};
