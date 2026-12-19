@@ -16,6 +16,12 @@
 #include <utility>
 
 #if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
 #else
 #include <csignal>
@@ -136,11 +142,45 @@ fs::path autosaveFile(const fs::path& directory, long owner, const char* extensi
     return directory / (std::string(kAutosavePrefix) + "-" + std::to_string(owner) + extension);
 }
 
+/// "autosave.s2a" (the old single slot) or "autosave-<digits>.s2a": nothing else is ours to delete.
+bool isAutosaveName(const std::string& name) {
+    const std::string prefix = kAutosavePrefix;
+    const std::string extension = ".s2a";
+    if (name == prefix + extension) {
+        return true;
+    }
+    if (name.size() <= prefix.size() + 1 + extension.size() || name.rfind(prefix + "-", 0) != 0 ||
+        name.compare(name.size() - extension.size(), extension.size(), extension) != 0) {
+        return false;
+    }
+    const std::string id = name.substr(prefix.size() + 1, name.size() - prefix.size() - 1 - extension.size());
+    return std::all_of(id.begin(), id.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+/// An autosave of a window that is gone for good: its id could have been given to another
+/// program since, which would look like a running window for ever.
+constexpr std::int64_t kAbandonedAfterSeconds = std::int64_t{7} * 24 * 3600;
+
 /// One autosave found on disk: the project file, its owner (0: the old single slot) and its info.
 struct AutosaveEntry {
     fs::path project;
     long owner = 0;
     std::optional<Json> info;
+
+    /// True when another window that is still open owns it.
+    [[nodiscard]] bool ownedByOpenWindow(long self) const {
+        if (owner == self || !processRunning(owner)) {
+            return false;
+        }
+        std::int64_t at = 0;
+        if (info) {
+            if (const auto found = info->find("savedAt"); found != info->end() && found->is_number_integer()) {
+                at = found->get<std::int64_t>();
+            }
+        }
+        const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch());
+        return at == 0 || now.count() - at < kAbandonedAfterSeconds;
+    }
 };
 
 /// The autosaves of the folder, whatever their owners.
@@ -150,7 +190,7 @@ std::vector<AutosaveEntry> autosaveEntries(const fs::path& directory) {
     for (fs::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
         const fs::path& path = it->path();
         const std::string name = path.filename().u8string();
-        if (path.extension() != ".s2a" || name.rfind(kAutosavePrefix, 0) != 0 || !it->is_regular_file(error)) {
+        if (!isAutosaveName(name) || !it->is_regular_file(error)) {
             continue;
         }
         AutosaveEntry entry{path, 0, readJson(fs::path(path).replace_extension(".json"))};
@@ -182,7 +222,6 @@ public:
             const auto modified = fs::last_write_time(path_, error);
             if (!error && fs::file_time_type::clock::now() - modified > std::chrono::seconds(10)) {
                 fs::remove(path_, error); // left by a window that crashed
-                continue;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
@@ -335,7 +374,7 @@ std::optional<Store::Autosaved> Store::autosaved() const {
     std::optional<Autosaved> best;
     for (const AutosaveEntry& entry : autosaveEntries(directory_)) {
         // Another window that is still open owns its autosave: not offered here.
-        if (entry.owner != owner_ && processRunning(entry.owner)) {
+        if (entry.ownedByOpenWindow(owner_)) {
             continue;
         }
         // A copy kept to save the user's work: read what can be read rather than lose all of it.
@@ -369,7 +408,7 @@ std::optional<Store::Autosaved> Store::autosaved() const {
 Status Store::clearAutosave() const {
     std::optional<Error> failure;
     for (const AutosaveEntry& entry : autosaveEntries(directory_)) {
-        if (entry.owner != owner_ && processRunning(entry.owner)) {
+        if (entry.ownedByOpenWindow(owner_)) {
             continue; // another open window's work stays
         }
         for (const fs::path& file : {entry.project, fs::path(entry.project).replace_extension(".json")}) {
