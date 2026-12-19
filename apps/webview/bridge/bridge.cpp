@@ -67,7 +67,18 @@ UserError userErrorFor(const Error& error, Language language) {
     if (!error.detail.empty()) {
         std::cerr << "Scratch2Arduino: " << errorMessageKey(error.code) << ": " << error.detail << '\n';
     }
-    return UserError{tr(errorMessageKey(error.code), language)};
+    std::string message = tr(errorMessageKey(error.code), language);
+    // A tool that does not start has causes the child cannot guess (antivirus, rights, a missing
+    // file): its detail is shown too, so a tester can tell what failed (#364).
+    if (error.code == ErrorCode::ProcessFailed && !error.detail.empty()) {
+        constexpr std::size_t kMaxDetail = 200;
+        std::string detail = error.detail.substr(0, error.detail.find('\n'));
+        if (detail.size() > kMaxDetail) {
+            detail.resize(kMaxDetail);
+        }
+        message += " (" + detail + ")";
+    }
+    return UserError{message};
 }
 
 [[noreturn]] void failWith(const Error& error, Language language) {
