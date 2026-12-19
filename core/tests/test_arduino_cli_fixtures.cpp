@@ -2,6 +2,7 @@
 // flags as the app (--json --no-color, data/arduino-cli-1.5.1/README.md), replayed through
 // ArduinoCli, the diagnosis and the fr / en message (audit #200). When arduino-cli is updated,
 // capture them again: a change of its output then shows here instead of in a classroom.
+#include "test_directories.hpp"
 #include "s2a/arduino_cli.hpp"
 #include "s2a/boards.hpp"
 #include "s2a/diagnostics.hpp"
@@ -42,7 +43,7 @@ Output captured(const std::string& name) {
 
 /// An arduino-cli whose single run answers with the captured output `name`.
 ArduinoCli replaying(const std::string& name) {
-    return ArduinoCli("/opt/arduino-cli", Directories{"/data", "/downloads", "/user"},
+    return ArduinoCli("/opt/arduino-cli", testDirectories(),
                       [output = captured(name)](const Command&) -> s2a::Result<Output> { return output; });
 }
 

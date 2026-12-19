@@ -1,6 +1,8 @@
+#include "test_directories.hpp"
 #include "s2a/arduino_cli.hpp"
 
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -39,7 +41,7 @@ Output reply(std::string out, int exitCode = 0) {
     return output;
 }
 
-const Directories kDirectories{"/data", "/downloads", "/user"};
+const Directories kDirectories = testDirectories();
 
 const s2a::Board& uno() {
     return *s2a::BoardDatabase::builtin().find("uno");
@@ -89,9 +91,10 @@ TEST(ArduinoCli, PassesPrivateDirectoriesAndJsonFlags) {
     ASSERT_EQ(fake.commands.size(), 1U);
     const Command& command = fake.commands[0];
     EXPECT_EQ(command.program, fs::path("/opt/arduino-cli"));
-    EXPECT_EQ(command.args, (std::vector<std::string>{"version", "--json", "--no-color"}));
-    EXPECT_EQ(command.env.at("ARDUINO_DIRECTORIES_DATA"), fs::path("/data").u8string());
-    EXPECT_EQ(command.env.at("ARDUINO_DIRECTORIES_USER"), fs::path("/user").u8string());
+    EXPECT_EQ(command.args, (std::vector<std::string>{"version", "--json", "--no-color", "--config-file",
+                                                      (kDirectories.data / "arduino-cli.yaml").u8string()}));
+    EXPECT_EQ(command.env.at("ARDUINO_DIRECTORIES_DATA"), kDirectories.data.u8string());
+    EXPECT_EQ(command.env.at("ARDUINO_DIRECTORIES_USER"), kDirectories.user.u8string());
     EXPECT_EQ(command.env.at("ARDUINO_UPDATER_ENABLE_NOTIFICATION"), "false");
     EXPECT_GT(command.timeout.count(), 0);
     EXPECT_FALSE(command.mustFinish); // closing the app may stop it (audit #167)
@@ -309,7 +312,7 @@ TEST(ArduinoCli, CompilesWithTheBoardFqbn) {
     const auto& args = fake.commands.at(0).args;
     EXPECT_EQ(args.at(0), "compile");
     EXPECT_EQ(args.at(2), "arduino:avr:uno");
-    EXPECT_EQ(args.at(4), fs::path("/build/blink").u8string());
+    EXPECT_EQ(args.at(4), fs::absolute("/build/blink").u8string());
     EXPECT_FALSE(fake.commands.at(0).mustFinish);
 }
 
@@ -460,7 +463,7 @@ TEST(ArduinoCli, SearchesTheRegistry) {
     EXPECT_EQ(found.value()[0].category, "Device Control");
     EXPECT_EQ(found.value()[1].name, "ServoEasing");
     // Every word is an argument; none can be read as an option.
-    EXPECT_EQ(fake.commands[0].args, (std::vector<std::string>{"lib", "search", "--omit-releases-details", "servo",
+    EXPECT_EQ(withoutConfigFile(fake.commands[0].args), (std::vector<std::string>{"lib", "search", "--omit-releases-details", "servo",
                                                                "motor", "--json", "--no-color"}));
 }
 
@@ -509,6 +512,38 @@ TEST(ArduinoCli, RefusesLibraryNamesThatAreOptions) {
     // Unsafe requests of a project are dropped before anything is installed.
     EXPECT_EQ(s2a::toolchain::librariesToInstall({}, {{"--git-url", ""}, {"Servo", "-1"}, {"Bounce2", ""}}, {}),
               (std::vector<std::string>{"Bounce2"}));
+
+TEST(ArduinoCli, RunsInItsOwnFolderWithItsOwnConfiguration) {
+    // Never in the current directory, and no arduino-cli.yaml searched in it or above it.
+    const auto root = std::filesystem::temp_directory_path() / "s2a-cli-cwd-test";
+    std::filesystem::remove_all(root);
+    const s2a::toolchain::Directories directories{root / "data", root / "downloads", root / "user"};
+    FakeRunner fake;
+    fake.replies = {reply(R"j({"Application": "arduino-cli", "VersionString": "1.5.1"})j")};
+    const ArduinoCli cli("arduino-cli", directories, fake.runner());
+    ASSERT_TRUE(cli.version().ok());
+    ASSERT_EQ(fake.commands.size(), 1U);
+    const Command& command = fake.commands[0];
+    EXPECT_EQ(command.workingDirectory, directories.data);
+    EXPECT_EQ(command.env.at("ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL"), "false");
+    const auto flag = std::find(command.args.begin(), command.args.end(), "--config-file");
+    ASSERT_NE(flag, command.args.end());
+    EXPECT_EQ(*(flag + 1), (directories.data / "arduino-cli.yaml").u8string());
+    EXPECT_TRUE(std::filesystem::is_regular_file(directories.data / "arduino-cli.yaml"));
+    std::filesystem::remove_all(root);
+}
+
+TEST(ArduinoCli, DoesNotRunWhenItsFolderCannotBePrepared) {
+    const auto root = std::filesystem::temp_directory_path() / "s2a-cli-blocked-test";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    std::ofstream(root / "data").put('x'); // a file where the folder should be
+    const s2a::toolchain::Directories directories{root / "data", root / "downloads", root / "user"};
+    FakeRunner fake;
+    const ArduinoCli cli("arduino-cli", directories, fake.runner());
+    EXPECT_FALSE(cli.version().ok());
+    EXPECT_TRUE(fake.commands.empty());
+    std::filesystem::remove_all(root);
 }
 
 TEST(ArduinoCli, ChoosesTheLibrariesToInstallForAProject) {

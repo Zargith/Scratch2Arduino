@@ -203,13 +203,22 @@ Result<process::Output> ArduinoCli::run(std::vector<std::string> args, std::chro
         // Where arduino-cli finds the boards that Arduino does not publish (ESP32, ESP8266, Pico).
         {"ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS", BoardPackages::builtin().additionalIndexUrls()},
     };
-    // arduino-cli reads an arduino-cli.yaml found in its working directory or above: never run it in
-    // a folder that a downloaded project may come from. The data folder belongs to the application.
+    // arduino-cli reads an arduino-cli.yaml found in its working directory or in any folder above it:
+    // never let it look in a folder that a downloaded project may come from. It runs in the data folder
+    // of the application, with a configuration file of its own (empty: the settings come from the
+    // environment below), so no other file is searched.
     std::error_code error;
     fs::create_directories(directories_.data, error);
-    if (fs::is_directory(directories_.data, error)) {
-        command.workingDirectory = directories_.data;
+    const fs::path configFile = directories_.data / "arduino-cli.yaml";
+    if (!error && !fs::exists(configFile, error) && !error) {
+        std::ofstream{configFile};
     }
+    if (error || !fs::is_regular_file(configFile, error)) {
+        return Error{ErrorCode::ProcessFailed, "cannot prepare the arduino-cli folder " + directories_.data.u8string()};
+    }
+    command.workingDirectory = directories_.data;
+    command.args.emplace_back("--config-file");
+    command.args.emplace_back(configFile.u8string());
     command.env["ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL"] = "false";
     command.timeout = timeout;
     command.mustFinish = changesBoardOrInstall(command.args);
