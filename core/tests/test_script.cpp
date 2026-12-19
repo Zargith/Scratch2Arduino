@@ -389,6 +389,41 @@ TEST_P(Script, RunsAgainAfterAStop) {
     EXPECT_EQ(printed, std::vector<std::string>{"again"});
 }
 
+// Audit #291: QuickJS never runs promise jobs by itself, so async code did nothing.
+TEST_P(Script, RunsAsyncCodeToTheEnd) {
+    if (python()) {
+        GTEST_SKIP() << "JavaScript only";
+    }
+    EXPECT_FALSE(run("async function main() { print('A'); await null; print('B'); }\n"
+                     "main(); print('C');\n"));
+    EXPECT_EQ(printed, (std::vector<std::string>{"A", "C", "B"}));
+}
+
+TEST_P(Script, ReportsAnErrorThrownInAPromiseJob) {
+    if (python()) {
+        GTEST_SKIP() << "JavaScript only";
+    }
+    const auto error = run("async function main() { await null; throw new Error('late'); }\nmain();\n");
+    ASSERT_TRUE(error.has_value());
+    EXPECT_NE(error->message.find("late"), std::string::npos) << error->message;
+}
+
+TEST_P(Script, PrintsASymbolWithoutLeavingAnExceptionPending) {
+    if (python()) {
+        GTEST_SKIP() << "JavaScript only";
+    }
+    EXPECT_FALSE(run("print(Symbol('x')); print('after');\n"));
+    EXPECT_EQ(printed, (std::vector<std::string>{"[?]", "after"}));
+}
+
+// Audit #291: casting NaN or a huge double to an integer is undefined behaviour.
+TEST_P(Script, SurvivesNumbersThatDoNotFitAnInteger) {
+    const std::string code = python() ? "pinMode(13, 1e30)\ndigitalWrite(float('nan'), 1)\n"
+                                      : "pinMode(13, 1e30); digitalWrite(NaN, 1);\n";
+    const auto error = run(code);
+    EXPECT_TRUE(error.has_value()); // a pin that does not exist is refused, nothing crashes
+}
+
 INSTANTIATE_TEST_SUITE_P(Languages, Script, ::testing::Values(ProgramLanguage::Python, ProgramLanguage::JavaScript),
                          [](const auto& test) { return test.param == ProgramLanguage::Python ? "Python" : "JavaScript"; });
 

@@ -116,7 +116,7 @@ int pinArg(py_Ref arg) {
         return running->api->pin(static_cast<long long>(py_toint(arg)));
     }
     if (py_istype(arg, tp_float)) {
-        return running->api->pin(static_cast<long long>(py_tofloat(arg)));
+        return running->api->pin(script::wholeNumber(py_tofloat(arg), -1));
     }
     throw ApiError{tr("text.pin_expected", running->language)};
 }
@@ -144,7 +144,7 @@ bool argc(int count, int low, int high) {
 bool pinModeFn(int count, py_StackRef argv) {
     return guarded([&] {
         argc(count, 2, 2);
-        running->api->pinMode(pinArg(py_arg(0)), static_cast<int>(numberArg(py_arg(1))));
+        running->api->pinMode(pinArg(py_arg(0)), static_cast<int>(script::wholeNumber(numberArg(py_arg(1)), 0)));
         py_newnone(py_retval());
         return true;
     });
