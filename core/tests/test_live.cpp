@@ -742,6 +742,7 @@ struct FakeFirmware final : s2a::serial::LineTransport {
     std::string boardPassword{s2a::live::kDefaultBoardPassword}; ///< Of its own Wi-Fi network (V, Z).
     bool unlocked = false; ///< A Bluetooth link (not usb) refuses every command but ? and Z until the right Z.
     bool usb = true; ///< False: reached over Bluetooth or Wi-Fi, where the firmware refuses V.
+    int refusedPin = -1; ///< The firmware refuses "D <this pin> ..." (a pin the board does not have).
 
     s2a::Status writeLine(std::string_view line) override {
         received.emplace_back(line);
@@ -756,6 +757,8 @@ struct FakeFirmware final : s2a::serial::LineTransport {
             pending.emplace_back("! locked"); // as bluetoothAccepted() in the firmware
         } else if (command == "?") {
             pending.emplace_back(s2a::live::kHello);
+        } else if (command == "D" && pin == refusedPin) {
+            pending.push_back("! " + std::string(line));
         } else if (command == "R") {
             pending.push_back("r " + std::to_string(pin) + " 1");
         } else if (command == "A") {
@@ -1083,7 +1086,7 @@ TEST(Session, RunsUpdatesAndStops) {
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
         ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
         EXPECT_EQ(session.snapshot().runningBlocks, std::vector<std::string>{"w1"});
-        session.update(withScript({block("hat", "events_when_program_starts"), led("solo", "OFF")}));
+        EXPECT_FALSE(session.update(withScript({block("hat", "events_when_program_starts"), led("solo", "OFF")})).has_value());
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }));
         EXPECT_TRUE(session.active() == false);
     }
@@ -1091,6 +1094,37 @@ TEST(Session, RunsUpdatesAndStops) {
     const auto& received = firmware->received;
     EXPECT_NE(std::find(received.begin(), received.end(), "D 13 0"), received.end());
     EXPECT_EQ(received.back(), "X"); // outputs switched off when Live mode ends
+}
+
+TEST(Session, TellsWhenTheBoardRefusesACommandInsteadOfSayingNothing) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    firmware->refusedPin = 13; // the built-in LED pin
+    Session session(
+        blink(), uno(), "COM1", s2a::Language::English,
+        [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+        },
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().message.find("refused a command") != std::string::npos; }));
+    EXPECT_EQ(session.snapshot().state, Session::State::Running); // the blocks go on
+}
+
+TEST(Session, RefusesEditedBlocksThatFailTheValidationAndKeepsTheOldOnes) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    Session session(
+        blink(), uno(), "COM1", s2a::Language::English,
+        [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+        },
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
+    // No start block: the program of the board stays, and the editor is told why (audit #285).
+    const auto refused = session.update(withScript({led("solo", "OFF")}));
+    ASSERT_TRUE(refused.has_value());
+    EXPECT_NE(refused->find("when the program starts"), std::string::npos);
+    std::this_thread::sleep_for(milliseconds(300));
+    EXPECT_EQ(session.snapshot().state, Session::State::Running);
+    EXPECT_EQ(session.snapshot().runningBlocks, std::vector<std::string>{"w1"});
 }
 
 namespace {

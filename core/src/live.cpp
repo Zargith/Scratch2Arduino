@@ -24,6 +24,7 @@
 #include <sstream>
 #include <map>
 #include <thread>
+#include <utility>
 #include <set>
 
 namespace s2a::live {
@@ -435,8 +436,18 @@ std::optional<std::string> LiveLink::request(const std::string& command, millise
         if (!answers(command, line.value().value_or(std::string()))) {
             continue; // the late answer of an earlier command: not this one's (audit #184)
         }
+        // "! D 13 1": the board refused this command (an unknown pin, a reserved one).
+        if (const std::string& answer = line.value().value(); answer.size() > 3 && answer.compare(0, 2, "! ") == 0 &&
+                                                              std::isupper(static_cast<unsigned char>(answer[2])) != 0 &&
+                                                              answer[2] == command.front() && !refusal_) {
+            refusal_ = command;
+        }
         return line.value();
     }
+}
+
+std::optional<std::string> LiveLink::takeRefusal() {
+    return std::exchange(refusal_, std::nullopt);
 }
 
 void LiveLink::setMode(int pin, PinMode mode) {
@@ -1886,9 +1897,19 @@ Session::~Session() {
     }
 }
 
-void Session::update(project::Project project) {
+std::optional<std::string> Session::update(project::Project project) {
+    // The same check as at the start: a pin the board refuses or an empty slot is told, not dropped.
+    if (!script::isScript(project.language)) {
+        const auto issues = validation::validate(project, BlockCatalog::builtin(), &board_, language_);
+        for (const auto& issue : issues) {
+            if (issue.severity == validation::Severity::Error) {
+                return validation::describe(issue, language_);
+            }
+        }
+    }
     const std::lock_guard<std::mutex> lock(mutex_);
     pending_ = std::move(project);
+    return std::nullopt;
 }
 
 void Session::stop() {
@@ -2169,6 +2190,12 @@ void Session::run(project::Project project) {
         if (const auto error = linkError ? linkError : link.takeError()) {
             fail(*error);
             return;
+        }
+        if (const auto refused = link.takeRefusal()) {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            if (snapshot_.state == State::Running) {
+                snapshot_.message = tr("live.refused", language_, {{"command", *refused}});
+            }
         }
         if (module) {
             if (const auto error = module->takeError()) {

@@ -202,6 +202,7 @@
     "needs_firmware": "The {board} does not run the Live mode program yet. To use Live mode it must be sent to the board: the program already on it will be replaced (you can send it again with Upload).",
     "setup_needs_firmware": "The {board} does not run the Live mode program yet. That program keeps this setting, so it must be sent to the board first. The program already on it will be replaced (you can send it again with Upload).",
     "running": "Live mode: your blocks are running on the board. Change them and the board follows!",
+    "refused": "The board refused a command ({command}). Check the pin of the block that sends it: it may not exist on this board or be reserved.",
     "finished": "Every block has run. Change them to start again.",
     "stopped": "Live mode stopped.",
     "board_password_code": "The password of boardWifiPassword(...) in the code does not fit: it needs 8 to 63 letters, digits or signs, without accents, in quotes.",
