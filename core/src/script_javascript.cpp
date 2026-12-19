@@ -1,6 +1,7 @@
 // JavaScript mode: runs the program with QuickJS-ng (https://github.com/quickjs-ng/quickjs).
 #include "s2a/script.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <quickjs.h>
 
@@ -19,8 +20,9 @@ struct Running {
     Api* api = nullptr;
     Language language = Language::French;
     std::string apiMessage; ///< Last message of an ApiError: shown as is (already explained).
-    /// The first promise that was rejected and never handled (an error thrown in async code).
-    std::optional<ScriptError> rejection;
+    /// The promises rejected and not handled (so far): an error thrown in async code. A promise
+    /// that gets its handler later (`try { await f() } catch {}`) leaves the list again.
+    std::vector<std::pair<const void*, ScriptError>> rejections;
 };
 
 Running& running(JSContext* ctx) {
@@ -248,15 +250,20 @@ ScriptError takeError(JSContext* ctx, const Running& state, Language language) {
     return error;
 }
 
-/// QuickJS calls this when a promise is rejected with nobody to handle it: the error is kept, and
-/// shown like any other error of the program once the jobs have run.
-void trackRejection(JSContext* ctx, JSValueConst /*promise*/, JSValueConst reason, bool isHandled, void* opaque) {
+/// QuickJS calls this when a promise is rejected with nobody to handle it (and again when a
+/// handler is attached later): the error is kept, and shown like any other error of the program
+/// once the jobs have run, if the promise is still unhandled then.
+void trackRejection(JSContext* ctx, JSValueConst promise, JSValueConst reason, bool isHandled, void* opaque) {
     auto* state = static_cast<Running*>(opaque);
-    if (isHandled || state->rejection) {
+    const void* key = JS_VALUE_GET_PTR(promise);
+    if (isHandled) {
+        auto& list = state->rejections;
+        list.erase(std::remove_if(list.begin(), list.end(), [key](const auto& entry) { return entry.first == key; }),
+                   list.end());
         return;
     }
     JS_Throw(ctx, JS_DupValue(ctx, reason));
-    state->rejection = takeError(ctx, *state, state->language);
+    state->rejections.emplace_back(key, takeError(ctx, *state, state->language));
 }
 
 /// Runs the promise jobs (async/await, .then) that the last call queued: QuickJS never runs them
@@ -277,7 +284,10 @@ std::optional<ScriptError> runPendingJobs(JSRuntime* runtime, Running& state, La
         }
         return takeError(jobContext, state, language);
     }
-    return api.stopRequested() ? std::nullopt : state.rejection;
+    if (api.stopRequested() || state.rejections.empty()) {
+        return std::nullopt;
+    }
+    return state.rejections.front().second;
 }
 
 struct Engine {

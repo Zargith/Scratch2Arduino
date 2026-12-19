@@ -408,6 +408,17 @@ TEST_P(Script, ReportsAnErrorThrownInAPromiseJob) {
     EXPECT_NE(error->message.find("late"), std::string::npos) << error->message;
 }
 
+TEST_P(Script, DoesNotReportARejectionThatIsHandled) {
+    if (python()) {
+        GTEST_SKIP() << "JavaScript only";
+    }
+    EXPECT_FALSE(run("async function f() { throw new Error('x'); }\n"
+                     "async function main() { try { await f(); } catch (e) { print('caught'); } }\n"
+                     "main();\n"
+                     "const p = Promise.reject(new Error('y')); p.catch(() => print('handled'));\n"));
+    EXPECT_EQ(printed, (std::vector<std::string>{"caught", "handled"}));
+}
+
 TEST_P(Script, PrintsASymbolWithoutLeavingAnExceptionPending) {
     if (python()) {
         GTEST_SKIP() << "JavaScript only";
@@ -418,10 +429,10 @@ TEST_P(Script, PrintsASymbolWithoutLeavingAnExceptionPending) {
 
 // Audit #291: casting NaN or a huge double to an integer is undefined behaviour.
 TEST_P(Script, SurvivesNumbersThatDoNotFitAnInteger) {
-    const std::string code = python() ? "pinMode(13, 1e30)\ndigitalWrite(float('nan'), 1)\n"
-                                      : "pinMode(13, 1e30); digitalWrite(NaN, 1);\n";
-    const auto error = run(code);
-    EXPECT_TRUE(error.has_value()); // a pin that does not exist is refused, nothing crashes
+    // A mode that is no mode is refused, as any wrong number is: nothing is cast out of range.
+    EXPECT_TRUE(run(python() ? "pinMode(13, 1e30)\n" : "pinMode(13, 1e30);\n").has_value());
+    const std::string badPin = python() ? "digitalWrite(float('nan'), 1)\n" : "digitalWrite(NaN, 1);\n";
+    EXPECT_TRUE(run(badPin).has_value()); // a pin that does not exist is refused, nothing crashes
 }
 
 INSTANTIATE_TEST_SUITE_P(Languages, Script, ::testing::Values(ProgramLanguage::Python, ProgramLanguage::JavaScript),
