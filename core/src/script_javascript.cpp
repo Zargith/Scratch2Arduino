@@ -1,6 +1,7 @@
 // JavaScript mode: runs the program with QuickJS-ng (https://github.com/quickjs-ng/quickjs).
 #include "s2a/script.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <quickjs.h>
 
@@ -19,6 +20,9 @@ struct Running {
     Api* api = nullptr;
     Language language = Language::French;
     std::string apiMessage; ///< Last message of an ApiError: shown as is (already explained).
+    /// The promises rejected and not handled (so far): an error thrown in async code. A promise
+    /// that gets its handler later (`try { await f() } catch {}`) leaves the list again.
+    std::vector<std::pair<const void*, ScriptError>> rejections;
 };
 
 Running& running(JSContext* ctx) {
@@ -28,7 +32,10 @@ Running& running(JSContext* ctx) {
 std::string toString(JSContext* ctx, JSValueConst value) {
     const char* text = JS_ToCString(ctx, value);
     if (text == nullptr) {
-        return {};
+        // A Symbol, or a toString that throws: the exception is dropped (left pending, it would
+        // surface later at the wrong place) and a fallback text is printed (audit #291).
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        return "[?]";
     }
     std::string result(text);
     JS_FreeCString(ctx, text);
@@ -61,7 +68,7 @@ int pinArg(JSContext* ctx, Running& state, int argc, JSValueConst* argv, int ind
     if (JS_IsNumber(argv[index])) {
         double value = 0;
         (void)JS_ToFloat64(ctx, &value, argv[index]);
-        return state.api->pin(static_cast<long long>(value));
+        return state.api->pin(script::wholeNumber(value, -1));
     }
     throw ApiError{tr("text.pin_expected", state.language)};
 }
@@ -82,7 +89,7 @@ double numberArg(JSContext* ctx, Running& state, int argc, JSValueConst* argv, i
 }
 
 JSValue pinModeFn(JSContext* ctx, Running& s, int argc, JSValueConst* argv) {
-    s.api->pinMode(pinArg(ctx, s, argc, argv, 0), static_cast<int>(numberArg(ctx, s, argc, argv, 1)));
+    s.api->pinMode(pinArg(ctx, s, argc, argv, 0), static_cast<int>(script::wholeNumber(numberArg(ctx, s, argc, argv, 1), 0)));
     return JS_UNDEFINED;
 }
 JSValue digitalWriteFn(JSContext* ctx, Running& s, int argc, JSValueConst* argv) {
@@ -243,6 +250,46 @@ ScriptError takeError(JSContext* ctx, const Running& state, Language language) {
     return error;
 }
 
+/// QuickJS calls this when a promise is rejected with nobody to handle it (and again when a
+/// handler is attached later): the error is kept, and shown like any other error of the program
+/// once the jobs have run, if the promise is still unhandled then.
+void trackRejection(JSContext* ctx, JSValueConst promise, JSValueConst reason, bool isHandled, void* opaque) {
+    auto* state = static_cast<Running*>(opaque);
+    const void* key = JS_VALUE_GET_PTR(promise);
+    if (isHandled) {
+        auto& list = state->rejections;
+        list.erase(std::remove_if(list.begin(), list.end(), [key](const auto& entry) { return entry.first == key; }),
+                   list.end());
+        return;
+    }
+    JS_Throw(ctx, JS_DupValue(ctx, reason));
+    state->rejections.emplace_back(key, takeError(ctx, *state, state->language));
+}
+
+/// Runs the promise jobs (async/await, .then) that the last call queued: QuickJS never runs them
+/// by itself. The first exception of a job is returned (audit #291).
+std::optional<ScriptError> runPendingJobs(JSRuntime* runtime, Running& state, Language language,
+                                          const Api& api) {
+    JSContext* jobContext = nullptr;
+    int status = 0;
+    while ((status = JS_ExecutePendingJob(runtime, &jobContext)) > 0) {
+        if (api.stopRequested()) {
+            return std::nullopt;
+        }
+    }
+    if (status < 0 && jobContext != nullptr) {
+        if (api.stopRequested()) {
+            JS_FreeValue(jobContext, JS_GetException(jobContext));
+            return std::nullopt;
+        }
+        return takeError(jobContext, state, language);
+    }
+    if (api.stopRequested() || state.rejections.empty()) {
+        return std::nullopt;
+    }
+    return state.rejections.front().second;
+}
+
 struct Engine {
     JSRuntime* runtime = JS_NewRuntime();
     JSContext* context = runtime != nullptr ? JS_NewContext(runtime) : nullptr;
@@ -295,6 +342,7 @@ public:
         if (engine_.context != nullptr) {
             JS_SetContextOpaque(engine_.context, &state_);
             JS_SetInterruptHandler(engine_.runtime, interrupt, api_.get());
+            JS_SetHostPromiseRejectionTracker(engine_.runtime, detail::trackRejection, &state_);
             prepare(engine_.context, *api_);
         }
     }
@@ -313,8 +361,10 @@ public:
             } else {
                 error = detail::takeError(engine_.context, state_, language_);
             }
+            return false;
         }
-        return ok;
+        error = detail::runPendingJobs(engine_.runtime, state_, language_, *api_);
+        return !error.has_value();
     }
 
     double call(const std::string& name, const std::vector<double>& arguments) override {
@@ -339,7 +389,11 @@ public:
             JS_FreeValue(ctx, value);
         }
         JS_FreeValue(ctx, function);
-        return number(result);
+        const double value = number(result);
+        if (const auto error = detail::runPendingJobs(engine_.runtime, state_, language_, *api_)) {
+            fail(*error);
+        }
+        return value;
     }
 
     double get(const std::string& name) override {
@@ -425,6 +479,7 @@ std::optional<ScriptError> runJavaScript(const std::string& code, Api& api, Lang
     state.language = language;
     JS_SetContextOpaque(ctx, &state);
     JS_SetInterruptHandler(engine.runtime, interrupt, &api);
+    JS_SetHostPromiseRejectionTracker(engine.runtime, trackRejection, &state);
 
     JSValue global = JS_GetGlobalObject(ctx);
     bindApi(ctx, global, api);
@@ -440,6 +495,15 @@ std::optional<ScriptError> runJavaScript(const std::string& code, Api& api, Lang
     JSValue result = JS_Eval(ctx, code.c_str(), code.size(), kFileName, JS_EVAL_TYPE_GLOBAL);
     bool ok = !JS_IsException(result);
     JS_FreeValue(ctx, result);
+    std::optional<ScriptError> jobError;
+    // Promise jobs queued by the last call run before the next one.
+    const auto drain = [&] {
+        if (ok && !jobError) {
+            jobError = runPendingJobs(engine.runtime, state, language, api);
+            ok = !jobError.has_value();
+        }
+    };
+    drain();
     // Arduino style: setup() once, then loop() again and again.
     if (ok) {
         JSValue setup = JS_GetPropertyStr(ctx, global, "setup");
@@ -447,6 +511,7 @@ std::optional<ScriptError> runJavaScript(const std::string& code, Api& api, Lang
             result = JS_Call(ctx, setup, JS_UNDEFINED, 0, nullptr);
             ok = !JS_IsException(result);
             JS_FreeValue(ctx, result);
+            drain();
         }
         JS_FreeValue(ctx, setup);
     }
@@ -460,9 +525,12 @@ std::optional<ScriptError> runJavaScript(const std::string& code, Api& api, Lang
         ok = !JS_IsException(result);
         JS_FreeValue(ctx, result);
         JS_FreeValue(ctx, loop);
+        drain();
     }
     std::optional<ScriptError> error;
-    if (!ok && !api.stopRequested()) {
+    if (jobError) {
+        error = std::move(jobError);
+    } else if (!ok && !api.stopRequested()) {
         error = takeError(ctx, state, language);
     } else if (!ok) {
         JS_FreeValue(ctx, JS_GetException(ctx));
