@@ -1,3 +1,4 @@
+#include "test_directories.hpp"
 #include "s2a/board_packages.hpp"
 
 #include <gtest/gtest.h>
@@ -216,7 +217,7 @@ constexpr std::string_view kCoreList = R"j({"platforms": [
 TEST(BoardPackages, ListsInstalledPlatforms) {
     FakeRunner fake;
     fake.replies = {reply(std::string(kCoreList))};
-    const ArduinoCli cli("arduino-cli", {"/data", "/downloads", "/user"}, fake.runner());
+    const ArduinoCli cli("arduino-cli", testDirectories(), fake.runner());
     const auto platforms = cli.installedPlatforms();
     ASSERT_TRUE(platforms.ok());
     ASSERT_EQ(platforms.value().size(), 2U); // no installed_version: not installed
@@ -279,7 +280,7 @@ TEST(BoardPackages, RemovesAPackageWithArduinoCli) {
 
 TEST(BoardPackages, TheShippedPackageCannotBeRemoved) {
     FakeRunner fake;
-    const ArduinoCli cli("arduino-cli", {"/data", "/downloads", "/user"}, fake.runner());
+    const ArduinoCli cli("arduino-cli", testDirectories(), fake.runner());
     const auto* avr = BoardPackages::builtin().find("arduino-avr");
     ASSERT_NE(avr, nullptr);
     EXPECT_FALSE(removeBoardPackage(cli, *avr).ok());

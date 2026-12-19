@@ -203,6 +203,23 @@ Result<process::Output> ArduinoCli::run(std::vector<std::string> args, std::chro
         // Where arduino-cli finds the boards that Arduino does not publish (ESP32, ESP8266, Pico).
         {"ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS", BoardPackages::builtin().additionalIndexUrls()},
     };
+    // arduino-cli reads an arduino-cli.yaml found in its working directory or in any folder above it:
+    // never let it look in a folder that a downloaded project may come from. It runs in the data folder
+    // of the application, with a configuration file of its own (empty: the settings come from the
+    // environment below), so no other file is searched.
+    std::error_code error;
+    fs::create_directories(directories_.data, error);
+    const fs::path configFile = directories_.data / "arduino-cli.yaml";
+    if (!error && !fs::exists(configFile, error)) {
+        const std::ofstream created(configFile, std::ios::app); // never truncates a file written meanwhile
+    }
+    if (error || !fs::is_regular_file(configFile, error)) {
+        return Error{ErrorCode::ProcessFailed, "cannot prepare the arduino-cli folder " + directories_.data.u8string()};
+    }
+    command.workingDirectory = directories_.data;
+    command.args.emplace_back("--config-file");
+    command.args.emplace_back(configFile.u8string());
+    command.env["ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL"] = "false";
     command.timeout = timeout;
     command.mustFinish = changesBoardOrInstall(command.args);
     return runner_(command);
@@ -704,7 +721,8 @@ Result<std::vector<DetectedPort>> ArduinoCli::detectPorts(const BoardDatabase& b
 
 Result<CompileOutcome> ArduinoCli::compile(const fs::path& sketch, const Board& board,
                                            const fs::path& buildDirectory) const {
-    auto output = run({"compile", "--fqbn", board.fqbn, "--build-path", buildDirectory.u8string(), sketch.u8string()},
+    auto output = run({"compile", "--fqbn", board.fqbn, "--build-path", fs::absolute(buildDirectory).u8string(),
+                       fs::absolute(sketch).u8string()},
                       kCompileTimeout);
     if (!output.ok()) {
         return output.error();
@@ -740,7 +758,7 @@ Result<CompileOutcome> ArduinoCli::compile(const fs::path& sketch, const Board& 
 Result<CommandOutcome> ArduinoCli::upload(const fs::path& sketch, const Board& board, const fs::path& buildDirectory,
                                           std::string_view port) const {
     auto output = run({"upload", "--fqbn", board.fqbn, "--port", std::string(port), "--input-dir",
-                       buildDirectory.u8string(), sketch.u8string()},
+                       fs::absolute(buildDirectory).u8string(), fs::absolute(sketch).u8string()},
                       kUploadTimeout);
     if (!output.ok()) {
         return output.error();

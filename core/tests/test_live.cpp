@@ -1,3 +1,4 @@
+#include "test_directories.hpp"
 #include "s2a/live.hpp"
 #include "s2a/network.hpp"
 
@@ -1832,7 +1833,7 @@ private:
 
 TEST(UploadFirmware, ReportsABusyPort) {
     const FirmwareWorkDir work;
-    const s2a::toolchain::ArduinoCli cli("arduino-cli", {"/data", "/downloads", "/user"}, busyPortCli);
+    const s2a::toolchain::ArduinoCli cli("arduino-cli", testDirectories(), busyPortCli);
     std::string details;
     const auto uploaded = s2a::live::uploadFirmware(cli, *s2a::BoardDatabase::builtin().find("uno"),
                                                     "/dev/ttyACM0", work.path(), details);

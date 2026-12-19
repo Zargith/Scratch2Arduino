@@ -1,3 +1,4 @@
+#include "test_directories.hpp"
 #include "s2a/build.hpp"
 
 #include "s2a/codegen.hpp"
@@ -83,7 +84,7 @@ protected:
     }
     void TearDown() override { fs::remove_all(options.workDirectory); }
 
-    ArduinoCli cli() { return {"arduino-cli", {"/data", "/downloads", "/user"}, fake.runner()}; }
+    ArduinoCli cli() { return {"arduino-cli", testDirectories(), fake.runner()}; }
 
     FakeRunner fake;
     BuildOptions options;
@@ -133,7 +134,8 @@ TEST_F(Build, InstallsTheLibrariesOfTheBlocksFirstWhenMissing) {
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     EXPECT_EQ(steps, (std::vector<BuildStep>{BuildStep::InstallingLibraries, BuildStep::Compiling}));
     ASSERT_EQ(fake.commands.size(), 5U);
-    EXPECT_EQ(fake.commands[3].args, (std::vector<std::string>{"lib", "install", "Servo", "--json", "--no-color"}));
+    EXPECT_EQ(withoutConfigFile(fake.commands[3].args),
+              (std::vector<std::string>{"lib", "install", "Servo", "--json", "--no-color"}));
 }
 
 TEST_F(Build, InstallsTheLibrariesChosenForTheProject) {
@@ -145,7 +147,7 @@ TEST_F(Build, InstallsTheLibrariesChosenForTheProject) {
     const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     ASSERT_EQ(fake.commands.size(), 5U);
-    EXPECT_EQ(fake.commands[3].args,
+    EXPECT_EQ(withoutConfigFile(fake.commands[3].args),
               (std::vector<std::string>{"lib", "install", "ArduinoJson@7.2.0", "--json", "--no-color"}));
 }
 
@@ -273,7 +275,8 @@ TEST_F(Build, InstallsTheLibrariesOfTheTypedSketch) {
     const auto result = s2a::toolchain::buildProject(
         cli(), typed(ProgramLanguage::Cpp, "#include <Servo.h>\n" + kCppBlink), Language::English, options);
     ASSERT_TRUE(result.ok) << result.message;
-    EXPECT_EQ(fake.commands[3].args, (std::vector<std::string>{"lib", "install", "Servo", "--json", "--no-color"}));
+    EXPECT_EQ(withoutConfigFile(fake.commands[3].args),
+              (std::vector<std::string>{"lib", "install", "Servo", "--json", "--no-color"}));
 }
 
 TEST_F(Build, RefusesAnEmptySketchOrOneWithoutLoop) {
