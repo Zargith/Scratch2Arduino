@@ -6,6 +6,7 @@
 #include "s2a/project.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <functional>
 #include <map>
@@ -71,7 +72,7 @@ struct Host {
 /// NaN gives `fallback`, which the callers choose so that it is refused (a pin) or harmless.
 [[nodiscard]] inline long long wholeNumber(double value, long long fallback) noexcept {
     constexpr double kLimit = 1e9;
-    if (value != value) { // NaN
+    if (std::isnan(value)) {
         return fallback;
     }
     return static_cast<long long>(value < -kLimit ? -kLimit : (value > kLimit ? kLimit : value));

@@ -529,7 +529,7 @@ std::optional<ScriptError> runJavaScript(const std::string& code, Api& api, Lang
     }
     std::optional<ScriptError> error;
     if (jobError) {
-        error = jobError;
+        error = std::move(jobError);
     } else if (!ok && !api.stopRequested()) {
         error = takeError(ctx, state, language);
     } else if (!ok) {
