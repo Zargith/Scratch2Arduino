@@ -467,6 +467,8 @@ public:
 
 private:
     void run(project::Project project);
+    /// run() that turns an exception into the Failed state: a thread must never let one escape.
+    void runGuarded(project::Project project);
     /// Python and JavaScript projects: runs the program on this thread until it ends or Stop.
     void runScript(const project::Project& project, LiveLink& link);
     /// What a Python/JavaScript program uses: the board's pins, the Live panel, Stop.
