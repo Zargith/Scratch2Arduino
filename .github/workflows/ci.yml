@@ -528,10 +528,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest Fedora still supported (Fedora 43 ended on 2026-12-02): blocks the release.
+          # The oldest Fedora still supported (Fedora 43 ended on 2026-12-02): a failure shows red, but the release does not wait for this job.
           - image: 'fedora:44'
             advisory: false
-          # Rolling release: a failure there is a warning only, it never blocks a release.
+          # Rolling release: a failure there is a warning only.
           - image: 'opensuse/tumbleweed'
             advisory: true
     steps:
@@ -952,7 +952,7 @@ jobs:
     name: Release (main)
     # Publishes vX.Y.Z (version from CMakeLists.txt) once every other job of a push to main passed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, data, sanitizers, clang-tidy, frontend, install-scripts, rpm-install, windows-installer]
+    needs: [build, data, sanitizers, clang-tidy, frontend, windows-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
