@@ -164,6 +164,43 @@ std::vector<AutosaveEntry> autosaveEntries(const fs::path& directory) {
     return entries;
 }
 
+/// A lock of the user data folder, held while a file is read, changed and written back: two
+/// windows doing it at once would each write what they read and lose the other's change (audit
+/// #295). A folder is created to take it (creating one is atomic); one left by a crashed window
+/// is old enough to be taken over. Best effort: after a few seconds the work goes on without it.
+class FolderLock {
+public:
+    explicit FolderLock(const fs::path& directory) : path_(directory / "write.lock") {
+        std::error_code error;
+        fs::create_directories(directory, error);
+        const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (std::chrono::steady_clock::now() < giveUp) {
+            if (fs::create_directory(path_, error)) {
+                held_ = true;
+                return;
+            }
+            const auto modified = fs::last_write_time(path_, error);
+            if (!error && fs::file_time_type::clock::now() - modified > std::chrono::seconds(10)) {
+                fs::remove(path_, error); // left by a window that crashed
+                continue;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+    ~FolderLock() {
+        if (held_) {
+            std::error_code ignored;
+            fs::remove(path_, ignored);
+        }
+    }
+    FolderLock(const FolderLock&) = delete;
+    FolderLock& operator=(const FolderLock&) = delete;
+
+private:
+    fs::path path_;
+    bool held_ = false;
+};
+
 /// Two paths of the same file: Windows and macOS ignore the case of names (C:\\Users\\A\\p.s2a and
 /// c:\\users\\a\\P.S2A are one file there), Linux does not (audit #295).
 bool samePath(const fs::path& left, const fs::path& right) {
@@ -246,6 +283,7 @@ std::vector<fs::path> Store::recentProjects() const {
 }
 
 Status Store::addRecentProject(const fs::path& project) {
+    const FolderLock lock(directory_);
     const fs::path added = normalized(project);
     std::vector<fs::path> paths = readRecent();
     paths.erase(std::remove_if(paths.begin(), paths.end(),
@@ -551,6 +589,7 @@ Status Store::writeLibrary(const std::vector<SavedBlocks>& groups, const Library
 }
 
 Result<SavedBlocks> Store::addToLibrary(std::string name, project::Project blocks) {
+    const FolderLock lock(directory_);
     const LibraryContents before = readLibrary();
     std::vector<SavedBlocks> groups = before.groups;
     blocks.assets.clear(); // a group is blocks only
@@ -563,6 +602,7 @@ Result<SavedBlocks> Store::addToLibrary(std::string name, project::Project block
 }
 
 Status Store::renameInLibrary(std::string_view id, std::string name) {
+    const FolderLock lock(directory_);
     const LibraryContents before = readLibrary();
     std::vector<SavedBlocks> groups = before.groups;
     const auto found = std::find_if(groups.begin(), groups.end(), [id](const SavedBlocks& group) { return group.id == id; });
@@ -574,6 +614,7 @@ Status Store::renameInLibrary(std::string_view id, std::string name) {
 }
 
 Status Store::removeFromLibrary(std::string_view id) {
+    const FolderLock lock(directory_);
     const LibraryContents before = readLibrary();
     std::vector<SavedBlocks> groups = before.groups;
     const auto found = std::find_if(groups.begin(), groups.end(), [id](const SavedBlocks& group) { return group.id == id; });
@@ -600,6 +641,7 @@ Status Store::exportLibrary(const fs::path& file) const {
 }
 
 Result<std::size_t> Store::importLibrary(const fs::path& file) {
+    const FolderLock lock(directory_);
     std::error_code error;
     if (!fs::is_regular_file(file, error)) {
         return Error{ErrorCode::FileNotFound, file.u8string() + " does not exist"};

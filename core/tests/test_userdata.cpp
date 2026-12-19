@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <thread>
 #include <iterator>
 #include <vector>
 #include <string>
@@ -130,6 +131,22 @@ TEST(UserData, AutosaveRoundTripAndClear) {
 
     EXPECT_TRUE(store.clearAutosave().ok());
     EXPECT_FALSE(store.autosaved().has_value());
+}
+
+// Audit #295: two windows adding to "My blocks" at the same time lose nothing.
+TEST(UserData, TwoWindowsAddingToTheLibraryLoseNothing) {
+    const TempDir dir;
+    const auto addMany = [&dir](int count) {
+        Store window(dir.path()); // its own Store, as another window has
+        for (int i = 0; i < count; ++i) {
+            ASSERT_TRUE(window.addToLibrary("g" + std::to_string(i), s2a::project::newProject(s2a::Language::French)).ok());
+        }
+    };
+    std::thread first([&] { addMany(15); });
+    std::thread second([&] { addMany(15); });
+    first.join();
+    second.join();
+    EXPECT_EQ(Store(dir.path()).library().size(), 30U);
 }
 
 // Audit #295: each window has its own autosave; one is restored only when its window is gone.
