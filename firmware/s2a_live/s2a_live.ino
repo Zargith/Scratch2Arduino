@@ -42,7 +42,9 @@
 //                   password of the board's own network. Until it is given, any other command
 //                   than "?" answers "! locked". Over Wi-Fi a new connection waits apart and
 //                   replaces the computer in use only then; a wrong password closes it and new
-//                   connections are refused for 3 s                       -> "ok" or "! password"
+//                   connections from that computer are refused for 3 s. Over Bluetooth every Z
+//                   is refused for 3 s after a wrong password, twice as long after each next
+//                   one (30 s at most)                                    -> "ok" or "! password"
 //   I               network state -> "i <access point> <its address> <address on the joined
 //                   network, or ->"
 //   B               last message of the phone connected over Bluetooth, once -> "b <text>", or
@@ -135,9 +137,16 @@ WiFiClient candidate;
 Input waiting = {&candidate, {0}, 0};
 bool candidateConnected = false;
 unsigned long candidateSince = 0;
-unsigned long refuseUntil = 0;        // after a wrong password: new connections are refused until then
+// After a wrong password the computer that gave it (its address) is refused for a while; the others
+// are not, so a guesser cannot lock the owner out.
+const int kRefusedAddresses = 4;
+IPAddress refusedAddress[kRefusedAddresses];
+unsigned long refusedUntil[kRefusedAddresses];
+bool refusedUsed[kRefusedAddresses] = {false, false, false, false};
+int nextRefusedSlot = 0;
 const unsigned long kCandidateTime = 5000; // ms to give the password
-const unsigned long kRefuseTime = 3000;    // ms without new connections after a wrong one
+const unsigned long kRefuseTime = 3000;    // ms without new connections from a computer after a wrong password
+const unsigned long kBluetoothRefuseMax = 30000; // ms, longest wait between two Bluetooth password tries
 const uint16_t kTcpPort = 3333;
 WiFiServer server(kTcpPort);
 WiFiClient client;
@@ -161,6 +170,8 @@ Input bluetooth = {&bluetoothPort, {0}, 0};
 bool bluetoothConnected = false;
 bool bluetoothComputer = false; // false: a phone (or nothing yet)
 bool bluetoothUnlocked = false; // the computer gave the board's password (Z)
+unsigned long bluetoothRefuseUntil = 0; // after wrong passwords: every Z is refused until then
+int bluetoothFailures = 0;              // wrong passwords in a row, over all the connections
 #endif
 #if defined(S2A_BLUETOOTH) || defined(S2A_MODULE)
 char phoneMessage[kMaxLine + 1] = ""; // last line of the phone, until "B" reads it
@@ -707,6 +718,34 @@ void startWifi() {
   server.setNoDelay(true);
 }
 
+bool isRefused(const IPAddress& address) {
+  for (int i = 0; i < kRefusedAddresses; ++i) {
+    if (refusedUsed[i] && refusedAddress[i] == address) {
+      if ((long)(millis() - refusedUntil[i]) < 0) {
+        return true;
+      }
+      refusedUsed[i] = false;
+    }
+  }
+  return false;
+}
+
+void refuseAddress(const IPAddress& address) {
+  int slot = -1;
+  for (int i = 0; i < kRefusedAddresses; ++i) {
+    if (refusedUsed[i] && refusedAddress[i] == address) {
+      slot = i;
+    }
+  }
+  if (slot < 0) {
+    slot = nextRefusedSlot;
+    nextRefusedSlot = (nextRefusedSlot + 1) % kRefusedAddresses;
+  }
+  refusedUsed[slot] = true;
+  refusedAddress[slot] = address;
+  refusedUntil[slot] = millis() + kRefuseTime;
+}
+
 // One computer at a time: a new connection replaces the computer in use once it gives the
 // board's password (answerCandidate).
 void serveNetwork() {
@@ -716,8 +755,8 @@ void serveNetwork() {
 #else
     WiFiClient incoming = server.accept();
 #endif
-    if ((long)(millis() - refuseUntil) < 0) {
-      incoming.stop(); // a wrong password was just given: no guessing at full speed
+    if (isRefused(incoming.remoteIP())) {
+      incoming.stop(); // this computer just gave a wrong password: no guessing at full speed
     } else {
       if (candidateConnected) {
         candidate.stop(); // the newest one waits for its password
@@ -757,10 +796,11 @@ void answerCandidate(const char* text) {
       clientConnected = true;
       client.println("ok");
     } else {
+      const IPAddress from = candidate.remoteIP();
       candidate.println("! password");
       candidate.stop();
       candidateConnected = false;
-      refuseUntil = millis() + kRefuseTime;
+      refuseAddress(from);
     }
   } else if (strcmp(text, "?") == 0) {
     candidate.println(kHello);
@@ -1226,7 +1266,24 @@ void setup() {
 // commands, as over Wi-Fi (audit #175). False when the line is answered here.
 bool bluetoothAccepted(const char* text) {
   if (text[0] == 'Z' && (text[1] == ' ' || text[1] == '\0')) {
+    if ((long)(millis() - bluetoothRefuseUntil) < 0) {
+      reply("! password"); // wrong passwords were just given: no guessing at full speed
+      return false;
+    }
     bluetoothUnlocked = strcmp(text[1] == ' ' ? text + 2 : "", boardPassword) == 0;
+    if (bluetoothUnlocked) {
+      bluetoothFailures = 0;
+    } else {
+      // 3 s, then twice as long after each wrong password, 30 s at most.
+      unsigned long wait = kRefuseTime;
+      for (int i = 0; i < bluetoothFailures && wait < kBluetoothRefuseMax; ++i) {
+        wait *= 2;
+      }
+      bluetoothRefuseUntil = millis() + (wait < kBluetoothRefuseMax ? wait : kBluetoothRefuseMax);
+      if (bluetoothFailures < 8) {
+        ++bluetoothFailures;
+      }
+    }
     reply(bluetoothUnlocked ? "ok" : "! password");
     return false;
   }
