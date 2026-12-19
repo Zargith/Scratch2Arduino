@@ -41,8 +41,8 @@ was run on a board, and the private security advisory was not read.
    `live.cpp`).
 4. **The documentation rule is the biggest source of churn.** In 30 days `docs/developer-guide.md`
    changed 71 times, the two guides 45 and 46, the README 25. Every fix touches all of them, in two
-   languages. Not changed here (it is a decision of the project, "update all docs"), but it is the
-   cheapest saving available: see question 2.
+   languages. Decided on 2026-12-19: update a document only when the change
+   affects what it describes (see "Decisions").
 5. **The review gate is a project of its own.** `review-gate.py` (627 lines) + `shellsplit.py` + tests,
    for a best effort guard, with 8 findings (#318) and 3 pull requests of maintenance. It works now:
    freeze it, no new feature.
@@ -72,29 +72,33 @@ from reading the diffs: check each issue body before the next pull request.
 
 ## Proposed order
 
-Not applied on GitHub: it needs your agreement (question 1).
+Proposal, not a commitment.
 
-1. **Release**: close the nine finished issues, cut the release (security review first).
+1. **Release**: after item 4 below, cut the release (security review first). The nine finished issues
+   are closed.
 2. **Reports from real installs**: #364, #365 with #299. They are what a user sees first.
 3. **Live correctness and crashes**: #286 (an exception closes the app), #287 (Stop can hang), #284,
    #285, #293 (the cause of a failed firmware upload is lost).
 4. **Shared project safety**: #312 (code in a shared project runs without notice), #311 (no navigation
-   filter), #314 (signing secrets on pull request runs). The four private findings of the advisory
-   belong here too.
+   filter), #314 (signing secrets on pull request runs), and the findings tracked privately by the
+   maintainer. This comes before the release: the repository is public and `main` ships what `dev`
+   holds.
 5. **Tests**: #326 (rest), #328, then #320 to #322 (editor robustness).
 6. **Accessibility** #325: ponytail never cuts it, even though no classroom is targeted.
 7. **Low**: #288, #290 to #292, #294, #295, #301, #307 to #309, #313, #362, leftovers of #302 to #304.
 
-## Questions left open
+## Decisions
 
-1. Close the nine finished issues and tick them in #332? (Outward facing, so not done.)
-2. Keep "update all docs" on every fix, or only where the change is described (README and guides only
-   for visible behaviour, `developer-guide.md` and `roadmap.md` otherwise)?
-3. Is the private advisory (four findings near the board or in a shared `.s2a`) fixed in `dev`? It was
-   not read here.
-4. Do the advisory CI jobs of point 6 block a release, and should they?
+- The nine finished issues are closed and ticked in #332 (2026-12-19).
+- Documentation is updated according to the change: a visible behaviour or a documented procedure
+  changes the guides, README or developer guide; a change that no document describes touches none.
+  There is no rule to touch every document.
+- The optional CI jobs (other Linux distributions, install scripts on advisory legs) must not block a
+  release. Today the `release` job waits for `install-scripts` and `rpm-install` as a whole, and only
+  their advisory legs are `continue-on-error`: to be reviewed in a CI pull request.
+- The private security items are tracked outside this repository and are not described here.
 
 ## Not checked
 
-Behaviour on real hardware, the content of issues #364, #365 and #299 (titles only), whether the
-private advisory is fixed, and which CI jobs are required by branch protection.
+Behaviour on real hardware, the content of issues #364, #365 and #299 (titles only), and which CI jobs
+a branch protection requires (there is none on `dev` or `main`).
