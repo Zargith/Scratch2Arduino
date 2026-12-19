@@ -1385,16 +1385,15 @@ void Bridge::bind() {
             const auto canceller = std::make_shared<process::Canceller>();
             if (install) {
                 const std::lock_guard<std::mutex> cancelLock(packageCancelMutex_);
-                packageCanceller_ = canceller;
+                packageCancellers_.push_back(canceller);
             }
             const std::lock_guard<std::mutex> lock(packagesMutex_);
             const auto outcome = install ? toolchain::installBoardPackage(cli, *package, canceller.get())
                                          : toolchain::removeBoardPackage(cli, *package);
             if (install) {
                 const std::lock_guard<std::mutex> cancelLock(packageCancelMutex_);
-                if (packageCanceller_ == canceller) {
-                    packageCanceller_.reset();
-                }
+                packageCancellers_.erase(std::remove(packageCancellers_.begin(), packageCancellers_.end(), canceller),
+                                         packageCancellers_.end());
             }
             if (!outcome.ok()) {
                 failWith(outcome.error(), language);
@@ -1425,8 +1424,8 @@ void Bridge::bind() {
     // Cancel of the install under way: stops the download at once, whatever it is doing.
     bindSync("s2a_board_package_cancel", [this](const std::string& /*request*/) {
         const std::lock_guard<std::mutex> lock(packageCancelMutex_);
-        if (packageCanceller_) {
-            packageCanceller_->cancel();
+        for (const auto& canceller : packageCancellers_) {
+            canceller->cancel();
         }
         return std::string{};
     });

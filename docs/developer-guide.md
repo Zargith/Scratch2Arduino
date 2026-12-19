@@ -446,6 +446,12 @@ work". Update both languages in the same pull request.
   the deadline and lets its helper thread close the socket when the call returns. The name lookup of a
   Wi-Fi address (`getaddrinfo`, which can take 5 to 30 s for a `.local` name) counts in the same time limit:
   `network::detail::resolveBefore` runs it on a helper thread that is left behind at the deadline.
+  A board package install is a `mustFinish` command with `Command::cancellable` set and its canceller given:
+  `process::Canceller::cancel()` stops it (the bridge call `s2a_board_package_cancel` does this for the install
+  under way; `Bridge::bind` keeps that canceller in `packageCanceller_`), while stopAllPrograms() still leaves it
+  alone. `toolchain::installBoardPackage` removes a platform the cancelled install created (nothing was there
+  before) and keeps one that was already installed (an update); the bridge answers `cancelled: true`, which the
+  editor shows calmly, not as an error.
 - **No question is left unanswered**: one question at a time in the editor (`frontend/src/promptSlot.ts`):
   showing another one answers the open one with "cancel". A second request while one is asked (unsaved
   changes before an update) waits for the same answer, and module-level handlers are only cleared by the

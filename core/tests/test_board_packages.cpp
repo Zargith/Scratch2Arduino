@@ -306,6 +306,23 @@ TEST(BoardPackages, KeepsTheInstalledVersionWhenTheUserCancelsAnUpdate) {
     ASSERT_EQ(fake.commands.size(), 3U); // no uninstall: the old version stays
 }
 
+// When arduino-cli cannot say what was installed, a cancelled install removes nothing.
+TEST(BoardPackages, RemovesNothingWhenItCannotTellWhatWasInstalled) {
+    const Folders folders("s2a-packages-cancel-unknown-test");
+    FakeRunner fake;
+    Output failed;
+    failed.exitCode = 1;
+    fake.replies = {failed, reply("{}"), stopped()};
+    const ArduinoCli cli(folders.root / "bin" / "arduino-cli", folders.directories, fake.runner());
+    const auto* esp32 = BoardPackages::builtin().find("esp32");
+    ASSERT_NE(esp32, nullptr);
+    const s2a::process::Canceller canceller;
+    const auto outcome = installBoardPackage(cli, *esp32, &canceller);
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().cancelled);
+    EXPECT_EQ(fake.commands.size(), 3U); // list, update-index, install: no uninstall
+}
+
 TEST(BoardPackages, RemovesAPackageWithArduinoCli) {
     const Folders folders("s2a-packages-remove-test");
     FakeRunner fake;

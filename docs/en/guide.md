@@ -176,6 +176,9 @@ packages**, downloaded only if you want them (Internet needed that time, then ne
 - In the **Board** list, a board whose package is missing shows "(to install)". Choosing it, opening a project
   made for it, or clicking Check, Upload or Live offers to download its package, with its size. You can say
   *Later*: the board stays chosen, and the **virtual board** already works with it.
+- While a package installs, **Cancel the installation** (in *More boards*, or in the dialog that offers the package)
+  stops it at once. A first install is then removed, so no half-installed tools stay; cancelling an update keeps
+  the version already installed.
 - Closing Scratch2Arduino while it refreshes the list of boards stops that at once, and no package is installed
   then (try again later). Once a package is being installed, closing waits for the end of the installation, so
   that the board's tools are never left half installed.
