@@ -374,6 +374,8 @@ const char* stateName(live::Session::State state) {
         return "stopped";
     case live::Session::State::NeedsFirmware:
         return "needs_firmware";
+    case live::Session::State::NeedsPasswordConfirm:
+        return "needs_password";
     case live::Session::State::Failed:
         return "failed";
     }
@@ -1484,10 +1486,12 @@ void Bridge::bind() {
             // Over Wi-Fi or Bluetooth the firmware cannot be uploaded: the board must already run it.
             // The 4th argument: the user agreed to replace the board's program with the Live firmware.
             const bool mayUploadFirmware = boolArg(args, 3);
+            // The 5th argument: the user agreed that the project's password is saved on the board.
+            const bool mayChangeBoardPassword = boolArg(args, 4);
             live_ = std::make_unique<live::Session>(
                 std::move(project), *board, port, language, afterClosing(live::Session::opener()),
                 network::isWireless(port) ? live::Session::Flasher{} : live::Session::arduinoCliFlasher(*board, port),
-                mayUploadFirmware);
+                mayUploadFirmware, mayChangeBoardPassword);
             livePort_ = port;
             return Json{{"ok", true}}.dump(-1, ' ', false, Json::error_handler_t::replace);
         } catch (const UserError& error) {

@@ -573,10 +573,15 @@ Result<bool> LiveLink::setBoardPassword(const std::string& password) {
     if (answer && *answer == "ok") {
         return true;
     }
-    if (answer && *answer == "! usb") {
-        return false;
+    if (answer && (*answer == "! usb" || *answer == "! locked")) {
+        return false; // Wi-Fi, or a Bluetooth link still locked: unlock() is the way
     }
     return takeError().value_or(Error{ErrorCode::BoardNotResponding, "no answer to V"});
+}
+
+bool LiveLink::isLocked() {
+    const auto answer = request("I", milliseconds(1000));
+    return answer && *answer == "! locked";
 }
 
 Status LiveLink::unlock(const std::string& password) {
@@ -1858,9 +1863,10 @@ void Interpreter::update(project::Project project) {
 // --- Session -----------------------------------------------------------------------------
 
 Session::Session(project::Project project, const Board& board, std::string port, Language language, Opener opener,
-                 Flasher flasher, bool mayUploadFirmware)
+                 Flasher flasher, bool mayUploadFirmware, bool mayChangeBoardPassword)
     : board_(board), port_(std::move(port)), language_(language), opener_(std::move(opener)),
-      flasher_(std::move(flasher)), mayUploadFirmware_(mayUploadFirmware) {
+      flasher_(std::move(flasher)), mayUploadFirmware_(mayUploadFirmware),
+      mayChangeBoardPassword_(mayChangeBoardPassword) {
     snapshot_.message = tr("live.connecting", language_, {{"port", port_}});
     thread_ = std::thread([this, project = std::move(project)]() mutable { run(std::move(project)); });
 }
@@ -2031,20 +2037,30 @@ void Session::run(project::Project project) {
     }
 
     LiveLink link(*connection);
-    // The board's own Wi-Fi network (audit #175): over USB the board takes the project's password
-    // (the default one without the block), over Wi-Fi the computer gives it before any command.
+    // The board's own Wi-Fi network (audit #175). The project never changes the board's password on
+    // its own: a password asked by the project is saved over USB only once the user agreed, and a
+    // project without one leaves the password the board's owner chose. Over Wi-Fi and Bluetooth the
+    // computer gives the password before any command.
     if (board_.wifi && !sim::isSimulated(port_)) {
         const std::string password = projectBoardPassword(project);
-        bool set = false;
-        if (!network::isWireless(port_)) {
-            auto taken = link.setBoardPassword(password);
-            if (!taken.ok()) {
-                fail(taken.error());
+        bool accepted = false; // USB: nothing to unlock
+        // A Bluetooth serial port that looks like USB is locked: it takes Z, never V (nothing is saved).
+        if (!network::isWireless(port_) && !link.isLocked()) {
+            if (password.empty()) {
+                accepted = true;
+            } else if (!mayChangeBoardPassword_) {
+                set(State::NeedsPasswordConfirm, tr("live.password_confirm", language_));
                 return;
+            } else {
+                auto taken = link.setBoardPassword(password);
+                if (!taken.ok()) {
+                    fail(taken.error());
+                    return;
+                }
+                accepted = taken.value();
             }
-            set = taken.value(); // false: a Bluetooth serial port that looks like USB
         }
-        if (!set) { // Wi-Fi and Bluetooth: the computer gives the password before any command
+        if (!accepted) { // Wi-Fi and Bluetooth: the computer gives the password before any command
             if (auto unlocked = link.unlock(password.empty() ? std::string(kDefaultBoardPassword) : password);
                 !unlocked.ok()) {
                 fail(unlocked.error());

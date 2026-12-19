@@ -28,6 +28,8 @@ interface LiveSessionOptions {
 	onFailed: (snapshot: LiveSnapshot) => void;
 	/** The board needs the Live firmware (Live mode has stopped): `message` explains why. */
 	onNeedsFirmware: (message: string) => void;
+	/** The project sets the board's Wi-Fi password and the user has not agreed yet (Live mode has stopped). */
+	onNeedsPassword: (message: string) => void;
 }
 
 export interface LiveSession {
@@ -126,6 +128,9 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 		} else if (next.state === "needs_firmware") {
 			setLive(false);
 			options.onNeedsFirmware(next.message ?? "");
+		} else if (next.state === "needs_password") {
+			setLive(false);
+			options.onNeedsPassword(next.message ?? "");
 		} else if (next.state === "stopped") {
 			setLive(false);
 		} else {

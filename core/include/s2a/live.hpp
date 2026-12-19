@@ -169,6 +169,9 @@ public:
     /// "" for the default one (the network restarts when it changes). False when the board refuses it
     /// because the link is not USB (a Bluetooth serial port): unlock() is then the way.
     [[nodiscard]] Result<bool> setBoardPassword(const std::string& password);
+    /// True when the board refuses commands until unlock() (a Bluetooth link): the question asked
+    /// instead of sending a password to a link that may not be USB.
+    [[nodiscard]] bool isLocked();
     /// Over Wi-Fi: gives the password of the board's network, which the firmware asks before any
     /// command. An error (WrongBoardPassword) when the board has another one.
     [[nodiscard]] Status unlock(const std::string& password);
@@ -404,8 +407,9 @@ public:
     using Flasher = std::function<Status(std::string& details, const process::Canceller& canceller)>;
 
     /// NeedsFirmware: the board does not run the Live firmware and the user has not agreed yet to
-    /// replace its program with it (audit #181).
-    enum class State { Connecting, Flashing, Running, Finished, Stopped, Failed, NeedsFirmware };
+    /// replace its program with it (audit #181). NeedsPasswordConfirm: the project sets the password of
+    /// the board's own Wi-Fi network and the user has not agreed yet.
+    enum class State { Connecting, Flashing, Running, Finished, Stopped, Failed, NeedsFirmware, NeedsPasswordConfirm };
 
     /// A line of the program's output: printed (standard output) or an error (error output).
     struct OutputLine {
@@ -432,8 +436,10 @@ public:
 
     /// `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware
     /// when the board does not answer; otherwise the session ends in State::NeedsFirmware.
+    /// `mayChangeBoardPassword`: the user agreed that the project's password is saved on the board
+    /// (ESP32 / ESP8266 over USB); otherwise the session ends in State::NeedsPasswordConfirm.
     Session(project::Project project, const Board& board, std::string port, Language language, Opener opener,
-            Flasher flasher, bool mayUploadFirmware = false);
+            Flasher flasher, bool mayUploadFirmware = false, bool mayChangeBoardPassword = false);
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
     Session(Session&&) = delete;
@@ -477,6 +483,7 @@ private:
     Opener opener_;
     Flasher flasher_;
     bool mayUploadFirmware_ = false;
+    bool mayChangeBoardPassword_ = false;
     mutable std::mutex mutex_;
     Snapshot snapshot_;
     std::optional<project::Project> pending_;

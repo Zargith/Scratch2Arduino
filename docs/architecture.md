@@ -478,6 +478,8 @@ stateDiagram-v2
     [*] --> Connecting : s2a_live_start
     Connecting --> NeedsFirmware : no Live firmware, not agreed yet
     NeedsFirmware --> [*] : the editor asks the child
+    Connecting --> NeedsPasswordConfirm : project sets the board's Wi-Fi password, over USB, not agreed yet
+    NeedsPasswordConfirm --> [*] : the editor asks the user to confirm
     Connecting --> Flashing : firmware missing or older, agreed
     Flashing --> Connecting : uploaded
     Connecting --> Running : greeting received
