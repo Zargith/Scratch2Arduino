@@ -549,13 +549,13 @@ template <typename Work> void Bridge::async(const std::string& id, Work work) {
                 window_.resolve(id, false, internalError(error, language_));
             } catch (...) {
                 // Any other type would end the whole program (audit #286).
-                window_.resolve(id, false, Json(tr("error.unknown", language_)).dump());
+                window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
             }
             done->store(true);
         });
     } catch (const std::system_error&) {
         // No thread left (low memory): answer instead of letting the exception leave the callback.
-        window_.resolve(id, false, Json(tr("error.unknown", language_)).dump());
+        window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
         return;
     }
     workers_.push_back({std::move(thread), std::move(done)});

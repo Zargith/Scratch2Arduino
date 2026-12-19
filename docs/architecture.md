@@ -676,12 +676,17 @@ flowchart TB
 flowchart LR
     page(["Page, webview UI thread"]) -- "s2a_* call" --> kind{"bound with"}
     kind -- "bindSync: quick answers" --> ui["runs on the UI thread<br/>an exception becomes a rejected promise"]
-    kind -- "window.bind and async:<br/>dialogs, arduino-cli" --> worker["worker thread<br/>answers the promise when done"]
+    kind -- "window.bind and async:<br/>dialogs, arduino-cli" --> worker["worker thread<br/>answers the promise when done,<br/>an exception of any type becomes a rejected promise"]
     kind -- "bindPortCall: open a port,<br/>start or stop Live" --> port["one port thread<br/>calls run in call order"]
     ui --> answer(["promise resolved or rejected"])
     worker --> answer
     port --> answer
 ```
+
+An exception that leaves a worker or port thread would end the whole program, so each one catches
+every exception: the worker answers with the generic error message, and the Live session thread
+(`live::Session`, `runGuarded`) moves to the Failed state with that message while the editor stays open.
+If the system cannot start a worker thread (low memory), the call is answered with the same message.
 
 `~Bridge` closes open file dialogs, switches the Live outputs off and stops the programs started by
 `process::run` (a compile, a query), except those marked `mustFinish` (an upload, a package install),
