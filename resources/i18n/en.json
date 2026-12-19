@@ -19,7 +19,7 @@
     "invalid_format": "This file does not look like a Scratch2Arduino project.",
     "unsupported_version": "This project was made with a newer version of Scratch2Arduino. Update the software to open it.",
     "invalid_catalog": "The Scratch2Arduino block list is damaged. Reinstall the software.",
-    "process_failed": "A tool needed by Scratch2Arduino could not be started. Reinstall the software.",
+    "process_failed": "arduino-cli, a tool needed by Scratch2Arduino, could not be started or failed. An antivirus may have blocked it, or the folder of Scratch2Arduino cannot be written. Close and restart the software; if it stays, reinstall it.",
     "unknown_board": "This Arduino board is not supported (yet).",
     "port_failed": "The board's port cannot be used. Check the cable, and that no other program (serial monitor, Arduino IDE) is using the board.",
     "port_busy": "The board's port is already used by another program or another Scratch2Arduino window (serial monitor, Arduino IDE...). Close that program or window, then try again.",
