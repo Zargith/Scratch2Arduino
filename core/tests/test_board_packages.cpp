@@ -270,6 +270,25 @@ Output stopped() {
     return output;
 }
 
+// Killed by the 30 minute limit on a slow link: the same clean-up, never "installed" (audit #299).
+TEST(BoardPackages, CleansAnInstallThatRanOutOfTime) {
+    const Folders folders("s2a-packages-timeout-test");
+    FakeRunner fake;
+    Output late;
+    late.exitCode = -1;
+    late.timedOut = true;
+    fake.replies = {reply(R"j({"platforms": []})j"), reply("{}"), late, reply("{}")};
+    const ArduinoCli cli(folders.root / "bin" / "arduino-cli", folders.directories, fake.runner());
+    const auto* esp32 = BoardPackages::builtin().find("esp32");
+    ASSERT_NE(esp32, nullptr);
+    const s2a::process::Canceller canceller;
+    const auto outcome = installBoardPackage(cli, *esp32, &canceller);
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().timedOut);
+    ASSERT_EQ(fake.commands.size(), 4U);
+    EXPECT_EQ(fake.commands[3].args.at(1), "uninstall");
+}
+
 // The user cancels a long download: the install ends at once, and a platform that was not there
 // before is removed, so what was extracted halfway is never shown as installed.
 TEST(BoardPackages, CleansAnInstallTheUserCancelled) {
