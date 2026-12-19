@@ -2171,6 +2171,7 @@ void Session::run(project::Project project) {
         std::make_unique<Interpreter>(std::move(project), BlockCatalog::builtin(), board_, link, module.get());
     set(State::Running, tr("live.running", language_));
     const auto start = std::chrono::steady_clock::now();
+    bool refusalShown = false;
     while (!stopping_) {
         {
             std::optional<project::Project> next;
@@ -2180,6 +2181,10 @@ void Session::run(project::Project project) {
             }
             if (next) {
                 interpreter->update(std::move(*next));
+                if (refusalShown) { // the blocks changed: the refusal is told again if it still happens
+                    refusalShown = false;
+                    set(State::Running, tr("live.running", language_));
+                }
             }
         }
         interpreter->setPaused(paused_);
@@ -2195,6 +2200,7 @@ void Session::run(project::Project project) {
             const std::lock_guard<std::mutex> lock(mutex_);
             if (snapshot_.state == State::Running) {
                 snapshot_.message = tr("live.refused", language_, {{"command", *refused}});
+                refusalShown = true;
             }
         }
         if (module) {

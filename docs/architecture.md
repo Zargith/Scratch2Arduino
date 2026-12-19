@@ -447,7 +447,7 @@ sequenceDiagram
         Editor->>Bridge: s2a_live_state()
         Bridge-->>Editor: snapshot: running blocks, variables, readings, output, wiring hints
         Editor->>Bridge: s2a_live_update(project) when a block changes
-        Bridge->>Session: next project, taken between two steps
+        Bridge->>Session: validates it (refused: the board keeps the previous blocks, the editor is told why), then the next project is taken between two steps
     end
     Child->>Editor: Stop
     Editor->>Bridge: s2a_live_stop()
@@ -463,7 +463,12 @@ sequenceDiagram
   `core/include/s2a/live.hpp`) is checked at the handshake: a command change must bump it, so that an
   older firmware is uploaded again.
 - **`LiveLink::request`** takes as the answer only a line of the kind its command gets, or an error
-  (`! ...`): the late answer of a command that timed out is skipped.
+  (`! ...`): the late answer of a command that timed out is skipped. A `! <command letter><pin>...` answer
+  (the board refused, e.g. `! D 13` for a pin it does not have) is kept by `LiveLink::takeRefusal`: the
+  blocks go on, and the snapshot message says which command was refused.
+- **Edits are validated**: `Session::update` runs the same validation as Live start (not for Python or
+  JavaScript) and returns the first error in words instead of queuing the project; the editor then shows
+  it and the board keeps its previous blocks.
 - **Step by step**: `s2a_live_pause` and `s2a_live_step` make the interpreter run one block at a time
   (`Interpreter::setPaused`, `stepOnce`); paused is a flag of the snapshot, not a state.
 - **Over the air**: ESP32 / ESP8266 boards are reached over Wi-Fi (TCP, port `network::kLivePort`,
@@ -483,7 +488,7 @@ stateDiagram-v2
     Connecting --> Flashing : firmware missing or older, agreed
     Flashing --> Connecting : uploaded
     Connecting --> Running : greeting received
-    Running --> Running : s2a_live_update (new blocks)
+    Running --> Running : s2a_live_update (new blocks, refused blocks keep the old ones)
     Running --> Finished : every script ended
     Finished --> Running : an edit starts the blocks again
     Connecting --> Failed : port busy, no answer, wrong password
