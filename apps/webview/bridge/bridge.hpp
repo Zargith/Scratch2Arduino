@@ -89,6 +89,11 @@ private:
     std::unique_ptr<serial::Monitor> monitor_; ///< Serial monitor, when open.
     std::mutex userMutex_;
     userdata::Store user_; ///< Recent projects and autosave (guarded by userMutex_).
+    /// Order of the calls that replace the autosave (autosave, clear, save): each call takes a
+    /// number when it arrives (in the page's order), and one that finds a later call already applied
+    /// is dropped, so a slow worker never brings back an autosave that was cleared (audit #295).
+    std::atomic<unsigned long> autosaveTicket_{0};
+    unsigned long autosaveApplied_ = 0; ///< Guarded by userMutex_.
     /// The last project found to come from a newer version: the only file s2a_open_anyway opens,
     /// so the page cannot make the program read another one (guarded by userMutex_).
     std::filesystem::path newerFile_;

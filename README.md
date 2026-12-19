@@ -36,7 +36,7 @@ It bridges the gap between visual programming and physical computing: LEDs blink
 | Debugging | Serial monitor, live variable/sensor view with graphs, block highlighting, friendly build errors pointing to the block or the line |
 | Wireless | Live mode over Wi-Fi and Bluetooth (ESP32, ESP8266) or through an HC-05 / HC-06 module (Uno, Nano, Mega); Phone blocks talking to a Bluetooth terminal app |
 | Reuse | Functions with inputs; save groups of blocks to **My blocks** and reuse them in any project |
-| Projects | Save, export and re-import projects as a single `.s2a` file; gallery of example projects (beginner and advanced levels); autosave and recovery |
+| Projects | Save, export and re-import projects as a single `.s2a` file; gallery of example projects (beginner and advanced levels); autosave and recovery (one copy per open window) |
 | Libraries | **Arduino libraries** window: search, install, update the libraries of the Arduino registry, saved with the project |
 | Learning | User guide, 8 step-by-step tutorials, an interactive tutorial inside the editor and a teacher / workshop kit, in French and English |
 | Settings | French (default) or English, light or dark appearance, check for new versions, *Report a problem* |
@@ -280,6 +280,9 @@ terminal being closed. Details: [tools/s2a-cli](tools/s2a-cli/README.md).
 Scratch2Arduino keeps its own copy of the Arduino cores and libraries (in `~/.local/share/Scratch2Arduino`,
 `~/Library/Application Support/Scratch2Arduino` or `%LOCALAPPDATA%\Scratch2Arduino`), so it never changes an
 Arduino IDE installed on the same computer.
+The recent projects, the autosaved copies (one per open window) and the **My blocks** groups are kept in the
+user data folder: `%APPDATA%\Scratch2Arduino` on Windows, `~/Library/Application Support/Scratch2Arduino` on
+macOS, `~/.config/scratch2arduino` on Linux (the `S2A_USER_DIR` environment variable changes it).
 
 On Linux, uploading needs access to the serial port: `sudo usermod -aG dialout $USER`, then log out and back in.
 

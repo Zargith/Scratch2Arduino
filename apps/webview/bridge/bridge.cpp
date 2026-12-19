@@ -847,7 +847,8 @@ void Bridge::bind() {
     window_.bind(
         "s2a_save",
         [this](const std::string& id, const std::string& request) {
-            async(id, [request, this]() -> std::string {
+            const unsigned long ticket = ++autosaveTicket_;
+            async(id, [request, ticket, this]() -> std::string {
                 const Json args = Json::parse(request);
                 const Language language = languageArg(args, 2, language_);
                 project::Project project = projectArg(args, 0, language);
@@ -881,7 +882,13 @@ void Bridge::bind() {
                 {
                     const std::lock_guard<std::mutex> lock(userMutex_);
                     rememberRecent(user_, path);
-                    user_.clearAutosave(); // the work is safe in its own file now
+                    // The work is safe in its own file now (unless a later autosave already replaced it).
+                    if (ticket >= autosaveApplied_) {
+                        autosaveApplied_ = ticket;
+                        if (const auto cleared = user_.clearAutosave(); !cleared.ok()) {
+                            std::cerr << "Scratch2Arduino: " << cleared.error().detail << '\n';
+                        }
+                    }
                 }
                 return Json(path.u8string()).dump(-1, ' ', false, Json::error_handler_t::replace);
             });
@@ -1052,10 +1059,15 @@ void Bridge::bind() {
     window_.bind(
         "s2a_autosave",
         [this](const std::string& id, const std::string& request) {
-            async(id, [request, this]() {
+            const unsigned long ticket = ++autosaveTicket_;
+            async(id, [request, ticket, this]() {
                 const Json args = Json::parse(request);
                 const project::Project project = projectArg(args, 0, language_);
                 const std::lock_guard<std::mutex> lock(userMutex_);
+                if (ticket < autosaveApplied_) {
+                    return std::string("null"); // a later call (a clear, a save) has been applied already
+                }
+                autosaveApplied_ = ticket;
                 if (const auto saved = user_.autosave(project, fs::u8path(stringArg(args, 1))); !saved.ok()) {
                     failWith(saved.error(), language_);
                 }
@@ -1087,9 +1099,16 @@ void Bridge::bind() {
     window_.bind(
         "s2a_autosave_clear",
         [this](const std::string& id, const std::string& /*request*/) {
-            async(id, [this]() {
+            const unsigned long ticket = ++autosaveTicket_;
+            async(id, [ticket, this]() {
                 const std::lock_guard<std::mutex> lock(userMutex_);
-                user_.clearAutosave();
+                if (ticket < autosaveApplied_) {
+                    return std::string("null");
+                }
+                autosaveApplied_ = ticket;
+                if (const auto cleared = user_.clearAutosave(); !cleared.ok()) {
+                    failWith(cleared.error(), language_);
+                }
                 return std::string("null");
             });
         });

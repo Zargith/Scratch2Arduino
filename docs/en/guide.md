@@ -508,7 +508,9 @@ libraries that may contain it.
   nothing, update Scratch2Arduino instead.
 - **Recent projects** (the clock) reopens the latest projects, each with a picture of its blocks or code.
 - **Autosave**: every 15 seconds a backup copy is kept. If the application or the computer stops,
-  Scratch2Arduino offers to **recover** the project at the next start. If the copy cannot be written
+  Scratch2Arduino offers to **recover** the project at the next start. Each window keeps its own copy:
+  at start-up, a copy is offered only when the window that made it is closed, so another window still
+  open does not see your work. If the copy cannot be written
   (a full disk, for instance), it is tried again, and after several failures a message asks you to
   save your project. A project opened by double-clicking its file replaces the backup copy, which is
   then no longer offered.

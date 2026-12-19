@@ -191,7 +191,7 @@ rather than in the public folder: `json_input.hpp` (`parseUntrustedJson`, for ev
 | `usercode` | functions and variables of the My code file, which become blocks | `usercode::declarations`, `Declaration`, `usesUserCode` |
 | `convert` | converts programs between C++, Python and JavaScript | `convert::convert`, `Converted` |
 | `wiring` (+ `wiring_svg.cpp`, `code_wiring.cpp`) | parts and pins used by blocks or by text code, warnings, breadboard SVG | `wiring::plan`, `Plan`, `Component`, `Warning` |
-| `userdata` | recent projects, autosave, My blocks library, settings | `userdata::Store`, `SavedBlocks`, `LibraryContents`, `Settings` |
+| `userdata` | recent projects, autosave (one pair per window), My blocks library, settings | `userdata::Store`, `SavedBlocks`, `LibraryContents`, `Settings` |
 | `i18n` | fr / en messages of the core | `Translator`, `tr` |
 | `resources` | files embedded at build time | `resources::find`, `resources::list` |
 | `process` | runs programs, cancellation, environment | `process::run`, `Command`, `Output`, `Canceller` |
@@ -627,7 +627,20 @@ flowchart LR
   default, so files written before that change still open. A `project.json` that starts with a UTF-8 byte
   order mark (Windows Notepad) is read without it.
 - Autosave (every 15 s) and the recent projects list are kept by `userdata::Store` in the user's data
-  folder.
+  folder (`defaultDirectory()`: `S2A_USER_DIR` when set, else `%APPDATA%\Scratch2Arduino`,
+  `~/Library/Application Support/Scratch2Arduino`, or `$XDG_CONFIG_HOME/scratch2arduino` (`~/.config/scratch2arduino`)).
+- Each window (process) has its own autosave pair, `autosave-<process id>.s2a` and `autosave-<process id>.json`.
+  The info file holds the owner, the path of the original file and a fingerprint (FNV-1a) of the project file
+  written just before, so the path is restored only with the exact file it was written with. The old single
+  `autosave.s2a` is still read. At start-up a copy is offered only when its owner is no longer running
+  (`processRunning`: `kill(pid, 0)` on POSIX, `OpenProcess` on Windows): another open window's copies are left
+  alone by `autosaved()` and `clearAutosave()`. `clearAutosave()` returns an error when a file cannot be
+  removed, and the copy is then offered again.
+- The shared files (recent projects, "My blocks" library) are read, changed and written back under
+  `write.lock`, a lock folder created atomically in the user data folder (`FolderLock`): a lock older than
+  10 s is taken over (left by a crashed window), and after 3 s the write goes on without it.
+- Recent project paths are compared without case on Windows and macOS (`samePath`), where one file can be
+  written with different letter cases.
 
 ## 11. The editor (frontend)
 

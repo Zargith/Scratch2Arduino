@@ -59,7 +59,7 @@ The same picture as diagrams, with the classes and the order of the calls:
 | `usercode` | The functions and variables of the "My code" file, which become blocks |
 | `convert` | Converts a program between C++, Python and JavaScript (My code, expert modes) |
 | `wiring` (+ `wiring_svg.cpp`, `code_wiring.cpp`) | Components and pins used by the blocks (or by text code), warnings, breadboard SVG |
-| `userdata` | Recent projects, autosave, "My blocks" library (`readLibrary()` also says what could not be read, #305), settings; its files are written by `atomic_file` |
+| `userdata` | Recent projects, autosave (one `autosave-<process id>` pair per window, `autosaved()` and `clearAutosave()` leave the running windows' copies alone), "My blocks" library (`readLibrary()` also says what could not be read, #305), settings; its files are written by `atomic_file`; the shared files are changed under `write.lock` |
 | `atomic_file` (internal, `atomic_file.cpp`) | Durable writes: temporary file beside the target, flush to disk, rename over it; links and permissions kept. Used by `archive.cpp` (save) and `userdata.cpp` |
 | `process` | Runs programs (arduino-cli, compilers) with time limits and cancellation; environment paths |
 | `integrity` | SHA-256 checks of downloads against a release's `SHA256SUMS.txt` |
@@ -358,6 +358,11 @@ work". Update both languages in the same pull request.
 - **Live mode leaves the board quiet**: whatever ends a Live run (Stop, Ctrl+C, `SIGTERM`, a closed
   terminal, an error or an exception), the outputs are reset: `s2a-cli live` holds its `LiveLink` with a
   guard that calls `reset()` on every return.
+- **Several windows share one user data folder**: each window writes only its own autosave, and changes
+  the shared files (recent projects, "My blocks" library) only under `write.lock` (`FolderLock` in
+  `core/src/userdata.cpp`). A new read-modify-write of a file of that folder takes the lock too. The bridge
+  numbers the autosave, clear and save calls (`autosaveTicket_`, `autosaveApplied_` in `bridge.cpp`), so a late
+  autosave never brings back a copy that a save already cleared. Tests: `core/tests/test_userdata.cpp`.
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.
 - **The page never chooses a file to read or write**: a path sent by the editor is used only when it is a
