@@ -233,7 +233,7 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 		setPaused(next);
 		void bridge.livePause(next).catch((error: unknown) => {
 			// The board did not change mode: the button must not say it did (audit #321).
-			setPaused(!next);
+			setPaused((current) => (current === next ? !next : current));
 			fail(error);
 		});
 	}, [paused, fail]);

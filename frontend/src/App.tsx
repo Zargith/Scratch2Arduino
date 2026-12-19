@@ -331,7 +331,6 @@ export function App() {
 	// A promise nobody caught (a Blockly callback, a forgotten call): said, not silent (audit #321).
 	useEffect(() => {
 		const onRejection = (event: PromiseRejectionEvent) => {
-			event.preventDefault();
 			fail(event.reason);
 		};
 		window.addEventListener("unhandledrejection", onRejection);
@@ -459,20 +458,20 @@ export function App() {
 	/** The latest list, for an action started again right after an install (older renders see the old one). */
 	const boardPackagesRef = useRef(boardPackages);
 	boardPackagesRef.current = boardPackages;
-	const refreshBoardPackages = useCallback(async () => {
+	const refreshBoardPackages = useCallback(async (quiet = false) => {
 		if (!hasHost()) return;
 		let list: BoardPackage[] = boardPackagesRef.current ?? [];
 		try {
 			list = await bridge.boardPackages(language);
 		} catch (error) {
 			// arduino-cli missing, most often: the last list is kept, and the reason told.
-			if (!(error instanceof HostMissingError)) setStatus({ kind: "error", message: t("status.packages_unread", { message: describeError(error, t) }) });
+			if (!quiet && !(error instanceof HostMissingError)) setStatus({ kind: "error", message: t("status.packages_unread", { message: describeError(error, t) }) });
 		}
 		boardPackagesRef.current = list;
 		setBoardPackages(list);
 	}, [language, t]);
 	useEffect(() => {
-		void refreshBoardPackages();
+		void refreshBoardPackages(true); // at start-up: arduino-cli missing is explained by Check, not by a banner
 	}, [refreshBoardPackages]);
 	// A board chosen (in the list, by an opened project or example, or detected on a port) whose
 	// package is not installed: offer it once, with its size. The board stays chosen either way.
@@ -1567,7 +1566,7 @@ export function App() {
 				board={boards.find((candidate) => candidate.id === boardId)?.name ?? boardId}
 				settings={settings}
 				boardPackages={boardPackages}
-				onBoardPackagesChanged={refreshBoardPackages}
+				onBoardPackagesChanged={() => refreshBoardPackages()}
 				hasHost={hasHost()}
 				onLanguage={(next) => {
 					switchLanguage(next);
