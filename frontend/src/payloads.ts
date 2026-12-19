@@ -2,7 +2,8 @@
 // state (audit #177). TypeScript only trusts the declared types; a host bug, an older host or a
 // damaged file could still hand the page something else, which would then break the editor far
 // from the cause. A bad answer becomes a HostAnswerError, shown as a message like a failed call.
-import type { AutosavedProject, LiveSnapshot, OpenAnswer } from "@/bridge";
+import type { AutosavedProject, LiveSnapshot, OpenAnswer, Port, SimState, WiringPlan } from "@/bridge";
+import type { SavedGroup } from "@/myBlocks";
 import { isProject, type Project } from "@/project/convert";
 
 /** The host answered something that does not have the expected shape. */
@@ -104,4 +105,81 @@ export function checkLiveSnapshot(answer: unknown): LiveSnapshot {
 		...(variables ? { variables: numbersOnly(variables) } : {}),
 		...(readings ? { readings: numbersOnly(readings) } : {}),
 	};
+}
+
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every(isNumber);
+/** An object whose every value passes `check`. */
+const mapOf = (check: (value: unknown) => boolean) => (value: unknown) => isObject(value) && Object.values(value).every(check);
+
+/** A "My blocks" group: its blocks are counted and inserted, so their scripts must be lists. */
+const isSavedGroup = (value: unknown): value is SavedGroup =>
+	isObject(value) &&
+	isString(value.id) &&
+	isString(value.name) &&
+	isProject(value.blocks) &&
+	value.blocks.scripts.every((script) => isObject(script) && Array.isArray(script.blocks));
+
+/** s2a_library: the saved groups of "My blocks". */
+export function checkLibrary(answer: unknown): SavedGroup[] {
+	if (Array.isArray(answer) && answer.every(isSavedGroup)) return answer;
+	throw new HostAnswerError("s2a_library");
+}
+
+/** s2a_library_add: the group just saved. */
+export function checkSavedGroup(answer: unknown): SavedGroup {
+	if (isSavedGroup(answer)) return answer;
+	throw new HostAnswerError("s2a_library_add");
+}
+
+/** s2a_ports: the boards and ports found. */
+export function checkPorts(answer: unknown): Port[] {
+	const isPort = (value: unknown) =>
+		isObject(value) && isString(value.address) && isString(value.label) && optional(value.boardId, isString) && optional(value.bluetooth, isBoolean);
+	if (Array.isArray(answer) && answer.every(isPort)) return answer as Port[];
+	throw new HostAnswerError("s2a_ports");
+}
+
+/** s2a_wiring: the components of a project and the drawing. */
+export function checkWiring(answer: unknown): WiringPlan {
+	const isConnection = (value: unknown) =>
+		isObject(value) && isString(value.componentPin) && isString(value.boardPin) && isString(value.via) && optional(value.role, isString);
+	const isComponent = (value: unknown) =>
+		isObject(value) &&
+		isString(value.kind) &&
+		isString(value.name) &&
+		isString(value.note) &&
+		isStringList(value.blockIds) &&
+		listOf(isConnection)(value.connections);
+	const valid =
+		isObject(answer) && listOf(isComponent)(answer.components) && listOf(isWiringWarning)(answer.warnings) && optional(answer.svg, isString);
+	if (!valid) throw new HostAnswerError("s2a_wiring");
+	return answer as unknown as WiringPlan;
+}
+
+/** s2a_sim_state, polled in the simulation: null before the first start. */
+export function checkSimState(answer: unknown): SimState | null {
+	if (answer === null) return null;
+	const numbers = mapOf(isNumber);
+	const strings = mapOf(isString);
+	const valid =
+		isObject(answer) &&
+		mapOf((mode) => mode === "input" || mode === "pullup" || mode === "output")(answer.modes) &&
+		mapOf((output) => isObject(output) && isNumber(output.level) && isBoolean(output.pwm))(answer.outputs) &&
+		numbers(answer.servos) &&
+		optional(answer.steppers, numbers) &&
+		optional(answer.digits, strings) &&
+		numbers(answer.tones) &&
+		isStringList(answer.lcd) &&
+		isStringList(answer.lcd16) &&
+		isStringList(answer.oled) &&
+		mapOf(listOf(isNumberList))(answer.pixels) &&
+		mapOf(isNumberList)(answer.matrices) &&
+		isStringList(answer.phone) &&
+		mapOf(isBoolean)(answer.pressed) &&
+		numbers(answer.analog) &&
+		numbers(answer.distances) &&
+		mapOf(isNumberList)(answer.climates);
+	if (!valid) throw new HostAnswerError("s2a_sim_state");
+	return answer as unknown as SimState;
 }

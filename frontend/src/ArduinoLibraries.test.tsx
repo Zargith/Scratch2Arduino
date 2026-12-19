@@ -77,7 +77,9 @@ describe("library manager window", () => {
 		const add = [...document.querySelectorAll("button")].find((button) => button.textContent === t("libraries.add"));
 		await act(async () => add?.click());
 		expect(install).toHaveBeenCalledWith("ArduinoJson", "", "fr");
-		expect(onChange).toHaveBeenCalledWith([{ name: "ArduinoJson" }]);
+		// A function applied to the list at the end of the install, not a list taken at the click.
+		const update = onChange.mock.calls[0]?.[0] as (libraries: { name: string }[]) => { name: string }[];
+		expect(update([{ name: "Servo" }])).toEqual([{ name: "ArduinoJson" }, { name: "Servo" }]);
 		expect(document.body.textContent).toContain(t("libraries.added", { name: "ArduinoJson" }));
 		// The source of the list, opened in the browser.
 		expect(document.body.textContent).toContain(t("libraries.source"));

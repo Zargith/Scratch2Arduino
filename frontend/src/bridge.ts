@@ -6,7 +6,18 @@ import type { SavedGroup } from "@/myBlocks";
 import type { UserDeclaration } from "@/blocks/definitions";
 import type { CodeProblem } from "@/program";
 import type { Project } from "@/project/convert";
-import { HostAnswerError, checkAutosaved, checkLibraryProblem, checkLiveSnapshot, checkOpened } from "@/payloads";
+import {
+	HostAnswerError,
+	checkAutosaved,
+	checkLibrary,
+	checkLibraryProblem,
+	checkLiveSnapshot,
+	checkOpened,
+	checkPorts,
+	checkSavedGroup,
+	checkSimState,
+	checkWiring,
+} from "@/payloads";
 
 export interface HostInfo {
 	language: Language;
@@ -424,7 +435,7 @@ export const bridge = {
 	/** Functions and variables of a "My code" file, found by the core (never fails). */
 	codeDeclarations: (language: string, code: string) => host("s2a_code_declarations")(language, code),
 	/** Components to wire, computed by the core from the blocks (core/include/s2a/wiring.hpp). */
-	wiring: (project: Project, language: Language) => host("s2a_wiring")(project, language),
+	wiring: async (project: Project, language: Language) => checkWiring(await host("s2a_wiring")(project, language)),
 	/** Saves a PNG (base64 or data URL) where the user chooses; resolves to the file, or null when cancelled. */
 	saveImage: (name: string, png: string, language: Language) => host("s2a_save_image")(name, png, language),
 	open: async (language: Language) => checkOpened("s2a_open", await host("s2a_open")(language)),
@@ -453,17 +464,17 @@ export const bridge = {
 	autosave: (project: Project, path: string) => host("s2a_autosave")(project, path),
 	autosaved: async () => checkAutosaved(await host("s2a_autosaved")()),
 	autosaveClear: () => host("s2a_autosave_clear")(),
-	library: () => host("s2a_library")(),
+	library: async () => checkLibrary(await host("s2a_library")()),
 	/** Async: a missing host function then rejects instead of throwing at the call. */
 	libraryProblem: async (language: Language) => checkLibraryProblem(await host("s2a_library_problem")(language)),
-	libraryAdd: (name: string, blocks: Project) => host("s2a_library_add")(name, blocks),
+	libraryAdd: async (name: string, blocks: Project) => checkSavedGroup(await host("s2a_library_add")(name, blocks)),
 	libraryRename: (id: string, name: string) => host("s2a_library_rename")(id, name),
 	libraryRemove: (id: string) => host("s2a_library_remove")(id),
 	/** Resolves to the written file, or null when cancelled. */
 	libraryExport: (language: Language) => host("s2a_library_export")(language),
 	/** Resolves to the number of groups added, or null when cancelled. */
 	libraryImport: (language: Language) => host("s2a_library_import")(language),
-	ports: () => host("s2a_ports")(),
+	ports: async () => checkPorts(await host("s2a_ports")()),
 	/** Arduino libraries installed on this computer (library manager). */
 	librariesInstalled: (language: Language) => host("s2a_libraries_installed")(language),
 	/** Libraries of the Arduino registry (downloads the list at the first search). */
@@ -526,7 +537,7 @@ export const bridge = {
 	liveStep: () => host("s2a_live_step")(),
 	liveState: async () => checkLiveSnapshot(await host("s2a_live_state")()),
 	/** The virtual board of the simulation (Live mode on the "sim:" port), null before the first start. */
-	simState: () => host("s2a_sim_state")(),
+	simState: async () => checkSimState(await host("s2a_sim_state")()),
 	/** A button pressed, a slider moved, a phone message on the virtual board. */
 	simInput: (...input: SimInput) => host("s2a_sim_input")(...input),
 	monitorOpen: (port: string, baud: number, language: Language) => host("s2a_monitor_open")(port, baud, language),

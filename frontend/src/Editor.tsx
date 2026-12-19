@@ -64,6 +64,8 @@ interface EditorProps {
 	onChange(): void;
 	/** Some scripts could not be shown (the others are). */
 	onLoadError?(lostScripts: number): void;
+	/** A change made from a callback (inserting a group, the function window) failed half way: told to the user. */
+	onError?(error: unknown): void;
 	/** "My blocks" groups, listed in their palette category. */
 	library: SavedGroup[];
 	/** The user saved a stack to "My blocks" under this name. */
@@ -261,7 +263,7 @@ function startKeyboardNavigation(
 }
 
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
-	{ language, board, initialState, onChange, onLoadError, library, onSaveGroup, onManageLibrary, userDeclarations = noDeclarations, onOpenCode, lockedBlocks = noLocks },
+	{ language, board, initialState, onChange, onLoadError, onError, library, onSaveGroup, onManageLibrary, userDeclarations = noDeclarations, onOpenCode, lockedBlocks = noLocks },
 	ref
 ) {
 	const container = useRef<HTMLDivElement>(null);
@@ -270,6 +272,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 	onChangeRef.current = onChange;
 	const onLoadErrorRef = useRef(onLoadError);
 	onLoadErrorRef.current = onLoadError;
+	const onErrorRef = useRef(onError);
+	onErrorRef.current = onError;
 	const onSaveGroupRef = useRef(onSaveGroup);
 	onSaveGroupRef.current = onSaveGroup;
 	const onManageLibraryRef = useRef(onManageLibrary);
@@ -297,7 +301,14 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 			(workspace.current?.getVariableMap().getAllVariables() ?? []).map((variable) => ({ id: variable.getId(), name: variable.getName() })),
 		thumbnail: async () => (workspace.current ? blocksThumbnail(workspace.current) : null),
 		insert: (group) => {
-			if (workspace.current) insertGroup(workspace.current, group);
+			if (!workspace.current) return;
+			try {
+				insertGroup(workspace.current, group);
+			} catch (error) {
+				// Variables may be created without their blocks: the palette must show them, and the user is told.
+				refreshToolbox.current?.();
+				onErrorRef.current?.(error);
+			}
 		},
 		showRunning: (blockIds) => {
 			const target = workspace.current;
@@ -565,6 +576,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 				}
 				changeFunctionParameters(target, opened.id, inputs);
 			}
+		} catch (error) {
+			// Whatever was applied before the failure stays: the palette and the project follow it.
+			onErrorRef.current?.(error);
 		} finally {
 			Blockly.Events.setGroup(false);
 		}

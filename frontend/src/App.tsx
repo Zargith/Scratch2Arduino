@@ -60,6 +60,7 @@ import type { UserDeclaration } from "@/blocks/definitions";
 import { CodeView, type CodeTab } from "@/CodeView";
 import { Editor, type EditorHandle } from "@/Editor";
 import { type DocPath, docsHome, tutorialFor } from "@/docs";
+import { describeError } from "@/describeError";
 import { HostAnswerError } from "@/payloads";
 import { exampleProject, examples, type Example } from "@/examples";
 import { FoldButton } from "@/FoldButton";
@@ -162,6 +163,9 @@ export function App() {
 		(key: MessageKey, params?: Record<string, string>) => translate(language, key, params),
 		[language]
 	);
+	/** The latest `t`, for callbacks that must keep one identity (read once, or passed to effects). */
+	const latestT = useRef(t);
+	latestT.current = t;
 
 	const editor = useRef<EditorHandle>(null);
 	const [editorKey, setEditorKey] = useState(0);
@@ -302,9 +306,15 @@ export function App() {
 		if (found && hasHost()) {
 			bridge
 				.codeDeclarations(found.language, found.code)
-				.catch(() => [])
 				.then((list) => {
 					if (request === declarationsRequest.current) setDeclarations(list);
+				})
+				.catch((error: unknown) => {
+					// The palette stays without these functions: said, not left to look like a missing feature.
+					if (request === declarationsRequest.current && !(error instanceof HostMissingError)) {
+						const text = latestT.current;
+						setStatus({ kind: "error", message: text("status.declarations_unread", { message: describeError(error, text) }) });
+					}
 				});
 		}
 	}, []);
@@ -313,12 +323,19 @@ export function App() {
 		(error: unknown) => {
 			if (error instanceof HostMissingError) setStatus({ kind: "info", message: t("status.no_host") });
 			else if (error instanceof HostAnswerError) setStatus({ kind: "error", message: t("status.host_answer"), details: error.fn });
-			// The host rejects with a message already written for the user.
-			else if (typeof error === "string") setStatus({ kind: "error", message: error });
-			else setStatus({ kind: "error", message: t("status.error", { message: String(error) }) });
+			// The host rejects with a message already written for the user; anything else is told in words.
+			else setStatus({ kind: "error", message: describeError(error, t) });
 		},
 		[t]
 	);
+	// A promise nobody caught (a Blockly callback, a forgotten call): said, not silent (audit #321).
+	useEffect(() => {
+		const onRejection = (event: PromiseRejectionEvent) => {
+			fail(event.reason);
+		};
+		window.addEventListener("unhandledrejection", onRejection);
+		return () => window.removeEventListener("unhandledrejection", onRejection);
+	}, [fail]);
 	const liveMode = useLiveSession({
 		editor,
 		currentProject,
@@ -441,19 +458,20 @@ export function App() {
 	/** The latest list, for an action started again right after an install (older renders see the old one). */
 	const boardPackagesRef = useRef(boardPackages);
 	boardPackagesRef.current = boardPackages;
-	const refreshBoardPackages = useCallback(async () => {
+	const refreshBoardPackages = useCallback(async (quiet = false) => {
 		if (!hasHost()) return;
-		let list: BoardPackage[] = [];
+		let list: BoardPackage[] = boardPackagesRef.current ?? [];
 		try {
 			list = await bridge.boardPackages(language);
-		} catch {
-			// arduino-cli missing: Check explains it
+		} catch (error) {
+			// arduino-cli missing, most often: the last list is kept, and the reason told.
+			if (!quiet && !(error instanceof HostMissingError)) setStatus({ kind: "error", message: t("status.packages_unread", { message: describeError(error, t) }) });
 		}
 		boardPackagesRef.current = list;
 		setBoardPackages(list);
-	}, [language]);
+	}, [language, t]);
 	useEffect(() => {
-		void refreshBoardPackages();
+		void refreshBoardPackages(true); // at start-up: arduino-cli missing is explained by Check, not by a banner
 	}, [refreshBoardPackages]);
 	// A board chosen (in the list, by an opened project or example, or detected on a port) whose
 	// package is not installed: offer it once, with its size. The board stays chosen either way.
@@ -589,7 +607,11 @@ export function App() {
 		bridge
 			.library()
 			.then(setLibrary)
-			.catch(() => setLibrary([]));
+			.catch((error: unknown) => {
+				if (error instanceof HostMissingError) return; // an older host without My blocks: nothing to tell
+				const text = latestT.current;
+				setStatus({ kind: "error", message: text("status.library_unread", { message: describeError(error, text) }) });
+			});
 	}, []);
 
 	const saveGroup = async (blocks: Project, groupName: string) => {
@@ -656,7 +678,9 @@ export function App() {
 				try {
 					made = await bridge.generate(currentBlocks());
 				} catch (error) {
+					// The view does not change: an empty code page would hide the reason.
 					fail(error);
+					return;
 				}
 			}
 			setBlocksCode(made);
@@ -673,7 +697,15 @@ export function App() {
 		try {
 			const mine = userCodeRef.current;
 			const request = ++declarationsRequest.current;
-			const list = mine && hasHost() ? await bridge.codeDeclarations(mine.language, mine.code).catch(() => []) : [];
+			let list: UserDeclaration[] = [];
+			if (mine && hasHost()) {
+				try {
+					list = await bridge.codeDeclarations(mine.language, mine.code);
+				} catch (error) {
+					if (!(error instanceof HostMissingError))
+						setStatus({ kind: "error", message: t("status.declarations_unread", { message: describeError(error, t) }) });
+				}
+			}
 			if (request === declarationsRequest.current) setDeclarations(list);
 			await nextFrame();
 			setView("blocks");
@@ -784,6 +816,7 @@ export function App() {
 		let start = starterCode(next, language);
 		let fromBlocks = false;
 		let toCheck: number[] = [];
+		let noConversion = "";
 		// The blocks already are a program: with "My code" first (its functions are used by the
 		// blocks), it is the best starting point. In C++ as it is, in Python or JavaScript
 		// converted from that C++ (no need to go through the C++ mode first).
@@ -798,8 +831,9 @@ export function App() {
 					toCheck = converted.toCheck;
 				}
 				fromBlocks = true;
-			} catch {
-				// keep the example
+			} catch (error) {
+				// The example is kept, and the status says why it is not the blocks.
+				noConversion = describeError(error, t);
 			}
 		}
 		codeRef.current = start;
@@ -811,12 +845,13 @@ export function App() {
 			: toCheck.length > 0
 				? "status.program_script_from_blocks_check"
 				: "status.program_script_from_blocks";
+		const switched =
+			next === "cpp"
+				? t(fromBlocks ? "status.program_cpp_from_blocks" : "status.program_cpp")
+				: t(scriptKey, { language: programNames[next] });
 		setStatus({
 			kind: "info",
-			message:
-				next === "cpp"
-					? t(fromBlocks ? "status.program_cpp_from_blocks" : "status.program_cpp")
-					: t(scriptKey, { language: programNames[next] }),
+			message: noConversion ? `${t("status.program_no_conversion", { reason: noConversion })} ${switched}` : switched,
 		});
 	};
 
@@ -1348,6 +1383,7 @@ export function App() {
 							userDeclarations={declarations}
 							onOpenCode={() => void showCodeView("mine")}
 							lockedBlocks={lockedBlocks}
+							onError={fail}
 							onLoadError={(lost) =>
 								setStatus({ kind: "error", message: t("status.load_failed", { count: String(lost) }) })
 							}
@@ -1530,7 +1566,7 @@ export function App() {
 				board={boards.find((candidate) => candidate.id === boardId)?.name ?? boardId}
 				settings={settings}
 				boardPackages={boardPackages}
-				onBoardPackagesChanged={refreshBoardPackages}
+				onBoardPackagesChanged={() => refreshBoardPackages()}
 				hasHost={hasHost()}
 				onLanguage={(next) => {
 					switchLanguage(next);
@@ -1763,8 +1799,8 @@ export function App() {
 				t={t}
 				libraries={projectLibraries}
 				usesCpp={program === "cpp" || userCode?.language === "cpp"}
-				onChange={(next) => {
-					setProjectLibraries(next);
+				onChange={(update) => {
+					setProjectLibraries(update);
 					markDirty();
 				}}
 				onClose={() => setLibrariesShown(false)}

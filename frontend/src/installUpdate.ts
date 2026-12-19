@@ -3,6 +3,7 @@
 // installer instead: it gets through where the program cannot.
 import { bridge } from "@/bridge";
 import type { Language } from "@/catalog";
+import { describeError } from "@/describeError";
 import type { MessageKey } from "@/i18n";
 import type { Release } from "@/updates";
 
@@ -18,6 +19,6 @@ export async function installRelease(
 		return (await bridge.openUrl(release.download)) ? "" : t("status.browser_failed");
 	} catch (error) {
 		if (await bridge.openUrl(release.download).catch(() => false)) return t("update.failed_browser");
-		return error instanceof Error ? error.message : String(error);
+		return describeError(error, t);
 	}
 }

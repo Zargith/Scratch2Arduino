@@ -23,17 +23,19 @@ function Session({
 	handle,
 	status = { inform: vi.fn(), refresh: vi.fn() },
 	onNeedsPassword = vi.fn(),
+	fail = vi.fn(),
 }: {
 	editor: RefObject<EditorHandle | null>;
 	handle: RefObject<LiveSession | null>;
 	status?: StatusSpies;
 	onNeedsPassword?: (message: string) => void;
+	fail?: (error: unknown) => void;
 }) {
 	const session = useLiveSession({
 		editor,
 		currentProject: () => ({ format: "scratch2arduino-project", formatVersion: 2, name: "", board: "uno", variables: [], scripts: [] }),
 		t: (key) => key,
-		fail: vi.fn(),
+		fail,
 		inform: status.inform,
 		refresh: status.refresh,
 		showOutput: vi.fn(),
@@ -187,5 +189,26 @@ describe("useLiveSession", () => {
 		await waitUntil(() => handle.current!.variableNames.get("v1") === "points", "the new name");
 		expect(handle.current!.variableNames).not.toBe(first);
 		expect(save).not.toHaveBeenCalled();
+	});
+
+	// Audit #321: the button said "paused" (Next block enabled) while the board still ran.
+	it("goes back to running when the board refuses to pause", async () => {
+		installHost({
+			s2a_live_state: async () => ({ state: "running", message: running }),
+			s2a_live_pause: async () => {
+				throw "La carte ne répond plus.";
+			},
+		});
+		const fail = vi.fn();
+		const handle = createRef<LiveSession>() as RefObject<LiveSession | null>;
+		rendered = renderUi(<Session editor={quietEditor()} handle={handle} fail={fail} />);
+		await act(async () => handle.current!.start(async () => true));
+		await waitUntil(() => handle.current!.live, "Live started");
+
+		await act(async () => handle.current!.togglePause());
+		await waitUntil(() => fail.mock.calls.length > 0, "the failure told");
+
+		expect(fail).toHaveBeenCalledWith("La carte ne répond plus.");
+		expect(handle.current!.paused).toBe(false);
 	});
 });

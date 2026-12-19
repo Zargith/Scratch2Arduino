@@ -1,10 +1,11 @@
 // Optional board packages (ESP32, ESP8266...): the list in the settings (install, update,
 // remove, with the sizes) and the question asked when a board needs a package not installed yet.
 import { Alert, Badge, Button, Card, Code, Group, Loader, Modal, Stack, Text } from "@mantine/core";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { bridge, type BoardPackage } from "@/bridge";
 import { findBoard, type Language } from "@/catalog";
+import { describeError } from "@/describeError";
 import type { MessageKey } from "@/i18n";
 
 type Translate = (key: MessageKey, params?: Record<string, string>) => string;
@@ -37,9 +38,20 @@ function boardNames(found: BoardPackage): string {
 	return found.boards.map((id) => findBoard(id)?.name ?? id).join(", ");
 }
 
-function errorText(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
+// One install or removal at a time for the whole page: the list in the settings and the "board
+// needs a package" dialog are two views of the same host job, and each used to keep its own flag.
+let changing = false;
+const changeListeners = new Set<() => void>();
+const setChanging = (value: boolean) => {
+	changing = value;
+	changeListeners.forEach((listener) => listener());
+};
+const subscribeChanging = (listener: () => void) => {
+	changeListeners.add(listener);
+	return () => void changeListeners.delete(listener);
+};
+/** True while any view installs or removes a package. */
+const useChanging = () => useSyncExternalStore(subscribeChanging, () => changing);
 
 interface Message {
 	ok: boolean;
@@ -51,6 +63,8 @@ interface Message {
 
 /** Installs or removes a package; resolves to what to tell the user. */
 async function change(found: BoardPackage, install: boolean, language: Language, t: Translate): Promise<Message> {
+	if (changing) return { ok: false, text: t("packages.busy") };
+	setChanging(true);
 	try {
 		const outcome = install
 			? await bridge.boardPackageInstall(found.id, language)
@@ -63,7 +77,9 @@ async function change(found: BoardPackage, install: boolean, language: Language,
 		}
 		return { ok: false, text: outcome.message, details: outcome.details };
 	} catch (error) {
-		return { ok: false, text: errorText(error) };
+		return { ok: false, text: describeError(error, t) };
+	} finally {
+		setChanging(false);
 	}
 }
 
@@ -117,6 +133,7 @@ export function BoardPackageList({ language, t, packages, onChanged }: BoardPack
 	/** The package being installed or removed. */
 	const [working, setWorking] = useState<{ id: string; install: boolean } | null>(null);
 	const [message, setMessage] = useState<Message | null>(null);
+	const otherChanging = useChanging();
 
 	const run = async (found: BoardPackage, install: boolean) => {
 		if (!install && !window.confirm(t("packages.confirm_remove", { name: found.name, size: formatSize(found.diskBytes, language) }))) {
@@ -181,22 +198,22 @@ export function BoardPackageList({ language, t, packages, onChanged }: BoardPack
 									</Group>
 								)}
 								{busy && working?.install && (
-									<CancelInstall t={t} onError={(error) => setMessage({ ok: false, text: errorText(error) })} />
+									<CancelInstall t={t} onError={(error) => setMessage({ ok: false, text: describeError(error, t) })} />
 								)}
 							</Stack>
 							{!found.shipped && (
 								<Group gap={6} wrap="nowrap">
 									{installed && found.downloadBytes > 0 && (
-										<Button size="xs" variant="light" disabled={working !== null} onClick={() => void run(found, true)}>
+										<Button size="xs" variant="light" disabled={working !== null || otherChanging} onClick={() => void run(found, true)}>
 											{t("packages.update")}
 										</Button>
 									)}
 									{installed ? (
-										<Button size="xs" variant="default" disabled={working !== null} onClick={() => void run(found, false)}>
+										<Button size="xs" variant="default" disabled={working !== null || otherChanging} onClick={() => void run(found, false)}>
 											{t("packages.remove")}
 										</Button>
 									) : (
-										<Button size="xs" disabled={working !== null} onClick={() => void run(found, true)}>
+										<Button size="xs" disabled={working !== null || otherChanging} onClick={() => void run(found, true)}>
 											{t("packages.install")}
 										</Button>
 									)}
@@ -226,6 +243,7 @@ interface BoardPackageDialogProps {
 export function BoardPackageDialog({ language, t, boardId, packages, onInstalled, onClose }: BoardPackageDialogProps) {
 	const [working, setWorking] = useState(false);
 	const [message, setMessage] = useState<Message | null>(null);
+	const otherChanging = useChanging();
 	// Closes by itself once the package is installed (the list read again says so).
 	const found = boardId && needsPackage(packages, boardId) ? packageOf(packages, boardId) : undefined;
 
@@ -276,13 +294,13 @@ export function BoardPackageDialog({ language, t, boardId, packages, onInstalled
 							<Text size="sm">{t("packages.installing")}</Text>
 						</Group>
 					)}
-					{working && <CancelInstall t={t} onError={(error) => setMessage({ ok: false, text: errorText(error) })} />}
+					{working && <CancelInstall t={t} onError={(error) => setMessage({ ok: false, text: describeError(error, t) })} />}
 					{message && <MessageAlert message={message} />}
 					<Group justify="flex-end" gap="sm">
 						<Button variant="default" disabled={working} onClick={close}>
 							{t("packages.ask_later")}
 						</Button>
-						<Button loading={working} onClick={() => void install()}>
+						<Button loading={working} disabled={otherChanging && !working} onClick={() => void install()}>
 							{t("packages.install")}
 						</Button>
 					</Group>

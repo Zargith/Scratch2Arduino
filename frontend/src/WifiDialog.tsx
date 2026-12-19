@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { bridge, type WifiSetup } from "@/bridge";
 import type { Language } from "@/catalog";
 import { FirmwareQuestion } from "@/FirmwareQuestion";
+import { describeError } from "@/describeError";
 import type { MessageKey } from "@/i18n";
 import { ACCESS_POINT_PASSWORD } from "@/wifi";
 
@@ -67,7 +68,7 @@ export function WifiDialog({ opened, language, boardId, usbPort, t, onJoined, on
 			setResult({ ok: setup.ok, message: setup.message });
 			if (setup.ok && setup.address) onJoined(setup.address);
 		} catch (error) {
-			setResult({ ok: false, message: error instanceof Error ? error.message : String(error) });
+			setResult({ ok: false, message: describeError(error, t) });
 		} finally {
 			setBusy(false);
 		}

@@ -9,6 +9,7 @@ import type { MessageKey } from "@/i18n";
 import type { Project } from "@/project/convert";
 import { loadImage } from "@/thumbnail";
 import { ZoomableImage } from "@/ZoomableImage";
+import { describeError } from "@/describeError";
 
 interface ProjectWiringProps {
 	opened: boolean;
@@ -56,7 +57,7 @@ export function ProjectWiring({ opened, example, language, project, t, onShowBlo
 		bridge
 			.wiring(project(), language)
 			.then((plan) => current && setState({ status: "ready", plan }))
-			.catch((error: unknown) => current && setState({ status: "failed", message: String(error) }));
+			.catch((error: unknown) => current && setState({ status: "failed", message: describeError(error, t) }));
 		return () => {
 			current = false;
 		};
@@ -71,7 +72,7 @@ export function ProjectWiring({ opened, example, language, project, t, onShowBlo
 			const file = await bridge.saveImage(project().name, await svgToPng(svg), language);
 			if (file) setSaved(t("wiring.saved", { file }));
 		} catch (error) {
-			setSaved(String(error));
+			setSaved(describeError(error, t));
 		}
 	};
 	return (
