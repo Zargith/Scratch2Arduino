@@ -1820,6 +1820,23 @@ TEST(Session, StopsWithAMessageWhenTheBoardIsUnpluggedWhileRunning) {
     EXPECT_FALSE(session.active());
 }
 
+// Audit #292: a finished program does not hide a pulled cable until the next edit.
+TEST(Session, NoticesAnUnpluggedBoardAfterTheBlocksFinished) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    auto unplugged = std::make_shared<std::atomic<bool>>(false);
+    Session session(
+        withScript({block("hat", "events_when_program_starts"), led("solo", "OFF")}), uno(), "COM1",
+        s2a::Language::English,
+        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
+        },
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }));
+    *unplugged = true;
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 80));
+    EXPECT_FALSE(session.snapshot().message.empty());
+}
+
 TEST(Session, RunsAgainOnceTheBoardIsPluggedBackIn) {
     auto firmware = std::make_shared<FakeFirmware>();
     auto unplugged = std::make_shared<std::atomic<bool>>(false);
