@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { HostAnswerError, checkAutosaved, checkLibraryProblem, checkLiveSnapshot, checkOpened } from "@/payloads";
+import {
+	HostAnswerError,
+	checkAutosaved,
+	checkLibrary,
+	checkLibraryProblem,
+	checkLiveSnapshot,
+	checkOpened,
+	checkPorts,
+	checkSavedGroup,
+	checkSimState,
+	checkWiring,
+} from "@/payloads";
 
 const project = { format: "scratch2arduino-project", formatVersion: 1, name: "Blink", board: "uno", variables: [], scripts: [] };
 
@@ -117,5 +128,60 @@ describe("bridge", () => {
 		} finally {
 			delete window.s2a_open_recent;
 		}
+	});
+});
+
+// Audit #321: these answers were trusted by type only; a group without scripts threw in countBlocks.
+describe("answers of the library, the ports, the wiring and the simulation", () => {
+	const blocks = { format: "scratch2arduino-project", formatVersion: 2, name: "", board: "uno", variables: [], scripts: [{ x: 0, y: 0, blocks: [] }] };
+	const group = { id: "g1", name: "Clignote", blocks };
+
+	it("accepts a good library and refuses a group without scripts", () => {
+		expect(checkLibrary([group])).toEqual([group]);
+		expect(checkSavedGroup(group)).toEqual(group);
+		expect(() => checkLibrary([{ id: "g1", name: "x", blocks: { ...blocks, scripts: undefined } }])).toThrow(HostAnswerError);
+		expect(() => checkLibrary([{ ...group, blocks: { ...blocks, scripts: [{}] } }])).toThrow(HostAnswerError);
+		expect(() => checkLibrary({})).toThrow(HostAnswerError);
+		expect(() => checkSavedGroup(null)).toThrow(HostAnswerError);
+	});
+
+	it("checks the ports", () => {
+		expect(checkPorts([{ address: "/dev/ttyUSB0", label: "USB", boardId: "uno" }])).toHaveLength(1);
+		expect(() => checkPorts([{ address: 3, label: "USB" }])).toThrow(HostAnswerError);
+		expect(() => checkPorts(null)).toThrow(HostAnswerError);
+	});
+
+	it("checks the wiring", () => {
+		const plan = {
+			components: [{ kind: "led", name: "LED", connections: [{ componentPin: "+", boardPin: "13", via: "" }], note: "", blockIds: ["a"] }],
+			warnings: [{ message: "x", blockIds: [] }],
+		};
+		expect(checkWiring(plan)).toEqual(plan);
+		expect(() => checkWiring({ ...plan, components: [{ kind: "led" }] })).toThrow(HostAnswerError);
+		expect(() => checkWiring({ components: [] })).toThrow(HostAnswerError);
+	});
+
+	it("checks the state of the virtual board", () => {
+		const board = {
+			modes: { "13": "output" },
+			outputs: { "13": { level: 255, pwm: false } },
+			servos: {},
+			tones: {},
+			lcd: [],
+			lcd16: [],
+			oled: [],
+			pixels: {},
+			matrices: {},
+			phone: [],
+			pressed: {},
+			analog: {},
+			distances: {},
+			climates: {},
+		};
+		expect(checkSimState(null)).toBeNull();
+		expect(checkSimState(board)).toEqual(board);
+		expect(() => checkSimState({ ...board, outputs: { "13": 255 } })).toThrow(HostAnswerError);
+		expect(() => checkSimState({ ...board, lcd: undefined })).toThrow(HostAnswerError);
+		expect(() => checkSimState({ ...board, modes: { "13": "analog" } })).toThrow(HostAnswerError);
 	});
 });

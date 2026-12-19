@@ -3,6 +3,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import {
 	bridge,
 	hasHost,
+	HostMissingError,
 	isNewerProject,
 	type AutosavedProject,
 	type OpenAnswer,
@@ -10,6 +11,7 @@ import {
 	type RecentProject,
 } from "@/bridge";
 import type { Language } from "@/catalog";
+import { describeError } from "@/describeError";
 import type { MessageKey } from "@/i18n";
 import { unknownBlockTypes, type Project } from "@/project/convert";
 import type { Status } from "@/StatusBanner";
@@ -201,8 +203,10 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 		if (!hasHost()) return;
 		try {
 			setRecent(await bridge.recent());
-		} catch {
-			setRecent([]);
+		} catch (error) {
+			// The last list stays; the reason is told, not an empty menu.
+			if (!(error instanceof HostMissingError))
+				setStatus({ kind: "error", message: t("status.recent_unread", { message: describeError(error, t) }) });
 		}
 	};
 

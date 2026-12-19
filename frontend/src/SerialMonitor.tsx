@@ -9,14 +9,12 @@ import { useEffect, useRef, useState } from "react";
 import { bridge, type OutputLine, hasHost } from "@/bridge";
 import type { Language } from "@/catalog";
 import { FoldButton } from "@/FoldButton";
+import { describeError } from "@/describeError";
 import type { MessageKey } from "@/i18n";
 
 const bauds = [9600, 19200, 57600, 115200];
 /** Time given to the host to open the port: an opening that never answers must not block the next ones. */
 export const OPEN_TIMEOUT = 10_000;
-
-/** The text of an error from the host. */
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Frees the port; does nothing in a plain browser (pnpm dev), where the host is missing. */
 const closePort = () => {
@@ -39,7 +37,7 @@ function openInTime(port: string, baud: number, language: Language, noAnswer: st
 	const timeout = new Promise<never>((_, fail) => {
 		timer = setTimeout(() => {
 			timedOut = true;
-			fail(new Error(noAnswer));
+			fail(noAnswer);
 		}, OPEN_TIMEOUT);
 	});
 	return Promise.race([opening, timeout]).finally(() => clearTimeout(timer));
@@ -74,6 +72,9 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 	const opening = useRef<Promise<unknown>>(Promise.resolve());
 	const noAnswer = useRef("");
 	noAnswer.current = t("monitor.no_answer");
+	/** The latest `t`, for the effects below (they must not restart when only the text function changes). */
+	const translate = useRef(t);
+	translate.current = t;
 
 	// Connect when wanted and the port is free; the bridge closes it for uploads and Live mode.
 	useEffect(() => {
@@ -98,7 +99,7 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 			.catch((error: unknown) => {
 				if (cancelled) return;
 				setWanted(false);
-				report.current(errorText(error));
+				report.current(describeError(error, translate.current));
 			});
 		return () => {
 			cancelled = true;
@@ -132,7 +133,7 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 					// Said once, and no silent reconnection loop: the child connects again (#319).
 					setConnected(false);
 					setWanted(false);
-					report.current(errorText(error));
+					report.current(describeError(error, translate.current));
 				})
 				.finally(() => {
 					if (!stopped) timer = setTimeout(poll, 200);
@@ -173,7 +174,7 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 		// Not sent: the text comes back so that it is not lost, and the reason is told (#190).
 		void bridge.monitorSend(text).catch((error: unknown) => {
 			setInput((current) => (current === "" ? text : current));
-			report.current(error instanceof Error ? error.message : String(error));
+			report.current(describeError(error, t));
 		});
 	};
 
@@ -197,7 +198,7 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 				<Group gap="xs" wrap="nowrap">
 					<Select
 						aria-label={t("monitor.speed")}
-						data={bauds.map((value) => ({ value: String(value), label: `${value} bauds` }))}
+						data={bauds.map((value) => ({ value: String(value), label: t("monitor.speed_option", { value: String(value) }) }))}
 						value={String(baud)}
 						onChange={(value) => value && setBaud(Number(value))}
 						disabled={wanted}

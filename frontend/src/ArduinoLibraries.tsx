@@ -27,6 +27,7 @@ export const LIBRARIES_SOURCE_URL = "https://docs.arduino.cc/libraries/";
 
 import { bridge, hasHost, type InstalledLibrary, type RegistryLibrary } from "@/bridge";
 import type { Language } from "@/catalog";
+import { describeError } from "@/describeError";
 import type { MessageKey } from "@/i18n";
 import type { ProjectLibrary } from "@/project/convert";
 
@@ -38,7 +39,8 @@ interface ArduinoLibrariesProps {
 	libraries: ProjectLibrary[];
 	/** The project has C++ code (a "My code" file in C++, or a C++ program): libraries serve it. */
 	usesCpp: boolean;
-	onChange(libraries: ProjectLibrary[]): void;
+	/** An update function, not a list: an install lasts minutes, the list may have changed since the click. */
+	onChange(update: (libraries: ProjectLibrary[]) => ProjectLibrary[]): void;
 	onClose(): void;
 	/** A call failed (a link that does not open): told to the user. */
 	onError(error: unknown): void;
@@ -67,10 +69,6 @@ export function includeLines(library: InstalledLibrary | undefined): string {
 		.join("\n");
 }
 
-function errorText(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
-
 export function ArduinoLibraries({ opened, language, t, libraries, usesCpp, onChange, onClose, onError }: ArduinoLibrariesProps) {
 	const [tab, setTab] = useState<Tab>("project");
 	const [installed, setInstalled] = useState<InstalledLibrary[]>([]);
@@ -88,9 +86,9 @@ export function ArduinoLibraries({ opened, language, t, libraries, usesCpp, onCh
 		try {
 			setInstalled(await bridge.librariesInstalled(language));
 		} catch (error) {
-			setMessage({ ok: false, text: errorText(error) });
+			setMessage({ ok: false, text: describeError(error, t) });
 		}
-	}, [language]);
+	}, [language, t]);
 
 	useEffect(() => {
 		if (!opened) return;
@@ -115,7 +113,7 @@ export function ArduinoLibraries({ opened, language, t, libraries, usesCpp, onCh
 			setResults(await bridge.librariesSearch(query.trim(), language));
 		} catch (error) {
 			setResults(null);
-			setMessage({ ok: false, text: errorText(error) });
+			setMessage({ ok: false, text: describeError(error, t) });
 		} finally {
 			setSearching(false);
 		}
@@ -138,7 +136,7 @@ export function ArduinoLibraries({ opened, language, t, libraries, usesCpp, onCh
 				setMessage({ ok: false, text: t("libraries.failed", { name, message: change.message }), details: change.details });
 			}
 		} catch (error) {
-			setMessage({ ok: false, text: t("libraries.failed", { name, message: errorText(error) }) });
+			setMessage({ ok: false, text: t("libraries.failed", { name, message: describeError(error, t) }) });
 		} finally {
 			setWorking(null);
 			await refreshInstalled();
@@ -146,7 +144,7 @@ export function ArduinoLibraries({ opened, language, t, libraries, usesCpp, onCh
 	};
 
 	const addToProject = (name: string, version: string) =>
-		void install(name, version, "libraries.added", () => onChange(addLibrary(libraries, version ? { name, version } : { name })));
+		void install(name, version, "libraries.added", () => onChange((current) => addLibrary(current, version ? { name, version } : { name })));
 
 	const uninstall = async (library: InstalledLibrary) => {
 		if (!window.confirm(t("libraries.confirm_uninstall", { name: library.name }))) return;
@@ -160,7 +158,7 @@ export function ArduinoLibraries({ opened, language, t, libraries, usesCpp, onCh
 					: { ok: false, text: t("libraries.failed", { name: library.name, message: change.message }), details: change.details }
 			);
 		} catch (error) {
-			setMessage({ ok: false, text: t("libraries.failed", { name: library.name, message: errorText(error) }) });
+			setMessage({ ok: false, text: t("libraries.failed", { name: library.name, message: describeError(error, t) }) });
 		} finally {
 			setWorking(null);
 			await refreshInstalled();
@@ -216,7 +214,7 @@ export function ArduinoLibraries({ opened, language, t, libraries, usesCpp, onCh
 										color="red"
 										aria-label={t("libraries.remove_from_project")}
 										disabled={busy}
-										onClick={() => onChange(libraries.filter((candidate) => candidate.name !== library.name))}
+										onClick={() => onChange((current) => current.filter((candidate) => candidate.name !== library.name))}
 									>
 										<IconX size={16} />
 									</ActionIcon>
@@ -375,7 +373,7 @@ export function ArduinoLibraries({ opened, language, t, libraries, usesCpp, onCh
 										variant="subtle"
 										aria-label={t("libraries.add")}
 										disabled={busy}
-										onClick={() => onChange(addLibrary(libraries, { name: library.name }))}
+										onClick={() => onChange((current) => addLibrary(current, { name: library.name }))}
 									>
 										<IconPlus size={16} />
 									</ActionIcon>

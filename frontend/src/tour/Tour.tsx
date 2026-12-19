@@ -61,16 +61,31 @@ export function Tour({ language, context, step, onStep, onAction, locked = false
 	const t = (key: MessageKey, params?: Record<string, string>) => translate(language, key, params);
 	const current = steps[Math.min(step, steps.length - 1)]!;
 	const [folded, setFolded] = useState(false);
-	/** What the step saw since it started, and the editor when it started. */
-	const memory = useRef<Record<string, unknown>>({});
-	const start = useRef<TourContext>(context);
-	const shownStep = useRef(step);
-	if (shownStep.current !== step) {
-		shownStep.current = step;
-		memory.current = {};
-		start.current = context;
-	}
-	const done = current.done(context, memory.current, start.current);
+	/**
+	 * What the step saw since it started, and the editor when it started. State, not refs written
+	 * while rendering: a render that React drops (StrictMode renders twice) must not leave memory
+	 * behind that makes a step look done before the child did it (audit #321).
+	 */
+	const [seen, setSeen] = useState<{ step: number; memory: Record<string, unknown>; start: TourContext }>({
+		step,
+		memory: {},
+		start: context,
+	});
+	const sameStep = seen.step === step;
+	if (!sameStep) setSeen({ step, memory: {}, start: context });
+	const memory = sameStep ? seen.memory : {};
+	const start = sameStep ? seen.start : context;
+	// A step writes what it saw into the memory it is given: it gets a copy, kept by the effect below.
+	const noted = { ...memory };
+	const done = current.done(context, noted, start);
+	const notedText = JSON.stringify(noted);
+	useEffect(() => {
+		setSeen((previous) =>
+			previous.step === step && JSON.stringify(previous.memory) !== notedText
+				? { ...previous, memory: JSON.parse(notedText) as Record<string, unknown> }
+				: previous
+		);
+	}, [notedText, step]);
 	const ring = useRing(folded ? undefined : current.target, language);
 	const last = step >= steps.length - 1;
 	const showDone = done && step > 0 && !last;

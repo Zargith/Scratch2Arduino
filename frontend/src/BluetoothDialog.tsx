@@ -6,6 +6,7 @@ import { type BluetoothBoard, hasBluetoothModule } from "@/bluetooth";
 import { bridge, type BluetoothModule } from "@/bridge";
 import { findBoard, type Language } from "@/catalog";
 import { FirmwareQuestion } from "@/FirmwareQuestion";
+import { describeError } from "@/describeError";
 import type { MessageKey } from "@/i18n";
 
 interface BluetoothDialogProps {
@@ -75,7 +76,7 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 			else if (result.byAddress === false) setSearch({ state: "pairInSettings" });
 			else setSearch({ state: "found", boards: result.devices ?? [] });
 		} catch (error) {
-			setSearch({ state: "failed", message: error instanceof Error ? error.message : String(error) });
+			setSearch({ state: "failed", message: describeError(error, t) });
 		}
 	};
 
@@ -98,7 +99,7 @@ export function BluetoothDialog({ opened, language, boardId, usbPort, t, onChose
 			}
 			setSaved({ ok: result.ok, message: result.message });
 		} catch (error) {
-			setSaved({ ok: false, message: error instanceof Error ? error.message : String(error) });
+			setSaved({ ok: false, message: describeError(error, t) });
 		} finally {
 			setSaving(false);
 		}

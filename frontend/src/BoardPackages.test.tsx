@@ -195,4 +195,28 @@ describe("board packages", () => {
 		);
 		expect(button("Installer")).toBeUndefined();
 	});
+
+	// Audit #321: the settings list and the dialog each kept their own "working" flag, so one package
+	// could be installed twice at once.
+	it("refuses a second install while the other view is installing", async () => {
+		let finish: () => void = () => undefined;
+		const install = vi.spyOn(bridge, "boardPackageInstall").mockImplementation(
+			() => new Promise((resolve) => (finish = () => resolve({ ok: true, message: "", details: "" })))
+		);
+		await render(
+			<>
+				<BoardPackageList language="fr" t={t} packages={[esp32]} onChanged={async () => undefined} />
+				<BoardPackageDialog language="fr" t={t} boardId="esp32" packages={[esp32]} onInstalled={async () => undefined} onClose={() => undefined} />
+			</>
+		);
+		const installButtons = () => [...document.querySelectorAll("button")].filter((item) => item.textContent === t("packages.install"));
+		expect(installButtons().length).toBeGreaterThanOrEqual(2);
+		await act(async () => installButtons()[0]?.click());
+		expect(install).toHaveBeenCalledTimes(1);
+		// The dialog's own button is off while the list installs.
+		expect(installButtons().every((item) => item.disabled || item.hasAttribute("data-loading"))).toBe(true);
+		await act(async () => installButtons().forEach((item) => item.click()));
+		expect(install).toHaveBeenCalledTimes(1);
+		await act(async () => finish());
+	});
 });

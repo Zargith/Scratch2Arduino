@@ -231,7 +231,11 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 	const togglePause = useCallback(() => {
 		const next = !paused;
 		setPaused(next);
-		void bridge.livePause(next).catch(fail);
+		void bridge.livePause(next).catch((error: unknown) => {
+			// The board did not change mode: the button must not say it did (audit #321).
+			setPaused(!next);
+			fail(error);
+		});
 	}, [paused, fail]);
 	const step = useCallback(() => {
 		if (paused) void bridge.liveStep().catch(fail);
