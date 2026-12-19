@@ -463,8 +463,9 @@ TEST(ArduinoCli, SearchesTheRegistry) {
     EXPECT_EQ(found.value()[0].category, "Device Control");
     EXPECT_EQ(found.value()[1].name, "ServoEasing");
     // Every word is an argument; none can be read as an option.
-    EXPECT_EQ(withoutConfigFile(fake.commands[0].args), (std::vector<std::string>{"lib", "search", "--omit-releases-details", "servo",
-                                                               "motor", "--json", "--no-color"}));
+    EXPECT_EQ(withoutConfigFile(fake.commands[0].args),
+              (std::vector<std::string>{"lib", "search", "--omit-releases-details", "servo", "motor", "--json",
+                                        "--no-color"}));
 }
 
 TEST(ArduinoCli, InstallsAndRemovesOneLibrary) {

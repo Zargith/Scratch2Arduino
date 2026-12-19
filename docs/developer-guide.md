@@ -49,7 +49,7 @@ The same picture as diagrams, with the classes and the order of the calls:
 | `validator` | Rules run **only** on Check / Upload / Live; returns localized problems tied to block ids |
 | `codegen` | Block tree -> Arduino C++ sketch (`.ino`) |
 | `build` | Check / Upload pipeline: validate -> generate -> compile -> upload |
-| `arduino_cli` | Wrapper around the bundled `arduino-cli`; `requiredLibraries` installs libraries from the `#include`s |
+| `arduino_cli` | Wrapper around the bundled `arduino-cli`; `requiredLibraries` installs libraries from the `#include`s. `arduino-cli` always runs in the application's data folder, with its own `arduino-cli.yaml` (passed by `--config-file`, empty: the settings come from the environment), so no configuration file is read from the current folder or above; its environment sets `ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL=false`, which refuses the library install options that take a URL or a local archive |
 | `board_packages` | Optional board packages (`resources/board-packages.json`): state, size to download (read from the board indexes), install at the pinned version, removal with the archives only they used |
 | `diagnostics` | Turns compiler / uploader output into friendly messages, mapped back to blocks |
 | `live` | `LiveLink` (protocol client), `Interpreter` (runs the blocks on the computer), `Session`; `Pins` is all the interpreter knows of a board, `checkWiring` the Live wiring check |

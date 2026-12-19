@@ -34,7 +34,8 @@ editor (`frontend/`), bundled offline inside the program. The editor does no rea
 C++ program through the bridge (`window.s2a_*` functions), and the C++ program does everything with
 the core library (`core/`, `s2a_core`). The core drives `arduino-cli` to compile and upload, and talks
 to the *S2A live* firmware (`firmware/s2a_live`) in Live mode, over USB, Wi-Fi or Bluetooth, or to a
-virtual board drawn on the screen.
+virtual board drawn on the screen. `arduino-cli` always runs from the application's data folder, with its own
+configuration file, never from the folder of the project (details in the developer guide, `process` and `arduino_cli`).
 
 ```mermaid
 flowchart LR
