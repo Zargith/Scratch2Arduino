@@ -488,7 +488,22 @@ TEST(ArduinoCli, RefusesLibraryNamesThatAreOptions) {
     EXPECT_FALSE(cli.installLibraries({"--log-file=/tmp/x"}).ok());
     EXPECT_FALSE(cli.installLibraries({"Servo@--zip-path"}).ok());
     EXPECT_FALSE(cli.installLibraries({""}).ok());
+    EXPECT_FALSE(cli.installLibraries({"@1.0"}).ok());
+    EXPECT_FALSE(cli.installLibraries({"Servo@"}).ok());
+    EXPECT_FALSE(cli.installLibraries({"A@1@2"}).ok());
+    EXPECT_FALSE(cli.installLibraries({" Servo\n--git-url"}).ok());
+    EXPECT_FALSE(cli.installLibraries({std::string(201, 'a')}).ok());
     EXPECT_TRUE(fake.commands.empty());
+
+    // Registry names with spaces and versions still install.
+    fake.replies = {reply("{}"), reply("{}")};
+    ASSERT_TRUE(cli.installLibraries({"DHT sensor library", "Servo@1.2.3", "Adafruit GFX Library@1.11.9"}).ok());
+    ASSERT_EQ(fake.commands.size(), 2U);
+    EXPECT_EQ(fake.commands[0].args.at(1), "update-index");
+    EXPECT_EQ(fake.commands[1].args.at(2), "DHT sensor library");
+    EXPECT_EQ(fake.commands[1].args.at(3), "Servo@1.2.3");
+    EXPECT_EQ(fake.commands[1].args.at(4), "Adafruit GFX Library@1.11.9");
+    fake.commands.clear();
 
     // Unsafe requests of a project are dropped before anything is installed.
     EXPECT_EQ(s2a::toolchain::librariesToInstall({}, {{"--git-url", ""}, {"Servo", "-1"}, {"Bounce2", ""}}, {}),

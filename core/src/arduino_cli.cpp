@@ -522,8 +522,9 @@ Result<CommandOutcome> ArduinoCli::installLibraries(const std::vector<std::strin
     // Each entry is "Name" or "Name@1.2.3", and may come from a shared project: never an option.
     for (const std::string& entry : names) {
         const std::size_t at = entry.find('@');
-        if (!safeLibrary(std::string_view(entry).substr(0, at),
-                         at == std::string::npos ? std::string_view{} : std::string_view(entry).substr(at + 1))) {
+        const bool hasVersion = at != std::string::npos;
+        const std::string_view version = hasVersion ? std::string_view(entry).substr(at + 1) : std::string_view{};
+        if (!safeLibrary(std::string_view(entry).substr(0, at), version) || (hasVersion && version.empty())) {
             return Error{ErrorCode::ProcessFailed, "invalid library name or version"};
         }
     }
