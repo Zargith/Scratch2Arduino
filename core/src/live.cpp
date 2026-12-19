@@ -1868,7 +1868,7 @@ Session::Session(project::Project project, const Board& board, std::string port,
       flasher_(std::move(flasher)), mayUploadFirmware_(mayUploadFirmware),
       mayChangeBoardPassword_(mayChangeBoardPassword) {
     snapshot_.message = tr("live.connecting", language_, {{"port", port_}});
-    thread_ = std::thread([this, project = std::move(project)]() mutable { run(std::move(project)); });
+    thread_ = std::thread([this, project = std::move(project)]() mutable { runGuarded(std::move(project)); });
 }
 
 Session::~Session() {
@@ -1918,6 +1918,18 @@ void Session::set(State state, std::string message, std::string details) {
     snapshot_.details = std::move(details);
     if (state != State::Running) {
         snapshot_.runningBlocks.clear();
+    }
+}
+
+// An exception that leaves a thread ends the whole program (a regex limit in "My code", no memory
+// left): the session fails with a message instead, and the editor stays open (audit #286).
+void Session::runGuarded(project::Project project) {
+    try {
+        run(std::move(project));
+    } catch (const std::exception& error) {
+        set(State::Failed, tr("error.unknown", language_), error.what());
+    } catch (...) {
+        set(State::Failed, tr("error.unknown", language_));
     }
 }
 

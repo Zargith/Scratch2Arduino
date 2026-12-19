@@ -1229,6 +1229,20 @@ TEST(Session, ReadsTheBoardPasswordOfAPythonProgram) {
     EXPECT_EQ(firmware->boardPassword, "robot-de-lea");
 }
 
+// Audit #286: an exception on the session thread (a regex limit, no memory) would end the whole
+// program; the session fails with the generic message instead.
+TEST(Session, FailsInsteadOfClosingTheProgramWhenSomethingThrows) {
+    Session session(
+        blink(), uno(), "COM1", s2a::Language::English,
+        [](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            throw std::length_error("too long");
+        },
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
+    EXPECT_EQ(session.snapshot().details, "too long");
+    EXPECT_FALSE(session.snapshot().message.empty());
+}
+
 TEST(Session, PausesAndRunsOneBlockAtATime) {
     auto firmware = std::make_shared<FakeFirmware>();
     Session session(
