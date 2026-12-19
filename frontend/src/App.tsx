@@ -572,12 +572,15 @@ export function App() {
 
 	/** Puts a project in the editor: its name, board, blocks and code. */
 	const displayProject = (project: Project) => {
+		// First, and alone able to throw on a malformed file: the name, board and program of the
+		// project on screen stay its own until the new blocks are ready (audit #320).
+		const state = projectToWorkspace(project);
 		initialValues.current = Object.fromEntries(project.variables.map((variable) => [variable.id, variable.initialValue]));
 		setName(project.name);
 		setBoardId(findBoard(project.board) ? project.board : defaultBoardId);
 		setExample(null);
 		loadProgram(project);
-		reload(projectToWorkspace(project));
+		reload(state);
 	};
 
 	// "My blocks" is shared by all projects: read once, then kept in sync with each change.

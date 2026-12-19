@@ -91,9 +91,9 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	};
 
 	const showOpened = (opened: OpenedProject) => {
+		display(opened.project); // may throw on a malformed file: the path and the dirty flag stay then
 		setPath(opened.path);
 		setDirty(false);
-		display(opened.project);
 		const unknown = unknownBlockTypes(opened.project);
 		autosave.forget();
 		setStatus(
@@ -218,10 +218,15 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	const acceptRestore = () => {
 		if (!restore) return;
 		const { project } = restore;
+		try {
+			display(project); // first: a damaged copy must not change the path of the project on screen
+		} catch (error) {
+			fail(error);
+			return;
+		}
 		setRestore(null);
 		setPath(restore.path);
 		markDirty(); // still to be saved: the copy stays until then
-		display(project);
 		setStatus({ kind: "success", message: t("status.restored", { name: project.name }) });
 	};
 

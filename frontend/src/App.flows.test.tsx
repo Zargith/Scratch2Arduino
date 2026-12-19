@@ -283,6 +283,29 @@ describe("App flows", () => {
 		await waitUntil(() => mounted!.workspace()?.getBlockById("other-led") != null, "the other project");
 	}, 60_000);
 
+	it("keeps the project on screen when an opened file has blocks that cannot be shown", async () => {
+		// Audit #320: the name, board and file of the new project were applied before its blocks failed.
+		const shown = recordTitles();
+		const damaged = { ...project("Abime"), functions: 5 } as unknown as Project; // read only when the blocks are built
+		const open = vi.fn(async () => ({ path: "/projets/abime.s2a", name: "/projets/abime.s2a", project: damaged }));
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_open: open,
+			s2a_startup_project: startupProject(project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+
+		await act(async () => button(t("toolbar.open"))!.click());
+		await waitUntil(() => open.mock.calls.length > 0, "the file asked for");
+		await act(async () => new Promise((resolve) => setTimeout(resolve, 300))); // the render that would show the new name
+
+		expect(mounted.workspace()?.getBlockById("mine-led")).toBeTruthy();
+		expect(shown.titles.some((title) => title.includes("abime"))).toBe(false);
+		expect(shown.titles.some((title) => title.includes("Abime"))).toBe(false);
+	}, 60_000);
+
 	it("creates a function from the palette with its inputs", async () => {
 		installHost({ ...defaultHost(), s2a_startup_project: startupProject(project("Fonctions", { id: "fn-led", type: "pins_builtin_led", fields: { STATE: "ON" } })) });
 		mounted = await mountApp();
