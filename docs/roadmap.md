@@ -76,6 +76,8 @@ Phase 13 (automatic wiring diagram, asked on 2026-11-09) was itself added to the
 
 ## Remaining work
 
+Order of the open issues and what can be dropped: [retrospective of December 2026](retrospective-2026-12.md).
+
 Everything the phases plan is built. What is left:
 
 ### Checks on real hardware

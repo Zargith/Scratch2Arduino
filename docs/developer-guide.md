@@ -183,7 +183,8 @@ its SHA256 and its cache key together.
 Working with Claude Code: [Claude Code setup](claude-code.md) lists the review agents and skills the
 project uses, and the hooks in `.claude/` that require them before a pull request. It also explains
 the `graphify` knowledge graph of the repository (`graphify-out/`, ignored by git), which Claude Code
-queries to understand the code and the documentation.
+queries to understand the code and the documentation, and the `ponytail` skill (smallest change that
+solves the task), both versioned in `.claude/skills/`.
 
 ## 3. Recipes
 
