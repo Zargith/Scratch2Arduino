@@ -123,6 +123,15 @@ fs::path projectsDirectory() {
     return error ? documents : folder;
 }
 
+/// A project opened or saved goes first in the recent list. A convenience: a failure is never a
+/// reason to fail the call, but it is logged (without it, saving in place asked for a file each
+/// time and nobody knew why, audit #304).
+void rememberRecent(userdata::Store& user, const fs::path& path) {
+    if (const auto added = user.addRecentProject(path); !added.ok()) {
+        std::cerr << "Scratch2Arduino: cannot update the recent projects: " << added.error().detail << '\n';
+    }
+}
+
 /// Opens a page of the project's repository (a release, its installer) in the user's browser.
 /// Only those pages: the editor cannot make the program open anything else.
 bool openProjectPage(const std::string& url) {
@@ -604,7 +613,7 @@ std::string Bridge::openedJson(const fs::path& path, Language language, bool acc
     }
     {
         const std::lock_guard<std::mutex> lock(userMutex_);
-        (void)user_.addRecentProject(path); // a convenience: never a reason to fail
+        rememberRecent(user_, path);
         newerFile_.clear(); // a project opened: an earlier "open anyway" no longer applies
     }
     // A project.json (an example) is never overwritten: the first save asks for a .s2a file.
@@ -850,7 +859,7 @@ void Bridge::bind() {
                 }
                 {
                     const std::lock_guard<std::mutex> lock(userMutex_);
-                    (void)user_.addRecentProject(path);
+                    rememberRecent(user_, path);
                     user_.clearAutosave(); // the work is safe in its own file now
                 }
                 return Json(path.u8string()).dump(-1, ' ', false, Json::error_handler_t::replace);
