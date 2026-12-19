@@ -141,6 +141,54 @@ describe("board packages", () => {
 		expect(onClose).toHaveBeenCalled();
 	});
 
+	it("cancels an install at any time and says so calmly", async () => {
+		let finish: (answer: Awaited<ReturnType<typeof bridge.boardPackageInstall>>) => void = () => undefined;
+		vi.spyOn(bridge, "boardPackageInstall").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+		const cancel = vi.spyOn(bridge, "boardPackageCancel").mockResolvedValue(undefined);
+		const onChanged = vi.fn(async () => undefined);
+		await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32, esp8266]} onChanged={onChanged} />);
+		const card = document.querySelector('[data-testid="package-esp32"]') as HTMLElement;
+		expect(button("Annuler l'installation")).toBeUndefined();
+		await act(async () => button("Installer", card)?.click());
+
+		await act(async () => button("Annuler l'installation")?.click());
+		expect(cancel).toHaveBeenCalledTimes(1);
+		await act(async () => finish({ ok: false, cancelled: true, message: "", details: "" }));
+		expect(document.body.textContent).toContain("Cartes ESP32 : installation annulée.");
+		expect(document.body.textContent).not.toContain("installées.");
+		expect(button("Annuler l'installation")).toBeUndefined();
+		expect(onChanged).toHaveBeenCalled();
+	});
+
+	it("does not offer to cancel a removal", async () => {
+		let finish: (answer: Awaited<ReturnType<typeof bridge.boardPackageRemove>>) => void = () => undefined;
+		vi.spyOn(bridge, "boardPackageRemove").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+		vi.spyOn(window, "confirm").mockReturnValue(true);
+		await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32, esp8266]} onChanged={async () => undefined} />);
+		const card = document.querySelector('[data-testid="package-esp8266"]') as HTMLElement;
+		await act(async () => button("Supprimer", card)?.click());
+		expect(document.body.textContent).toContain("Suppression...");
+		expect(button("Annuler l'installation")).toBeUndefined();
+		await act(async () => finish({ ok: true, message: "", details: "" }));
+	});
+
+	it("keeps the dialog open when the install of the chosen board is cancelled", async () => {
+		let finish: (answer: Awaited<ReturnType<typeof bridge.boardPackageInstall>>) => void = () => undefined;
+		vi.spyOn(bridge, "boardPackageInstall").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+		const cancel = vi.spyOn(bridge, "boardPackageCancel").mockResolvedValue(undefined);
+		const onInstalled = vi.fn(async () => undefined);
+		await render(
+			<BoardPackageDialog language="fr" t={t} boardId="esp32" packages={[avr, esp32]} onInstalled={onInstalled} onClose={() => undefined} />
+		);
+		await act(async () => button("Installer")?.click());
+		await act(async () => button("Annuler l'installation")?.click());
+		expect(cancel).toHaveBeenCalled();
+		await act(async () => finish({ ok: false, cancelled: true, message: "", details: "" }));
+		expect(onInstalled).not.toHaveBeenCalled();
+		expect(document.body.textContent).toContain("installation annulée");
+		expect(button("Installer")).toBeDefined(); // can be tried again
+	});
+
 	it("stays closed for a board that needs nothing", async () => {
 		await render(
 			<BoardPackageDialog language="fr" t={t} boardId="uno" packages={[avr]} onInstalled={async () => undefined} onClose={() => undefined} />

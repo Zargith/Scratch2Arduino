@@ -184,6 +184,12 @@ TEST_F(BridgeTest, AnswersEveryCallWhoseRequestIsNotJson) {
     }
 }
 
+// Cancel with no install under way is harmless (the button can be pressed as the install ends).
+TEST_F(BridgeTest, CancelsNothingWhenNoBoardPackageIsBeingInstalled) {
+    const Answer answer = window_.call("s2a_board_package_cancel", Json::array());
+    EXPECT_TRUE(answer.ok) << answer.result;
+}
+
 TEST_F(BridgeTest, SaysHelloWithItsVersion) {
     const Answer answer = window_.call("s2a_hello", Json::array());
     ASSERT_TRUE(answer.ok) << answer.result;

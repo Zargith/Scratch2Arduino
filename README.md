@@ -233,6 +233,10 @@ They are installed:
 The size to download is read from the board indexes of `arduino-cli` (the estimate above until they are
 downloaded). Removing a package also removes its downloaded archives.
 
+An install can be stopped at any time with the **Cancel the installation** button (in Settings > More boards, or in the
+dialog offered when a board needs its package). A first install is then removed, so nothing half-installed stays; cancelling
+an update keeps the version already installed. Closing the application still waits for an install under way.
+
 ### Check the toolchain with `s2a-cli`
 
 `s2a-cli` is installed next to the application. It uses the same bundled `arduino-cli` and the same

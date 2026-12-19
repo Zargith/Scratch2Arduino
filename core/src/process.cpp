@@ -125,6 +125,7 @@ std::mutex runningMutex;
 struct RunningProgram {
     const Canceller* canceller = nullptr;
     bool killed = false;
+    bool mustFinish = false; ///< Left alone by stopAllPrograms(): only its canceller stops it.
 };
 std::map<int, RunningProgram> runningIds; // guarded by runningMutex
 bool stoppingAll = false;                    // guarded by runningMutex
@@ -136,7 +137,8 @@ bool isStoppingAll() {
 
 /// stopAllPrograms() or the command's canceller asks it to stop.
 bool isStopped(const Command& command) {
-    return (command.canceller != nullptr && command.canceller->cancelled()) || isStoppingAll();
+    return (command.canceller != nullptr && command.canceller->cancelled()) ||
+           (!command.mustFinish && isStoppingAll());
 }
 
 void killProgram(int id) {
@@ -153,7 +155,7 @@ void killProgram(int id) {
 /// Keeps a started program in runningIds while its outputs are read.
 class RunningEntry {
 public:
-    explicit RunningEntry(const Canceller* canceller) : canceller_(canceller) {}
+    RunningEntry(const Canceller* canceller, bool mustFinish) : canceller_(canceller), mustFinish_(mustFinish) {}
     /// False when stopAllPrograms() or the canceller was called: the program must not run.
     bool add(int id) {
         const std::lock_guard<std::mutex> lock(runningMutex);
@@ -163,7 +165,7 @@ public:
             return false;
         }
         id_ = id;
-        runningIds.emplace(id, RunningProgram{canceller_, false});
+        runningIds.emplace(id, RunningProgram{canceller_, false, mustFinish_});
         return true;
     }
     /// Removes the program; true when stopAllPrograms() or the canceller killed it (a program
@@ -189,9 +191,12 @@ public:
 
 private:
     /// runningMutex held.
-    [[nodiscard]] bool stopped() const { return stoppingAll || (canceller_ != nullptr && canceller_->cancelled()); }
+    [[nodiscard]] bool stopped() const {
+        return (stoppingAll && !mustFinish_) || (canceller_ != nullptr && canceller_->cancelled());
+    }
 
     const Canceller* canceller_;
+    bool mustFinish_;
     int id_ = -1;
     bool killed_ = false;
 };
@@ -205,6 +210,9 @@ void stopAllPrograms() {
     const std::lock_guard<std::mutex> lock(runningMutex);
     stoppingAll = true;
     for (auto& [id, program] : runningIds) {
+        if (program.mustFinish) {
+            continue;
+        }
         killProgram(id);
         program.killed = true;
     }
@@ -260,9 +268,11 @@ Result<Output> run(const Command& command) {
 
     Output output;
     reproc::process process;
-    const bool stoppable = !command.mustFinish;
+    // Followed (and so stoppable) unless it must finish; one that must finish is followed too when
+    // its canceller may stop it.
+    const bool stoppable = !command.mustFinish || (command.cancellable && command.canceller != nullptr);
     // A cancelled caller wants nothing more to start, not even a program that must finish.
-    if ((stoppable && isStoppingAll()) || (command.canceller != nullptr && command.canceller->cancelled())) {
+    if ((!command.mustFinish && isStoppingAll()) || (command.canceller != nullptr && command.canceller->cancelled())) {
         output.cancelled = true;
         return output;
     }
@@ -272,7 +282,7 @@ Result<Output> run(const Command& command) {
         return Error{ErrorCode::ProcessFailed,
                      "cannot start " + command.program.u8string() + ": " + error.message()};
     }
-    RunningEntry running(command.canceller);
+    RunningEntry running(command.canceller, command.mustFinish);
     if (stoppable) {
         const auto [id, idError] = process.pid();
         if (idError) {

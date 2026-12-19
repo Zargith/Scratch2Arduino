@@ -183,6 +183,9 @@ jamais) :
   projet fait pour elle, ou cliquer sur Vérifier, Téléverser ou Live propose de télécharger son paquet, avec
   sa taille. Tu peux répondre *Plus tard* : la carte reste choisie, et la **carte virtuelle** marche déjà avec
   elle.
+- Pendant qu'un paquet s'installe, **Annuler l'installation** (dans *Cartes supplémentaires*, ou dans la question
+  qui propose le paquet) l'arrête tout de suite. Une première installation est alors supprimée, pour qu'aucun outil
+  à moitié installé ne reste ; annuler une mise à jour garde la version déjà installée.
 - Fermer Scratch2Arduino pendant qu'il actualise la liste des cartes arrête tout de suite, et aucun paquet
   n'est alors installé (réessaie plus tard). Une fois l'installation d'un paquet commencée, la fermeture attend
   la fin de l'installation, pour que les outils de la carte ne restent jamais à moitié installés.

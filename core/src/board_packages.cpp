@@ -484,8 +484,38 @@ Result<std::vector<PackageState>> packageStates(const ArduinoCli& cli, const Boa
     return states;
 }
 
-Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package) {
-    return cli.installPlatform(package.platform, package.version);
+namespace {
+
+/// Whether `platform` is installed; nothing when arduino-cli cannot tell.
+std::optional<bool> isInstalled(const ArduinoCli& cli, const std::string& platform) {
+    const auto installed = cli.installedPlatforms();
+    if (!installed.ok()) {
+        return std::nullopt;
+    }
+    return std::any_of(installed.value().begin(), installed.value().end(),
+                       [&platform](const InstalledPlatform& found) { return found.id == platform; });
+}
+
+} // namespace
+
+Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package,
+                                           const process::Canceller* canceller) {
+    // A platform that is already there (an update) stays as it was when the user cancels, and so
+    // does one that arduino-cli could not tell about. The shipped archives are copied first, as
+    // installPlatform() would: they are not an install.
+    std::optional<bool> wasInstalled;
+    if (canceller != nullptr) {
+        cli.seedFromBundle();
+        wasInstalled = isInstalled(cli, package.platform);
+    }
+    auto outcome = cli.installPlatform(package.platform, package.version, canceller);
+    if (outcome.ok() && outcome.value().cancelled && wasInstalled.has_value() && !*wasInstalled) {
+        // Stopped halfway: arduino-cli may have left a platform without all its tools, which the
+        // list would show as installed. Removing it (nothing was there before) makes the next
+        // install start clean. A failure here only means there was nothing to remove.
+        (void)cli.uninstallPlatform(package.platform);
+    }
+    return outcome;
 }
 
 Result<CommandOutcome> installPackageOf(const ArduinoCli& cli, const Board& board, const BoardPackages& packages) {
