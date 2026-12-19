@@ -368,8 +368,9 @@ Scratch2Arduino refuse with a message asking to update instead of opening them e
 
 With an ESP32 or an ESP8266, the Live mode also works without the cable. Start it once over USB: the *S2A live*
 firmware is installed with Wi-Fi. The board then creates its own network **S2A-xxxx** (password
-`scratch2arduino`, or the one of the **board's Wi-Fi password** block, which the board takes when Live
-starts over USB): connect the computer to it and choose **Wi-Fi - the board's network** in the port
+`scratch2arduino`, or the one of the **board's Wi-Fi password** block: when the project has that block,
+Live asks for a confirmation before the board takes the password over USB; a project without it never
+changes the board's password): connect the computer to it and choose **Wi-Fi - the board's network** in the port
 list. Over Wi-Fi the app gives that password before driving the board, and the board never lets a
 computer change its networks without the cable. To keep the Internet on the computer, open the **Wi-Fi** button (shown for an ESP32 or an ESP8266), type the
 home or school network and its password and send them to the board over USB: it remembers them, joins

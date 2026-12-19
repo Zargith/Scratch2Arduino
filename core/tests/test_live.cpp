@@ -727,7 +727,7 @@ struct FakeFirmware final : s2a::serial::LineTransport {
     std::string phoneSays; ///< Next message of the phone ("" for none).
     std::string module = "-"; ///< HC-05 / HC-06 module settings: "<rx> <tx> <baud>", "-" for none.
     std::string boardPassword{s2a::live::kDefaultBoardPassword}; ///< Of its own Wi-Fi network (V, Z).
-    bool unlocked = false; ///< A Bluetooth link (not usb) refuses "I" until the right "Z" was given.
+    bool unlocked = false; ///< A Bluetooth link (not usb) refuses every command but ? and Z until the right Z.
     bool usb = true; ///< False: reached over Bluetooth or Wi-Fi, where the firmware refuses V.
 
     s2a::Status writeLine(std::string_view line) override {
@@ -739,7 +739,9 @@ struct FakeFirmware final : s2a::serial::LineTransport {
         std::string command;
         int pin = 0;
         words >> command >> pin;
-        if (command == "?") {
+        if (!usb && !unlocked && command != "?" && command != "Z") {
+            pending.emplace_back("! locked"); // as bluetoothAccepted() in the firmware
+        } else if (command == "?") {
             pending.emplace_back(s2a::live::kHello);
         } else if (command == "R") {
             pending.push_back("r " + std::to_string(pin) + " 1");
@@ -765,8 +767,6 @@ struct FakeFirmware final : s2a::serial::LineTransport {
         } else if (command == "V") {
             boardPassword = line.size() > 2 ? std::string(line.substr(2)) : std::string(s2a::live::kDefaultBoardPassword);
             pending.emplace_back("ok");
-        } else if (command == "I" && !usb && !unlocked) {
-            pending.emplace_back("! locked");
         } else if (command == "I") {
             pending.push_back(joined.empty() ? "i S2A-1A2B 192.168.4.1 -" : "i S2A-1A2B 192.168.4.1 " + joined);
         } else {
@@ -1162,16 +1162,34 @@ TEST(Session, GivesThePasswordBeforeDrivingTheBoardOverWifi) {
 
 TEST(Session, GivesThePasswordOverBluetoothToo) {
     // The ESP32's Bluetooth link asks for the password as well; a Bluetooth serial port that looks
-    // like a USB one is refused V and gives the password instead.
+    // like a USB one answers "! locked": the password is given with Z, nothing is saved (no V) and
+    // nothing is asked.
     for (const char* port : {"bt:24:6F:28:AA:BB:CC", "/dev/ttyUSB0"}) {
         auto firmware = std::make_shared<FakeFirmware>();
         firmware->usb = false;
         firmware->boardPassword = "robot-de-lea";
         std::string message;
-        EXPECT_EQ(startOn(withBoardPassword(blink(), "robot-de-lea"), port, firmware, &message, true),
-                  Session::State::Running)
+        EXPECT_EQ(startOn(withBoardPassword(blink(), "robot-de-lea"), port, firmware, &message), Session::State::Running)
             << port << ": " << message;
         EXPECT_EQ(std::count(firmware->received.begin(), firmware->received.end(), "Z robot-de-lea"), 1) << port;
+        EXPECT_EQ(std::count(firmware->received.begin(), firmware->received.end(), "V robot-de-lea"), 0) << port;
+    }
+}
+
+TEST(Session, UnlocksABluetoothLinkWithTheDefaultPasswordWhenTheProjectHasNone) {
+    auto firmware = std::make_shared<FakeFirmware>(); // default password
+    firmware->usb = false;
+    EXPECT_EQ(startOn(blink(), "/dev/ttyUSB0", firmware), Session::State::Running);
+    EXPECT_EQ(std::count(firmware->received.begin(), firmware->received.end(), "Z scratch2arduino"), 1);
+
+    // The owner chose another password: a clear failure, and the board's password is left alone.
+    auto owned = std::make_shared<FakeFirmware>();
+    owned->usb = false;
+    owned->boardPassword = "robot-de-lea";
+    EXPECT_EQ(startOn(blink(), "/dev/ttyUSB0", owned), Session::State::Failed);
+    EXPECT_EQ(owned->boardPassword, "robot-de-lea");
+    for (const std::string& line : owned->received) {
+        EXPECT_NE(line.rfind("V", 0), 0U) << line;
     }
 }
 

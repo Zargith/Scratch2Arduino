@@ -548,7 +548,8 @@ Une carte ESP32 ou ESP8266 peut être commandée en mode Live **sans câble** :
   choisis le port **Wi-Fi - réseau de la carte**. Pour choisir un autre mot de passe (pour que personne
   autour ne puisse commander ton robot), mets le bloc **mot de passe du Wi-Fi de la carte** (famille
   Téléphone) sous "quand le programme démarre", avec 8 à 63 lettres, chiffres ou signes (sans accents),
-  et lance une fois le mode Live par le câble USB : la carte le prend. Connecte ensuite l'ordinateur à
+  et lance une fois le mode Live par le câble USB : Scratch2Arduino demande d'abord de confirmer, puis la
+  carte le prend (un projet sans ce bloc ne change jamais le mot de passe de la carte). Connecte ensuite l'ordinateur à
   "S2A-..." avec ce mot de passe. En Python ou en JavaScript, écris `boardWifiPassword("...")`. Le mode
   Live par le Bluetooth l'utilise aussi. Le mot de passe est enregistré dans le projet : quelqu'un à qui
   tu donnes le projet peut le lire. Le bouton **Wi-Fi** permet aussi de lui faire rejoindre

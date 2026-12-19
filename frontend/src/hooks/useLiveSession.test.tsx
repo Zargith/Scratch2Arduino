@@ -63,7 +63,6 @@ const running = "Mode Live : tes blocs s'exécutent sur la carte. Modifie-les, l
 const finished = "Tous les blocs ont été exécutés.";
 
 describe("useLiveSession", () => {
-	// #366: the "running" status came back after every edit, even once the child had closed it.
 	it("asks before the project's Wi-Fi password is saved on the board", async () => {
 		installHost({
 			s2a_live_state: async () => ({ state: "needs_password", message: "Ce projet enregistre un mot de passe." }),
@@ -77,6 +76,7 @@ describe("useLiveSession", () => {
 		expect(onNeedsPassword).toHaveBeenCalledWith("Ce projet enregistre un mot de passe.");
 	});
 
+	// #366: the "running" status came back after every edit, even once the child had closed it.
 	it("does not open the Live status again after an edit", async () => {
 		let polls = 0;
 		installHost({

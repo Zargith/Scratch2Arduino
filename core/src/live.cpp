@@ -573,8 +573,8 @@ Result<bool> LiveLink::setBoardPassword(const std::string& password) {
     if (answer && *answer == "ok") {
         return true;
     }
-    if (answer && *answer == "! usb") {
-        return false;
+    if (answer && (*answer == "! usb" || *answer == "! locked")) {
+        return false; // Wi-Fi, or a Bluetooth link still locked: unlock() is the way
     }
     return takeError().value_or(Error{ErrorCode::BoardNotResponding, "no answer to V"});
 }
@@ -2044,9 +2044,10 @@ void Session::run(project::Project project) {
     if (board_.wifi && !sim::isSimulated(port_)) {
         const std::string password = projectBoardPassword(project);
         bool accepted = false; // USB: nothing to unlock
-        if (!network::isWireless(port_)) {
+        // A Bluetooth serial port that looks like USB is locked: it takes Z, never V (nothing is saved).
+        if (!network::isWireless(port_) && !link.isLocked()) {
             if (password.empty()) {
-                accepted = !link.isLocked(); // locked: a Bluetooth serial port that looks like USB
+                accepted = true;
             } else if (!mayChangeBoardPassword_) {
                 set(State::NeedsPasswordConfirm, tr("live.password_confirm", language_));
                 return;
@@ -2056,7 +2057,7 @@ void Session::run(project::Project project) {
                     fail(taken.error());
                     return;
                 }
-                accepted = taken.value(); // false: a Bluetooth serial port that looks like USB
+                accepted = taken.value();
             }
         }
         if (!accepted) { // Wi-Fi and Bluetooth: the computer gives the password before any command
