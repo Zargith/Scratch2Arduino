@@ -481,6 +481,20 @@ TEST(ArduinoCli, InstallsAndRemovesOneLibrary) {
     EXPECT_EQ(fake.commands.size(), 3U);
 }
 
+TEST(ArduinoCli, RefusesLibraryNamesThatAreOptions) {
+    FakeRunner fake;
+    const ArduinoCli cli("arduino-cli", kDirectories, fake.runner());
+    EXPECT_FALSE(cli.installLibraries({"Servo", "--git-url"}).ok());
+    EXPECT_FALSE(cli.installLibraries({"--log-file=/tmp/x"}).ok());
+    EXPECT_FALSE(cli.installLibraries({"Servo@--zip-path"}).ok());
+    EXPECT_FALSE(cli.installLibraries({""}).ok());
+    EXPECT_TRUE(fake.commands.empty());
+
+    // Unsafe requests of a project are dropped before anything is installed.
+    EXPECT_EQ(s2a::toolchain::librariesToInstall({}, {{"--git-url", ""}, {"Servo", "-1"}, {"Bounce2", ""}}, {}),
+              (std::vector<std::string>{"Bounce2"}));
+}
+
 TEST(ArduinoCli, ChoosesTheLibrariesToInstallForAProject) {
     using s2a::toolchain::InstalledLibrary;
     using s2a::toolchain::librariesToInstall;
