@@ -386,6 +386,11 @@ bool safeArgument(std::string_view text, std::string_view allowedPunctuation) {
 constexpr std::string_view kNamePunctuation = " ._-+()&',/";
 constexpr std::string_view kVersionPunctuation = ".-+_";
 
+/// A library name and version that a project file may hand to `lib install`.
+bool safeLibrary(std::string_view name, std::string_view version) {
+    return safeArgument(name, kNamePunctuation) && (version.empty() || safeArgument(version, kVersionPunctuation));
+}
+
 } // namespace
 
 Result<std::vector<InstalledLibrary>> ArduinoCli::listLibraries() const {
@@ -488,7 +493,7 @@ Result<std::vector<LibraryInfo>> ArduinoCli::searchLibraries(std::string_view qu
 }
 
 Result<CommandOutcome> ArduinoCli::installLibrary(std::string_view name, std::string_view version) const {
-    if (!safeArgument(name, kNamePunctuation) || (!version.empty() && !safeArgument(version, kVersionPunctuation))) {
+    if (!safeLibrary(name, version)) {
         return Error{ErrorCode::ProcessFailed, "invalid library name or version"};
     }
     std::string argument(name);
@@ -514,6 +519,15 @@ Result<CommandOutcome> ArduinoCli::uninstallLibrary(std::string_view name) const
 }
 
 Result<CommandOutcome> ArduinoCli::installLibraries(const std::vector<std::string>& names) const {
+    // Each entry is "Name" or "Name@1.2.3", and may come from a shared project: never an option.
+    for (const std::string& entry : names) {
+        const std::size_t at = entry.find('@');
+        const bool hasVersion = at != std::string::npos;
+        const std::string_view version = hasVersion ? std::string_view(entry).substr(at + 1) : std::string_view{};
+        if (!safeLibrary(std::string_view(entry).substr(0, at), version) || (hasVersion && version.empty())) {
+            return Error{ErrorCode::ProcessFailed, "invalid library name or version"};
+        }
+    }
     auto index = run({"lib", "update-index"}, kIndexTimeout);
     if (!index.ok()) {
         return index.error();
@@ -591,7 +605,7 @@ std::vector<std::string> librariesToInstall(const std::vector<std::string>& requ
     std::set<std::string> seen;
     // The project's own list first: its version wins over "any version".
     for (const project::Library& request : requests) {
-        if (request.name.empty() || !seen.insert(request.name).second) {
+        if (!safeLibrary(request.name, request.version) || !seen.insert(request.name).second) {
             continue;
         }
         const auto found = find(request.name);
