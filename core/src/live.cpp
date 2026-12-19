@@ -2182,11 +2182,28 @@ void Session::run(project::Project project) {
         if (interpreter->finished()) {
             // Finished, but still connected: an edit can start the blocks again.
             set(State::Finished, tr("live.finished", language_));
+            // The board is asked now and then: a pulled cable or a lost link is noticed here, not
+            // at the next edit, far from its cause (audit #292).
+            constexpr milliseconds kProbeEvery{2000};
+            constexpr milliseconds kProbeWait{1500};
+            auto lastProbe = std::chrono::steady_clock::now();
+            int missedProbes = 0; // one slow answer on a Bluetooth or Wi-Fi link is not a lost board
             while (!stopping_) {
                 std::this_thread::sleep_for(milliseconds(20));
-                const std::lock_guard<std::mutex> lock(mutex_);
-                if (pending_) {
-                    break;
+                {
+                    const std::lock_guard<std::mutex> lock(mutex_);
+                    if (pending_) {
+                        break;
+                    }
+                }
+                if (std::chrono::steady_clock::now() - lastProbe >= kProbeEvery) {
+                    if (const auto alive = link.handshake(kProbeWait, &stopping_); alive.ok()) {
+                        missedProbes = 0;
+                    } else if (!stopping_ && ++missedProbes >= 2) {
+                        fail(alive.error());
+                        return;
+                    }
+                    lastProbe = std::chrono::steady_clock::now();
                 }
             }
             if (stopping_) {
