@@ -1833,7 +1833,7 @@ TEST(Session, NoticesAnUnpluggedBoardAfterTheBlocksFinished) {
         [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }));
     *unplugged = true;
-    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 80));
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 150));
     EXPECT_FALSE(session.snapshot().message.empty());
 }
 

@@ -489,6 +489,7 @@ stateDiagram-v2
     Connecting --> Failed : port busy, no answer, wrong password
     Flashing --> Failed : upload failed
     Running --> Failed : board unplugged
+    Finished --> Failed : board unplugged (a probe every 2 s notices it)
     Running --> Stopped : s2a_live_stop
     Finished --> Stopped : s2a_live_stop
     Failed --> [*]
