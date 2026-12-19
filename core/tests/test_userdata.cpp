@@ -47,7 +47,7 @@ TEST(UserData, EmptyFolderHasNothing) {
     EXPECT_TRUE(store.recentProjects().empty());
     EXPECT_FALSE(store.autosaved().has_value());
     EXPECT_FALSE(store.isRecentProject(dir.path() / "a.s2a"));
-    store.clearAutosave(); // nothing to remove: no error
+    EXPECT_TRUE(store.clearAutosave().ok()); // nothing to remove: no error
 }
 
 TEST(UserData, RecentProjectsNewestFirstWithoutDuplicates) {
@@ -128,9 +128,71 @@ TEST(UserData, AutosaveRoundTripAndClear) {
     ASSERT_TRUE(restored.has_value());
     EXPECT_TRUE(restored->originalPath.empty());
 
-    store.clearAutosave();
+    EXPECT_TRUE(store.clearAutosave().ok());
     EXPECT_FALSE(store.autosaved().has_value());
 }
+
+// Audit #295: each window has its own autosave; one is restored only when its window is gone.
+constexpr long kDeadWindow = 2147480000; // no process has such an id
+TEST(UserData, ARunningWindowsAutosaveIsNotOfferedNorCleared) {
+    const TempDir dir;
+    s2a::project::Project project = s2a::project::newProject(s2a::Language::French);
+    project.name = "Fenetre A";
+    // The owner is this very process: it counts as another window that is still open.
+    Store windowA(dir.path(), Store::currentProcessId());
+    ASSERT_TRUE(windowA.autosave(project, {}).ok());
+
+    Store windowB(dir.path(), 7); // another id: a second window
+    EXPECT_FALSE(windowB.autosaved().has_value());
+    EXPECT_TRUE(windowB.clearAutosave().ok());
+    EXPECT_TRUE(windowA.autosaved().has_value()); // B did not take A's work away
+}
+
+TEST(UserData, TheAutosaveOfAClosedWindowIsOfferedAndThenCleared) {
+    const TempDir dir;
+    s2a::project::Project project = s2a::project::newProject(s2a::Language::French);
+    project.name = "Plantage";
+    Store crashed(dir.path(), kDeadWindow);
+    ASSERT_TRUE(crashed.autosave(project, dir.path() / "robot.s2a").ok());
+
+    Store next(dir.path(), Store::currentProcessId());
+    const auto restored = next.autosaved();
+    ASSERT_TRUE(restored.has_value());
+    EXPECT_EQ(restored->project.name, "Plantage");
+    EXPECT_EQ(restored->originalPath, (dir.path() / "robot.s2a").lexically_normal());
+    EXPECT_TRUE(next.clearAutosave().ok());
+    EXPECT_FALSE(next.autosaved().has_value());
+}
+
+TEST(UserData, ANewAutosaveIsNeverTiedToThePathOfAnOlderOne) {
+    const TempDir dir;
+    s2a::project::Project first = s2a::project::newProject(s2a::Language::French);
+    first.name = "Ancien";
+    Store crashed(dir.path(), kDeadWindow);
+    ASSERT_TRUE(crashed.autosave(first, dir.path() / "ancien.s2a").ok());
+    // The crash: the project file of a newer project was written, the info was not.
+    s2a::project::Project second = s2a::project::newProject(s2a::Language::French);
+    second.name = "Nouveau";
+    ASSERT_TRUE(s2a::project::save(second, dir.path() / ("autosave-" + std::to_string(kDeadWindow) + ".s2a")).ok());
+
+    const auto restored = Store(dir.path(), Store::currentProcessId()).autosaved();
+    ASSERT_TRUE(restored.has_value());
+    EXPECT_EQ(restored->project.name, "Nouveau");
+    EXPECT_TRUE(restored->originalPath.empty()); // saving would not overwrite ancien.s2a
+}
+
+#if defined(_WIN32) || defined(__APPLE__)
+TEST(UserData, RecentPathsDifferingOnlyByCaseAreOneFile) {
+    const TempDir dir;
+    Store store(dir.path());
+    const fs::path file = dir.path() / "Robot.s2a";
+    touch(file);
+    ASSERT_TRUE(store.addRecentProject(file).ok());
+    EXPECT_TRUE(store.isRecentProject(dir.path() / "ROBOT.S2A"));
+    ASSERT_TRUE(store.addRecentProject(dir.path() / "robot.s2a").ok());
+    EXPECT_EQ(store.recentProjects().size(), 1U);
+}
+#endif
 
 TEST(UserData, WriteFileAtomicallyReplacesContent) {
     const TempDir dir;

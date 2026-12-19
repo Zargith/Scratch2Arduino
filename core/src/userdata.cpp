@@ -2,7 +2,9 @@
 #include "s2a/process.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -13,6 +15,14 @@
 #include <nlohmann/json.hpp>
 #include <utility>
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <csignal>
+#include <sys/types.h>
+#include <unistd.h>
+#endif
+
 namespace s2a::userdata {
 
 namespace {
@@ -22,8 +32,9 @@ using Json = nlohmann::json;
 
 constexpr const char* kRecentFile = "recent.json";
 constexpr const char* kSettingsFile = "settings.json";
-constexpr const char* kAutosaveFile = "autosave.s2a";
-constexpr const char* kAutosaveInfoFile = "autosave.json";
+/// Autosave files: "autosave-<owner>.s2a" and its ".json" (the old single slot "autosave.s2a" has no owner).
+constexpr const char* kAutosavePrefix = "autosave";
+constexpr std::uintmax_t kMaxAutosaveSize = std::uintmax_t{256} * 1024 * 1024;
 /// Bigger files are not ours: they are ignored rather than read into memory.
 constexpr std::uintmax_t kMaxJsonSize = std::uintmax_t{1024} * 1024;
 constexpr const char* kLibraryFile = "library.json";
@@ -92,7 +103,93 @@ fs::path normalized(const fs::path& path) {
     return (error ? path : absolute).lexically_normal();
 }
 
+/// FNV-1a: ties the original path of an autosave to the exact project file it was written with.
+std::uint64_t contentHash(std::string_view bytes) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const char byte : bytes) {
+        hash ^= static_cast<unsigned char>(byte);
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+/// True when a process of that id is running (an id of 0 or less is nobody's).
+bool processRunning(long id) {
+    if (id <= 0) {
+        return false;
+    }
+#if defined(_WIN32)
+    HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(id));
+    if (handle == nullptr) {
+        return false;
+    }
+    DWORD code = 0;
+    const bool running = GetExitCodeProcess(handle, &code) != 0 && code == STILL_ACTIVE;
+    CloseHandle(handle);
+    return running;
+#else
+    return ::kill(static_cast<pid_t>(id), 0) == 0 || errno == EPERM;
+#endif
+}
+
+fs::path autosaveFile(const fs::path& directory, long owner, const char* extension) {
+    return directory / (std::string(kAutosavePrefix) + "-" + std::to_string(owner) + extension);
+}
+
+/// One autosave found on disk: the project file, its owner (0: the old single slot) and its info.
+struct AutosaveEntry {
+    fs::path project;
+    long owner = 0;
+    std::optional<Json> info;
+};
+
+/// The autosaves of the folder, whatever their owners.
+std::vector<AutosaveEntry> autosaveEntries(const fs::path& directory) {
+    std::vector<AutosaveEntry> entries;
+    std::error_code error;
+    for (fs::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
+        const fs::path& path = it->path();
+        const std::string name = path.filename().u8string();
+        if (path.extension() != ".s2a" || name.rfind(kAutosavePrefix, 0) != 0 || !it->is_regular_file(error)) {
+            continue;
+        }
+        AutosaveEntry entry{path, 0, readJson(fs::path(path).replace_extension(".json"))};
+        if (entry.info) {
+            if (const auto owner = entry.info->find("owner"); owner != entry.info->end() && owner->is_number_integer()) {
+                entry.owner = owner->get<long>();
+            }
+        }
+        entries.push_back(std::move(entry));
+    }
+    return entries;
+}
+
+/// Two paths of the same file: Windows and macOS ignore the case of names (C:\\Users\\A\\p.s2a and
+/// c:\\users\\a\\P.S2A are one file there), Linux does not (audit #295).
+bool samePath(const fs::path& left, const fs::path& right) {
+#if defined(_WIN32) || defined(__APPLE__)
+    const auto lower = [](const fs::path& path) {
+        std::string text = path.u8string();
+        for (char& c : text) {
+            c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+        }
+        return text;
+    };
+    return lower(left) == lower(right);
+#else
+    return left == right;
+#endif
+}
+
 } // namespace
+
+long Store::currentProcessId() noexcept {
+#if defined(_WIN32)
+    return static_cast<long>(GetCurrentProcessId());
+#else
+    return static_cast<long>(::getpid());
+#endif
+}
 
 fs::path defaultDirectory() {
     if (fs::path custom = process::environmentPath("S2A_USER_DIR"); !custom.empty()) {
@@ -119,7 +216,7 @@ Status writeFileAtomically(const fs::path& path, std::string_view bytes) {
     return s2a::detail::writeFileAtomically(path, bytes);
 }
 
-Store::Store(fs::path directory) : directory_(std::move(directory)) {}
+Store::Store(fs::path directory, long owner) : directory_(std::move(directory)), owner_(owner) {}
 
 // --- Recent projects -------------------------------------------------------------------
 
@@ -152,7 +249,7 @@ Status Store::addRecentProject(const fs::path& project) {
     const fs::path added = normalized(project);
     std::vector<fs::path> paths = readRecent();
     paths.erase(std::remove_if(paths.begin(), paths.end(),
-                               [&added](const fs::path& path) { return normalized(path) == added; }),
+                               [&added](const fs::path& path) { return samePath(normalized(path), added); }),
                 paths.end());
     paths.insert(paths.begin(), added);
     if (paths.size() > kMaxRecent) {
@@ -168,7 +265,7 @@ Status Store::addRecentProject(const fs::path& project) {
 bool Store::isRecentProject(const fs::path& project) const {
     const fs::path wanted = normalized(project);
     const std::vector<fs::path> paths = readRecent();
-    return std::any_of(paths.begin(), paths.end(), [&wanted](const fs::path& path) { return normalized(path) == wanted; });
+    return std::any_of(paths.begin(), paths.end(), [&wanted](const fs::path& path) { return samePath(normalized(path), wanted); });
 }
 
 // --- Autosave --------------------------------------------------------------------------
@@ -179,41 +276,73 @@ Status Store::autosave(const project::Project& project, const fs::path& original
     if (error) {
         return Error{ErrorCode::WriteFailed, "cannot create " + directory_.u8string() + ": " + error.message()};
     }
-    if (auto saved = project::save(project, directory_ / kAutosaveFile); !saved.ok()) {
+    const fs::path file = autosaveFile(directory_, owner_, ".s2a");
+    if (auto saved = project::save(project, file); !saved.ok()) {
         return saved;
     }
+    // The path of the original file goes with a fingerprint of the project file written just
+    // before: a crash between the two writes leaves an info that does not match, and the new
+    // blocks are then never tied to the old path (audit #295).
+    const auto bytes = readSmallFile(file, kMaxAutosaveSize);
     const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch());
     const Json info{{"originalPath", originalPath.empty() ? std::string{} : normalized(originalPath).u8string()},
-                    {"savedAt", static_cast<std::int64_t>(now.count())}};
-    return writeFileAtomically(directory_ / kAutosaveInfoFile, info.dump(2, ' ', false, Json::error_handler_t::replace) + "\n");
+                    {"savedAt", static_cast<std::int64_t>(now.count())},
+                    {"owner", owner_},
+                    {"contentHash", bytes ? contentHash(*bytes) : 0ULL}};
+    return writeFileAtomically(autosaveFile(directory_, owner_, ".json"),
+                               info.dump(2, ' ', false, Json::error_handler_t::replace) + "\n");
 }
 
 std::optional<Store::Autosaved> Store::autosaved() const {
-    std::error_code error;
-    if (!fs::is_regular_file(directory_ / kAutosaveFile, error)) {
-        return std::nullopt;
-    }
-    // A copy kept to save the user's work: read what can be read rather than lose all of it.
-    auto loaded = project::load(directory_ / kAutosaveFile, project::ReadOptions{true});
-    if (!loaded.ok()) {
-        return std::nullopt;
-    }
-    Autosaved result{std::move(loaded).value(), {}, 0};
-    if (const auto info = readJson(directory_ / kAutosaveInfoFile)) {
-        if (const auto path = info->find("originalPath"); path != info->end() && path->is_string()) {
-            result.originalPath = fs::u8path(path->get<std::string>());
+    std::optional<Autosaved> best;
+    for (const AutosaveEntry& entry : autosaveEntries(directory_)) {
+        // Another window that is still open owns its autosave: not offered here.
+        if (entry.owner != owner_ && processRunning(entry.owner)) {
+            continue;
         }
-        if (const auto at = info->find("savedAt"); at != info->end() && at->is_number_integer()) {
-            result.savedAt = at->get<std::int64_t>();
+        // A copy kept to save the user's work: read what can be read rather than lose all of it.
+        auto loaded = project::load(entry.project, project::ReadOptions{true});
+        if (!loaded.ok()) {
+            continue;
+        }
+        Autosaved result{std::move(loaded).value(), {}, 0};
+        if (entry.info) {
+            if (const auto at = entry.info->find("savedAt"); at != entry.info->end() && at->is_number_integer()) {
+                result.savedAt = at->get<std::int64_t>();
+            }
+            const auto path = entry.info->find("originalPath");
+            const auto hash = entry.info->find("contentHash");
+            const auto bytes = readSmallFile(entry.project, kMaxAutosaveSize);
+            // The old single slot has no fingerprint: its path is kept as it always was.
+            const bool matches = hash == entry.info->end() ? entry.owner == 0
+                                                           : bytes && hash->is_number_unsigned() &&
+                                                                 hash->get<std::uint64_t>() == contentHash(*bytes);
+            if (matches && path != entry.info->end() && path->is_string()) {
+                result.originalPath = fs::u8path(path->get<std::string>());
+            }
+        }
+        if (!best || result.savedAt > best->savedAt) {
+            best = std::move(result);
         }
     }
-    return result;
+    return best;
 }
 
-void Store::clearAutosave() const {
-    std::error_code ignored;
-    fs::remove(directory_ / kAutosaveFile, ignored);
-    fs::remove(directory_ / kAutosaveInfoFile, ignored);
+Status Store::clearAutosave() const {
+    std::optional<Error> failure;
+    for (const AutosaveEntry& entry : autosaveEntries(directory_)) {
+        if (entry.owner != owner_ && processRunning(entry.owner)) {
+            continue; // another open window's work stays
+        }
+        for (const fs::path& file : {entry.project, fs::path(entry.project).replace_extension(".json")}) {
+            std::error_code error;
+            fs::remove(file, error);
+            if (error && !failure) {
+                failure = Error{ErrorCode::WriteFailed, "cannot remove " + file.u8string() + ": " + error.message()};
+            }
+        }
+    }
+    return failure ? Status(*failure) : success();
 }
 
 // --- "My blocks" -----------------------------------------------------------------------

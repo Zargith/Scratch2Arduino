@@ -86,7 +86,12 @@ public:
     /// Recent projects kept in the list.
     static constexpr std::size_t kMaxRecent = 10;
 
-    explicit Store(std::filesystem::path directory);
+    /// `owner` names this window's autosave files (the process id): two windows never write the
+    /// same autosave, and one is restored only once its owner is gone (audit #295).
+    explicit Store(std::filesystem::path directory, long owner = currentProcessId());
+
+    /// The id of this process, as the Store names its own files.
+    [[nodiscard]] static long currentProcessId() noexcept;
 
     [[nodiscard]] const std::filesystem::path& directory() const noexcept { return directory_; }
 
@@ -114,11 +119,13 @@ public:
     /// Keeps a copy of the project being edited, restored after a crash or a close without saving.
     [[nodiscard]] Status autosave(const project::Project& project, const std::filesystem::path& originalPath);
 
-    /// The last autosave, if one is there and readable.
+    /// The last autosave that is not another running window's, if one is there and readable.
     [[nodiscard]] std::optional<Autosaved> autosaved() const;
 
-    /// Forgets the autosave (the project was saved, or the user dropped it).
-    void clearAutosave() const;
+    /// Forgets the autosaves of this window and of the windows that are gone (the project was
+    /// saved, or the user dropped it); a running window's own are left alone. An error when a
+    /// file could not be removed: the work would be offered again.
+    [[nodiscard]] Status clearAutosave() const;
 
     // --- "My blocks" -----------------------------------------------------------------
     // Groups of blocks saved by the user to reuse them in any project. They are made of
@@ -169,6 +176,7 @@ private:
     [[nodiscard]] std::vector<std::filesystem::path> readRecent() const;
 
     std::filesystem::path directory_;
+    long owner_ = 0;
 };
 
 } // namespace s2a::userdata
