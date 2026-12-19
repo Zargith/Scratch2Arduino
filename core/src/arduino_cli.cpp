@@ -203,6 +203,14 @@ Result<process::Output> ArduinoCli::run(std::vector<std::string> args, std::chro
         // Where arduino-cli finds the boards that Arduino does not publish (ESP32, ESP8266, Pico).
         {"ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS", BoardPackages::builtin().additionalIndexUrls()},
     };
+    // arduino-cli reads an arduino-cli.yaml found in its working directory or above: never run it in
+    // a folder that a downloaded project may come from. The data folder belongs to the application.
+    std::error_code error;
+    fs::create_directories(directories_.data, error);
+    if (fs::is_directory(directories_.data, error)) {
+        command.workingDirectory = directories_.data;
+    }
+    command.env["ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL"] = "false";
     command.timeout = timeout;
     command.mustFinish = changesBoardOrInstall(command.args);
     return runner_(command);
@@ -704,7 +712,8 @@ Result<std::vector<DetectedPort>> ArduinoCli::detectPorts(const BoardDatabase& b
 
 Result<CompileOutcome> ArduinoCli::compile(const fs::path& sketch, const Board& board,
                                            const fs::path& buildDirectory) const {
-    auto output = run({"compile", "--fqbn", board.fqbn, "--build-path", buildDirectory.u8string(), sketch.u8string()},
+    auto output = run({"compile", "--fqbn", board.fqbn, "--build-path", fs::absolute(buildDirectory).u8string(),
+                       fs::absolute(sketch).u8string()},
                       kCompileTimeout);
     if (!output.ok()) {
         return output.error();
@@ -740,7 +749,7 @@ Result<CompileOutcome> ArduinoCli::compile(const fs::path& sketch, const Board& 
 Result<CommandOutcome> ArduinoCli::upload(const fs::path& sketch, const Board& board, const fs::path& buildDirectory,
                                           std::string_view port) const {
     auto output = run({"upload", "--fqbn", board.fqbn, "--port", std::string(port), "--input-dir",
-                       buildDirectory.u8string(), sketch.u8string()},
+                       fs::absolute(buildDirectory).u8string(), fs::absolute(sketch).u8string()},
                       kUploadTimeout);
     if (!output.ok()) {
         return output.error();

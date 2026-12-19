@@ -1,6 +1,7 @@
 #include "s2a/arduino_cli.hpp"
 
 #include <gtest/gtest.h>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
