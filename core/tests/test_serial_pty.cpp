@@ -76,6 +76,23 @@ private:
         }                                                                                                              \
     } while (false)
 
+// Audit #287: a board that never takes the bytes (its queue is full) ends the write with an
+// error after a few seconds, instead of blocking Stop and the closing of the window for ever.
+TEST(SerialPortPty, GivesUpWhenTheBoardNeverTakesTheBytes) {
+    FakeBoardEnd board;
+    S2A_NEED_PTY(board);
+    auto port = s2a::serial::SerialPort::open(board.port(), 115200);
+    ASSERT_TRUE(port.ok()) << port.error().detail;
+    const std::string line(1000, 'x');
+    const auto start = std::chrono::steady_clock::now();
+    bool failed = false;
+    for (int count = 0; count < 100000 && !failed; ++count) {
+        failed = !port.value()->writeLine(line).ok();
+    }
+    EXPECT_TRUE(failed);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(30));
+}
+
 TEST(SerialPortPty, ReadsLinesCutAnywhere) {
     FakeBoardEnd board;
     S2A_NEED_PTY(board);

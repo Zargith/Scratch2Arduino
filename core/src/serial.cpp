@@ -283,10 +283,17 @@ SerialPort::~SerialPort() {
 Status SerialPort::writeLine(std::string_view line) {
     const std::string data = std::string(line) + "\n";
     std::size_t sent = 0;
+    // A peer that left (a Bluetooth port whose device went away) keeps the queue full: give up
+    // after a while like Windows and TCP do, so Stop and closing the window never hang (audit #287).
+    constexpr std::chrono::seconds kWriteStall{2};
+    auto stalledSince = Clock::now();
     while (sent < data.size()) {
         const ssize_t written = ::write(handle_->fd, data.data() + sent, data.size() - sent);
         if (written < 0) {
             if (errno == EAGAIN || errno == EINTR) {
+                if (Clock::now() - stalledSince > kWriteStall) {
+                    return portError(handle_->name, "the board does not take the data");
+                }
                 pollfd ready{handle_->fd, POLLOUT, 0};
                 (void)::poll(&ready, 1, 100);
                 continue;
@@ -294,6 +301,7 @@ Status SerialPort::writeLine(std::string_view line) {
             return portError(handle_->name, std::strerror(errno)); // NOLINT(concurrency-mt-unsafe)
         }
         sent += static_cast<std::size_t>(written);
+        stalledSince = Clock::now();
     }
     return success();
 }
