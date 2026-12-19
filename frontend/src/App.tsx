@@ -519,8 +519,14 @@ export function App() {
 		void startup.current.refreshPorts();
 	}, []);
 
+	/** Live must not go on with blocks that are no longer on screen (audit #284). */
+	const leaveLive = () => {
+		if (live || liveMode.starting) void liveMode.stop();
+	};
+
 	const newProject = () => {
 		if (!projectIO.mayReplace()) return;
+		leaveLive();
 		setGalleryShown(false);
 		const untitled = t("project.untitled");
 		initialValues.current = {};
@@ -535,6 +541,7 @@ export function App() {
 	/** Starts the interactive tutorial on a new project (the current one is kept if the user says no). */
 	const startTour = () => {
 		if (!projectIO.mayReplace()) return;
+		leaveLive();
 		setGalleryShown(false);
 		setTutorialPage(null);
 		const projectName = PROJECT_NAME[language];
@@ -594,7 +601,7 @@ export function App() {
 		// project on screen stay its own until the new blocks are ready (audit #320).
 		const state = projectToWorkspace(project);
 		// The board must not keep running the old blocks under the new ones (audit #284).
-		if (live) void liveMode.stop();
+		leaveLive();
 		initialValues.current = Object.fromEntries(project.variables.map((variable) => [variable.id, variable.initialValue]));
 		setName(project.name);
 		setBoardId(findBoard(project.board) ? project.board : defaultBoardId);

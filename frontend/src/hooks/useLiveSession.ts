@@ -196,15 +196,23 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 		}
 	};
 
+	/** True from Stop to its answer: blocks edited meanwhile (a project opened) must not reach the old session. */
+	const stopping = useRef(false);
 	const stop = async () => {
 		cancelUpdate(); // an update sent after Stop would reach no session
-		await bridge.liveStop().catch(fail);
+		stopping.current = true;
+		try {
+			await bridge.liveStop().catch(fail);
+		} finally {
+			stopping.current = false;
+		}
 		setLive(false);
 		editor.current?.showRunning([]);
 	};
 
 	const scheduleUpdate = (sent: () => void) => {
 		cancelUpdate();
+		if (stopping.current) return;
 		pendingUpdate.current = setTimeout(() => {
 			pendingUpdate.current = null;
 			const current = session.current;
