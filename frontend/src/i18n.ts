@@ -347,6 +347,8 @@ const fr = {
 	"status.board_detected": "Carte {board} détectée : elle remplace {previous} (les broches proposées changent).",
 	"status.autosave_failed":
 		"La copie de secours automatique ne marche pas en ce moment (disque plein ?). Enregistre ton projet pour ne rien perdre.",
+	"status.autosave_clear_failed":
+		"L'ancienne copie de secours n'a pas pu être supprimée : elle sera peut-être proposée au prochain démarrage. Ton projet enregistré est à jour.",
 	"library.title": "Mes blocs",
 	"library.save": "Enregistrer dans Mes blocs",
 	"library.prompt": "Nom de ce groupe de blocs :",
@@ -772,6 +774,7 @@ const en: Record<MessageKey, string> = {
 	"status.port_lost": "The board plugged into {port} is gone: check the cable or choose another port.",
 	"status.board_detected": "{board} detected: it replaces the {previous} (the pins offered change).",
 	"status.autosave_failed": "The automatic backup copy is not working right now (disk full?). Save your project so that nothing is lost.",
+	"status.autosave_clear_failed": "The old backup copy could not be removed: it may be offered again at the next start. Your saved project is up to date.",
 	"library.title": "My blocks",
 	"library.save": "Save to My blocks",
 	"library.prompt": "Name of this group of blocks:",

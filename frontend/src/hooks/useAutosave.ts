@@ -46,6 +46,8 @@ export function useAutosave({ currentProject, path, t, warn }: AutosaveOptions):
 	const edits = useRef(0);
 	const tracker = useRef(new AutosaveTracker());
 	const autosaving = useRef<Promise<unknown>>(Promise.resolve());
+	const latest = useRef({ currentProject, path, t, warn });
+	latest.current = { currentProject, path, t, warn };
 
 	const noteEdit = useCallback(() => {
 		edits.current += 1;
@@ -54,7 +56,11 @@ export function useAutosave({ currentProject, path, t, warn }: AutosaveOptions):
 	const forget = useCallback(() => {
 		tracker.current.forget(edits.current);
 		if (!hasHost()) return;
-		autosaving.current = autosaving.current.then(() => bridge.autosaveClear()).catch(() => undefined);
+		// A copy that cannot be removed (file locked by an antivirus) would be offered again at the next
+		// start: the user is told (audit #295). The chain goes on whatever happens.
+		autosaving.current = autosaving.current
+			.then(() => bridge.autosaveClear())
+			.catch(() => latest.current.warn(latest.current.t("status.autosave_clear_failed")));
 	}, []);
 
 	const saveStarted = useCallback(() => {
@@ -68,8 +74,6 @@ export function useAutosave({ currentProject, path, t, warn }: AutosaveOptions):
 	const getEdits = useCallback(() => edits.current, []);
 
 	// The timer reads the latest values through a ref: it is set once.
-	const latest = useRef({ currentProject, path, t, warn });
-	latest.current = { currentProject, path, t, warn };
 	useEffect(() => {
 		if (!hasHost()) return;
 		const timer = setInterval(() => {
