@@ -252,6 +252,7 @@
     "python_syntax": "Python ne comprend pas cette ligne : vérifie les parenthèses, les guillemets et les \":\" à la fin des if, while, for et def. ({message})",
     "javascript_syntax": "JavaScript ne comprend pas cette ligne : vérifie les parenthèses, les accolades et les guillemets. ({message})",
     "division_by_zero": "Division par zéro : on ne peut pas diviser par 0.",
+    "live_restart_script": "Le programme que tu tapes s'exécute une fois depuis le début : arrête Live et relance-le pour exécuter le programme modifié.",
     "live_cpp": "Un programme C++ est envoyé à la carte avec Téléverser. Le mode Live est pour les blocs, Python et JavaScript.",
     "running": "Ton programme tourne sur l'ordinateur et pilote la carte. Le bouton Stop l'arrête.",
     "finished": "Le programme est terminé.",

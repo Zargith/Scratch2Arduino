@@ -252,6 +252,7 @@
     "python_syntax": "Python does not understand this line: check the brackets, the quotes and the \":\" at the end of if, while, for and def. ({message})",
     "javascript_syntax": "JavaScript does not understand this line: check the brackets, the braces and the quotes. ({message})",
     "division_by_zero": "Division by zero: nothing can be divided by 0.",
+    "live_restart_script": "The program you type runs once from the start: stop Live and start it again to run the changed program.",
     "live_cpp": "A C++ program is sent to the board with Upload. Live mode is for blocks, Python and JavaScript.",
     "running": "Your program runs on the computer and drives the board. The Stop button stops it.",
     "finished": "The program has finished.",
