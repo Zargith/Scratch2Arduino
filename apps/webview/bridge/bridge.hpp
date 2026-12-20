@@ -80,6 +80,27 @@ private:
     /// Ports an upload is using, guarded by liveMutex_: Live and the serial monitor answer "port
     /// busy" there until the upload ends, instead of taking the port in the middle of it (#298).
     std::multiset<std::string> uploadPorts_;
+    /// Keeps a port in `uploadPorts_` for as long as it lives (an upload, or the flash of the Live
+    /// firmware): Live, the monitor and another upload answer "port busy" meanwhile (#298, #362).
+    struct PortMark {
+        Bridge* bridge = nullptr;
+        std::string port;
+        PortMark() = default;
+        PortMark(const PortMark&) = delete;
+        PortMark& operator=(const PortMark&) = delete;
+        /// `liveMutex_` held by the caller.
+        void claim(Bridge& owner, std::string name) {
+            bridge = &owner;
+            port = std::move(name);
+            owner.uploadPorts_.insert(port);
+        }
+        ~PortMark() {
+            if (bridge != nullptr) {
+                const std::lock_guard<std::mutex> lock(bridge->liveMutex_);
+                bridge->uploadPorts_.erase(bridge->uploadPorts_.find(port));
+            }
+        }
+    };
     /// Teardown of the last stopped session (outputs off, port closed), guarded by liveMutex_:
     /// whatever needs the port again waits for it (audit #167).
     std::shared_future<void> liveClosing_;

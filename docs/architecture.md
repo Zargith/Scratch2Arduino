@@ -471,6 +471,10 @@ sequenceDiagram
   it and the board keeps its previous blocks. The same checks as the start are shared in
   `Session::startRefusal` (C++ program, My code in C++, phone blocks over Bluetooth, board password);
   `s2a_live_update` answers `{ok:false, message, blockIds}` and the editor highlights those blocks.
+- **One owner per port**: under `liveMutex_` the bridge keeps the ports an upload or the flash of the Live
+  firmware (`PortMark`, used by `s2a_upload` and `openLiveOverUsb`) is using; Live start, the serial monitor
+  and another upload answer "port busy" there, and only the Live session holding that port is stopped. A
+  session on the virtual board or on another board goes on.
 - **Step by step**: `s2a_live_pause` and `s2a_live_step` make the interpreter run one block at a time
   (`Interpreter::setPaused`, `stepOnce`); paused is a flag of the snapshot, not a state.
 - **Over the air**: ESP32 / ESP8266 boards are reached over Wi-Fi (TCP, port `network::kLivePort`,
