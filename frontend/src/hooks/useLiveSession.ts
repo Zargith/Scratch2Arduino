@@ -79,13 +79,20 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 		if (pendingUpdate.current) clearTimeout(pendingUpdate.current);
 		pendingUpdate.current = null;
 	}, []);
+	/** True while the blocks of a refused edit are highlighted: only then is the highlight ours to clear. */
+	const refusedShown = useRef(false);
+	const clearRefused = useCallback(() => {
+		refusedShown.current = false;
+		editor.current?.highlight([]);
+	}, [editor]);
 	// Live stopped (by the user, an error or the end) or the editor closed: no update is left to send.
 	useEffect(() => {
 		session.current += 1;
 		if (live) return;
 		notApplied.current = null;
 		cancelUpdate();
-	}, [live, cancelUpdate]);
+		if (refusedShown.current) clearRefused();
+	}, [live, cancelUpdate, clearRefused]);
 	useEffect(() => cancelUpdate, [cancelUpdate]);
 
 	/** A Live message seen for the first time opens the banner; one already seen only updates an open banner. */
@@ -240,10 +247,16 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 					if (current !== session.current) return; // Live stopped meanwhile
 					const hint = notAppliedHint(result, options.t);
 					if (hint && hint !== notApplied.current) options.inform(hint);
-					// The blocks the board refused are shown; an edit that went through clears them.
-					if (hint) editor.current?.highlight(result?.blockIds ?? []);
+					// The blocks the board refused are shown (without moving the view under the child's hands);
+					// an edit that went through clears them, and only them.
+					const refused = hint ? (result?.blockIds ?? []) : [];
+					if (refused.length > 0) {
+						editor.current?.highlight(refused, false);
+						refusedShown.current = true;
+					} else if (refusedShown.current) {
+						clearRefused();
+					}
 					const hintReplaced = notApplied.current !== null && !hint;
-					if (hintReplaced) editor.current?.highlight([]);
 					notApplied.current = hint;
 					// The blocks run again after a hint: the next poll puts the Live status back in its place.
 					// After an edit that went through, nothing changes on screen (#366).

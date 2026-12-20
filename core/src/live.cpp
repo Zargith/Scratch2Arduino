@@ -1915,7 +1915,10 @@ std::optional<Session::StartRefusal> Session::startRefusal(const project::Projec
                 if (refused.message.empty()) {
                     refused.message = validation::describe(issue, language_);
                 }
-                refused.blocks.push_back(issue.blockId);
+                if (!issue.blockId.empty() &&
+                    std::find(refused.blocks.begin(), refused.blocks.end(), issue.blockId) == refused.blocks.end()) {
+                    refused.blocks.push_back(issue.blockId);
+                }
             }
         }
         if (!refused.message.empty()) {

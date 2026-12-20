@@ -1122,7 +1122,11 @@ TEST(Session, RefusesEditedBlocksThatFailTheValidationAndKeepsTheOldOnes) {
     const auto refused = session.update(withScript({led("solo", "OFF")}));
     ASSERT_TRUE(refused.has_value());
     EXPECT_NE(refused->message.find("when the program starts"), std::string::npos);
-    EXPECT_FALSE(refused->blocks.empty()); // the editor can show where
+    EXPECT_TRUE(refused->blocks.empty()); // a missing start block belongs to no block
+    // An empty slot is at fault in one block: the editor shows it, once, with no empty id.
+    const auto empty = session.update(withScript({block("hat", "events_when_program_starts"), wait("w2", "")}));
+    ASSERT_TRUE(empty.has_value());
+    EXPECT_EQ(empty->blocks, std::vector<std::string>{"w2"});
     std::this_thread::sleep_for(milliseconds(300));
     EXPECT_EQ(session.snapshot().state, Session::State::Running);
     EXPECT_EQ(session.snapshot().runningBlocks, std::vector<std::string>{"w1"});

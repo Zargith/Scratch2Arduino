@@ -196,6 +196,15 @@ describe("Live and Upload flows", () => {
 		highlighted.mockClear();
 		await act(async () => mounted!.workspace()!.getBlockById("led")!.setFieldValue("ON", "STATE"));
 		await waitUntil(() => highlighted.mock.calls.some(([id]) => id === null), "the highlight cleared");
+
+		// Live ends while a refused edit is shown: its highlight does not stay on the blocks.
+		answer = { ok: false, message: "A slot is empty.", blockIds: ["led"] };
+		highlighted.mockClear();
+		await act(async () => mounted!.workspace()!.getBlockById("led")!.setFieldValue("OFF", "STATE"));
+		await waitUntil(() => highlighted.mock.calls.some(([id, on]) => id === "led" && on === true), "the refused block shown again");
+		highlighted.mockClear();
+		await act(async () => liveButton("stop")!.click());
+		await waitUntil(() => highlighted.mock.calls.some(([id]) => id === null), "the highlight cleared when Live stops");
 	}, 60_000);
 
 	// #319: the virtual board was asked every 100 ms whatever the answers, and answered after Stop.

@@ -47,7 +47,8 @@ export interface EditorHandle {
 	/** Picture of the blocks for the thumbnail of the saved file (PNG data URL), null when none. */
 	thumbnail(): Promise<string | null>;
 	/** Highlights blocks reported by Check/Upload and scrolls to the first; cleared by the next edit. */
-	highlight(blockIds: string[]): void;
+	/** `center`: move the view to the first block (default). */
+	highlight(blockIds: string[], center?: boolean): void;
 	/** Selects a block and gives it the keyboard focus (the "Show the block" button, audit #324). */
 	focusBlock(blockId: string): void;
 	/** Live mode: the scripts holding these blocks glow, as in Scratch. */
@@ -322,13 +323,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 			for (const id of roots) Blockly.glowStack(id, true);
 			glowing.current = roots;
 		},
-		highlight: (blockIds) => {
+		highlight: (blockIds, center = true) => {
 			const target = workspace.current;
 			if (!target) return;
 			target.highlightBlock(null);
 			const shown = blockIds.filter((id) => target.getBlockById(id));
 			for (const id of shown) target.highlightBlock(id, true);
-			if (shown[0]) target.centerOnBlock(shown[0]);
+			if (center && shown[0]) target.centerOnBlock(shown[0]);
 		},
 		focusBlock: (blockId) => {
 			const target = workspace.current;
