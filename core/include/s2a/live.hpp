@@ -178,6 +178,9 @@ public:
 
     /// First communication error since the last call (the board was unplugged...), if any.
     [[nodiscard]] std::optional<Error> takeError();
+    /// The first command the board refused ("! D 13 ...") since the last call, e.g. "D 13": the
+    /// blocks go on, but the child is told why nothing happens (audit #285).
+    [[nodiscard]] std::optional<std::string> takeRefusal();
     /// Whether an error waits for takeError() (it stays there).
     [[nodiscard]] bool hasError() const noexcept { return error_.has_value(); }
 
@@ -207,6 +210,7 @@ private:
 
     serial::LineTransport& transport_;
     std::optional<Error> error_;
+    std::optional<std::string> refusal_;
 };
 
 /// A wiring mistake suspected from the values the board reads: a hint, never certain.
@@ -447,7 +451,9 @@ public:
     /// Stops the blocks and switches the outputs off.
     ~Session();
 
-    void update(project::Project project);
+    /// Sends edited blocks to the running program. Blocks that fail the validation are not applied
+    /// (the board keeps the previous ones): the answer is then the first error, in words (audit #285).
+    [[nodiscard]] std::optional<std::string> update(project::Project project);
     /// Also stops the firmware upload: a compile ends at once, an upload or install already
     /// started finishes (stopping it halfway would break the board or the install).
     void stop();
@@ -466,6 +472,12 @@ public:
     [[nodiscard]] static Flasher arduinoCliFlasher(const Board& board, std::string port);
 
 private:
+    /// Why these blocks cannot run in Live mode (the checks of the start, also made on each edit).
+    struct StartRefusal {
+        std::string message;
+        std::vector<std::string> blocks; ///< the blocks to show, when some are at fault
+    };
+    [[nodiscard]] std::optional<StartRefusal> startRefusal(const project::Project& project) const;
     void run(project::Project project);
     /// run() that turns an exception into the Failed state: a thread must never let one escape.
     void runGuarded(project::Project project);

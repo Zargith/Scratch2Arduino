@@ -76,7 +76,9 @@ The same picture as diagrams, with the classes and the order of the calls:
 - **Upload**: the same, then `arduino-cli upload` to the chosen port (`s2a_upload`).
 - **Live**: `s2a_live_start` validates, then `live::Session` connects to the port, checks the firmware
   greeting (`kHello`, uploads `firmware/s2a_live` when it is missing or older) and runs the
-  `Interpreter`; each edit sends the new project (`s2a_live_update`); the frontend polls
+  `Interpreter`; each edit is validated (`Session::update` returns the first error, and the board keeps
+  its previous blocks) before it is sent (`s2a_live_update`); a command the board refuses (`! D 13`) does
+  not stop the blocks, the snapshot message tells which one (`LiveLink::takeRefusal`); the frontend polls
   `s2a_live_state` for the running blocks, variables and sensor values. `LiveLink::request` takes
   as the answer only a line of the kind its command gets (`ok`, `r <pin> ...` for `R <pin>`...) or
   an error (`! ...`): the late answer of a command that timed out is skipped, not taken for the next one.

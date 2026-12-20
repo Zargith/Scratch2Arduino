@@ -644,6 +644,7 @@ blocs (ou clique dedans), puis :
 | "Impossible de joindre la carte par le Bluetooth" | La carte doit être allumée, près de l'ordinateur et avoir le programme Live (nom S2A-...) ; un module HC-05 / HC-06 doit d'abord être appairé avec l'ordinateur. |
 | "L'adresse de la carte est introuvable sur le réseau" (Wi-Fi) | Le message arrive au bout de 5 secondes au plus. Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau "S2A-..."). |
 | "La connexion avec la carte a été coupée" (Wi-Fi, Bluetooth) | La carte s'est éteinte ou est trop loin : vérifie-la, puis relance le mode Live. |
+| "La carte a refusé une commande (D 13)..." (Live) | Les blocs continuent de tourner, mais la carte ne fait pas ce que le bloc demande : la broche de ce bloc n'existe pas sur cette carte, ou elle est réservée. Change la broche du bloc. |
 | Le premier téléversement est long | Normal : les outils de la carte se téléchargent une seule fois (il faut Internet). |
 | Le programme est envoyé mais rien ne se passe | Ouvre le *Schéma de câblage* et compare avec ton montage : une LED montée à l'envers (patte longue = +), un fil dans la mauvaise colonne de la platine, un GND oublié... |
 | Une LED ne s'allume pas | Elle est peut-être à l'envers, ou sans résistance (elle a pu griller). Essaie-la avec le bloc *mettre la broche ... à l'état HAUT* tout seul. |

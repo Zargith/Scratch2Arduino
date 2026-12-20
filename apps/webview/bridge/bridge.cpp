@@ -1579,7 +1579,9 @@ void Bridge::bind() {
             project::Project project = projectArg(args, 0, language_);
             const std::lock_guard<std::mutex> lock(liveMutex_);
             if (live_) {
-                live_->update(std::move(project));
+                if (const auto refused = live_->update(std::move(project))) {
+                    return Json{{"ok", false}, {"message", *refused}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+                }
             }
         } catch (const UserError& error) {
             // Half-built blocks: the board keeps the previous ones, and the editor says why (as a

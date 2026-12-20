@@ -202,6 +202,7 @@
     "needs_firmware": "La carte {board} ne fait pas encore tourner le programme du mode Live. Pour utiliser le mode Live, il faut l'envoyer sur la carte : le programme qui y est déjà sera remplacé (tu pourras le renvoyer avec Téléverser).",
     "setup_needs_firmware": "La carte {board} ne fait pas encore tourner le programme du mode Live. C'est lui qui garde ce réglage : il faut d'abord l'envoyer sur la carte. Le programme qui y est déjà sera remplacé (tu pourras le renvoyer avec Téléverser).",
     "running": "Mode Live : tes blocs s'exécutent sur la carte. Modifie-les, la carte suit !",
+    "refused": "La carte a refusé une commande ({command}). Vérifie la broche du bloc qui l'envoie : elle n'existe peut-être pas sur cette carte ou elle est réservée.",
     "finished": "Tous les blocs ont été exécutés. Modifie-les pour relancer.",
     "stopped": "Mode Live arrêté.",
     "board_password_code": "Le mot de passe de boardWifiPassword(...) dans le code ne convient pas : il faut de 8 à 63 lettres, chiffres ou signes, sans accents, entre guillemets.",
