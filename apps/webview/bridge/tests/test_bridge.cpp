@@ -3,12 +3,14 @@
 #include "bridge.hpp"
 #include "bridge_helpers.hpp"
 
+#include "s2a/process.hpp"
 #include "s2a/userdata.hpp"
 #include "s2a/version.hpp"
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -35,6 +37,34 @@ using s2a::webview::HostWindow;
 struct Answer {
     bool ok = false;
     std::string result;
+};
+
+/// Makes a stand-in file "the arduino-cli program" for a test, then puts the old setting back: calls that
+/// refuse before running any tool then need no real tool.
+class ArduinoCliStandIn {
+public:
+    explicit ArduinoCliStandIn(const fs::path& file) {
+        std::ofstream(file) << "not a program";
+        old_ = s2a::process::environmentPath("S2A_ARDUINO_CLI").u8string(); // getenv warns on Windows
+        set(file.u8string());
+    }
+    ~ArduinoCliStandIn() { set(old_); }
+    ArduinoCliStandIn(const ArduinoCliStandIn&) = delete;
+    ArduinoCliStandIn& operator=(const ArduinoCliStandIn&) = delete;
+
+private:
+    static void set(const std::string& value) {
+#ifdef _WIN32
+        _putenv_s("S2A_ARDUINO_CLI", value.c_str()); // an empty value removes it
+#elif defined(__APPLE__) || defined(__linux__)
+        if (value.empty()) {
+            unsetenv("S2A_ARDUINO_CLI"); // NOLINT(concurrency-mt-unsafe): no other thread reads it
+        } else {
+            setenv("S2A_ARDUINO_CLI", value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+        }
+#endif
+    }
+    std::string old_;
 };
 
 class FakeWindow final : public HostWindow {
@@ -325,6 +355,110 @@ TEST_F(BridgeTest, SavesToARecentProject) {
     ASSERT_TRUE(saved.ok) << saved.result;
     EXPECT_EQ(Json::parse(saved.result).get<std::string>(), file.u8string());
     EXPECT_TRUE(fs::exists(file));
+}
+
+// Audit #326: the autosave calls, in the order the editor makes them.
+TEST_F(BridgeTest, KeepsAnAutosaveUntilItIsCleared) {
+    EXPECT_EQ(Json::parse(window_.call("s2a_autosaved", Json::array()).result), nullptr);
+
+    const Answer saved = window_.call("s2a_autosave", Json::array({blinkProject(), ""}));
+    ASSERT_TRUE(saved.ok) << saved.result;
+    const Json copy = Json::parse(window_.call("s2a_autosaved", Json::array()).result);
+    ASSERT_TRUE(copy.is_object());
+    EXPECT_EQ(copy["project"]["board"], blinkProject()["board"]);
+    EXPECT_EQ(copy["path"], ""); // never saved: no file to go back to
+
+    ASSERT_TRUE(window_.call("s2a_autosave_clear", Json::array()).ok);
+    EXPECT_EQ(Json::parse(window_.call("s2a_autosaved", Json::array()).result), nullptr);
+}
+
+// Audit #326: My blocks, add / list / rename / remove.
+TEST_F(BridgeTest, KeepsTheGroupsOfMyBlocksTheChildAdds) {
+    EXPECT_EQ(Json::parse(window_.call("s2a_library", Json::array()).result), Json::array());
+
+    const Answer added = window_.call("s2a_library_add", Json::array({"Blinker", blinkProject()}));
+    ASSERT_TRUE(added.ok) << added.result;
+    const std::string id = Json::parse(added.result)["id"];
+    ASSERT_FALSE(id.empty());
+
+    Json listed = Json::parse(window_.call("s2a_library", Json::array()).result);
+    ASSERT_EQ(listed.size(), 1U);
+    EXPECT_EQ(listed[0]["name"], "Blinker");
+
+    ASSERT_TRUE(window_.call("s2a_library_rename", Json::array({id, "Flasher"})).ok);
+    listed = Json::parse(window_.call("s2a_library", Json::array()).result);
+    EXPECT_EQ(listed[0]["name"], "Flasher");
+
+    ASSERT_TRUE(window_.call("s2a_library_remove", Json::array({id})).ok);
+    EXPECT_EQ(Json::parse(window_.call("s2a_library", Json::array()).result), Json::array());
+}
+
+// A group that does not exist is refused with a message, not ignored.
+TEST_F(BridgeTest, RefusesToRenameOrRemoveAGroupThatIsNotThere) {
+    const Answer renamed = window_.call("s2a_library_rename", Json::array({"no-such-group", "x"}));
+    EXPECT_FALSE(renamed.ok);
+    EXPECT_FALSE(Json::parse(renamed.result).get<std::string>().empty());
+    EXPECT_FALSE(window_.call("s2a_library_remove", Json::array({"no-such-group"})).ok);
+}
+
+// The recent list answers with what was saved, and the bridge opens it again.
+TEST_F(BridgeTest, ListsTheProjectsItSavedAsRecent) {
+    const fs::path file = userDir_ / "listed.s2a";
+    bridge_.reset();
+    ASSERT_TRUE(s2a::userdata::Store(userDir_).addRecentProject(file).ok());
+    bridge_.emplace(window_, s2a::Language::English);
+    bridge_->bind();
+    ASSERT_TRUE(window_.call("s2a_save", Json::array({blinkProject(), file.u8string(), "en"})).ok);
+
+    const Json recent = Json::parse(window_.call("s2a_recent", Json::array()).result);
+    ASSERT_TRUE(recent.is_array());
+    ASSERT_EQ(recent.size(), 1U);
+    EXPECT_EQ(recent[0]["path"], file.u8string());
+
+    const Answer opened = window_.call("s2a_open_recent", Json::array({file.u8string(), "en"}));
+    ASSERT_TRUE(opened.ok) << opened.result;
+    EXPECT_EQ(Json::parse(opened.result)["path"], file.u8string());
+}
+
+// A path the child never opened or saved is not opened for the page (audit #177).
+TEST_F(BridgeTest, RefusesToOpenAFileThatIsNotRecent) {
+    const Answer opened = window_.call("s2a_open_recent", Json::array({(userDir_ / "stranger.s2a").u8string(), "en"}));
+    EXPECT_FALSE(opened.ok);
+    EXPECT_FALSE(Json::parse(opened.result).get<std::string>().empty());
+}
+
+// The board tools of Arduino AVR ship with the application: removing them is refused.
+TEST_F(BridgeTest, RefusesToRemoveTheBoardPackageThatShipsWithTheApplication) {
+    const ArduinoCliStandIn standIn(userDir_ / "arduino-cli");
+    const Answer removed = window_.call("s2a_board_package_remove", Json::array({"arduino-avr", "en"}));
+    EXPECT_FALSE(removed.ok); // refused, and the cause is told (the editor hides the button anyway)
+    EXPECT_NE(removed.result.find("come with Scratch2Arduino"), std::string::npos) << removed.result;
+}
+
+// A project that cannot build is answered with the faulty blocks, with no toolchain needed.
+TEST_F(BridgeTest, AnswersABuildOfAnIncompleteProjectWithTheFaultyBlocks) {
+    Json project = blinkProject();
+    Json empty = {{"id", "faulty"}, {"type", "control_repeat"}, {"inputs", {{"TIMES", {{"value", ""}}}}}};
+    auto& blocks = project["scripts"][0]["blocks"];
+    blocks.insert(blocks.begin() + 1, empty);
+    const ArduinoCliStandIn standIn(userDir_ / "arduino-cli"); // the project is checked before any tool runs
+    const Answer built = window_.call("s2a_build", Json::array({project, "en"}));
+    ASSERT_TRUE(built.ok) << built.result;
+    const Json body = Json::parse(built.result);
+    EXPECT_EQ(body["ok"], false) << built.result;
+    ASSERT_TRUE(body["blockIds"].is_array());
+    EXPECT_NE(std::find(body["blockIds"].begin(), body["blockIds"].end(), "faulty"), body["blockIds"].end()) << built.result;
+}
+
+// Audit #326: closing the window while Live runs (the child quits at once) ends within seconds.
+TEST_F(BridgeTest, ClosesPromptlyWhileLiveRuns) {
+    const Answer started = window_.call("s2a_live_start", Json::array({blinkProject(), "sim:uno", "en"}));
+    ASSERT_TRUE(started.ok);
+    ASSERT_EQ(Json::parse(started.result)["ok"], true) << started.result;
+
+    const auto before = std::chrono::steady_clock::now();
+    bridge_.reset();
+    EXPECT_LT(std::chrono::steady_clock::now() - before, std::chrono::seconds(10));
 }
 
 // The page names the file to save only for a project it opened or saved (audit #177): any other

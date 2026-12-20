@@ -237,6 +237,9 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
    project or a state the editor builds on, check it there (`frontend/src/payloads.ts`).
 3. Test it in `apps/webview/bridge/tests/test_bridge.cpp` (`window_.call("s2a_...", args)`). The
    contract test fails while a function is in one file and not the other.
+   The tests cover the autosave, My blocks, recent projects, a build refused with its faulty blocks (a
+   stand-in file in `S2A_ARDUINO_CLI` is enough, nothing runs) and the shutdown while Live runs. Calls that
+   open a dialog or start a board tool are tested on real computers, not with an empty request.
 
 ### Add a component (for the wiring diagram)
 
