@@ -801,6 +801,57 @@ struct FakeFirmware final : s2a::serial::LineTransport {
     }
 };
 
+// A long move is sent in pieces of half a second, so Stop is felt between two (audit #287).
+TEST(LiveLink, SendsALongStepperMoveInPiecesAndStopsBetweenThem) {
+    FakeFirmware firmware;
+    std::atomic<bool> stop{false};
+    s2a::live::LiveLink link(firmware);
+    link.setStop(&stop);
+    ASSERT_TRUE(link.handshake().ok());
+    link.stepper({8, 9, 10, 11}, -20480, 15); // 15 rpm: 512 steps a second, pieces of 256
+    long total = 0;
+    int pieces = 0;
+    for (const std::string& line : firmware.received) {
+        if (line.rfind("Q ", 0) == 0) {
+            ++pieces;
+            total += std::stol(line.substr(line.find_last_of(' ', line.size() - 4) + 1)); // the steps field
+        }
+    }
+    EXPECT_GE(pieces, 80);
+    EXPECT_EQ(total, -20480);
+
+    firmware.received.clear();
+    stop = true; // Stop raised: nothing more is sent
+    link.stepper({8, 9, 10, 11}, 20480, 15);
+    EXPECT_TRUE(firmware.received.empty());
+    EXPECT_FALSE(link.hasError());
+}
+
+TEST(LiveLink, StopEndsTheWaitForAnAnswerWithoutABoardError) {
+    FakeFirmware firmware;
+    std::atomic<bool> stop{false};
+    s2a::live::LiveLink link(firmware);
+    link.setStop(&stop);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.silent = true;
+    stop = true;
+    EXPECT_FALSE(link.digitalRead(2));
+    EXPECT_FALSE(link.hasError()) << "Stop is not a board that does not answer";
+}
+
+TEST(WiringCheck, StopsAtOnceWhenStopIsAsked) {
+    Block button = block("button", "pins_digital_read");
+    button.fields["PIN"] = "2";
+    Block show = block("show", "serial_print");
+    show.inputs["VALUE"].block = button;
+    const Project project = withScript({block("hat", "events_when_program_starts"), show});
+    FakePins pins;
+    std::atomic<bool> stop{true};
+    const auto hints = s2a::live::checkWiring(project, BlockCatalog::builtin(), uno(), pins, s2a::Language::English,
+                                              milliseconds(0), &stop);
+    EXPECT_TRUE(hints.empty());
+}
+
 TEST(LiveLink, SetsUpTheWifiOfAnEsp32) {
     FakeFirmware firmware;
     s2a::live::LiveLink link(firmware);
