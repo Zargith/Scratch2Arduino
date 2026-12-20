@@ -48,9 +48,9 @@
 namespace s2a::webview {
 
 namespace {
-/// Longest wait for the workers when the app closes, then the process ends (audit #307). An upload left to
-/// finish takes less; a download with no timeout takes for ever.
-constexpr std::chrono::seconds kShutdownLimit{20};
+/// Longest wait for the workers when the app closes, then the process ends (audit #307). The flash of a slow
+/// board, left to finish, takes less than this; a download with no timeout takes for ever.
+constexpr std::chrono::seconds kShutdownLimit{60};
 
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
@@ -455,7 +455,10 @@ Bridge::~Bridge() {
     closing_ = true;
     // A worker that cannot be cancelled (a download, a Wi-Fi setup) must not keep the process, its "running"
     // mutex and the serial port after the window is gone (audit #307). Ended by the normal return below.
-    const detail::ShutdownWatchdog watchdog(kShutdownLimit, [] { std::_Exit(0); });
+    const detail::ShutdownWatchdog watchdog(kShutdownLimit, [] {
+        std::cerr << "Scratch2Arduino: a task did not end when closing, the program is ended.\n";
+        std::_Exit(1);
+    });
     // The port calls still queued run first, so that none opens a port after the cleanup below.
     {
         const std::lock_guard<std::mutex> lock(portMutex_);

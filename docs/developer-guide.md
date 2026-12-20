@@ -452,7 +452,7 @@ work". Update both languages in the same pull request.
   needs its port again (new Live session, upload, serial monitor) waits for that teardown.
   The worker threads (`Bridge::async`) and the Live session thread (`Session::runGuarded`, `core/src/live.cpp`) catch every exception, not only the standard ones: an exception that leaves a thread ends the whole program. A worker answers with the generic error message; a Live session goes to the Failed state with it.
 - **Closing the app never hangs**: a `detail::ShutdownWatchdog` started at the top of `~Bridge` ends the process
-  (`std::_Exit(0)`) when the workers are still not joined after 20 s (a download, a Wi-Fi setup or a Bluetooth
+  (`std::_Exit(1)`, with a message) when the workers are still not joined after 60 s (a download, a Wi-Fi setup or a Bluetooth
   search cannot be cancelled); the user's data is written as it changes. `~Bridge` sets `closing_`, which closes the open file dialogs (each one
   is waited for with `detail::waitForAnswer`, never with a bare `pfd::...::result()`). Once the Live
   outputs are switched off, it calls `s2a::process::stopAllPrograms()`, which stops the programs started

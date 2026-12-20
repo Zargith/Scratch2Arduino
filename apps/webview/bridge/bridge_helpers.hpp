@@ -3,12 +3,12 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <filesystem>
 #include <functional>
 #include <mutex>
-#include <thread>
-#include <filesystem>
 #include <string>
 #include <string_view>
+#include <thread>
 
 /// Pure helpers of the bridge, apart so that the tests can call them (audit #197).
 namespace s2a::webview::detail {
