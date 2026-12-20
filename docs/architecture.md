@@ -468,7 +468,9 @@ sequenceDiagram
   blocks go on, and the snapshot message says which command was refused.
 - **Edits are validated**: `Session::update` runs the same validation as Live start (not for Python or
   JavaScript) and returns the first error in words instead of queuing the project; the editor then shows
-  it and the board keeps its previous blocks.
+  it and the board keeps its previous blocks. The same checks as the start are shared in
+  `Session::startRefusal` (C++ program, My code in C++, phone blocks over Bluetooth, board password);
+  `s2a_live_update` answers `{ok:false, message, blockIds}` and the editor highlights those blocks.
 - **Step by step**: `s2a_live_pause` and `s2a_live_step` make the interpreter run one block at a time
   (`Interpreter::setPaused`, `stepOnce`); paused is a flag of the snapshot, not a state.
 - **Over the air**: ESP32 / ESP8266 boards are reached over Wi-Fi (TCP, port `network::kLivePort`,

@@ -1580,7 +1580,8 @@ void Bridge::bind() {
             const std::lock_guard<std::mutex> lock(liveMutex_);
             if (live_) {
                 if (const auto refused = live_->update(std::move(project))) {
-                    return Json{{"ok", false}, {"message", *refused}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+                    return Json{{"ok", false}, {"message", refused->message}, {"blockIds", refused->blocks}}.dump(
+                        -1, ' ', false, Json::error_handler_t::replace);
                 }
             }
         } catch (const UserError& error) {

@@ -453,7 +453,12 @@ public:
 
     /// Sends edited blocks to the running program. Blocks that fail the validation are not applied
     /// (the board keeps the previous ones): the answer is then the first error, in words (audit #285).
-    [[nodiscard]] std::optional<std::string> update(project::Project project);
+    /// Why these blocks cannot run in Live mode (the checks of the start, also made on each edit).
+    struct StartRefusal {
+        std::string message;
+        std::vector<std::string> blocks; ///< the blocks to show, when some are at fault
+    };
+    [[nodiscard]] std::optional<StartRefusal> update(project::Project project);
     /// Also stops the firmware upload: a compile ends at once, an upload or install already
     /// started finishes (stopping it halfway would break the board or the install).
     void stop();
@@ -472,11 +477,6 @@ public:
     [[nodiscard]] static Flasher arduinoCliFlasher(const Board& board, std::string port);
 
 private:
-    /// Why these blocks cannot run in Live mode (the checks of the start, also made on each edit).
-    struct StartRefusal {
-        std::string message;
-        std::vector<std::string> blocks; ///< the blocks to show, when some are at fault
-    };
     [[nodiscard]] std::optional<StartRefusal> startRefusal(const project::Project& project) const;
     void run(project::Project project);
     /// run() that turns an exception into the Failed state: a thread must never let one escape.
