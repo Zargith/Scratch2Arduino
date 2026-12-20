@@ -325,7 +325,7 @@ again. Step by step works for blocks (also with "My code"), not for a whole prog
 JavaScript.
 
 While Live runs, a change in "My code" (Python or JavaScript) is applied too: the code is loaded again and
-the blocks start over with it. A whole program typed in Python or JavaScript runs once from its start, so
+the blocks start over with it (variables go back to their start values; the board keeps its pins as they are until the blocks change them). A whole program typed in Python or JavaScript runs once from its start, so
 a change in it asks you to stop Live and start it again.
 
 The first time, Scratch2Arduino offers to install a small program on the board, *S2A live*, which listens

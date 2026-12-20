@@ -340,7 +340,7 @@ tour. **Reprendre** (F9) relance le programme à vitesse normale. Le pas à pas 
 avec "Mon code"), pas pour un programme entier écrit en Python ou en JavaScript.
 
 Pendant que Live tourne, un changement dans "Mon code" (Python ou JavaScript) est aussi pris en compte : le
-code est rechargé et les blocs repartent avec lui. Un programme entier tapé en Python ou en JavaScript
+code est rechargé et les blocs repartent avec lui (les variables reviennent à leur valeur de départ ; la carte garde ses broches telles quelles jusqu'à ce que les blocs les changent). Un programme entier tapé en Python ou en JavaScript
 s'exécute une fois depuis son début : un changement demande d'arrêter Live et de le relancer.
 
 La première fois, Scratch2Arduino propose d'installer sur la carte un petit programme, *S2A live*, qui

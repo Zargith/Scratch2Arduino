@@ -1931,12 +1931,19 @@ Session::~Session() {
 }
 
 namespace {
-/// True when the "My code" of an edit is not the one the Live module was loaded from.
+/// True when the "My code" of an edit is not the one the Live module was loaded from. Only Python and
+/// JavaScript have a module: a C++ "My code" is refused for Live, and changes nothing here.
 bool codeChanged(const std::optional<project::UserCode>& loaded, const std::optional<project::UserCode>& edited) {
-    if (loaded.has_value() != edited.has_value()) {
+    const auto scripted = [](const std::optional<project::UserCode>& code) {
+        return code && script::isScript(code->language);
+    };
+    if (!scripted(loaded) && !scripted(edited)) {
+        return false;
+    }
+    if (scripted(loaded) != scripted(edited)) {
         return true;
     }
-    return loaded && (loaded->language != edited->language || loaded->code != edited->code);
+    return loaded->language != edited->language || loaded->code != edited->code;
 }
 } // namespace
 
