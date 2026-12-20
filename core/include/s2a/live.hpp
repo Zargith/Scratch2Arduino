@@ -268,6 +268,17 @@ public:
 
     /// Block being run by each running script (to highlight it); paused: the block it runs next.
     [[nodiscard]] std::vector<std::string> runningBlocks() const;
+    /// A sensor that stopped answering while the blocks run (audit #292).
+    struct DeadSensor {
+        std::string blockId;
+        bool dht = false; ///< A DHT (otherwise an ultrasonic sensor).
+        int pin = 0;      ///< Data pin of the DHT, or echo pin.
+        int trig = 0;     ///< Trig pin (ultrasonic).
+        int model = 11;   ///< 11 or 22 (DHT).
+    };
+    /// The sensors found dead since the last call: a DHT that failed to answer 3 times in a row, an
+    /// ultrasonic sensor that got no echo 30 times in a row. Each is told once.
+    [[nodiscard]] std::vector<DeadSensor> takeDeadSensors() { return std::exchange(deadSensors_, {}); }
     /// Variable id -> current value.
     [[nodiscard]] const std::map<std::string, double>& variables() const { return variables_; }
     /// Pin label ("A0", "2") -> last value read by the blocks (0/1 for digital pins).
@@ -395,6 +406,8 @@ private:
     std::map<int, PinMode> modes_;
     std::map<std::string, double> readings_;
     std::map<int, std::pair<double, double>> dht_;        ///< Last good DHT values by pin.
+    std::map<int, int> sensorMisses_;                     ///< Reads in a row without an answer, by data pin.
+    std::vector<DeadSensor> deadSensors_;
     std::map<int, int> stripLengths_;                     ///< NeoPixel pin -> number of LEDs.
     std::map<std::string, std::array<int, 8>> matrices_;  ///< "din clk cs" -> rows shown.
     std::vector<std::string> output_;
@@ -487,6 +500,7 @@ public:
 
 private:
     [[nodiscard]] std::optional<StartRefusal> startRefusal(const project::Project& project) const;
+    void addDeadSensorHints(const std::vector<Interpreter::DeadSensor>& dead);
     void run(project::Project project);
     /// run() that turns an exception into the Failed state: a thread must never let one escape.
     void runGuarded(project::Project project);

@@ -735,6 +735,48 @@ TEST(Interpreter, ChangesTakeEffectWithoutRestarting) {
     EXPECT_EQ(pins.take(), std::vector<std::string>{"D13=1"});
 }
 
+// A variable the blocks no longer declare leaves the Live panel (audit #292).
+TEST(Interpreter, DropsTheVariablesTheNewBlocksNoLongerDeclare) {
+    FakePins pins;
+    Project project = blink("1");
+    project.variables.push_back({"v", "count", 5});
+    project.variables.push_back({"w", "gone", 7});
+    Interpreter interpreter(project, BlockCatalog::builtin(), uno(), pins);
+    interpreter.step(milliseconds(0));
+    Project edited = blink("1");
+    edited.variables = {project.variables[0]};
+    interpreter.update(edited);
+    EXPECT_EQ(interpreter.variables().count("w"), 0u);
+    EXPECT_EQ(interpreter.variables().at("v"), 5);
+}
+
+// A sensor that stops answering during the session is told once, as a wiring hint (audit #292).
+TEST(Interpreter, TellsADhtThatStopsAnswering) {
+    FakePins pins;
+    pins.dhtValues = std::pair{21.0, 40.0};
+    Block temperature = block("temperature", "sensors_temperature");
+    temperature.fields["PIN"] = "4";
+    Block show = block("show", "serial_print");
+    show.inputs["VALUE"].block = temperature;
+    Block forever = block("forever", "control_forever");
+    forever.statements["SUBSTACK"] = {show};
+    Interpreter interpreter(withScript({block("hat", "events_when_program_starts"), forever}), BlockCatalog::builtin(),
+                            uno(), pins);
+    for (int i = 0; i < 3; ++i) {
+        interpreter.step(milliseconds(i));
+    }
+    EXPECT_TRUE(interpreter.takeDeadSensors().empty());
+    pins.dhtValues.reset(); // the wire comes loose
+    for (int i = 3; i < 12; ++i) {
+        interpreter.step(milliseconds(i));
+    }
+    const auto dead = interpreter.takeDeadSensors();
+    ASSERT_EQ(dead.size(), 1u);
+    EXPECT_TRUE(dead[0].dht);
+    EXPECT_EQ(dead[0].pin, 4);
+    EXPECT_TRUE(interpreter.takeDeadSensors().empty());
+}
+
 TEST(Interpreter, RestartsAScriptWhoseBlocksDisappeared) {
     FakePins pins;
     Interpreter interpreter(blink(), BlockCatalog::builtin(), uno(), pins);
