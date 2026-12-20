@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <set>
 #include <system_error>
@@ -391,10 +392,14 @@ Result<process::Output> ArduinoCli::runInstallWatched(std::vector<std::string> a
                     if (now < nextScan) {
                         continue;
                     }
-                    const std::uint64_t size = written();
+                    std::uint64_t size = last; // a scan that fails counts as "nothing changed"
+                    try {
+                        size = written();
+                    } catch (const std::exception&) {
+                    }
                     const auto after = std::chrono::steady_clock::now();
                     // A big tree (an ESP32 already installed) costs more to walk: scan less often then.
-                    nextScan = after + (std::max)(installScanEvery_, (after - now) * 20);
+                    nextScan = after + (std::max)(std::chrono::steady_clock::duration(installScanEvery_), (after - now) * 20);
                     now = after;
                     if (size != last) {
                         last = size;
@@ -408,8 +413,7 @@ Result<process::Output> ArduinoCli::runInstallWatched(std::vector<std::string> a
                     }
                 }
             } catch (...) {
-                // The watch is only a help: without it the install runs on, and the user's Cancel still
-                // reaches it through the cap below.
+                stop.cancel(); // the watch can no longer relay Cancel or see a stall: end the install cleanly
             }
         });
     } catch (const std::system_error&) {
