@@ -331,6 +331,9 @@ work". Update both languages in the same pull request.
 - **Projects are forever**: never rename a released block `type` or argument `name`; a newer project
   format is refused with an "update" message rather than misread.
 - **Offline first**: the app runs without a network once the board tools are installed.
+- **Read the blocks through `workspaceNow()`** (`App.tsx`), never `editor.current.save()`: while a new Editor
+  is being mounted (open, new, language switch) the ref is still the old one, and saving it would put its
+  blocks over those just prepared.
 - **French first, English second**, for every user-facing text.
 - **A board that is off fails fast**: network connections wait with `poll()` on macOS and Linux (`select()`
   cannot take a descriptor of 1024 or more, and a signal is not "no answer") and on the write set on
