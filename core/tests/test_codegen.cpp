@@ -240,6 +240,19 @@ TEST(Codegen, GeneratesExpressionsAndVariables) {
         << sketch.source;
 }
 
+// The line of an OLED screen follows the same rule as the live mode: a number cut to a whole one and
+// kept between 1 and 8, and 1 when it is not a number (audit #288).
+TEST(Codegen, ChoosesTheOledLineLikeTheLiveMode) {
+    for (const auto& [text, line] : std::vector<std::pair<std::string, std::string>>{
+             {"3", "3"}, {"9", "8"}, {"12", "8"}, {"0", "1"}, {"2.7", "2"}, {"abc", "1"}, {"", "1"}}) {
+        Block oled = block("oled", "display_oled_print");
+        oled.fields["LINE"] = text;
+        oled.inputs["TEXT"].value = "x";
+        const auto sketch = generate(withScript({block("hat", "events_when_program_starts"), oled}));
+        EXPECT_NE(sketch.source.find("s2a_oled_line(" + line + ", "), std::string::npos) << text << "\n" << sketch.source;
+    }
+}
+
 TEST(Codegen, DividesLikeScratch) {
     Block divide = block("d", "operators_divide");
     divide.inputs["NUM1"].value = "1";
@@ -247,7 +260,10 @@ TEST(Codegen, DividesLikeScratch) {
     Block wait = block("w", "control_wait");
     wait.inputs["SECONDS"].block = divide;
     const auto sketch = generate(withScript({block("hat", "events_when_program_starts"), wait}));
-    EXPECT_NE(sketch.source.find("s2a_wait(((double)1 / 2));"), std::string::npos) << sketch.source;
+    EXPECT_NE(sketch.source.find("s2a_wait(s2a_div(1, 2));"), std::string::npos) << sketch.source;
+    // 1 / 0 gives 0 as in the live mode, not inf (audit #288)
+    EXPECT_NE(sketch.source.find("double s2a_div(double a, double b) {\n  return b == 0 ? 0 : a / b;"), std::string::npos)
+        << sketch.source;
 }
 
 TEST(Codegen, AddsHelpersOnlyWhenUsed) {

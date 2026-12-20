@@ -163,16 +163,19 @@ void Api::tone(int pin, double frequency, double ms) {
     checkStop();
     ensureMode(pin, live::PinMode::Output);
     host_.pins->tone(pin, clampInt(frequency, 0, 20000), clampInt(ms, 0, 3600 * 1000));
+    modes_.erase(pin); // the firmware lets the pin go when the sound ends: its mode is set again at the next use
 }
 
 void Api::noTone(int pin) {
     checkStop();
     host_.pins->tone(pin, 0, 0);
+    modes_.erase(pin);
 }
 
 void Api::servoWrite(int pin, double angle) {
     checkStop();
     host_.pins->servoWrite(pin, clampInt(angle, 0, 180));
+    modes_.erase(pin); // a servo is not released by a pin mode: the next use sets the mode again
 }
 
 void Api::print(const std::string& text) {

@@ -325,6 +325,23 @@ TEST_P(Script, StopsALongDelay) {
     EXPECT_LT(std::chrono::steady_clock::now() - started, 5s);
 }
 
+// A tone lets the pin go (the firmware sets it back to input): a later write sets the mode again,
+// as the blocks do (audit #288).
+TEST(PythonScript, SetsThePinModeAgainAfterATone) {
+    FakePins pins;
+    std::atomic<bool> stop{false};
+    s2a::script::Host host;
+    host.pins = &pins;
+    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.stop = &stop;
+    host.sleep = [](std::chrono::milliseconds) { return true; };
+    const auto error = s2a::script::run(ProgramLanguage::Python,
+                                        "pinMode(9, OUTPUT)\ntone(9, 440, 500)\ndigitalWrite(9, HIGH)\n", host,
+                                        Language::English);
+    ASSERT_FALSE(error) << error->message << "\n" << error->details;
+    EXPECT_EQ(pins.log, (std::vector<std::string>{"M9O", "T9=440/500", "M9O", "D9=1"}));
+}
+
 TEST(PythonScript, TimeSleepWaitsLikeDelay) {
     FakePins pins;
     std::atomic<bool> stop{false};

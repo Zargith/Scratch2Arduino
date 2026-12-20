@@ -1664,7 +1664,9 @@ bool Interpreter::runNeopixel(Thread& /*thread*/, const Block& block, Clock /*no
         int& length = stripLengths_[number];
         length = std::max(length, count); // as in the sketch: the longest strip of this pin
         const auto rgb = codegen::colourLevels(field(block, "COLOR"));
-        if (index == 0 || (index >= 1 && index <= length)) {
+        // Index 0 is "all" for the board: only for "fill"; "set pixel" 0 lights nothing, as in the sketch.
+        const bool fill = type == "lights_neopixel_fill";
+        if (fill || (index >= 1 && index <= length)) {
             pins_.pixels(number, length, index, rgb[0], rgb[1], rgb[2]);
         }
     }
