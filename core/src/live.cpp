@@ -1930,6 +1930,16 @@ Session::~Session() {
     }
 }
 
+namespace {
+/// True when the "My code" of an edit is not the one the Live module was loaded from.
+bool codeChanged(const std::optional<project::UserCode>& loaded, const std::optional<project::UserCode>& edited) {
+    if (loaded.has_value() != edited.has_value()) {
+        return true;
+    }
+    return loaded && (loaded->language != edited->language || loaded->code != edited->code);
+}
+} // namespace
+
 std::optional<Session::StartRefusal> Session::startRefusal(const project::Project& project) const {
     if (project.language == project::ProgramLanguage::Cpp) {
         return StartRefusal{tr("text.live_cpp", language_), {}};
@@ -1985,6 +1995,10 @@ std::optional<Session::StartRefusal> Session::update(project::Project project) {
     // The editor keeps the older edit still waiting, if any: the last valid one wins.
     if (auto refused = startRefusal(project)) {
         return refused;
+    }
+    // A typed Python / JavaScript program runs once, from its start: nothing reads an edit of it (audit #290).
+    if (script::isScript(project.language)) {
+        return StartRefusal{tr("text.live_restart_script", language_), {}};
     }
     const std::lock_guard<std::mutex> lock(mutex_);
     pending_ = std::move(project);
@@ -2176,21 +2190,32 @@ void Session::run(project::Project project) {
     std::optional<Error> linkError;
     script::Host host = scriptHost(link, linkError);
     std::unique_ptr<script::Module> module;
-    if (project.userCode && script::isScript(project.userCode->language)) {
-        std::optional<script::ScriptError> error;
-        module = script::Module::load(project.userCode->language, project.userCode->code, host, language_, error);
-        if (!module) {
-            link.reset();
-            if (linkError) {
-                fail(*linkError);
-            } else if (error) {
-                failScript(*error, "user");
-            } else {
-                set(State::Stopped, tr("live.stopped", language_));
-            }
-            return;
+    // Loads the module of the "My code" of `from`; false after telling why it could not (and closing the link).
+    const auto loadModule = [&](const project::Project& from) {
+        module.reset();
+        if (!from.userCode || !script::isScript(from.userCode->language)) {
+            return true;
         }
+        std::optional<script::ScriptError> error;
+        module = script::Module::load(from.userCode->language, from.userCode->code, host, language_, error);
+        if (module) {
+            return true;
+        }
+        link.reset();
+        if (linkError) {
+            fail(*linkError);
+        } else if (error) {
+            failScript(*error, "user");
+        } else {
+            set(State::Stopped, tr("live.stopped", language_));
+        }
+        return false;
+    };
+    if (!loadModule(project)) {
+        return;
     }
+    // The "My code" the module was loaded from: an edit that changes it loads the module again (audit #290).
+    std::optional<project::UserCode> loadedCode = project.userCode;
     // Wiring check: the inputs of the blocks are read once before they start.
     {
         set(State::Connecting, tr("live.wiring_checking", language_));
@@ -2216,7 +2241,19 @@ void Session::run(project::Project project) {
                 next.swap(pending_);
             }
             if (next) {
-                interpreter->update(std::move(*next));
+                if (codeChanged(loadedCode, next->userCode)) {
+                    // A changed "My code": the module is loaded again, and the blocks start over with it.
+                    interpreter.reset(); // it points to the module
+                    if (!loadModule(*next)) {
+                        return;
+                    }
+                    loadedCode = next->userCode;
+                    interpreter = std::make_unique<Interpreter>(std::move(*next), BlockCatalog::builtin(), board_, link,
+                                                                module.get());
+                    (void)link.takeRefusal();
+                } else {
+                    interpreter->update(std::move(*next));
+                }
                 if (refusalShown) { // the blocks changed: the refusal is told again if it still happens
                     refusalShown = false;
                     set(State::Running, tr("live.running", language_));
@@ -2286,12 +2323,19 @@ void Session::run(project::Project project) {
             if (stopping_) {
                 break;
             }
+            std::optional<project::Project> edited;
             {
                 const std::lock_guard<std::mutex> lock(mutex_);
-                interpreter = std::make_unique<Interpreter>(std::move(*pending_), BlockCatalog::builtin(), board_, link,
-                                                            module.get());
+                edited = std::move(pending_);
                 pending_.reset();
             }
+            interpreter.reset(); // it points to the module
+            if (codeChanged(loadedCode, edited->userCode) && !loadModule(*edited)) {
+                return;
+            }
+            loadedCode = edited->userCode;
+            interpreter = std::make_unique<Interpreter>(std::move(*edited), BlockCatalog::builtin(), board_, link,
+                                                        module.get());
             (void)link.takeRefusal(); // an answer of an old block or of a probe is not about the new blocks
             refusalShown = false;
             set(State::Running, tr("live.running", language_));

@@ -1678,6 +1678,50 @@ TEST(Session, BlocksCallMyPythonCode) {
     EXPECT_NE(std::find(received.begin(), received.end(), "D 13 1"), received.end());
 }
 
+// An edit of "My code" while Live runs loads the module again (audit #290): a new function can be
+// called, a changed body runs.
+TEST(Session, AppliesAnEditOfMyPythonCodeWhileLiveRuns) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    s2a::project::Project project = withScript({block("hat", "events_when_program_starts")});
+    Block call = block("call", "mycode_call");
+    call.fields["NAME"] = "hello";
+    project.scripts[0].blocks.push_back(call);
+    project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::Python, "def hello():\n    print('one')\n"};
+    Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    ASSERT_TRUE(waitFor([&] { return texts(session.snapshot().output) == std::vector<std::string>{"one"}; }))
+        << session.snapshot().message;
+
+    // The body changes, and a function that did not exist is called by the blocks.
+    project.userCode->code = "def hello():\n    print('two')\n\ndef bye():\n    print('bye')\n";
+    Block second = block("call2", "mycode_call");
+    second.fields["NAME"] = "bye";
+    project.scripts[0].blocks.push_back(second);
+    ASSERT_FALSE(session.update(project).has_value());
+    ASSERT_TRUE(waitFor([&] {
+        const auto lines = texts(session.snapshot().output);
+        return std::find(lines.begin(), lines.end(), "bye") != lines.end();
+    })) << session.snapshot().message;
+    const auto lines = texts(session.snapshot().output);
+    EXPECT_NE(std::find(lines.begin(), lines.end(), "two"), lines.end());
+    EXPECT_NE(session.snapshot().state, Session::State::Failed) << session.snapshot().message;
+}
+
+TEST(Session, RefusesAnEditOfATypedProgramWhichWouldNeverRun) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    s2a::project::Project project;
+    project.boardId = "uno";
+    project.language = s2a::project::ProgramLanguage::Python;
+    project.code = "delay(100000)\n";
+    Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
+                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
+    project.code = "delay(5)\n";
+    const auto refused = session.update(project);
+    ASSERT_TRUE(refused.has_value());
+    EXPECT_NE(refused->message.find("start it again"), std::string::npos) << refused->message;
+}
+
 TEST(Session, ReportsTheLineOfAnErrorInMyCode) {
     auto firmware = std::make_shared<FakeFirmware>();
     s2a::project::Project project = withScript({block("hat", "events_when_program_starts")});

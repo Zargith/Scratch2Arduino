@@ -324,6 +324,10 @@ step-by-step mode. With several scripts, they take turns. **Resume** (F9) runs t
 again. Step by step works for blocks (also with "My code"), not for a whole program written in Python or
 JavaScript.
 
+While Live runs, a change in "My code" (Python or JavaScript) is applied too: the code is loaded again and
+the blocks start over with it. A whole program typed in Python or JavaScript runs once from its start, so
+a change in it asks you to stop Live and start it again.
+
 The first time, Scratch2Arduino offers to install a small program on the board, *S2A live*, which listens
 to the computer's orders (a few seconds): it asks first, because the program already uploaded to the board
 is replaced (you can send it again with **Upload**). **Stop** during this install stops it: the board keeps its
