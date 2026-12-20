@@ -466,6 +466,10 @@ sequenceDiagram
   header comment of `firmware/s2a_live/s2a_live.ino`. The greeting `kHello` (`S2A 11`, in
   `core/include/s2a/live.hpp`) is checked at the handshake: a command change must bump it, so that an
   older firmware is uploaded again.
+- **`uploadFirmware`** installs the board tools and libraries, compiles and uploads the Live firmware.
+  A failed step gives a generic error code and, in `details`, the diagnosis in the user's language
+  (no network, port busy, ...) followed by a blank line and the raw tool output; the dialogs that
+  install the firmware show the first paragraph.
 - **`LiveLink::request`** takes as the answer only a line of the kind its command gets, or an error
   (`! ...`): the late answer of a command that timed out is skipped. A `! <command letter><pin>...` answer
   (the board refused, e.g. `! D 13` for a pin it does not have) is kept by `LiveLink::takeRefusal`: the

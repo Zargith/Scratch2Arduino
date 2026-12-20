@@ -787,7 +787,7 @@ int Cli::liveCommand() const {
             print("cli.live_flashing", {{"board", selected->name}});
             std::string details;
             if (const auto flashed = s2a::live::uploadFirmware(*cli, *selected, options_.port,
-                                                               s2a::toolchain::userDataDirectory(), details);
+                                                               s2a::toolchain::userDataDirectory(), details, options_.language);
                 !flashed.ok()) {
                 std::cerr << tr(s2a::errorMessageKey(flashed.error().code)) << '\n';
                 if (options_.verbose) {

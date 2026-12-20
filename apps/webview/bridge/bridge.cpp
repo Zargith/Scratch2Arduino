@@ -514,8 +514,14 @@ std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, 
     }
     std::string details;
     const process::Canceller never; // a setup dialog: the upload goes to the end
-    if (const auto flashed = live::Session::arduinoCliFlasher(board, port)(details, never); !flashed.ok()) {
-        throw failure(flashed.error());
+    if (const auto flashed = live::Session::arduinoCliFlasher(board, port, language)(details, never);
+        !flashed.ok()) {
+        // The diagnosis in the child's language (no network, port busy...) comes first in the details.
+        UserError shown = failure(flashed.error());
+        if (const std::string cause = details.substr(0, details.find("\n\n")); !cause.empty()) {
+            shown.message += "\n" + cause;
+        }
+        throw shown;
     }
     opened = serial::SerialPort::open(port, live::kBaud);
     if (!opened.ok()) {
@@ -1580,7 +1586,7 @@ void Bridge::bind() {
             const bool mayChangeBoardPassword = boolArg(args, 4);
             live_ = std::make_unique<live::Session>(
                 std::move(project), *board, port, language, afterClosing(live::Session::opener()),
-                network::isWireless(port) ? live::Session::Flasher{} : live::Session::arduinoCliFlasher(*board, port),
+                network::isWireless(port) ? live::Session::Flasher{} : live::Session::arduinoCliFlasher(*board, port, language),
                 mayUploadFirmware, mayChangeBoardPassword);
             livePort_ = port;
             return Json{{"ok", true}}.dump(-1, ' ', false, Json::error_handler_t::replace);

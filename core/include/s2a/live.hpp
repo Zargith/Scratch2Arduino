@@ -483,7 +483,8 @@ public:
     /// Opens serial ports, and Wi-Fi connections for "wifi:<address>" ports.
     [[nodiscard]] static Opener opener();
     /// Uploads the firmware with the bundled arduino-cli.
-    [[nodiscard]] static Flasher arduinoCliFlasher(const Board& board, std::string port);
+    [[nodiscard]] static Flasher arduinoCliFlasher(const Board& board, std::string port,
+                                                      Language language = Language::English);
 
 private:
     [[nodiscard]] std::optional<StartRefusal> startRefusal(const project::Project& project) const;
@@ -522,6 +523,7 @@ private:
 
 /// Compiles and uploads the S2A live firmware to `port`, writing it under `workDirectory`.
 [[nodiscard]] Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, const std::string& port,
-                                    const std::filesystem::path& workDirectory, std::string& details);
+                                    const std::filesystem::path& workDirectory, std::string& details,
+                                    Language language = Language::English);
 
 } // namespace s2a::live
