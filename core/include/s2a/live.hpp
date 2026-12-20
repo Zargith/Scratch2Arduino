@@ -140,6 +140,10 @@ class LiveLink final : public Pins {
 public:
     explicit LiveLink(serial::LineTransport& transport) : transport_(transport) {}
 
+    /// `stop`, when given: set by another thread to end the wait for an answer and a long stepper
+    /// move at once (Stop must never wait for the board, audit #287). Must outlive the link.
+    void setStop(const std::atomic<bool>* stop) { stop_ = stop; }
+
     /// Waits until the firmware greets and answers (after the reset caused by opening the port).
     /// `cancel`, when given: set by another thread to give up at once (Stop during the wait).
     [[nodiscard]] Status handshake(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000),
@@ -210,6 +214,10 @@ private:
 
     serial::LineTransport& transport_;
     std::optional<Error> error_;
+    const std::atomic<bool>* stop_ = nullptr;
+    [[nodiscard]] bool stopRaised() const { return stop_ != nullptr && stop_->load(); }
+    /// readLine() in short slices, so that a raised stop is felt within 100 ms; empty at the deadline.
+    [[nodiscard]] Result<std::optional<std::string>> readSliced(std::chrono::milliseconds timeout);
     std::optional<std::string> refusal_;
 };
 
@@ -226,7 +234,8 @@ struct WiringHint {
 /// Loose blocks are not checked. Reads only: no output pin is changed.
 [[nodiscard]] std::vector<WiringHint> checkWiring(const project::Project& project, const BlockCatalog& catalog,
                                                   const Board& board, Pins& pins, Language language,
-                                                  std::chrono::milliseconds duration = std::chrono::milliseconds(800));
+                                                  std::chrono::milliseconds duration = std::chrono::milliseconds(800),
+                                                  const std::atomic<bool>* stop = nullptr);
 
 /// Runs the scripts of a project, Scratch style: every script started by a hat runs in turn,
 /// a script gives way at each wait and at the end of each loop turn.

@@ -405,6 +405,18 @@ bool answers(const std::string& command, const std::string& line) {
 
 } // namespace
 
+Result<std::optional<std::string>> LiveLink::readSliced(milliseconds timeout) {
+    constexpr milliseconds kSlice{100};
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    for (;;) {
+        const auto left = std::chrono::duration_cast<milliseconds>(deadline - std::chrono::steady_clock::now());
+        auto line = transport_.readLine(std::clamp(left, milliseconds(1), kSlice));
+        if (!line.ok() || line.value() || stopRaised() || left <= kSlice) {
+            return line;
+        }
+    }
+}
+
 std::optional<std::string> LiveLink::request(const std::string& command, milliseconds timeout) {
     if (error_) {
         return std::nullopt;
@@ -421,10 +433,13 @@ std::optional<std::string> LiveLink::request(const std::string& command, millise
             error_ = Error{ErrorCode::BoardNotResponding, "no answer to " + command + " among the lines received"};
             return std::nullopt;
         }
-        auto line = transport_.readLine(std::max(left, milliseconds(1)));
+        auto line = readSliced(std::max(left, milliseconds(1)));
         if (!line.ok()) {
             error_ = line.error();
             return std::nullopt;
+        }
+        if (!line.value() && stopRaised()) {
+            return std::nullopt; // Stop: no answer is waited for, and it is not a board problem
         }
         if (!line.value()) {
             error_ = Error{ErrorCode::BoardNotResponding, "no answer to " + command};
@@ -488,14 +503,28 @@ void LiveLink::servoWrite(int pin, int angle) {
 }
 
 void LiveLink::stepper(const std::array<int, 4>& pins, long steps, int rpm) {
-    // The firmware answers once the motor has turned: wait for the move (plus some margin).
-    const auto move = stepperMoveTime(steps, rpm);
+    // The firmware turns the motor in a blocking loop and answers when it is done, and even X cannot
+    // get through meanwhile: the move is sent in pieces of half a second, so that Stop is felt
+    // between two of them (audit #287). At most an hour of moves, as before.
     rpm = std::clamp(rpm, 1, 15);
+    const long long perSecond = std::max(1LL, rpm * kStepsPerTurn / 60LL);
+    const long long piece = std::max(1LL, perSecond / 2);
+    long long remaining = std::min(std::llabs(static_cast<long long>(steps)), perSecond * 3600LL);
+    const int direction = steps < 0 ? -1 : 1;
     std::string command = "Q";
     for (const int pin : pins) {
         command += " " + std::to_string(pin);
     }
-    (void)request(command + " " + std::to_string(steps) + " " + std::to_string(rpm), move + milliseconds(2000));
+    while (remaining > 0 && !stopRaised()) {
+        const long now = static_cast<long>(std::min(remaining, piece));
+        // The firmware answers once the motor has turned: wait for the piece (plus some margin).
+        const auto reply = request(command + " " + std::to_string(direction * now) + " " + std::to_string(rpm),
+                                   stepperMoveTime(now, rpm) + milliseconds(2000));
+        if (!reply || reply->rfind("! ", 0) == 0) {
+            return; // no answer, or the board refused the move: not one refusal per piece
+        }
+        remaining -= now;
+    }
 }
 
 void LiveLink::digits(int clk, int dio, std::optional<long> number) {
@@ -848,7 +877,9 @@ int jumps(const std::vector<int>& samples, int threshold) {
 } // namespace
 
 std::vector<WiringHint> checkWiring(const project::Project& project, const BlockCatalog& catalog, const Board& board,
-                                    Pins& pins, Language language, milliseconds duration) {
+                                    Pins& pins, Language language, milliseconds duration,
+                                    const std::atomic<bool>* stop) {
+    const auto stopped = [stop] { return stop != nullptr && stop->load(); };
     std::vector<CheckedInput> inputs = inputsOf(project, catalog, board);
     std::vector<WiringHint> hints;
     if (inputs.empty()) {
@@ -873,7 +904,7 @@ std::vector<WiringHint> checkWiring(const project::Project& project, const Block
         }
     }
     const auto pause = duration / kSamples;
-    for (int sample = 0; sample < kSamples; ++sample) {
+    for (int sample = 0; sample < kSamples && !stopped(); ++sample) {
         for (std::size_t index = 0; index < inputs.size(); ++index) {
             const CheckedInput& input = inputs[index];
             if (input.kind == CheckedInput::Kind::Analog) {
@@ -887,7 +918,7 @@ std::vector<WiringHint> checkWiring(const project::Project& project, const Block
         }
     }
 
-    for (std::size_t index = 0; index < inputs.size(); ++index) {
+    for (std::size_t index = 0; index < inputs.size() && !stopped(); ++index) {
         const CheckedInput& input = inputs[index];
         const TranslationParams pin{{"pin", label(input.pin)}};
         const std::vector<int>& values = samples[index];
@@ -910,7 +941,7 @@ std::vector<WiringHint> checkWiring(const project::Project& project, const Block
             break;
         case CheckedInput::Kind::Distance: {
             bool echo = false;
-            for (int attempt = 0; attempt < 3 && !echo; ++attempt) {
+            for (int attempt = 0; attempt < 3 && !echo && !stopped(); ++attempt) {
                 echo = pins.distance(input.trig, input.pin) < 399.5; // 400: no echo came back
             }
             if (!echo) {
@@ -2079,6 +2110,7 @@ void Session::run(project::Project project) {
     }
 
     LiveLink link(*connection);
+    link.setStop(&stopping_);
     // The board's own Wi-Fi network (audit #175). The project never changes the board's password on
     // its own: a password asked by the project is saved over USB only once the user agreed, and a
     // project without one leaves the password the board's owner chose. Over Wi-Fi and Bluetooth the
@@ -2160,7 +2192,7 @@ void Session::run(project::Project project) {
     // Wiring check: the inputs of the blocks are read once before they start.
     {
         set(State::Connecting, tr("live.wiring_checking", language_));
-        auto hints = checkWiring(project, BlockCatalog::builtin(), board_, link, language_);
+        auto hints = checkWiring(project, BlockCatalog::builtin(), board_, link, language_, milliseconds(800), &stopping_);
         if (const auto error = link.takeError()) {
             fail(*error);
             return;

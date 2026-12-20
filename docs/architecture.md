@@ -458,7 +458,11 @@ sequenceDiagram
   write, `P` PWM, `R` / `A` reads, `T` tone, `S` servo, `U` ultrasonic, `H` DHT, `L` / `C` / `O` screens,
   `N` NeoPixel, `G` LED matrix, `F` 4-digit display, `Q` stepper, `X` all off. ESP boards add `W`
   (Wi-Fi), `V` and `Z` (board password), `I` (network state), and the phone lines `B` and `Y`;
-  boards with an HC-05 / HC-06 module add `J` and `K` (module pins and settings). The full list is the
+  boards with an HC-05 / HC-06 module add `J` and `K` (module pins and settings).
+  Stop is felt at once whatever the board is doing: `LiveLink::setStop` makes the wait for an
+  answer end within 100 ms, a long `Q` move is sent in pieces of half a second (the firmware turns
+  the motor in a blocking loop and cannot hear even `X` meanwhile), and the wiring check looks at the
+  stop flag between samples. The full list is the
   header comment of `firmware/s2a_live/s2a_live.ino`. The greeting `kHello` (`S2A 11`, in
   `core/include/s2a/live.hpp`) is checked at the handshake: a command change must bump it, so that an
   older firmware is uploaded again.
