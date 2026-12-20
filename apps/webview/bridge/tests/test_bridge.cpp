@@ -289,6 +289,11 @@ TEST_F(BridgeTest, SettingUpAnotherBoardDoesNotStopTheVirtualBoardsLive) {
     const Answer setup = window_.call(
         "s2a_wifi_setup", Json::array({"/dev/s2a-no-such-port", "home", "secret", "esp32", "en", false}));
     EXPECT_FALSE(setup.ok); // no such port: an answer, not a crash
+    // The port is released again: a second try fails the same way, not with "port busy".
+    const Answer again = window_.call(
+        "s2a_wifi_setup", Json::array({"/dev/s2a-no-such-port", "home", "secret", "esp32", "en", false}));
+    EXPECT_FALSE(again.ok);
+    EXPECT_EQ(again.result, setup.result);
 
     const Answer state = window_.call("s2a_live_state", Json::array());
     ASSERT_TRUE(state.ok);

@@ -139,7 +139,8 @@ private:
     /// uploaded only if `mayUploadFirmware` (the user agreed to replace its program, issue #306);
     /// otherwise nothing is uploaded and the result is null.
     [[nodiscard]] std::unique_ptr<serial::SerialPort> openLiveOverUsb(const Board& board, const std::string& port,
-                                                                      Language language, bool mayUploadFirmware);
+                                                                       Language language, bool mayUploadFirmware,
+                                                                       PortMark& mark);
     /// Answer of a setup dialog when the board needs the Live firmware and the user was not asked yet.
     [[nodiscard]] static std::string needsFirmwareAnswer(const Board& board, Language language);
 };

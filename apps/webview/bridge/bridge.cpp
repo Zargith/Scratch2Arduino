@@ -479,9 +479,10 @@ Bridge::~Bridge() {
 }
 
 std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, const std::string& port,
-                                                            Language language, bool mayUploadFirmware) {
+                                                            Language language, bool mayUploadFirmware,
+                                                            PortMark& mark) {
     closeMonitor();
-    PortMark mark; // the port is ours until this call ends, flash included (#362)
+    // `mark` is the caller's: the port stays ours while it uses the connection, flash included (#362).
     {
         const std::lock_guard<std::mutex> lock(liveMutex_);
         if (uploadPorts_.count(port) != 0) {
@@ -492,6 +493,9 @@ std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, 
         }
         mark.claim(*this, port);
     }
+    // Again, now that the port is marked: a monitor open that passed its check before the mark could
+    // have finished opening in between.
+    closeMonitor();
     waitForLiveClosed();
     const auto failure = [&](const Error& error) { return userErrorFor(error, language); };
     auto opened = serial::SerialPort::open(port, live::kBaud);
@@ -1744,7 +1748,8 @@ void Bridge::bind() {
                 const auto failure = [&](const Error& error) {
                     return userErrorFor(error, language);
                 };
-                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware);
+                PortMark mark; // released when this setup ends, not when the connection is returned
+                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware, mark);
                 if (!connection) {
                     return needsFirmwareAnswer(*board, language);
                 }
@@ -1817,7 +1822,8 @@ void Bridge::bind() {
                     }
                     wanted = module;
                 }
-                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware);
+                PortMark mark; // released when this setup ends, not when the connection is returned
+                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware, mark);
                 if (!connection) {
                     return needsFirmwareAnswer(*board, language);
                 }
