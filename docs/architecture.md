@@ -648,6 +648,8 @@ flowchart LR
 - Autosave (every 15 s) and the recent projects list are kept by `userdata::Store` in the user's data
   folder (`defaultDirectory()`: `S2A_USER_DIR` when set, else `%APPDATA%\Scratch2Arduino`,
   `~/Library/Application Support/Scratch2Arduino`, or `$XDG_CONFIG_HOME/scratch2arduino` (`~/.config/scratch2arduino`)).
+  A `recent.json` that cannot be read is renamed to `recent.json.bad` before the next project is added, so a
+  damaged list is kept for a look instead of being overwritten; a failed update is logged, never an error for the save.
 - Each window (process) has its own autosave pair, `autosave-<process id>.s2a` and `autosave-<process id>.json`.
   The info file holds the owner, the path of the original file and a fingerprint (FNV-1a) of the project file
   written just before, so the path is restored only with the exact file it was written with. The old single
