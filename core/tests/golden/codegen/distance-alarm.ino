@@ -37,6 +37,10 @@ double s2a_distance(int trig, int echo) {
   return min(duration / 58.0, 400.0);
 }
 
+double s2a_div(double a, double b) {
+  return b == 0 ? 0 : a / b;
+}
+
 void setup() {
   pinMode(10, OUTPUT);
   pinMode(11, INPUT);
@@ -54,7 +58,7 @@ void loop() {
     s2a_tone(8, 880);
     s2a_wait(0.1);
     s2a_quiet(8);
-    s2a_wait(((double)var_distance / 100));
+    s2a_wait(s2a_div(var_distance, 100));
   } else {
     analogWrite(9, 0);
     analogWrite(10, 255);

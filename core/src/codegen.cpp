@@ -30,11 +30,30 @@ constexpr std::string_view kIndent = "  ";
 
 /// Arduino helpers written into the sketch when its blocks need them, in this order
 /// (resources/sketch-helpers/<name>.inc; "tasks" is written apart, before the scripts).
-constexpr std::array<const char*, 19> kHelperOrder = {
+constexpr std::array<const char*, 20> kHelperOrder = {
     "print", "wait",  "tone", "quiet", "distance", "motor", "digits", "stepper", "text", "phone_esp32",
-    "phone", "dht",   "lcd",  "lcd16", "oled",     "pixel", "matrix", "random",  "map"};
+    "phone", "dht",   "lcd",  "lcd16", "oled",     "pixel", "matrix", "random",  "map",  "div"};
 
 enum class PinMode { Input, InputPullup, Output };
+
+/// The line of an OLED screen (1 to 8) a "LINE" field means. The same rule as the live mode (a number,
+/// cut to a whole one, kept between 1 and 8; 1 when it is not a number), so that both do the same.
+int oledLineNumber(const std::string& text) {
+    std::string trimmed;
+    for (const char c : text) {
+        if (std::isspace(static_cast<unsigned char>(c)) == 0) {
+            trimmed += c == ',' ? '.' : c;
+        }
+    }
+    std::istringstream stream(trimmed);
+    stream.imbue(std::locale::classic());
+    double value = 0;
+    stream >> value;
+    if (trimmed.empty() || stream.fail() || !stream.eof() || !std::isfinite(value)) {
+        return 1;
+    }
+    return static_cast<int>(std::clamp(value, 1.0, 8.0));
+}
 
 std::string formatNumber(double value) {
     std::ostringstream stream;
@@ -368,7 +387,8 @@ private:
     }
 
     std::string valueOperatorsDivide(const Block& block) { // 1 / 2 is 0.5, as in Scratch, not 0
-        return "((double)" + number(block, "NUM1") + " / " + number(block, "NUM2") + ")";
+        helpers_.insert("div"); // a division by zero gives 0, as in Live (not inf or NaN)
+        return "s2a_div(" + number(block, "NUM1") + ", " + number(block, "NUM2") + ")";
     }
 
     std::string valueOperatorsLt(const Block& block) {
@@ -951,9 +971,7 @@ private:
         if (type == "display_oled_clear") {
             body.add(depth, "s2a_oled.clear();");
         } else {
-            const std::string line = field(block, "LINE");
-            const bool valid = line.size() == 1 && line[0] >= '1' && line[0] <= '8';
-            body.add(depth, "s2a_oled_line(" + (valid ? line : std::string("1")) + ", " +
+            body.add(depth, "s2a_oled_line(" + std::to_string(oledLineNumber(field(block, "LINE"))) + ", " +
                                 displayText(block, "TEXT") + ");");
         }
     }

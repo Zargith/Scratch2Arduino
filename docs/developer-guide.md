@@ -137,6 +137,12 @@ both reading the same inputs (`parity_inputs.hpp`), and compares the changes of 
 serial line, and when they happen. To check another example, add it to `S2A_PARITY_EXAMPLES` in
 `core/tests/CMakeLists.txt` and a `TEST` in `test_parity.cpp` (the fake core may need the functions it uses).
 
+Rules that both sides must keep (audit #288): a division by zero gives 0 (`s2a_div` in the sketch);
+"set pixel" with index 0 lights nothing (only "fill" sends index 0, which the board reads as "all");
+the stepper rpm is rounded, then kept between 1 and 15; an OLED line is a number cut to a whole one and
+kept between 1 and 8 (1 when it is not a number); in Python / JavaScript, `tone`, `noTone` and
+`servoWrite` forget the cached pin mode so that the next write sets it again.
+
 `tools/s2a-cli/tests/` runs `s2a-cli` itself (CTest label `s2a-cli`, a `cmake -P` script, so it works on
 every OS) and checks its exit code (0 done, 1 failed, 2 wrong command line), what goes to stdout and to
 stderr: add one `s2a_cli_test(...)` line per case. These tests need neither arduino-cli nor a board, so

@@ -179,6 +179,10 @@ double s2a_map(double value, double fromLow, double fromHigh, double toLow, doub
   return toLow + (value - fromLow) * (toHigh - toLow) / (fromHigh - fromLow);
 }
 
+double s2a_div(double a, double b) {
+  return b == 0 ? 0 : a / b;
+}
+
 // Every script runs a little, then lets the others run (as in Scratch):
 // a wait gives way to the other scripts instead of stopping the board.
 struct S2ATask {
@@ -222,7 +226,7 @@ void s2a_script1() {
       digitalWrite(13, LOW);
     }
     if (digitalRead(2) == HIGH) {
-      S2A_WAIT(task, ((double)s2a_random(1, 10) / ((double)((double)12 - 2) * ((double)0.5 + 0.5))));
+      S2A_WAIT(task, s2a_div(s2a_random(1, 10), ((double)((double)12 - 2) * ((double)0.5 + 0.5))));
     }
     S2A_YIELD(task);
   }

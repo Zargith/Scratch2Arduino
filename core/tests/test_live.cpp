@@ -404,6 +404,22 @@ TEST(Interpreter, ShowsNumbersOnTheFourDigitDisplay) {
     EXPECT_EQ(pins.take(), (std::vector<std::string>{"F6,7=42", "F6,7=-"}));
 }
 
+// As in the sketch: "set pixel 0" lights nothing (the board's index 0 means "all", for "fill" only).
+TEST(Interpreter, SetPixelZeroLightsNothingWhileFillLightsAll) {
+    FakePins pins;
+    Block zero = block("zero", "lights_neopixel_set");
+    zero.fields = {{"PIN", "5"}, {"COLOR", "GREEN"}};
+    zero.inputs["COUNT"].value = "12";
+    zero.inputs["INDEX"].value = "0";
+    Block fill = block("fill", "lights_neopixel_fill");
+    fill.fields = {{"PIN", "5"}, {"COLOR", "BLUE"}};
+    fill.inputs["COUNT"].value = "12";
+    Interpreter interpreter(withScript({block("hat", "events_when_program_starts"), zero, fill}), BlockCatalog::builtin(),
+                            uno(), pins);
+    interpreter.step(milliseconds(0));
+    EXPECT_EQ(pins.take(), (std::vector<std::string>{"N5/12/0=0,0,255"})); // only the fill
+}
+
 TEST(Interpreter, TurnsAStepperMotorByDegrees) {
     FakePins pins;
     Block turn = block("turn", "motors_stepper_turn");
