@@ -90,27 +90,38 @@ function InstallProgress({ t, language, expectedBytes }: { t: Translate; languag
 	const [bytes, setBytes] = useState(0);
 	useEffect(() => {
 		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		// The next question is asked once the previous one answered: a slow host never piles them up.
 		const poll = () => {
-			void Promise.resolve()
+			void Promise.resolve() // also catches a host function that throws at once (outside the application)
 				.then(() => bridge.boardPackageProgress())
 				.then((progress) => {
-					if (!stopped && typeof progress?.bytes === "number") setBytes(progress.bytes);
+					const written = progress?.bytes;
+					// Never goes back: an install only writes more.
+					if (!stopped && typeof written === "number" && Number.isFinite(written)) {
+						setBytes((current) => Math.max(current, written));
+					}
 				})
-				.catch(() => undefined); // outside the application, or between two installs: nothing to show
+				.catch(() => undefined) // between two installs, or outside the application: nothing to show
+				.finally(() => {
+					if (!stopped) timer = setTimeout(poll, PROGRESS_POLL_MS);
+				});
 		};
-		const timer = setInterval(poll, PROGRESS_POLL_MS);
+		timer = setTimeout(poll, PROGRESS_POLL_MS);
 		return () => {
 			stopped = true;
-			clearInterval(timer);
+			clearTimeout(timer);
 		};
 	}, []);
 	if (bytes <= 0) return null;
 	const percent = expectedBytes > 0 ? Math.min(99, Math.round((bytes / expectedBytes) * 100)) : 0;
 	return (
 		<Stack gap={4}>
-			{expectedBytes > 0 && <Progress value={percent} size="sm" aria-label={t("packages.installing")} />}
+			{expectedBytes > 0 && <Progress value={percent} size="sm" aria-label={t("packages.progress_label")} />}
 			<Text size="xs" c="dimmed">
-				{t("packages.progress", { done: formatSize(bytes, language), total: formatSize(expectedBytes, language) })}
+				{expectedBytes > 0
+					? t("packages.progress", { done: formatSize(bytes, language), total: formatSize(expectedBytes, language) })
+					: t("packages.progress_unknown", { done: formatSize(bytes, language) })}
 			</Text>
 		</Stack>
 	);

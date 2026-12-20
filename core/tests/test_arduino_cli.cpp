@@ -263,7 +263,7 @@ s2a::process::Runner installRunner(std::function<Output(const Command&)> during)
 }
 
 Output waitUntilStopped(const Command& command) {
-    for (int i = 0; i < 200 && !(command.canceller != nullptr && command.canceller->cancelled()); ++i) {
+    for (int i = 0; i < 1000 && !(command.canceller != nullptr && command.canceller->cancelled()); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     Output stopped = reply("", 1);
@@ -292,12 +292,37 @@ TEST(ArduinoCli, ReportsTheBytesAnInstallWrites) {
 TEST(ArduinoCli, StopsAnInstallThatWritesNothingAnyMore) {
     const SeededInstall install("s2a-install-idle-test");
     ArduinoCli cli(install.cli(), install.directories, installRunner(waitUntilStopped));
-    cli.setInstallWatch(std::chrono::milliseconds(20), std::chrono::milliseconds(150));
+    cli.setInstallWatch(std::chrono::milliseconds(20), std::chrono::milliseconds(400));
     const auto outcome = cli.installPlatform("esp32:esp32");
     ASSERT_TRUE(outcome.ok());
     EXPECT_TRUE(outcome.value().timedOut); // told as a time limit, not as the user's Cancel
     EXPECT_FALSE(outcome.value().cancelled);
     EXPECT_FALSE(outcome.value().success);
+}
+
+// The point of the watch: a slow download that keeps writing runs longer than the idle limit
+// without being cut.
+TEST(ArduinoCli, NeverCutsASlowInstallThatKeepsWriting) {
+    const SeededInstall install("s2a-install-slow-test");
+    ArduinoCli cli(install.cli(), install.directories, installRunner([&](const Command& command) {
+                       fs::create_directories(install.directories.downloads);
+                       std::ofstream file(install.directories.downloads / "slow.tar.xz", std::ios::binary);
+                       for (int i = 0; i < 40; ++i) { // 40 x 25 ms = 1 s, the idle limit is 300 ms
+                           file << std::string(512, 'x') << std::flush;
+                           std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                           if (command.canceller != nullptr && command.canceller->cancelled()) {
+                               Output stopped = reply("", 1);
+                               stopped.cancelled = true;
+                               return stopped;
+                           }
+                       }
+                       return reply("{}");
+                   }));
+    cli.setInstallWatch(std::chrono::milliseconds(40), std::chrono::milliseconds(300));
+    const auto outcome = cli.installPlatform("esp32:esp32");
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().success);
+    EXPECT_FALSE(outcome.value().timedOut);
 }
 
 TEST(ArduinoCli, StillStopsAnInstallWhenTheUserCancels) {

@@ -5,9 +5,8 @@
 #include "s2a/project.hpp"
 #include "s2a/result.hpp"
 
-#include <chrono>
-#include <cstdint>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -103,12 +102,12 @@ struct InstalledPlatform {
     std::string version; ///< "1.8.6"
 };
 
-/// Drives the arduino-cli executable (JSON output).
 /// Progress of a platform install, read from another thread (see ArduinoCli::installPlatform()).
 struct InstallProgress {
     std::atomic<std::uint64_t> bytes{0};
 };
 
+/// Drives the arduino-cli executable (JSON output).
 class ArduinoCli {
 public:
     ArduinoCli(std::filesystem::path executable, Directories directories,

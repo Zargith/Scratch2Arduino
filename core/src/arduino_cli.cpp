@@ -5,13 +5,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <set>
 #include <system_error>
 #include <thread>
-#include <chrono>
 #include <nlohmann/json.hpp>
 
 namespace s2a::toolchain {
@@ -364,32 +364,52 @@ Result<process::Output> ArduinoCli::runInstallWatched(std::vector<std::string> a
     std::atomic<bool> done{false};
     std::atomic<bool> stalled{false};
     const std::uint64_t first = written(); // before the install starts writing
-    std::thread watcher;
+    // The watch thread is always joined, even when run() throws.
+    struct Watch {
+        std::atomic<bool>& done;
+        std::thread thread;
+        ~Watch() {
+            done = true;
+            if (thread.joinable()) {
+                thread.join();
+            }
+        }
+    } watch{done, {}};
     try {
-        watcher = std::thread([&] {
-            std::uint64_t last = first;
-            auto lastChange = std::chrono::steady_clock::now();
-            auto lastScan = lastChange;
-            while (!done) {
-                std::this_thread::sleep_for((std::min)(kInstallWatchStep, installScanEvery_));
-                if (canceller != nullptr && canceller->cancelled()) {
-                    stop.cancel();
-                }
-                const auto now = std::chrono::steady_clock::now();
-                if (now - lastScan < installScanEvery_) {
-                    continue;
-                }
-                lastScan = now;
-                const std::uint64_t size = written();
-                if (size != last) {
-                    last = size;
-                    lastChange = now;
-                    if (progress != nullptr) {
-                        progress->bytes = size > first ? size - first : 0;
+        watch.thread = std::thread([&] {
+            try {
+                std::uint64_t last = first;
+                std::uint64_t shown = 0; // never goes back, even when archives are deleted after unpacking
+                auto lastChange = std::chrono::steady_clock::now();
+                auto nextScan = lastChange + installScanEvery_;
+                while (!done) {
+                    std::this_thread::sleep_for((std::min)(kInstallWatchStep, installScanEvery_));
+                    if (canceller != nullptr && canceller->cancelled()) {
+                        stop.cancel();
                     }
-                } else if (now - lastChange >= installIdleLimit_ && !stalled.exchange(true)) {
-                    stop.cancel();
+                    auto now = std::chrono::steady_clock::now();
+                    if (now < nextScan) {
+                        continue;
+                    }
+                    const std::uint64_t size = written();
+                    const auto after = std::chrono::steady_clock::now();
+                    // A big tree (an ESP32 already installed) costs more to walk: scan less often then.
+                    nextScan = after + (std::max)(installScanEvery_, (after - now) * 20);
+                    now = after;
+                    if (size != last) {
+                        last = size;
+                        lastChange = now;
+                        shown = (std::max)(shown, size > first ? size - first : std::uint64_t{0});
+                        if (progress != nullptr) {
+                            progress->bytes = shown;
+                        }
+                    } else if (now - lastChange >= installIdleLimit_ && !stalled.exchange(true)) {
+                        stop.cancel();
+                    }
                 }
+            } catch (...) {
+                // The watch is only a help: without it the install runs on, and the user's Cancel still
+                // reaches it through the cap below.
             }
         });
     } catch (const std::system_error&) {
@@ -398,8 +418,9 @@ Result<process::Output> ArduinoCli::runInstallWatched(std::vector<std::string> a
     }
     auto result = run(std::move(args), kInstallCap, &stop);
     done = true;
-    watcher.join();
-    if (result.ok() && stalled) {
+    watch.thread.join();
+    const bool userCancelled = canceller != nullptr && canceller->cancelled();
+    if (result.ok() && stalled && result.value().cancelled && !userCancelled) {
         // Told as a time limit, not as the user's Cancel.
         result.value().cancelled = false;
         result.value().timedOut = true;
