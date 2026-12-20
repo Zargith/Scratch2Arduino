@@ -283,6 +283,32 @@ describe("App flows", () => {
 		await waitUntil(() => mounted!.workspace()?.getBlockById("other-led") != null, "the other project");
 	}, 60_000);
 
+	it("keeps the blocks of the project when the language of the host arrives as the editor is replaced", async () => {
+		// Audit #320: the language switch saved the editor still on screen (the starter's) over the blocks of the project.
+		const shown = recordTitles();
+		let sayHello: () => void = () => undefined;
+		const hello = new Promise<void>((resolve) => (sayHello = resolve));
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_hello: async () => {
+				await hello;
+				// A few promise turns later: the project is chosen, its editor not yet mounted.
+				for (let turn = 0; turn < 9; turn++) await Promise.resolve();
+				return { language: "fr", version: "test" };
+			},
+			s2a_startup_project: async () => {
+								sayHello();
+				return { path: "/projets/test.s2a", project: project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } }) };
+			},
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+		await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
+
+		expect(mounted.workspace()?.getBlockById("mine-led")).toBeTruthy();
+	}, 60_000);
+
 	it("keeps the project on screen when an opened file has blocks that cannot be shown", async () => {
 		// Audit #320: the name, board and file of the new project were applied before its blocks failed.
 		const shown = recordTitles();

@@ -170,6 +170,16 @@ export function App() {
 	const editor = useRef<EditorHandle>(null);
 	const [editorKey, setEditorKey] = useState(0);
 	const initialState = useRef<WorkspaceState>(projectToWorkspace(starterProject("")));
+	/**
+	 * True from the moment a new Editor is asked for until it is mounted: `editor.current` is still the
+	 * old one then, and saving it would put its blocks over those just prepared (audit #320).
+	 */
+	const remounting = useRef(false);
+	/** The blocks on screen, or the ones about to be (an Editor being replaced). */
+	const workspaceNow = useCallback(
+		(): WorkspaceState => (remounting.current ? initialState.current : (editor.current?.save() ?? initialState.current)),
+		[]
+	);
 	const initialValues = useRef<Record<string, number>>({});
 
 	/** Blocks view, or code view (the code of the blocks and "My code"). */
@@ -273,12 +283,12 @@ export function App() {
 	/** The blocks of the project (still kept while the program is written as text). */
 	const currentBlocks = useCallback(
 		(): Project =>
-			workspaceToProject(editor.current?.save() ?? initialState.current, {
+			workspaceToProject(workspaceNow(), {
 				name,
 				board: boardId,
 				initialValues: initialValues.current,
 			}),
-		[name, boardId]
+		[name, boardId, workspaceNow]
 	);
 
 	const currentProject = useCallback(
@@ -375,8 +385,14 @@ export function App() {
 	/** Recreate the editor from a project (open, new) or from the current blocks (language). */
 	const reload = useCallback((state: WorkspaceState) => {
 		initialState.current = state;
+		remounting.current = true;
 		setEditorKey((key) => key + 1);
 	}, []);
+
+	// The new Editor is mounted (its ref set before this effect runs): saving reads it again.
+	useEffect(() => {
+		remounting.current = false;
+	}, [editorKey]);
 
 	// A board without Wi-Fi cannot use a Wi-Fi port: back to the first USB port.
 	useEffect(() => {
@@ -430,7 +446,8 @@ export function App() {
 
 	const switchLanguage = (next: Language) => {
 		if (next === language) return;
-		initialState.current = editor.current?.save() ?? initialState.current;
+		initialState.current = workspaceNow();
+		remounting.current = true;
 		// A project still named "My project" follows the language.
 		setName((current) => (current === translate(language, "project.untitled") ? translate(next, "project.untitled") : current));
 		setLanguage(next);
@@ -681,7 +698,7 @@ export function App() {
 		setLoading(t("view.loading_code"));
 		try {
 			await nextFrame();
-			initialState.current = editor.current?.save() ?? initialState.current;
+			initialState.current = workspaceNow();
 			let made = "";
 			if (hasHost()) {
 				try {
@@ -810,7 +827,7 @@ export function App() {
 			}
 			return;
 		}
-		if (program === "blocks") initialState.current = editor.current?.save() ?? initialState.current;
+		if (program === "blocks") initialState.current = workspaceNow();
 		const previous = lastExpert.current;
 		if (previous && previous.language === next && window.confirm(t("program.confirm_restore", { language: programNames[next] }))) {
 			setView("code");
