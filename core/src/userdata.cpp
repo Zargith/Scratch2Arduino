@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <thread>
 #include "atomic_file.hpp"
@@ -332,7 +333,10 @@ void keepUnreadableAside(const fs::path& file) {
     }
     fs::path aside = file;
     aside += ".bad";
-    fs::rename(file, aside, error); // a failure leaves the old behaviour: the file is replaced
+    fs::rename(file, aside, error);
+    if (error) { // the file is then replaced, as before
+        std::cerr << "Scratch2Arduino: cannot keep " << file.filename().u8string() << " aside: " << error.message() << '\n';
+    }
 }
 
 } // namespace
