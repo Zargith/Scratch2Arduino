@@ -113,6 +113,8 @@ private:
     std::shared_ptr<sim::VirtualBoard> simBoard_; ///< Guarded by liveMutex_.
     std::mutex monitorMutex_;
     std::unique_ptr<serial::Monitor> monitor_; ///< Serial monitor, when open.
+    std::mutex monitorStateMutex_;
+    std::string monitorState_ = R"({"open":false})"; ///< Last answer of s2a_monitor_state, for when a send holds monitorMutex_.
     std::mutex userMutex_;
     userdata::Store user_; ///< Recent projects and autosave (guarded by userMutex_).
     /// Order of the calls that replace the autosave (autosave, clear, save): each call takes a

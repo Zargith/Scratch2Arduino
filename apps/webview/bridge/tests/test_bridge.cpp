@@ -532,6 +532,27 @@ struct FakeDialog {
     }
 };
 
+// Audit #307: the closing app that waits too long for a worker ends the program, and one that is quick does not.
+TEST(BridgeHelpers, EndsTheProgramWhenClosingTakesTooLong) {
+    std::atomic<bool> expired{false};
+    {
+        const s2a::webview::detail::ShutdownWatchdog watchdog(std::chrono::milliseconds(50), [&expired] { expired = true; });
+        for (int waited = 0; waited < 200 && !expired; ++waited) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        EXPECT_TRUE(expired);
+    }
+}
+
+TEST(BridgeHelpers, LetsAQuickClosingEndNormally) {
+    std::atomic<bool> expired{false};
+    {
+        const s2a::webview::detail::ShutdownWatchdog watchdog(std::chrono::seconds(30), [&expired] { expired = true; });
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_FALSE(expired);
+}
+
 TEST(BridgeHelpers, WaitsForTheUsersAnswerToADialog) {
     const FakeDialog dialog{3};
     const std::atomic<bool> closing{false};

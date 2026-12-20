@@ -48,6 +48,9 @@
 namespace s2a::webview {
 
 namespace {
+/// Longest wait for the workers when the app closes, then the process ends (audit #307). An upload left to
+/// finish takes less; a download with no timeout takes for ever.
+constexpr std::chrono::seconds kShutdownLimit{20};
 
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
@@ -450,6 +453,9 @@ void Bridge::waitForLiveClosed() {
 Bridge::~Bridge() {
     // A dialog left open or a compile must not keep the app from closing (audit #167).
     closing_ = true;
+    // A worker that cannot be cancelled (a download, a Wi-Fi setup) must not keep the process, its "running"
+    // mutex and the serial port after the window is gone (audit #307). Ended by the normal return below.
+    const detail::ShutdownWatchdog watchdog(kShutdownLimit, [] { std::_Exit(0); });
     // The port calls still queued run first, so that none opens a port after the cleanup below.
     {
         const std::lock_guard<std::mutex> lock(portMutex_);
@@ -1595,7 +1601,9 @@ void Bridge::bind() {
         }
         return Json{{"ok", false}, {"message", message}}.dump(-1, ' ', false, Json::error_handler_t::replace);
     });
-    bindSync("s2a_live_update", [this](const std::string& request) {
+    // On the port thread, after the start before it: the whole project is read and checked at each edit,
+    // which must not stop the window (audit #307).
+    bindPortCall("s2a_live_update", [this](const std::string& request) {
         const Json args = Json::parse(request);
         try {
             project::Project project = projectArg(args, 0, language_);
@@ -1731,7 +1739,9 @@ void Bridge::bind() {
         monitor_ = std::move(opened).value();
         return Json{{"ok", true}}.dump(-1, ' ', false, Json::error_handler_t::replace);
     });
-    bindSync("s2a_monitor_send", [this](const std::string& request) {
+    // On the port thread, after the open before it: a blocked write (a stuck Bluetooth port) must not
+    // freeze the window (audit #307).
+    bindPortCall("s2a_monitor_send", [this](const std::string& request) {
         const Json args = Json::parse(request);
         const std::lock_guard<std::mutex> lock(monitorMutex_);
         if (monitor_) {
@@ -1744,9 +1754,19 @@ void Bridge::bind() {
         return std::string{};
     });
     bindSync("s2a_monitor_state", [this](const std::string& /*request*/) {
-        const std::lock_guard<std::mutex> lock(monitorMutex_);
+        // Polled on the UI thread: never waits for a send that is blocked on its port (audit #307).
+        std::unique_lock<std::mutex> lock(monitorMutex_, std::try_to_lock);
+        if (!lock.owns_lock()) {
+            const std::lock_guard<std::mutex> cached(monitorStateMutex_);
+            return monitorState_;
+        }
+        const auto remember = [this](std::string text) {
+            const std::lock_guard<std::mutex> cached(monitorStateMutex_);
+            monitorState_ = text;
+            return text;
+        };
         if (!monitor_) {
-            return Json{{"open", false}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+            return remember(Json{{"open", false}}.dump(-1, ' ', false, Json::error_handler_t::replace));
         }
         const auto snapshot = monitor_->snapshot();
         Json state{{"open", snapshot.open}, {"lines", snapshot.lines}, {"count", snapshot.count}};
@@ -1754,7 +1774,7 @@ void Bridge::bind() {
             state["message"] = tr(errorMessageKey(snapshot.error->code), language_);
             state["details"] = snapshot.error->detail;
         }
-        return state.dump(-1, ' ', false, Json::error_handler_t::replace);
+        return remember(state.dump(-1, ' ', false, Json::error_handler_t::replace));
     });
 
     // Wi-Fi of an ESP32, over its USB cable: saves the home network on the board, then waits until

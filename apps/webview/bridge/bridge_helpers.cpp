@@ -87,4 +87,21 @@ bool isSavableWithoutAsking(const std::filesystem::path& path, bool isRecent) {
                         [](const std::filesystem::path& part) { return part == "." || part == ".."; });
 }
 
+ShutdownWatchdog::ShutdownWatchdog(std::chrono::milliseconds limit, std::function<void()> expired)
+    : thread_([this, limit, expired = std::move(expired)] {
+          std::unique_lock<std::mutex> lock(mutex_);
+          if (!cancelled_.wait_for(lock, limit, [this] { return done_; })) {
+              expired();
+          }
+      }) {}
+
+ShutdownWatchdog::~ShutdownWatchdog() {
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        done_ = true;
+    }
+    cancelled_.notify_all();
+    thread_.join();
+}
+
 } // namespace s2a::webview::detail

@@ -1,6 +1,11 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <thread>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -25,6 +30,24 @@ namespace s2a::webview::detail {
 /// The path must be absolute, without "." or ".." (the recent list compares paths as text, while
 /// "link/.." leads elsewhere once the system follows the link).
 [[nodiscard]] bool isSavableWithoutAsking(const std::filesystem::path& path, bool isRecent);
+
+/// Ends the program when it lives longer than `limit` (audit #307): the app closing waits for its workers,
+/// and some cannot be cancelled (a download, a Wi-Fi setup, a Bluetooth search); the window is already
+/// gone, so the process must not stay behind holding the "running" mutex and the serial port. Destroying
+/// it first (the normal end) cancels the countdown. The user's data is written as it changes (autosave).
+class ShutdownWatchdog {
+public:
+    ShutdownWatchdog(std::chrono::milliseconds limit, std::function<void()> expired);
+    ~ShutdownWatchdog();
+    ShutdownWatchdog(const ShutdownWatchdog&) = delete;
+    ShutdownWatchdog& operator=(const ShutdownWatchdog&) = delete;
+
+private:
+    std::mutex mutex_;
+    std::condition_variable cancelled_;
+    bool done_ = false;
+    std::thread thread_;
+};
 
 /// How long a native dialog is waited for between two looks at the "app closing" flag (ms).
 constexpr int kDialogCheckMs = 100;
