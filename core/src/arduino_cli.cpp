@@ -347,7 +347,9 @@ std::uint64_t bytesUnder(const fs::path& folder) {
          !error && it != end; it.increment(error)) {
         std::error_code sizeError;
         if (it->is_regular_file(sizeError)) {
-            const auto size = it->file_size(sizeError);
+            // Not it->file_size(): on Windows the directory entry keeps the size of a file still open
+            // for writing (a download under way) from when it was listed.
+            const auto size = fs::file_size(it->path(), sizeError);
             if (!sizeError) {
                 total += size;
             }
@@ -396,6 +398,7 @@ Result<process::Output> ArduinoCli::runInstallWatched(std::vector<std::string> a
                     try {
                         size = written();
                     } catch (const std::exception&) {
+                        size = last; // keep watching, and keep relaying Cancel
                     }
                     const auto after = std::chrono::steady_clock::now();
                     // A big tree (an ESP32 already installed) costs more to walk: scan less often then.
