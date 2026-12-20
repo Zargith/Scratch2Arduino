@@ -64,7 +64,12 @@ private:
 void tellCannotStart(s2a::Language language, const std::string& details) {
     std::cerr << "Scratch2Arduino: " << details << '\n';
     const std::string text = s2a::tr("webview.cannot_start", language, {{"details", details}});
-    (void)pfd::message(s2a::tr("app.title", language), text, pfd::choice::ok, pfd::icon::error).result();
+    try {
+        (void)pfd::message(s2a::tr("app.title", language), text, pfd::choice::ok, pfd::icon::error).result();
+    } catch (...) {
+        // No dialog tool either: the message already went to stderr, and this runs inside a catch handler.
+        std::cerr << text << '\n';
+    }
 }
 
 int run(const std::filesystem::path& startupFile) {

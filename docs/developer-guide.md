@@ -225,6 +225,8 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
 1. Bind it in `Bridge::bind()` (`apps/webview/bridge/bridge.cpp`): `bindSync` for a quick answer,
    `window_.bind` + `async` for slow work (dialogs, arduino-cli), `bindPortCall` when it uses the
    board's port. Throw `UserError` for a message the child should read.
+   All three answer through `Bridge::answer`, which turns any exception (not only `std::exception`)
+   into a message: an exception that left a callback or a thread would close the editor.
 2. Add it to `HostFunctions` and `bridge` in `frontend/src/bridge.ts`. When its answer carries a
    project or a state the editor builds on, check it there (`frontend/src/payloads.ts`).
 3. Test it in `apps/webview/bridge/tests/test_bridge.cpp` (`window_.call("s2a_...", args)`). The

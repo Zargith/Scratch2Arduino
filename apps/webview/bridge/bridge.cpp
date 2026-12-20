@@ -546,27 +546,23 @@ template <typename Work> void Bridge::async(const std::string& id, Work work) {
         }
     }
     auto done = std::make_shared<std::atomic<bool>>(false);
-    std::thread thread;
     try {
-        thread = std::thread([this, id, done, task = std::move(work)]() {
-            try {
-                window_.resolve(id, true, task());
-            } catch (const UserError& error) {
-                window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
-            } catch (const std::exception& error) {
-                window_.resolve(id, false, internalError(error, language_));
-            } catch (...) {
-                // Any other type would end the whole program (audit #286).
-                window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
-            }
-            done->store(true);
-        });
-    } catch (const std::system_error&) {
-        // No thread left (low memory): answer instead of letting the exception leave the callback.
-        window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
-        return;
+        // The entry first: nothing can throw once the thread runs (a joinable std::thread that is
+        // destroyed ends the program).
+        workers_.push_back({std::thread(), done});
+        try {
+            workers_.back().thread = std::thread([this, id, done, task = std::move(work)]() {
+                answer(id, task);
+                done->store(true);
+            });
+        } catch (...) {
+            workers_.pop_back();
+            throw;
+        }
+    } catch (...) {
+        // No thread or no memory left: answer instead of letting the exception leave the callback.
+        answer(id, []() -> std::string { throw std::runtime_error("no worker"); });
     }
-    workers_.push_back({std::move(thread), std::move(done)});
 }
 
 template <typename Handler> void Bridge::bindPortCall(const std::string& name, Handler handler) {
@@ -578,18 +574,16 @@ template <typename Handler> void Bridge::bindPortCall(const std::string& name, H
         [this, handler = std::move(handler)](const std::string& id, const std::string& request) {
             {
                 const std::lock_guard<std::mutex> lock(portMutex_);
-                portJobs_.push_back([this, handler, id, request]() {
-                    try {
-                        window_.resolve(id, true, handler(request));
-                    } catch (const UserError& error) {
-                        window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
-                    } catch (const std::exception& error) {
-                        window_.resolve(id, false, internalError(error, language_));
-                    }
-                });
                 if (!portThread_.joinable()) {
-                    portThread_ = std::thread([this] { runPortQueue(); });
+                    try {
+                        portThread_ = std::thread([this] { runPortQueue(); });
+                    } catch (const std::system_error&) {
+                        // No thread left (low memory): answer instead of letting it leave the callback.
+                        answer(id, []() -> std::string { throw std::runtime_error("no thread"); });
+                        return;
+                    }
                 }
+                portJobs_.push_back([this, handler, id, request]() { answer(id, [&] { return handler(request); }); });
             }
             portReady_.notify_one();
         });
@@ -617,14 +611,38 @@ template <typename Handler> void Bridge::bindSync(const std::string& name, Handl
     window_.bind(
         name,
         [this, handler = std::move(handler)](const std::string& id, const std::string& request) {
-            try {
-                window_.resolve(id, true, handler(request));
-            } catch (const UserError& error) {
-                window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
-            } catch (const std::exception& error) {
-                window_.resolve(id, false, internalError(error, language_));
-            }
+            answer(id, [&] { return handler(request); });
         });
+}
+
+template <typename Work> void Bridge::answer(const std::string& id, Work&& work) {
+    try {
+        window_.resolve(id, true, work());
+    } catch (const UserError& error) {
+        try {
+            window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
+        } catch (...) {
+            resolveUnknown(id);
+        }
+    } catch (const std::exception& error) {
+        try {
+            window_.resolve(id, false, internalError(error, language_));
+        } catch (...) {
+            resolveUnknown(id);
+        }
+    } catch (...) {
+        resolveUnknown(id);
+    }
+}
+
+/// Said from inside a catch handler: even this must not throw (it would end the program).
+void Bridge::resolveUnknown(const std::string& id) noexcept {
+    try {
+        window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
+    } catch (...) {
+        // Nothing left to tell: the call stays unanswered rather than closing the editor.
+        std::cerr << "Scratch2Arduino: could not answer a call\n";
+    }
 }
 
 std::string Bridge::openedJson(const fs::path& path, Language language, bool acceptNewer) {

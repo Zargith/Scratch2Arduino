@@ -52,6 +52,10 @@ private:
     [[nodiscard]] std::string openedJson(const std::filesystem::path& path, Language language, bool acceptNewer = false);
 
     std::filesystem::path startupFile_;
+    /// Runs `work` and resolves the call `id` with its answer, or with a message when it throws, whatever
+    /// the exception: one that left a callback or a thread would end the whole program (audit #286).
+    template <typename Work> void answer(const std::string& id, Work&& work);
+    void resolveUnknown(const std::string& id) noexcept;
     template <typename Work> void async(const std::string& id, Work work);
     /// Binds a call that answers at once; any exception rejects its promise instead of ending the program.
     template <typename Handler> void bindSync(const std::string& name, Handler handler);
