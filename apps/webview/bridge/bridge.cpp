@@ -549,16 +549,7 @@ template <typename Work> void Bridge::async(const std::string& id, Work work) {
     std::thread thread;
     try {
         thread = std::thread([this, id, done, task = std::move(work)]() {
-            try {
-                window_.resolve(id, true, task());
-            } catch (const UserError& error) {
-                window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
-            } catch (const std::exception& error) {
-                window_.resolve(id, false, internalError(error, language_));
-            } catch (...) {
-                // Any other type would end the whole program (audit #286).
-                window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
-            }
+            answer(id, task);
             done->store(true);
         });
     } catch (const std::system_error&) {
@@ -578,18 +569,16 @@ template <typename Handler> void Bridge::bindPortCall(const std::string& name, H
         [this, handler = std::move(handler)](const std::string& id, const std::string& request) {
             {
                 const std::lock_guard<std::mutex> lock(portMutex_);
-                portJobs_.push_back([this, handler, id, request]() {
-                    try {
-                        window_.resolve(id, true, handler(request));
-                    } catch (const UserError& error) {
-                        window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
-                    } catch (const std::exception& error) {
-                        window_.resolve(id, false, internalError(error, language_));
-                    }
-                });
                 if (!portThread_.joinable()) {
-                    portThread_ = std::thread([this] { runPortQueue(); });
+                    try {
+                        portThread_ = std::thread([this] { runPortQueue(); });
+                    } catch (const std::system_error&) {
+                        // No thread left (low memory): answer instead of letting it leave the callback.
+                        answer(id, []() -> std::string { throw std::runtime_error("no thread"); });
+                        return;
+                    }
                 }
+                portJobs_.push_back([this, handler, id, request]() { answer(id, [&] { return handler(request); }); });
             }
             portReady_.notify_one();
         });
@@ -617,14 +606,20 @@ template <typename Handler> void Bridge::bindSync(const std::string& name, Handl
     window_.bind(
         name,
         [this, handler = std::move(handler)](const std::string& id, const std::string& request) {
-            try {
-                window_.resolve(id, true, handler(request));
-            } catch (const UserError& error) {
-                window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
-            } catch (const std::exception& error) {
-                window_.resolve(id, false, internalError(error, language_));
-            }
+            answer(id, [&] { return handler(request); });
         });
+}
+
+template <typename Work> void Bridge::answer(const std::string& id, Work&& work) {
+    try {
+        window_.resolve(id, true, work());
+    } catch (const UserError& error) {
+        window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
+    } catch (const std::exception& error) {
+        window_.resolve(id, false, internalError(error, language_));
+    } catch (...) {
+        window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
+    }
 }
 
 std::string Bridge::openedJson(const fs::path& path, Language language, bool acceptNewer) {
