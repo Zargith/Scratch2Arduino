@@ -316,6 +316,8 @@ buttons and sensors they use. When a value looks wrong, a *Check the wiring* car
 a button always pressed, a pin that "floats" (values changing by themselves: a loose wire or a missing
 resistor), a distance sensor without echo, a DHT sensor that does not answer. *Show the blocks* shows the
 blocks concerned. These are hints: the program runs anyway. Once fixed, start Live again to check again.
+The same hints appear while your blocks run: a DHT sensor that stops answering (3 failed readings in a row)
+or a distance sensor that gets no echo for a long run of readings is told once.
 
 **Step by step**: to understand what your program does, click **Pause** (next to *Stop*, key F9). The
 blocks stop and the block about to run is lit. Each click on **Next block** (F10) runs that block only:

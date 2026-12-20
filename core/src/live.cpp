@@ -1331,6 +1331,11 @@ double Interpreter::valueSensorsMotion(const Block& block) {
     return high ? 1 : 0;
 }
 
+namespace {
+constexpr int kDhtMissesBeforeHint = 3;
+constexpr int kEchoMissesBeforeHint = 30; // "nothing in front" also reads 400: only a long run is told
+} // namespace
+
 double Interpreter::valueSensorsDistance(const Block& block) {
     const int trig = pinNumber(block, "TRIG_PIN");
     const int echo = pinNumber(block, "ECHO_PIN");
@@ -1340,6 +1345,11 @@ double Interpreter::valueSensorsDistance(const Block& block) {
     modes_[trig] = PinMode::Output; // the firmware sets both pins itself
     modes_[echo] = PinMode::Input;
     const double centimetres = pins_.distance(trig, echo);
+    if (centimetres < 399.5) {
+        sensorMisses_[echo] = 0;
+    } else if (++sensorMisses_[echo] == kEchoMissesBeforeHint) { // 400: no echo came back
+        deadSensors_.push_back({block.id, false, echo, trig, 0});
+    }
     record(echo, centimetres);
     return centimetres;
 }
@@ -1355,8 +1365,12 @@ double Interpreter::valueDht(const Block& block) {
         return 0;
     }
     modes_.erase(number); // the firmware sets the pin of the sensor
-    if (const auto measured = pins_.dht(number, field(block, "MODEL") == "DHT22" ? 22 : 11)) {
+    const int model = field(block, "MODEL") == "DHT22" ? 22 : 11;
+    if (const auto measured = pins_.dht(number, model)) {
         dht_[number] = *measured; // a sensor that does not answer keeps its last values
+        sensorMisses_[number] = 0;
+    } else if (++sensorMisses_[number] == kDhtMissesBeforeHint) {
+        deadSensors_.push_back({block.id, true, number, 0, model});
     }
     const auto& values = dht_[number];
     const Pin* found = board_.findPin(number);
@@ -1894,9 +1908,13 @@ void Interpreter::update(project::Project project) {
     std::vector<Thread> old = std::move(threads_);
     project::Project previous = std::move(project_);
     project_ = std::move(project);
+    // The values of the variables that stay are kept; the ones the blocks no longer declare leave the panel.
+    std::map<std::string, double> kept;
     for (const project::Variable& variable : project_.variables) {
-        variables_.emplace(variable.id, variable.initialValue); // existing values are kept
+        const auto known = variables_.find(variable.id);
+        kept.emplace(variable.id, known != variables_.end() ? known->second : variable.initialValue);
     }
+    variables_ = std::move(kept);
     readUserDeclarations();
     start(); // one fresh thread per hat
     for (Thread& thread : threads_) {
@@ -1946,6 +1964,28 @@ bool codeChanged(const std::optional<project::UserCode>& loaded, const std::opti
     return loaded->language != edited->language || loaded->code != edited->code;
 }
 } // namespace
+
+// A sensor that stops answering during the session: the same hint as the wiring check, added to the
+// ones of the start (audit #292).
+void Session::addDeadSensorHints(const std::vector<Interpreter::DeadSensor>& dead) {
+    if (dead.empty()) {
+        return;
+    }
+    const auto label = [this](int number) {
+        const Pin* pin = board_.findPin(number);
+        return pin != nullptr ? pin->label : std::to_string(number);
+    };
+    const std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& sensor : dead) {
+        WiringHint hint;
+        hint.blockIds = {sensor.blockId};
+        hint.message = sensor.dht ? tr("live.wiring_dht", language_,
+                                       {{"pin", label(sensor.pin)}, {"model", sensor.model == 22 ? "DHT22" : "DHT11"}})
+                                  : tr("live.wiring_no_echo", language_,
+                                       {{"trig", label(sensor.trig)}, {"echo", label(sensor.pin)}});
+        snapshot_.wiring.push_back(std::move(hint));
+    }
+}
 
 std::optional<Session::StartRefusal> Session::startRefusal(const project::Project& project) const {
     if (project.language == project::ProgramLanguage::Cpp) {
@@ -2272,6 +2312,7 @@ void Session::run(project::Project project) {
             interpreter->stepOnce();
         }
         interpreter->step(std::chrono::duration_cast<milliseconds>(std::chrono::steady_clock::now() - start));
+        addDeadSensorHints(interpreter->takeDeadSensors());
         if (const auto error = linkError ? linkError : link.takeError()) {
             fail(*error);
             return;

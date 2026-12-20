@@ -331,6 +331,8 @@ dit quoi regarder : un bouton toujours appuyé, une broche qui "flotte" (valeurs
 seules : fil débranché ou résistance manquante), un capteur de distance sans écho, un capteur DHT qui ne
 répond pas. *Voir les blocs* montre les blocs concernés. Ce sont des conseils : le programme tourne quand
 même. Après avoir corrigé, relance Live pour vérifier encore.
+Les mêmes conseils apparaissent pendant que tes blocs tournent : un capteur DHT qui ne répond plus (3 lectures
+ratées de suite) ou un capteur de distance sans écho pendant une longue série de lectures est signalé une fois.
 
 **Pas à pas** : pour comprendre ce que fait ton programme, clique sur **Pause** (à côté d'*Arrêter*,
 touche F9). Les blocs s'arrêtent et le bloc qui va s'exécuter est éclairé. Chaque clic sur **Bloc
