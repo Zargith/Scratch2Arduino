@@ -2526,8 +2526,8 @@ Session::Opener Session::opener() {
     };
 }
 
-Session::Flasher Session::arduinoCliFlasher(const Board& board, std::string port) {
-    return [&board, port = std::move(port)](std::string& details, const process::Canceller& canceller) -> Status {
+Session::Flasher Session::arduinoCliFlasher(const Board& board, std::string port, Language language) {
+    return [&board, port = std::move(port), language](std::string& details, const process::Canceller& canceller) -> Status {
         const auto executable = toolchain::locateArduinoCli();
         if (executable.empty()) {
             return Error{ErrorCode::ProcessFailed, "arduino-cli not found"};
@@ -2538,7 +2538,7 @@ Session::Flasher Session::arduinoCliFlasher(const Board& board, std::string port
                                             cancellable.canceller = &canceller;
                                             return process::run(cancellable);
                                         });
-        return uploadFirmware(cli, board, port, toolchain::userDataDirectory(), details);
+        return uploadFirmware(cli, board, port, toolchain::userDataDirectory(), details, language);
     };
 }
 
@@ -2548,8 +2548,16 @@ std::string_view firmwareSource() {
     return resources::find("firmware/s2a_live/s2a_live.ino").value_or(std::string_view{});
 }
 
+namespace {
+/// What the child reads about a failed step: the diagnosis in `language` (no network, port busy, ...),
+/// then a blank line and the raw output of the tool for whoever helps (audit #293).
+std::string explained(const toolchain::Diagnosis& diagnosis, Language language) {
+    return toolchain::describe(diagnosis, language) + "\n\n" + diagnosis.technical;
+}
+} // namespace
+
 Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, const std::string& port,
-                      const std::filesystem::path& workDirectory, std::string& details) {
+                      const std::filesystem::path& workDirectory, std::string& details, Language language) {
     const std::filesystem::path sketch = workDirectory / "sketches" / "s2a_live";
     std::error_code error;
     std::filesystem::create_directories(sketch, error);
@@ -2568,7 +2576,7 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
         // The install ran but failed (no network, disk full): say so, not "does not compile" (#293).
         if (const auto diagnosis = toolchain::diagnoseInstall(outcome.value());
             diagnosis.problem != toolchain::Problem::None) {
-            details = diagnosis.technical;
+            details = explained(diagnosis, language);
             return Error{ErrorCode::ProcessFailed, "the board tools of the live firmware cannot be installed"};
         }
     }
@@ -2581,7 +2589,7 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
         }
         if (const auto diagnosis = toolchain::diagnoseInstall(outcome.value());
             diagnosis.problem != toolchain::Problem::None) {
-            details = diagnosis.technical;
+            details = explained(diagnosis, language);
             return Error{ErrorCode::ProcessFailed, "the libraries of the live firmware cannot be installed"};
         }
     }
@@ -2592,7 +2600,7 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
     }
     if (const auto diagnosis = toolchain::diagnoseCompile(compiled.value());
         diagnosis.problem != toolchain::Problem::None) {
-        details = diagnosis.technical;
+        details = explained(diagnosis, language);
         if (diagnosis.problem == toolchain::Problem::ToolWrongProcessor) {
             return Error{ErrorCode::ToolCannotRun, "the compiler cannot run on this processor"};
         }
@@ -2604,11 +2612,11 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
     }
     if (const auto diagnosis = toolchain::diagnoseUpload(uploaded.value(), port);
         diagnosis.problem != toolchain::Problem::None) {
-        details = diagnosis.technical;
+        details = explained(diagnosis, language);
         // Another program holds the port (#298): say so rather than a generic port failure.
         const ErrorCode code =
             diagnosis.problem == toolchain::Problem::PortBusy ? ErrorCode::PortBusy : ErrorCode::PortFailed;
-        return Error{code, toolchain::describe(diagnosis, Language::English)};
+        return Error{code, ""}; // the diagnosis is in `details`: not repeated here
     }
     return success();
 }

@@ -2177,6 +2177,21 @@ TEST(UploadFirmware, SaysWhenTheBoardToolsCannotBeDownloaded) {
     EXPECT_EQ(uploaded.error().code, s2a::ErrorCode::ProcessFailed);
     EXPECT_NE(uploaded.error().detail.find("cannot be installed"), std::string::npos) << uploaded.error().detail;
     EXPECT_NE(details.find("no such host"), std::string::npos) << details;
+    // The translated diagnosis comes first, the raw output after a blank line.
+    const std::string cause = details.substr(0, details.find("\n\n"));
+    EXPECT_EQ(cause.find("no such host"), std::string::npos) << cause;
+    EXPECT_FALSE(cause.empty());
+}
+
+TEST(UploadFirmware, TellsTheCauseInTheLanguageOfTheUser) {
+    const FirmwareWorkDir work;
+    const s2a::toolchain::ArduinoCli cli("arduino-cli", testDirectories(), busyPortCli);
+    std::string english;
+    std::string french;
+    const auto board = *s2a::BoardDatabase::builtin().find("uno");
+    (void)s2a::live::uploadFirmware(cli, board, "/dev/ttyACM0", work.path(), english, s2a::Language::English);
+    (void)s2a::live::uploadFirmware(cli, board, "/dev/ttyACM0", work.path(), french, s2a::Language::French);
+    EXPECT_NE(english.substr(0, english.find("\n\n")), french.substr(0, french.find("\n\n")));
 }
 
 } // namespace
