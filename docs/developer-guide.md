@@ -373,6 +373,8 @@ work". Update both languages in the same pull request.
   `core/src/userdata.cpp`). A new read-modify-write of a file of that folder takes the lock too. The bridge
   numbers the autosave, clear and save calls (`autosaveTicket_`, `autosaveApplied_` in `bridge.cpp`), so a late
   autosave never brings back a copy that a save already cleared. Tests: `core/tests/test_userdata.cpp`.
+  No single-instance guard is needed: the per-window copies replace it. A copy that cannot be removed
+  (a locked file) is told to the user by `useAutosave` (`status.autosave_clear_failed`).
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.
 - **The page never chooses a file to read or write**: a path sent by the editor is used only when it is a
