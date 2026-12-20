@@ -712,7 +712,7 @@ flowchart LR
     page(["Page, webview UI thread"]) -- "s2a_* call" --> kind{"bound with"}
     kind -- "bindSync: quick answers" --> ui["runs on the UI thread<br/>an exception becomes a rejected promise"]
     kind -- "window.bind and async:<br/>dialogs, arduino-cli" --> worker["worker thread<br/>answers the promise when done,<br/>an exception of any type becomes a rejected promise"]
-    kind -- "bindPortCall: open a port,<br/>start or stop Live" --> port["one port thread<br/>calls run in call order"]
+    kind -- "bindPortCall: open a port, start or stop Live,<br/>Live edits, serial monitor sends" --> port["one port thread<br/>calls run in call order"]
     ui --> answer(["promise resolved or rejected"])
     worker --> answer
     port --> answer
