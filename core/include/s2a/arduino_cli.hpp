@@ -5,6 +5,7 @@
 #include "s2a/project.hpp"
 #include "s2a/result.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -101,6 +102,11 @@ struct InstalledPlatform {
     std::string version; ///< "1.8.6"
 };
 
+/// Progress of a platform install, read from another thread (see ArduinoCli::installPlatform()).
+struct InstallProgress {
+    std::atomic<std::uint64_t> bytes{0};
+};
+
 /// Drives the arduino-cli executable (JSON output).
 class ArduinoCli {
 public:
@@ -126,8 +132,19 @@ public:
     /// `canceller`: lets the user stop the download and the install at any time (the outcome is
     /// then `cancelled`; what was installed halfway is left for the caller to clean, see
     /// installBoardPackage()).
+    /// `progress`: filled while it runs with the bytes written on the disk since it started (downloads,
+    /// then files unpacked), so that a slow download is seen as progressing and not as a hang. An
+    /// install that writes nothing for ten minutes is stopped: the outcome is then `timedOut`, whatever
+    /// the total time (a slow connection that keeps downloading is never cut).
     [[nodiscard]] Result<CommandOutcome> installPlatform(std::string_view platform, std::string_view version = {},
-                                                         const process::Canceller* canceller = nullptr) const;
+                                                         const process::Canceller* canceller = nullptr,
+                                                         InstallProgress* progress = nullptr) const;
+
+    /// How often an install is measured, and how long it may write nothing (tests shorten both).
+    void setInstallWatch(std::chrono::milliseconds scanEvery, std::chrono::milliseconds idleLimit) noexcept {
+        installScanEvery_ = scanEvery;
+        installIdleLimit_ = idleLimit;
+    }
 
     /// Removes an installed platform (arduino-cli also removes the tools no other platform needs).
     [[nodiscard]] Result<CommandOutcome> uninstallPlatform(std::string_view platform) const;
@@ -179,7 +196,13 @@ public:
 private:
     [[nodiscard]] Result<process::Output> run(std::vector<std::string> args, std::chrono::milliseconds timeout,
                                               const process::Canceller* canceller = nullptr) const;
+    /// Runs a platform install with its watch: progress, and a stop after ten idle minutes.
+    [[nodiscard]] Result<process::Output> runInstallWatched(std::vector<std::string> args,
+                                                            const process::Canceller* canceller,
+                                                            InstallProgress* progress) const;
 
+    std::chrono::milliseconds installScanEvery_{5000};
+    std::chrono::milliseconds installIdleLimit_{600000};
     std::filesystem::path executable_;
     Directories directories_;
     process::Runner runner_;

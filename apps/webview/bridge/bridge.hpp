@@ -1,5 +1,6 @@
 #pragma once
 
+#include "s2a/arduino_cli.hpp"
 #include "s2a/i18n.hpp"
 #include "s2a/live.hpp"
 #include "s2a/serial.hpp"
@@ -127,6 +128,8 @@ private:
     /// Guarded by packageCancelMutex_ (never held while installing).
     std::mutex packageCancelMutex_;
     std::vector<std::shared_ptr<process::Canceller>> packageCancellers_;
+    /// Bytes written by the install under way (read by s2a_board_package_progress), reset by each install.
+    toolchain::InstallProgress packageProgress_;
 
     /// Frees the board's port for an upload or the Live mode.
     void closeMonitor();

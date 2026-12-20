@@ -339,6 +339,7 @@ export interface HostFunctions {
 	s2a_board_packages(language: Language): Promise<BoardPackage[]>;
 	s2a_board_package_install(id: string, language: Language): Promise<BoardPackageChange>;
 	s2a_board_package_cancel(): Promise<void>;
+	s2a_board_package_progress(): Promise<{ bytes: number }>;
 	s2a_board_package_remove(id: string, language: Language): Promise<LibraryChange>;
 	s2a_wifi_setup(
 		port: string,
@@ -488,6 +489,8 @@ export const bridge = {
 	boardPackageInstall: (id: string, language: Language) => host("s2a_board_package_install")(id, language),
 	/** Stops the install under way, whatever it is doing (the install then answers `cancelled`). */
 	boardPackageCancel: () => host("s2a_board_package_cancel")(),
+	/** Bytes written to the disk so far by the install under way (downloads, then files unpacked). */
+	boardPackageProgress: () => host("s2a_board_package_progress")(),
 	/** Removes a board package and the archives only it used. */
 	boardPackageRemove: (id: string, language: Language) => host("s2a_board_package_remove")(id, language),
 	/**

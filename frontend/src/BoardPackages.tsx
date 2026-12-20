@@ -1,7 +1,7 @@
 // Optional board packages (ESP32, ESP8266...): the list in the settings (install, update,
 // remove, with the sizes) and the question asked when a board needs a package not installed yet.
-import { Alert, Badge, Button, Card, Code, Group, Loader, Modal, Stack, Text } from "@mantine/core";
-import { useState, useSyncExternalStore } from "react";
+import { Alert, Badge, Button, Card, Code, Group, Loader, Modal, Progress, Stack, Text } from "@mantine/core";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { bridge, type BoardPackage } from "@/bridge";
 import { findBoard, type Language } from "@/catalog";
@@ -81,6 +81,50 @@ async function change(found: BoardPackage, install: boolean, language: Language,
 	} finally {
 		setChanging(false);
 	}
+}
+
+const PROGRESS_POLL_MS = 1500;
+
+/** What the install under way has written to the disk, so that a slow download is not taken for a hang. */
+function InstallProgress({ t, language, expectedBytes }: { t: Translate; language: Language; expectedBytes: number }) {
+	const [bytes, setBytes] = useState(0);
+	useEffect(() => {
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		// The next question is asked once the previous one answered: a slow host never piles them up.
+		const poll = () => {
+			void Promise.resolve() // also catches a host function that throws at once (outside the application)
+				.then(() => bridge.boardPackageProgress())
+				.then((progress) => {
+					const written = progress?.bytes;
+					// Never goes back: an install only writes more.
+					if (!stopped && typeof written === "number" && Number.isFinite(written)) {
+						setBytes((current) => Math.max(current, written));
+					}
+				})
+				.catch(() => undefined) // between two installs, or outside the application: nothing to show
+				.finally(() => {
+					if (!stopped) timer = setTimeout(poll, PROGRESS_POLL_MS);
+				});
+		};
+		timer = setTimeout(poll, PROGRESS_POLL_MS);
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
+	}, []);
+	if (bytes <= 0) return null;
+	const percent = expectedBytes > 0 ? Math.min(99, Math.round((bytes / expectedBytes) * 100)) : 0;
+	return (
+		<Stack gap={4}>
+			{expectedBytes > 0 && <Progress value={percent} size="sm" aria-label={t("packages.progress_label")} />}
+			<Text size="xs" c="dimmed">
+				{expectedBytes > 0
+					? t("packages.progress", { done: formatSize(bytes, language), total: formatSize(expectedBytes, language) })
+					: t("packages.progress_unknown", { done: formatSize(bytes, language) })}
+			</Text>
+		</Stack>
+	);
 }
 
 /** Stops the install under way; the install itself answers `cancelled`, which is what the user is told. */
@@ -198,6 +242,9 @@ export function BoardPackageList({ language, t, packages, onChanged }: BoardPack
 									</Group>
 								)}
 								{busy && working?.install && (
+									<InstallProgress t={t} language={language} expectedBytes={found.downloadBytes + found.diskBytes} />
+								)}
+								{busy && working?.install && (
 									<CancelInstall t={t} onError={(error) => setMessage({ ok: false, text: describeError(error, t) })} />
 								)}
 							</Stack>
@@ -294,6 +341,7 @@ export function BoardPackageDialog({ language, t, boardId, packages, onInstalled
 							<Text size="sm">{t("packages.installing")}</Text>
 						</Group>
 					)}
+					{working && <InstallProgress t={t} language={language} expectedBytes={found.downloadBytes + found.diskBytes} />}
 					{working && <CancelInstall t={t} onError={(error) => setMessage({ ok: false, text: describeError(error, t) })} />}
 					{message && <MessageAlert message={message} />}
 					<Group justify="flex-end" gap="sm">

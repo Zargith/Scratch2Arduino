@@ -460,6 +460,11 @@ work". Update both languages in the same pull request.
   alone. `toolchain::installBoardPackage` removes a platform the cancelled install created (nothing was there
   before) and keeps one that was already installed (an update); the bridge answers `cancelled: true`, which the
   editor shows calmly, not as an error.
+  `ArduinoCli::installPlatform` runs `core install` with a watch (`runInstallWatched`): a thread measures the bytes
+  written under the downloads and `packages` folders every 5 s, fills `InstallProgress` (read by
+  `s2a_board_package_progress`, shown under the Cancel button), relays the user's Cancel to the command, and stops an
+  install that wrote nothing for 10 minutes (`timedOut`, diagnosed as a time limit) instead of a fixed 30 minutes.
+  `setInstallWatch` shortens both delays for the tests.
 - **No question is left unanswered**: one question at a time in the editor (`frontend/src/promptSlot.ts`):
   showing another one answers the open one with "cancel". A second request while one is asked (unsaved
   changes before an update) waits for the same answer, and module-level handlers are only cleared by the

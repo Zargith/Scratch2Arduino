@@ -179,6 +179,9 @@ packages**, downloaded only if you want them (Internet needed that time, then ne
 - While a package installs, **Cancel the installation** (in *More boards*, or in the dialog that offers the package)
   stops it at once. A first install is then removed, so no half-installed tools stay; cancelling an update keeps
   the version already installed.
+- While a package installs, the number of bytes written to the disk goes up under the button: a slow download is
+  not stuck as long as it does. An install that writes nothing for ten minutes is stopped with a message saying
+  so (there is no time limit on one that keeps going).
 - Closing Scratch2Arduino while it refreshes the list of boards stops that at once, and no package is installed
   then (try again later). Once a package is being installed, closing waits for the end of the installation, so
   that the board's tools are never left half installed.

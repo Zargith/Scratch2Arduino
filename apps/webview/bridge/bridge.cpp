@@ -1425,7 +1425,8 @@ void Bridge::bind() {
                 packageCancellers_.push_back(canceller);
             }
             const std::lock_guard<std::mutex> lock(packagesMutex_);
-            const auto outcome = install ? toolchain::installBoardPackage(cli, *package, canceller.get())
+            packageProgress_.bytes = 0;
+            const auto outcome = install ? toolchain::installBoardPackage(cli, *package, canceller.get(), &packageProgress_)
                                          : toolchain::removeBoardPackage(cli, *package);
             if (install) {
                 const std::lock_guard<std::mutex> cancelLock(packageCancelMutex_);
@@ -1458,6 +1459,10 @@ void Bridge::bind() {
         [packageChange](const std::string& id, const std::string& request) {
             packageChange(id, request, true);
         });
+    // Bytes written so far by the install under way: the editor shows a slow download as progressing.
+    bindSync("s2a_board_package_progress", [this](const std::string& /*request*/) {
+        return Json{{"bytes", packageProgress_.bytes.load()}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+    });
     // Cancel of the install under way: stops the download at once, whatever it is doing.
     bindSync("s2a_board_package_cancel", [this](const std::string& /*request*/) {
         const std::lock_guard<std::mutex> lock(packageCancelMutex_);

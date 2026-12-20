@@ -235,7 +235,9 @@ downloaded). Removing a package also removes its downloaded archives.
 
 An install can be stopped at any time with the **Cancel the installation** button (in Settings > More boards, or in the
 dialog offered when a board needs its package). A first install is then removed, so nothing half-installed stays; cancelling
-an update keeps the version already installed. Closing the application still waits for an install under way.
+an update keeps the version already installed. Closing the application still waits for an install under way. While it
+runs, the bytes written to the disk are shown, and an install that writes nothing for ten minutes is stopped (a slow
+download that keeps going is never cut).
 
 ### Check the toolchain with `s2a-cli`
 
