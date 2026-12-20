@@ -379,7 +379,19 @@ Monitor::Snapshot Monitor::snapshot() const {
     return snapshot_;
 }
 
+// An exception that leaves the thread ends the whole program (no memory left): the monitor closes
+// with an error instead (audit #286).
 void Monitor::run() {
+    try {
+        runLoop();
+    } catch (...) {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        snapshot_.open = false;
+        snapshot_.error = Error{ErrorCode::PortFailed, "serial monitor stopped by an unexpected error"};
+    }
+}
+
+void Monitor::runLoop() {
     const auto fail = [this](Error error) {
         const std::lock_guard<std::mutex> lock(mutex_);
         snapshot_.open = false;

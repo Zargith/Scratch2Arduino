@@ -100,6 +100,7 @@ public:
 
 private:
     void run();
+    void runLoop();
 
     std::unique_ptr<LineTransport> transport_;
     mutable std::mutex mutex_;

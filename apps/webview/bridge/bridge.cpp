@@ -546,18 +546,23 @@ template <typename Work> void Bridge::async(const std::string& id, Work work) {
         }
     }
     auto done = std::make_shared<std::atomic<bool>>(false);
-    std::thread thread;
     try {
-        thread = std::thread([this, id, done, task = std::move(work)]() {
-            answer(id, task);
-            done->store(true);
-        });
-    } catch (const std::system_error&) {
-        // No thread left (low memory): answer instead of letting the exception leave the callback.
-        window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
-        return;
+        // The entry first: nothing can throw once the thread runs (a joinable std::thread that is
+        // destroyed ends the program).
+        workers_.push_back({std::thread(), done});
+        try {
+            workers_.back().thread = std::thread([this, id, done, task = std::move(work)]() {
+                answer(id, task);
+                done->store(true);
+            });
+        } catch (...) {
+            workers_.pop_back();
+            throw;
+        }
+    } catch (...) {
+        // No thread or no memory left: answer instead of letting the exception leave the callback.
+        answer(id, []() -> std::string { throw std::runtime_error("no worker"); });
     }
-    workers_.push_back({std::move(thread), std::move(done)});
 }
 
 template <typename Handler> void Bridge::bindPortCall(const std::string& name, Handler handler) {
@@ -614,11 +619,28 @@ template <typename Work> void Bridge::answer(const std::string& id, Work&& work)
     try {
         window_.resolve(id, true, work());
     } catch (const UserError& error) {
-        window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
+        try {
+            window_.resolve(id, false, Json(error.message).dump(-1, ' ', false, Json::error_handler_t::replace));
+        } catch (...) {
+            resolveUnknown(id);
+        }
     } catch (const std::exception& error) {
-        window_.resolve(id, false, internalError(error, language_));
+        try {
+            window_.resolve(id, false, internalError(error, language_));
+        } catch (...) {
+            resolveUnknown(id);
+        }
     } catch (...) {
+        resolveUnknown(id);
+    }
+}
+
+/// Said from inside a catch handler: even this must not throw (it would end the program).
+void Bridge::resolveUnknown(const std::string& id) noexcept {
+    try {
         window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
+    } catch (...) {
+        // Nothing left to tell: the call stays unanswered rather than closing the editor.
     }
 }
 
