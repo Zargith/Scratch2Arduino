@@ -280,6 +280,27 @@ TEST_F(BridgeTest, AnswersALiveEditTheBoardRefusesWithTheFaultyBlocks) {
     EXPECT_TRUE(window_.call("s2a_live_stop", Json::array()).ok);
 }
 
+TEST_F(BridgeTest, SettingUpAnotherBoardDoesNotStopTheVirtualBoardsLive) {
+    // A Wi-Fi setup over a USB cable needs that port only: Live on the virtual board goes on (#362).
+    const Answer started = window_.call("s2a_live_start", Json::array({blinkProject(), "sim:uno", "en"}));
+    ASSERT_TRUE(started.ok);
+    ASSERT_EQ(Json::parse(started.result)["ok"], true) << started.result;
+
+    const Answer setup = window_.call(
+        "s2a_wifi_setup", Json::array({"/dev/s2a-no-such-port", "home", "secret", "esp32", "en", false}));
+    EXPECT_FALSE(setup.ok); // no such port: an answer, not a crash
+    // The port is released again: a second try fails the same way, not with "port busy".
+    const Answer again = window_.call(
+        "s2a_wifi_setup", Json::array({"/dev/s2a-no-such-port", "home", "secret", "esp32", "en", false}));
+    EXPECT_FALSE(again.ok);
+    EXPECT_EQ(again.result, setup.result);
+
+    const Answer state = window_.call("s2a_live_state", Json::array());
+    ASSERT_TRUE(state.ok);
+    EXPECT_NE(Json::parse(state.result)["state"], "stopped");
+    EXPECT_TRUE(window_.call("s2a_live_stop", Json::array()).ok);
+}
+
 TEST_F(BridgeTest, OpensNoLinkOutsideTheProject) {
     const Answer answer = window_.call("s2a_open_url", Json::array({"https://example.com/"}));
     ASSERT_TRUE(answer.ok);

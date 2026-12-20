@@ -479,15 +479,23 @@ Bridge::~Bridge() {
 }
 
 std::unique_ptr<serial::SerialPort> Bridge::openLiveOverUsb(const Board& board, const std::string& port,
-                                                            Language language, bool mayUploadFirmware) {
+                                                            Language language, bool mayUploadFirmware,
+                                                            PortMark& mark) {
     closeMonitor();
+    // `mark` is the caller's: the port stays ours while it uses the connection, flash included (#362).
     {
         const std::lock_guard<std::mutex> lock(liveMutex_);
         if (uploadPorts_.count(port) != 0) {
-            throw userErrorFor(Error{ErrorCode::PortBusy, port + ": an upload is running"}, language);
+            throw userErrorFor(Error{ErrorCode::PortBusy, port + ": an upload or a setup is running"}, language);
         }
-        retireLive(); // the port is needed
+        if (live_ && livePort_ == port) {
+            retireLive(); // only the session holding this port: one on the simulator or another board goes on
+        }
+        mark.claim(*this, port);
     }
+    // Again, now that the port is marked: a monitor open that passed its check before the mark could
+    // have finished opening in between.
+    closeMonitor();
     waitForLiveClosed();
     const auto failure = [&](const Error& error) { return userErrorFor(error, language); };
     auto opened = serial::SerialPort::open(port, live::kBaud);
@@ -1471,20 +1479,7 @@ void Bridge::bind() {
             const project::Project project = projectArg(args, 0, language);
             toolchain::BuildOptions options;
             // Ends the "upload running" mark of the port, even when the build throws.
-            struct UploadMark {
-                Bridge* bridge = nullptr;
-                std::string port;
-                UploadMark() = default;
-                UploadMark(const UploadMark&) = delete;
-                UploadMark& operator=(const UploadMark&) = delete;
-                ~UploadMark() {
-                    if (bridge != nullptr) {
-                        const std::lock_guard<std::mutex> lock(bridge->liveMutex_);
-                        bridge->uploadPorts_.erase(bridge->uploadPorts_.find(port));
-                    }
-                }
-            };
-            UploadMark mark;
+            PortMark mark;
             if (upload) {
                 options.port = stringArg(args, 1);
                 if (network::isWireless(options.port)) {
@@ -1502,9 +1497,7 @@ void Bridge::bind() {
                         retireLive();
                     }
                     // Until the upload ends, Live and the monitor stay off this port.
-                    uploadPorts_.insert(options.port);
-                    mark.bridge = this;
-                    mark.port = options.port;
+                    mark.claim(*this, options.port);
                 }
                 // Again, now that the port is marked: a monitor open that passed its check before
                 // the mark could have finished opening in between.
@@ -1755,7 +1748,8 @@ void Bridge::bind() {
                 const auto failure = [&](const Error& error) {
                     return userErrorFor(error, language);
                 };
-                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware);
+                PortMark mark; // released when this setup ends, not when the connection is returned
+                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware, mark);
                 if (!connection) {
                     return needsFirmwareAnswer(*board, language);
                 }
@@ -1828,7 +1822,8 @@ void Bridge::bind() {
                     }
                     wanted = module;
                 }
-                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware);
+                PortMark mark; // released when this setup ends, not when the connection is returned
+                const auto connection = openLiveOverUsb(*board, port, language, mayUploadFirmware, mark);
                 if (!connection) {
                     return needsFirmwareAnswer(*board, language);
                 }
