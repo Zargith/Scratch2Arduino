@@ -1940,7 +1940,7 @@ bool codeChanged(const std::optional<project::UserCode>& loaded, const std::opti
     if (!scripted(loaded) && !scripted(edited)) {
         return false;
     }
-    if (scripted(loaded) != scripted(edited)) {
+    if (!loaded || !edited || scripted(loaded) != scripted(edited)) {
         return true;
     }
     return loaded->language != edited->language || loaded->code != edited->code;
