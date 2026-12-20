@@ -1127,6 +1127,22 @@ TEST(Session, RefusesEditedBlocksThatFailTheValidationAndKeepsTheOldOnes) {
     EXPECT_EQ(session.snapshot().runningBlocks, std::vector<std::string>{"w1"});
 }
 
+TEST(Session, RefusesAnEditThatTheStartWouldRefuseToo) {
+    auto firmware = std::make_shared<FakeFirmware>();
+    Session session(
+        blink(), uno(), "COM1", s2a::Language::English,
+        [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+        },
+        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
+    // A whole C++ program cannot run in Live mode: refused on an edit as at the start (audit #285).
+    auto typed = blink();
+    typed.language = s2a::project::ProgramLanguage::Cpp;
+    EXPECT_TRUE(session.update(typed).has_value());
+    EXPECT_EQ(session.snapshot().state, Session::State::Running);
+}
+
 namespace {
 const s2a::Board& esp32() {
     return *s2a::BoardDatabase::builtin().find("esp32");

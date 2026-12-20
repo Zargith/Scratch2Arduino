@@ -1897,15 +1897,58 @@ Session::~Session() {
     }
 }
 
-std::optional<std::string> Session::update(project::Project project) {
-    // The same check as at the start: a pin the board refuses or an empty slot is told, not dropped.
-    if (!script::isScript(project.language)) {
-        const auto issues = validation::validate(project, BlockCatalog::builtin(), &board_, language_);
-        for (const auto& issue : issues) {
+std::optional<Session::StartRefusal> Session::startRefusal(const project::Project& project) const {
+    if (project.language == project::ProgramLanguage::Cpp) {
+        return StartRefusal{tr("text.live_cpp", language_), {}};
+    }
+    const bool scripted = script::isScript(project.language);
+    // "My code" in C++ is compiled for the board: the Live mode cannot run it.
+    if (!scripted && project.userCode && project.userCode->language == project::ProgramLanguage::Cpp &&
+        usercode::usesUserCode(project)) {
+        return StartRefusal{tr("text.usercode_upload_only", language_), {}};
+    }
+    // The blocks are checked first, as for an upload (a typed program is checked as it runs).
+    if (!scripted) {
+        StartRefusal refused;
+        for (const auto& issue : validation::validate(project, BlockCatalog::builtin(), &board_, language_)) {
             if (issue.severity == validation::Severity::Error) {
-                return validation::describe(issue, language_);
+                if (refused.message.empty()) {
+                    refused.message = validation::describe(issue, language_);
+                }
+                refused.blocks.push_back(issue.blockId);
             }
         }
+        if (!refused.message.empty()) {
+            return refused;
+        }
+    }
+
+    // Over Bluetooth the computer takes the board's only Bluetooth connection: no room for the phone.
+    if (!scripted && (network::bluetoothAddress(port_) || (network::isWireless(port_) && !network::wifiAddress(port_)))) {
+        StartRefusal refused{tr("live.phone_bluetooth", language_), {}};
+        for (const auto& script : project.scripts) {
+            phoneBlocks(script.blocks, refused.blocks);
+        }
+        if (!refused.blocks.empty()) {
+            return refused;
+        }
+    }
+
+    // A password typed in the code (boardWifiPassword) is checked here: the validator sees the blocks only.
+    if (board_.wifi) {
+        if (const std::string password = projectBoardPassword(project);
+            !password.empty() && !isBoardPassword(password)) {
+            return StartRefusal{tr("live.board_password_code", language_), {}};
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> Session::update(project::Project project) {
+    // The same checks as at the start: a pin the board refuses or an empty slot is told, not dropped.
+    // The editor keeps the older edit still waiting, if any: the last valid one wins.
+    if (const auto refused = startRefusal(project)) {
+        return refused->message;
     }
     const std::lock_guard<std::mutex> lock(mutex_);
     pending_ = std::move(project);
@@ -1963,58 +2006,13 @@ void Session::runGuarded(project::Project project) {
 }
 
 void Session::run(project::Project project) {
-    if (project.language == project::ProgramLanguage::Cpp) {
-        set(State::Failed, tr("text.live_cpp", language_));
+    if (const auto refused = startRefusal(project)) {
+        set(State::Failed, refused->message);
+        const std::lock_guard<std::mutex> lock(mutex_);
+        snapshot_.problemBlocks = refused->blocks;
         return;
     }
     const bool scripted = script::isScript(project.language);
-    // "My code" in C++ is compiled for the board: the Live mode cannot run it.
-    if (!scripted && project.userCode && project.userCode->language == project::ProgramLanguage::Cpp &&
-        usercode::usesUserCode(project)) {
-        set(State::Failed, tr("text.usercode_upload_only", language_));
-        return;
-    }
-    // The blocks are checked first, as for an upload (a typed program is checked as it runs).
-    const auto issues = scripted ? std::vector<validation::Issue>{} : validation::validate(project, BlockCatalog::builtin(), &board_, language_);
-    if (validation::hasErrors(issues)) {
-        std::vector<std::string> blocks;
-        std::string first;
-        for (const auto& issue : issues) {
-            if (issue.severity == validation::Severity::Error) {
-                if (first.empty()) {
-                    first = validation::describe(issue, language_);
-                }
-                blocks.push_back(issue.blockId);
-            }
-        }
-        set(State::Failed, first);
-        const std::lock_guard<std::mutex> lock(mutex_);
-        snapshot_.problemBlocks = std::move(blocks);
-        return;
-    }
-
-    // Over Bluetooth the computer takes the board's only Bluetooth connection: no room for the phone.
-    if (!scripted && (network::bluetoothAddress(port_) || (network::isWireless(port_) && !network::wifiAddress(port_)))) {
-        std::vector<std::string> blocks;
-        for (const auto& script : project.scripts) {
-            phoneBlocks(script.blocks, blocks);
-        }
-        if (!blocks.empty()) {
-            set(State::Failed, tr("live.phone_bluetooth", language_));
-            const std::lock_guard<std::mutex> lock(mutex_);
-            snapshot_.problemBlocks = std::move(blocks);
-            return;
-        }
-    }
-
-    // A password typed in the code (boardWifiPassword) is checked here: the validator sees the blocks only.
-    if (board_.wifi) {
-        if (const std::string password = projectBoardPassword(project);
-            !password.empty() && !isBoardPassword(password)) {
-            set(State::Failed, tr("live.board_password_code", language_));
-            return;
-        }
-    }
 
     const auto fail = [this](const Error& error, const std::string& details = {}) {
         set(State::Failed, tr(errorMessageKey(error.code), language_), error.detail + (details.empty() ? "" : "\n" + details));
@@ -2169,6 +2167,7 @@ void Session::run(project::Project project) {
     }
     auto interpreter =
         std::make_unique<Interpreter>(std::move(project), BlockCatalog::builtin(), board_, link, module.get());
+    (void)link.takeRefusal(); // a refusal of the wiring check or the handshake belongs to no block
     set(State::Running, tr("live.running", language_));
     const auto start = std::chrono::steady_clock::now();
     bool refusalShown = false;
@@ -2256,6 +2255,8 @@ void Session::run(project::Project project) {
                                                             module.get());
                 pending_.reset();
             }
+            (void)link.takeRefusal(); // an answer of an old block or of a probe is not about the new blocks
+            refusalShown = false;
             set(State::Running, tr("live.running", language_));
             continue;
         }

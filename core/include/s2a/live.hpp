@@ -472,6 +472,12 @@ public:
     [[nodiscard]] static Flasher arduinoCliFlasher(const Board& board, std::string port);
 
 private:
+    /// Why these blocks cannot run in Live mode (the checks of the start, also made on each edit).
+    struct StartRefusal {
+        std::string message;
+        std::vector<std::string> blocks; ///< the blocks to show, when some are at fault
+    };
+    [[nodiscard]] std::optional<StartRefusal> startRefusal(const project::Project& project) const;
     void run(project::Project project);
     /// run() that turns an exception into the Failed state: a thread must never let one escape.
     void runGuarded(project::Project project);
