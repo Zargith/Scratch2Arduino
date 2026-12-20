@@ -2568,7 +2568,7 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
         // Another program holds the port (#298): say so rather than a generic port failure.
         const ErrorCode code =
             diagnosis.problem == toolchain::Problem::PortBusy ? ErrorCode::PortBusy : ErrorCode::PortFailed;
-        return Error{code, toolchain::describe(diagnosis, language)};
+        return Error{code, ""}; // the diagnosis is in `details`: not repeated here
     }
     return success();
 }
