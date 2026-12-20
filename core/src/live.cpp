@@ -1332,6 +1332,7 @@ double Interpreter::valueSensorsMotion(const Block& block) {
 }
 
 namespace {
+constexpr double kNoEcho = 400; // what LiveLink::distance gives when no echo came back
 constexpr int kDhtMissesBeforeHint = 3;
 constexpr int kEchoMissesBeforeHint = 30; // "nothing in front" also reads 400: only a long run is told
 } // namespace
@@ -1345,9 +1346,9 @@ double Interpreter::valueSensorsDistance(const Block& block) {
     modes_[trig] = PinMode::Output; // the firmware sets both pins itself
     modes_[echo] = PinMode::Input;
     const double centimetres = pins_.distance(trig, echo);
-    if (centimetres < 399.5) {
+    if (centimetres < kNoEcho - 0.5) {
         sensorMisses_[echo] = 0;
-    } else if (++sensorMisses_[echo] == kEchoMissesBeforeHint) { // 400: no echo came back
+    } else if (++sensorMisses_[echo] == kEchoMissesBeforeHint) {
         deadSensors_.push_back({block.id, false, echo, trig, 0});
     }
     record(echo, centimetres);
@@ -1983,7 +1984,13 @@ void Session::addDeadSensorHints(const std::vector<Interpreter::DeadSensor>& dea
                                        {{"pin", label(sensor.pin)}, {"model", sensor.model == 22 ? "DHT22" : "DHT11"}})
                                   : tr("live.wiring_no_echo", language_,
                                        {{"trig", label(sensor.trig)}, {"echo", label(sensor.pin)}});
-        snapshot_.wiring.push_back(std::move(hint));
+        // An edit that rebuilds the interpreter counts the misses again: the same hint is not repeated.
+        const bool known = std::any_of(snapshot_.wiring.begin(), snapshot_.wiring.end(), [&](const WiringHint& old) {
+            return old.blockIds == hint.blockIds && old.message == hint.message;
+        });
+        if (!known) {
+            snapshot_.wiring.push_back(std::move(hint));
+        }
     }
 }
 
