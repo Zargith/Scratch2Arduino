@@ -9,6 +9,9 @@
 #include <cstring>
 #include <fstream>
 #include <set>
+#include <system_error>
+#include <thread>
+#include <chrono>
 #include <nlohmann/json.hpp>
 
 namespace s2a::toolchain {
@@ -23,6 +26,11 @@ constexpr auto kQuickTimeout = 60s;
 constexpr auto kCompileTimeout = 10min;
 constexpr auto kUploadTimeout = 3min;
 constexpr auto kInstallTimeout = 30min;
+/// A platform install is cut when it writes nothing for the idle limit (10 minutes, see
+/// setInstallWatch(); a slow connection that keeps downloading is never cut), and in any case
+/// after the cap (a safety net).
+constexpr auto kInstallCap = 6h;
+constexpr auto kInstallWatchStep = 250ms;
 /// The board and library lists are small: past this the network is stuck (a captive portal).
 constexpr auto kIndexTimeout = 5min;
 
@@ -329,8 +337,79 @@ std::string ArduinoCli::seededVersion(std::string_view platform) const {
     return {};
 }
 
+namespace {
+/// Bytes of the files under `folder` (what is written while a platform downloads and unpacks).
+std::uint64_t bytesUnder(const fs::path& folder) {
+    std::uint64_t total = 0;
+    std::error_code error;
+    for (fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, error), end;
+         !error && it != end; it.increment(error)) {
+        std::error_code sizeError;
+        if (it->is_regular_file(sizeError)) {
+            const auto size = it->file_size(sizeError);
+            if (!sizeError) {
+                total += size;
+            }
+        }
+    }
+    return total;
+}
+} // namespace
+
+Result<process::Output> ArduinoCli::runInstallWatched(std::vector<std::string> args,
+                                                      const process::Canceller* canceller,
+                                                      InstallProgress* progress) const {
+    const auto written = [this] { return bytesUnder(directories_.downloads) + bytesUnder(directories_.data / "packages"); };
+    process::Canceller stop; // stops the install for the user's Cancel as well as for a stall
+    std::atomic<bool> done{false};
+    std::atomic<bool> stalled{false};
+    const std::uint64_t first = written(); // before the install starts writing
+    std::thread watcher;
+    try {
+        watcher = std::thread([&] {
+            std::uint64_t last = first;
+            auto lastChange = std::chrono::steady_clock::now();
+            auto lastScan = lastChange;
+            while (!done) {
+                std::this_thread::sleep_for((std::min)(kInstallWatchStep, installScanEvery_));
+                if (canceller != nullptr && canceller->cancelled()) {
+                    stop.cancel();
+                }
+                const auto now = std::chrono::steady_clock::now();
+                if (now - lastScan < installScanEvery_) {
+                    continue;
+                }
+                lastScan = now;
+                const std::uint64_t size = written();
+                if (size != last) {
+                    last = size;
+                    lastChange = now;
+                    if (progress != nullptr) {
+                        progress->bytes = size > first ? size - first : 0;
+                    }
+                } else if (now - lastChange >= installIdleLimit_ && !stalled.exchange(true)) {
+                    stop.cancel();
+                }
+            }
+        });
+    } catch (const std::system_error&) {
+        // No thread left: the install runs without its watch, still stoppable by the user.
+        return run(std::move(args), kInstallTimeout, canceller);
+    }
+    auto result = run(std::move(args), kInstallCap, &stop);
+    done = true;
+    watcher.join();
+    if (result.ok() && stalled) {
+        // Told as a time limit, not as the user's Cancel.
+        result.value().cancelled = false;
+        result.value().timedOut = true;
+    }
+    return result;
+}
+
 Result<CommandOutcome> ArduinoCli::installPlatform(std::string_view platform, std::string_view version,
-                                                   const process::Canceller* canceller) const {
+                                                   const process::Canceller* canceller,
+                                                   InstallProgress* progress) const {
     seedFromBundle();
     std::error_code error;
     const bool haveIndex = fs::is_regular_file(directories_.data / "package_index.json", error);
@@ -353,7 +432,7 @@ Result<CommandOutcome> ArduinoCli::installPlatform(std::string_view platform, st
             return commandOutcome(index.value());
         }
     }
-    auto install = run({"core", "install", target}, kInstallTimeout, canceller);
+    auto install = runInstallWatched({"core", "install", target}, canceller, progress);
     if (!install.ok()) {
         return install.error();
     }

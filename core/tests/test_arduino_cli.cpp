@@ -1,6 +1,9 @@
 #include "test_directories.hpp"
 #include "s2a/arduino_cli.hpp"
 
+#include <functional>
+#include <thread>
+#include <chrono>
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <filesystem>
@@ -246,6 +249,71 @@ TEST(ArduinoCli, DoesNotInstallWhenTheIndexUpdateWasStopped) {
     ASSERT_TRUE(outcome.ok());
     EXPECT_FALSE(outcome.value().success);
     EXPECT_EQ(fake.commands.size(), 1U);
+}
+
+namespace {
+/// An arduino-cli whose `core install` runs `during` (the index update answers at once).
+s2a::process::Runner installRunner(std::function<Output(const Command&)> during) {
+    return [during = std::move(during)](const Command& command) -> s2a::Result<Output> {
+        if (command.args.size() > 1 && command.args[1] == "install") {
+            return during(command);
+        }
+        return reply("{}");
+    };
+}
+
+Output waitUntilStopped(const Command& command) {
+    for (int i = 0; i < 200 && !(command.canceller != nullptr && command.canceller->cancelled()); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    Output stopped = reply("", 1);
+    stopped.cancelled = command.canceller != nullptr && command.canceller->cancelled();
+    return stopped;
+}
+} // namespace
+
+TEST(ArduinoCli, ReportsTheBytesAnInstallWrites) {
+    const SeededInstall install("s2a-install-progress-test");
+    ArduinoCli cli(install.cli(), install.directories, installRunner([&](const Command&) {
+                       fs::create_directories(install.directories.downloads / "packages");
+                       std::ofstream(install.directories.downloads / "packages" / "esp32.tar.xz", std::ios::binary)
+                           << std::string(4096, 'x');
+                       std::this_thread::sleep_for(std::chrono::milliseconds(400));
+                       return reply("{}");
+                   }));
+    cli.setInstallWatch(std::chrono::milliseconds(40), std::chrono::minutes(10));
+    s2a::toolchain::InstallProgress progress;
+    const auto outcome = cli.installPlatform("esp32:esp32", {}, nullptr, &progress);
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().success);
+    EXPECT_GE(progress.bytes.load(), 4096U);
+}
+
+TEST(ArduinoCli, StopsAnInstallThatWritesNothingAnyMore) {
+    const SeededInstall install("s2a-install-idle-test");
+    ArduinoCli cli(install.cli(), install.directories, installRunner(waitUntilStopped));
+    cli.setInstallWatch(std::chrono::milliseconds(20), std::chrono::milliseconds(150));
+    const auto outcome = cli.installPlatform("esp32:esp32");
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().timedOut); // told as a time limit, not as the user's Cancel
+    EXPECT_FALSE(outcome.value().cancelled);
+    EXPECT_FALSE(outcome.value().success);
+}
+
+TEST(ArduinoCli, StillStopsAnInstallWhenTheUserCancels) {
+    const SeededInstall install("s2a-install-cancel-test");
+    ArduinoCli cli(install.cli(), install.directories, installRunner(waitUntilStopped));
+    cli.setInstallWatch(std::chrono::milliseconds(20), std::chrono::minutes(10));
+    s2a::process::Canceller user;
+    std::thread cancelLater([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        user.cancel();
+    });
+    const auto outcome = cli.installPlatform("esp32:esp32", {}, &user);
+    cancelLater.join();
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().cancelled);
+    EXPECT_FALSE(outcome.value().timedOut);
 }
 
 TEST(ArduinoCli, DetectsPortsAndBoards) {

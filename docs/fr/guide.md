@@ -186,6 +186,9 @@ jamais) :
 - Pendant qu'un paquet s'installe, **Annuler l'installation** (dans *Cartes supplémentaires*, ou dans la question
   qui propose le paquet) l'arrête tout de suite. Une première installation est alors supprimée, pour qu'aucun outil
   à moitié installé ne reste ; annuler une mise à jour garde la version déjà installée.
+- Pendant qu'un paquet s'installe, le nombre d'octets écrits sur le disque monte sous le bouton : un téléchargement
+  lent n'est pas bloqué tant qu'il monte. Une installation qui n'écrit plus rien pendant dix minutes est arrêtée avec
+  un message qui le dit (aucune limite de durée pour une installation qui avance).
 - Fermer Scratch2Arduino pendant qu'il actualise la liste des cartes arrête tout de suite, et aucun paquet
   n'est alors installé (réessaie plus tard). Une fois l'installation d'un paquet commencée, la fermeture attend
   la fin de l'installation, pour que les outils de la carte ne restent jamais à moitié installés.

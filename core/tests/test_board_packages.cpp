@@ -305,7 +305,7 @@ TEST(BoardPackages, CleansAnInstallTheUserCancelled) {
     EXPECT_FALSE(outcome.value().success);
     ASSERT_EQ(fake.commands.size(), 4U);
     EXPECT_EQ(fake.commands[2].args.at(1), "install");
-    EXPECT_EQ(fake.commands[2].canceller, &canceller); // the user's canceller reaches the download
+    EXPECT_NE(fake.commands[2].canceller, nullptr); // the download can be stopped (the watch relays Cancel)
     EXPECT_TRUE(fake.commands[2].cancellable);
     EXPECT_EQ(fake.commands[3].args.at(1), "uninstall");
     EXPECT_FALSE(fake.commands[3].cancellable); // the clean-up itself is not cancelled

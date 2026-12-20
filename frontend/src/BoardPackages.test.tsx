@@ -160,6 +160,31 @@ describe("board packages", () => {
 		expect(onChanged).toHaveBeenCalled();
 	});
 
+	it("shows what a slow install has written so far, so it is not taken for a hang (#365)", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			let finish: (answer: Awaited<ReturnType<typeof bridge.boardPackageInstall>>) => void = () => undefined;
+			vi.spyOn(bridge, "boardPackageInstall").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+			const progress = vi.spyOn(bridge, "boardPackageProgress").mockResolvedValue({ bytes: 997e6 });
+			await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32, esp8266]} onChanged={vi.fn(async () => undefined)} />);
+			const card = document.querySelector('[data-testid="package-esp32"]') as HTMLElement;
+			expect(card.textContent).not.toContain("écrits sur le disque");
+
+			await act(async () => button("Installer", card)?.click());
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(1600);
+			});
+			expect(progress).toHaveBeenCalled();
+			expect(card.textContent).toContain("écrits sur le disque");
+			expect(card.querySelector('[role="progressbar"]')).not.toBeNull();
+
+			await act(async () => finish({ ok: true, message: "", details: "" }));
+			expect(card.textContent).not.toContain("écrits sur le disque");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("does not offer to cancel a removal", async () => {
 		let finish: (answer: Awaited<ReturnType<typeof bridge.boardPackageRemove>>) => void = () => undefined;
 		vi.spyOn(bridge, "boardPackageRemove").mockReturnValue(new Promise((resolve) => (finish = resolve)));
