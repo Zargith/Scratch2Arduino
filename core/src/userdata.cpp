@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <thread>
 #include "atomic_file.hpp"
@@ -321,9 +322,29 @@ std::vector<fs::path> Store::recentProjects() const {
     return paths;
 }
 
+namespace {
+
+/// A file that exists but cannot be read as the expected JSON is renamed to "<name>.bad" before a new one
+/// is written over it (audit #304): the child's list is not lost to a bad byte, and can be looked at.
+void keepUnreadableAside(const fs::path& file) {
+    std::error_code error;
+    if (!fs::is_regular_file(file, error) || readJson(file)) {
+        return;
+    }
+    fs::path aside = file;
+    aside += ".bad";
+    fs::rename(file, aside, error);
+    if (error) { // the file is then replaced, as before
+        std::cerr << "Scratch2Arduino: cannot keep " << file.filename().u8string() << " aside: " << error.message() << '\n';
+    }
+}
+
+} // namespace
+
 Status Store::addRecentProject(const fs::path& project) {
     const FolderLock lock(directory_);
     const fs::path added = normalized(project);
+    keepUnreadableAside(directory_ / kRecentFile);
     std::vector<fs::path> paths = readRecent();
     paths.erase(std::remove_if(paths.begin(), paths.end(),
                                [&added](const fs::path& path) { return samePath(normalized(path), added); }),

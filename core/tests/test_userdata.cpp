@@ -73,6 +73,22 @@ TEST(UserData, RecentProjectsNewestFirstWithoutDuplicates) {
     EXPECT_EQ(Store(dir.path() / "data").recentProjects(), recent);
 }
 
+// Audit #304: a recent list that cannot be read is kept aside, not silently overwritten.
+TEST(UserData, KeepsAnUnreadableRecentListAsideBeforeWritingANewOne) {
+    const TempDir dir;
+    fs::create_directories(dir.path());
+    {
+        std::ofstream(dir.path() / "recent.json") << "{ this is not json";
+    }
+    Store store(dir.path());
+    ASSERT_TRUE(store.addRecentProject(dir.path() / "a.s2a").ok());
+    EXPECT_TRUE(fs::exists(dir.path() / "recent.json.bad"));
+    std::ifstream kept(dir.path() / "recent.json.bad");
+    const std::string bytes{std::istreambuf_iterator<char>(kept), std::istreambuf_iterator<char>()};
+    EXPECT_EQ(bytes, "{ this is not json");
+    EXPECT_TRUE(store.isRecentProject(dir.path() / "a.s2a"));
+}
+
 TEST(UserData, RecentProjectsAreCappedAndSkipMissingFiles) {
     const TempDir dir;
     Store store(dir.path());
