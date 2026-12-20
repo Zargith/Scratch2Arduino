@@ -298,7 +298,7 @@ describe("App flows", () => {
 				return { language: "fr", version: "test" };
 			},
 			s2a_startup_project: async () => {
-								sayHello();
+				sayHello();
 				return { path: "/projets/test.s2a", project: project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } }) };
 			},
 		});
