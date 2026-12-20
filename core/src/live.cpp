@@ -520,8 +520,8 @@ void LiveLink::stepper(const std::array<int, 4>& pins, long steps, int rpm) {
         // The firmware answers once the motor has turned: wait for the piece (plus some margin).
         const auto reply = request(command + " " + std::to_string(direction * now) + " " + std::to_string(rpm),
                                    stepperMoveTime(now, rpm) + milliseconds(2000));
-        if (!reply) {
-            return;
+        if (!reply || reply->rfind("! ", 0) == 0) {
+            return; // no answer, or the board refused the move: not one refusal per piece
         }
         remaining -= now;
     }

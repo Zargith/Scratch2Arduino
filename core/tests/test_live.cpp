@@ -827,6 +827,20 @@ TEST(LiveLink, SendsALongStepperMoveInPiecesAndStopsBetweenThem) {
     EXPECT_FALSE(link.hasError());
 }
 
+TEST(LiveLink, SendsOnlyOnePieceOfAStepperMoveTheBoardRefuses) {
+    FakeFirmware firmware;
+    firmware.refusedPin = -1;
+    s2a::live::LiveLink link(firmware);
+    ASSERT_TRUE(link.handshake().ok());
+    firmware.pending.emplace_back("! Q 8 9 10 11 256 15"); // the refusal answers the first piece
+    link.stepper({8, 9, 10, 11}, 20480, 15);
+    int pieces = 0;
+    for (const std::string& line : firmware.received) {
+        pieces += line.rfind("Q ", 0) == 0 ? 1 : 0;
+    }
+    EXPECT_EQ(pieces, 1);
+}
+
 TEST(LiveLink, StopEndsTheWaitForAnAnswerWithoutABoardError) {
     FakeFirmware firmware;
     std::atomic<bool> stop{false};
