@@ -3,6 +3,7 @@
 #include "bridge.hpp"
 #include "bridge_helpers.hpp"
 
+#include "s2a/process.hpp"
 #include "s2a/userdata.hpp"
 #include "s2a/version.hpp"
 
@@ -44,9 +45,7 @@ class ArduinoCliStandIn {
 public:
     explicit ArduinoCliStandIn(const fs::path& file) {
         std::ofstream(file) << "not a program";
-        if (const char* old = std::getenv("S2A_ARDUINO_CLI")) { // NOLINT(concurrency-mt-unsafe)
-            old_ = old;
-        }
+        old_ = s2a::process::environmentPath("S2A_ARDUINO_CLI").u8string(); // getenv warns on Windows
         set(file.u8string());
     }
     ~ArduinoCliStandIn() { set(old_); }
