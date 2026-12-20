@@ -641,6 +641,7 @@ void Bridge::resolveUnknown(const std::string& id) noexcept {
         window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
     } catch (...) {
         // Nothing left to tell: the call stays unanswered rather than closing the editor.
+        std::cerr << "Scratch2Arduino: could not answer a call\n";
     }
 }
 
