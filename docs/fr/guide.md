@@ -206,7 +206,7 @@ ordinateur.
    la broche "LED".
 3. Choisis le **Port** : la liste montre les cartes branchées. Si elle est vide, clique sur
    **Chercher les cartes branchées** (la flèche qui tourne, à côté). Quand une carte reconnue remplace
-   celle que tu avais choisie, ou quand la carte choisie est débranchée, un message le dit. Si les cartes ne peuvent pas être cherchées (outils des cartes absents), rien ne s'affiche au démarrage : un clic sur la flèche qui tourne explique pourquoi, et le port choisi reste. Pendant le mode Live, une vérification ou un téléversement, le port choisi ne change pas.
+   celle que tu avais choisie, ou quand la carte choisie est débranchée, un message le dit. Si les cartes ne peuvent pas être cherchées (outils des cartes absents), rien ne s'affiche au démarrage : un clic sur la flèche qui tourne explique pourquoi, et le port choisi reste. Pendant le démarrage ou le fonctionnement du mode Live, les listes de carte et de port sont grisées. Pendant le mode Live, une vérification ou un téléversement, le port choisi ne change pas.
 
 > Débranche toujours la carte avant de modifier les fils, et vérifie le montage avant de la rebrancher.
 
@@ -340,7 +340,7 @@ La première fois, Scratch2Arduino propose d'installer sur la carte un petit pro
 écoute les ordres de l'ordinateur (quelques secondes) : il demande d'abord ton accord, car le programme
 déjà téléversé sur la carte est remplacé (tu pourras le renvoyer avec **Téléverser**). **Arrêter** pendant cette
 installation l'interrompt : la carte garde son programme si l'envoi n'avait pas encore commencé. Clique sur **Arrêter** pour quitter le mode Live : les
-sorties de la carte sont éteintes. Pour que la carte fonctionne seule, sans ordinateur, utilise
+sorties de la carte sont éteintes. Ouvrir un autre projet (Nouveau, Ouvrir, un exemple, Projets récents, ou la récupération d'une copie de sauvegarde) quitte aussi le mode Live de la même façon. Pour que la carte fonctionne seule, sans ordinateur, utilise
 **Téléverser**.
 
 **Sans carte : la carte virtuelle**. Pas de carte sous la main ? Choisis le port **Carte virtuelle

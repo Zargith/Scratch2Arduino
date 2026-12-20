@@ -179,11 +179,21 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 		};
 	}, [live]);
 
+	/** Bumped by every Stop: a start that was still waiting for the board must not turn Live on afterwards. */
+	const generation = useRef(0);
+	const liveNow = useRef(live);
+	liveNow.current = live;
 	const start = async (begin: () => Promise<boolean>) => {
-		if (starting) return;
+		if (starting || leaving) return;
 		setStarting(true);
+		const started = generation.current;
 		try {
 			if (!(await begin())) return;
+			if (started !== generation.current) {
+				// Stop (a project was opened) came while the board was starting: end that session too.
+				await bridge.liveStop().catch(fail);
+				return;
+			}
 			setSnapshot(null);
 			setPaused(false);
 			outputShown.current = false;
@@ -196,15 +206,31 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 		}
 	};
 
+	/** True from Stop to its answer: blocks edited meanwhile (a project opened) must not reach the old session. */
+	const stopping = useRef(false);
+	const [leaving, setLeaving] = useState(false);
+	// Stays set until Live is off on screen, so an edit between the answer and the render is not sent either.
+	useEffect(() => {
+		if (!live) stopping.current = false;
+	}, [live]);
 	const stop = async () => {
 		cancelUpdate(); // an update sent after Stop would reach no session
-		await bridge.liveStop().catch(fail);
-		setLive(false);
+		generation.current += 1;
+		stopping.current = true;
+		setLeaving(true);
+		try {
+			await bridge.liveStop().catch(fail);
+		} finally {
+			setLive(false);
+			setLeaving(false);
+			if (!liveNow.current) stopping.current = false;
+		}
 		editor.current?.showRunning([]);
 	};
 
 	const scheduleUpdate = (sent: () => void) => {
 		cancelUpdate();
+		if (stopping.current) return;
 		pendingUpdate.current = setTimeout(() => {
 			pendingUpdate.current = null;
 			const current = session.current;
@@ -247,7 +273,8 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 		live,
 		snapshot,
 		paused,
-		starting,
+		// Check, Upload and the selectors wait while the board starts or stops (they would race for its port).
+		starting: starting || leaving,
 		variableNames,
 		history: values,
 		start,

@@ -198,7 +198,7 @@ computer.
    GP28 (as printed on the board) and the on-board LED is the pin "LED".
 3. Choose the **Port**: the list shows the plugged-in boards. If it is empty, click
    **Look for plugged-in boards** (the circular arrow next to it). When a recognised board replaces the
-   one you had chosen, or when the chosen board is unplugged, a message says so. If the boards cannot be looked for (board tools missing), nothing is shown at start-up: clicking the circular arrow tells why, and the chosen port stays. While Live mode runs or a Check or Upload is under way, the chosen port does not change.
+   one you had chosen, or when the chosen board is unplugged, a message says so. If the boards cannot be looked for (board tools missing), nothing is shown at start-up: clicking the circular arrow tells why, and the chosen port stays. While Live mode starts or runs, the Board and Port lists are greyed out. During Live mode, and during a Check or an Upload, the chosen port does not change.
 
 > Always unplug the board before changing wires, and check the circuit before plugging it back in.
 
@@ -325,7 +325,7 @@ The first time, Scratch2Arduino offers to install a small program on the board, 
 to the computer's orders (a few seconds): it asks first, because the program already uploaded to the board
 is replaced (you can send it again with **Upload**). **Stop** during this install stops it: the board keeps its
 program if the sending had not started yet. Click **Stop** to leave Live mode: the board's outputs are switched
-off. For the board to work on its own, without the computer, use **Upload**.
+off. Opening another project (New, Open, an example, Recent projects, or the recovery of an autosaved copy) also leaves Live mode the same way. For the board to work on its own, without the computer, use **Upload**.
 
 **Without a board: the virtual board**. No board at hand? Choose the **Virtual board (no hardware)**
 port, then click **Live** (it is chosen by itself when no board is plugged in). Your blocks run on a

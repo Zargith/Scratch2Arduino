@@ -131,6 +131,53 @@ describe("Live and Upload flows", () => {
 		expect(stop).toHaveBeenCalledTimes(1);
 	}, 60_000);
 
+	it("stops Live mode when another project is opened (#284)", async () => {
+		const other = project("Autre", { id: "other-led", type: "pins_builtin_led", fields: { STATE: "OFF" } });
+		const update = vi.fn(async () => ({ ok: true }));
+		const { host, stop } = liveHost(() => ({ state: "running" }), {
+			s2a_open: async () => ({ path: "/projets/autre.s2a", name: "/projets/autre.s2a", project: other }),
+			s2a_live_update: update,
+		});
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => liveButton("stop") !== undefined, "Live mode running");
+
+		const open = button(translate("fr", "toolbar.open")) ?? button(translate("en", "toolbar.open"));
+		vi.spyOn(window, "confirm").mockReturnValue(true);
+		await act(async () => open!.click());
+		await waitUntil(() => mounted!.workspace()?.getBlockById("other-led") != null, "the other project");
+		await waitUntil(() => liveButton("start") !== undefined, "Live mode stopped");
+		expect(stop).toHaveBeenCalledTimes(1);
+		await new Promise((resolve) => setTimeout(resolve, 600)); // longer than the delay of an update
+		expect(update).not.toHaveBeenCalled(); // the new blocks never reach the old session
+	}, 60_000);
+
+	it("does not turn Live on when another project is opened while the board starts (#284)", async () => {
+		const other = project("Autre", { id: "other-led", type: "pins_builtin_led", fields: { STATE: "OFF" } });
+		let release: (value: Outcome) => void = () => undefined;
+		const started = new Promise<Outcome>((resolve) => (release = resolve));
+		const { host, stop } = liveHost(() => ({ state: "running" }), {
+			s2a_open: async () => ({ path: "/projets/autre.s2a", name: "/projets/autre.s2a", project: other }),
+			s2a_live_start: () => started,
+		});
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+		await act(async () => liveButton("start")!.click());
+
+		const open = button(translate("fr", "toolbar.open")) ?? button(translate("en", "toolbar.open"));
+		vi.spyOn(window, "confirm").mockReturnValue(true);
+		await act(async () => open!.click());
+		await waitUntil(() => mounted!.workspace()?.getBlockById("other-led") != null, "the other project");
+		await act(async () => release({ ok: true, message: "" }));
+
+		await waitUntil(() => stop.mock.calls.length >= 2, "the late session ended");
+		expect(liveButton("stop")).toBeUndefined();
+		expect(liveButton("start")).toBeDefined();
+	}, 60_000);
+
 	// #319: the virtual board was asked every 100 ms whatever the answers, and answered after Stop.
 	it("asks the virtual board again only once it answered, and not after Stop", async () => {
 		let inFlight = 0;
