@@ -255,6 +255,31 @@ TEST_F(BridgeTest, LiveIsStoppedAtFirst) {
     EXPECT_EQ(Json::parse(answer.result)["state"], "stopped");
 }
 
+TEST_F(BridgeTest, AnswersALiveEditTheBoardRefusesWithTheFaultyBlocks) {
+    // On the virtual board: Live runs the blink example; an edit with an empty slot is refused (#285).
+    Json blink = blinkProject();
+    const Answer started = window_.call("s2a_live_start", Json::array({blink, "sim:uno", "en"}));
+    ASSERT_TRUE(started.ok);
+    ASSERT_EQ(Json::parse(started.result)["ok"], true) << started.result;
+
+    Json broken = blink;
+    Json wait = {{"id", "faulty"}, {"type", "control_wait"}, {"inputs", {{"SECONDS", {{"value", ""}}}}}};
+    auto& blocks = broken["scripts"][0]["blocks"];
+    blocks.insert(blocks.begin() + 1, wait); // before the forever loop, which nothing follows
+    const Answer refused = window_.call("s2a_live_update", Json::array({broken}));
+    ASSERT_TRUE(refused.ok);
+    const Json body = Json::parse(refused.result);
+    EXPECT_EQ(body["ok"], false);
+    EXPECT_FALSE(body["message"].get<std::string>().empty());
+    ASSERT_TRUE(body["blockIds"].is_array());
+    EXPECT_EQ(body["blockIds"], Json::array({"faulty"}));
+
+    const Answer accepted = window_.call("s2a_live_update", Json::array({blink}));
+    ASSERT_TRUE(accepted.ok);
+    EXPECT_EQ(Json::parse(accepted.result)["ok"], true);
+    EXPECT_TRUE(window_.call("s2a_live_stop", Json::array()).ok);
+}
+
 TEST_F(BridgeTest, OpensNoLinkOutsideTheProject) {
     const Answer answer = window_.call("s2a_open_url", Json::array({"https://example.com/"}));
     ASSERT_TRUE(answer.ok);
