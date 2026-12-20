@@ -645,6 +645,7 @@ blocs (ou clique dedans), puis :
 | "L'adresse de la carte est introuvable sur le réseau" (Wi-Fi) | Le message arrive au bout de 5 secondes au plus. Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau "S2A-..."). |
 | "La connexion avec la carte a été coupée" (Wi-Fi, Bluetooth) | La carte s'est éteinte ou est trop loin : vérifie-la, puis relance le mode Live. |
 | "La carte a refusé une commande (D 13)..." (Live) | Les blocs continuent de tourner, mais la carte ne fait pas ce que le bloc demande : la broche de ce bloc n'existe pas sur cette carte, ou elle est réservée. Change la broche du bloc. |
+| "Tes changements ne sont pas encore envoyés à la carte : ..." (Live) | Les blocs que tu viens de changer ne peuvent pas encore tourner (par exemple une case vide ou une broche que la carte n'a pas). Ils sont mis en évidence dans l'éditeur, et la carte continue avec les blocs précédents jusqu'à ce que tu les corriges. |
 | Le premier téléversement est long | Normal : les outils de la carte se téléchargent une seule fois (il faut Internet). |
 | Le programme est envoyé mais rien ne se passe | Ouvre le *Schéma de câblage* et compare avec ton montage : une LED montée à l'envers (patte longue = +), un fil dans la mauvaise colonne de la platine, un GND oublié... |
 | Une LED ne s'allume pas | Elle est peut-être à l'envers, ou sans résistance (elle a pu griller). Essaie-la avec le bloc *mettre la broche ... à l'état HAUT* tout seul. |

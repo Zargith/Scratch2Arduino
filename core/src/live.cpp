@@ -1944,11 +1944,11 @@ std::optional<Session::StartRefusal> Session::startRefusal(const project::Projec
     return std::nullopt;
 }
 
-std::optional<std::string> Session::update(project::Project project) {
+std::optional<Session::StartRefusal> Session::update(project::Project project) {
     // The same checks as at the start: a pin the board refuses or an empty slot is told, not dropped.
     // The editor keeps the older edit still waiting, if any: the last valid one wins.
-    if (const auto refused = startRefusal(project)) {
-        return refused->message;
+    if (auto refused = startRefusal(project)) {
+        return refused;
     }
     const std::lock_guard<std::mutex> lock(mutex_);
     pending_ = std::move(project);

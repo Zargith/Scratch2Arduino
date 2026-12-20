@@ -367,7 +367,7 @@ export interface HostFunctions {
 		mayChangeBoardPassword: boolean
 	): Promise<{ ok: boolean; message?: string }>;
 	/** ok false: the blocks cannot run yet (half-built); the board keeps the previous ones. */
-	s2a_live_update(project: Project): Promise<{ ok: boolean; message?: string } | undefined>;
+	s2a_live_update(project: Project): Promise<{ ok: boolean; message?: string; blockIds?: string[] } | undefined>;
 	s2a_live_stop(): Promise<void>;
 	s2a_live_pause(paused: boolean): Promise<void>;
 	s2a_live_step(): Promise<void>;

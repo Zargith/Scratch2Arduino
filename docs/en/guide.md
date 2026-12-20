@@ -611,6 +611,7 @@ click in it), then:
 | "The board's address cannot be found on the network" (Wi-Fi) | The message comes within 5 seconds at most. Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network "S2A-..."). |
 | "The connection with the board was lost" (Wi-Fi, Bluetooth) | The board went off or too far away: check it, then start the Live mode again. |
 | "The board refused a command (D 13)..." (Live) | The blocks keep running, but the board does not do what the block says: the pin of that block does not exist on this board, or it is reserved. Change the pin of the block. |
+| "Your changes are not sent to the board yet: ..." (Live) | The blocks you just changed cannot run yet (for example an empty slot or a pin the board does not have). They are shown in the editor, and the board keeps running the previous blocks until you fix them. |
 | The first upload is slow | Normal: the board's tools are downloaded once (Internet needed). |
 | The program is sent but nothing happens | Open the *Wiring diagram* and compare it with your circuit: an LED the wrong way round (long leg = +), a wire in the wrong breadboard column, a missing GND... |
 | An LED does not light | It may be the wrong way round, or without a resistor (it may have burnt out). Try it with the block *set pin ... to HIGH* alone. |

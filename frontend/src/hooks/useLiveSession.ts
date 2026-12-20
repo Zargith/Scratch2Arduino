@@ -240,7 +240,10 @@ export function useLiveSession(options: LiveSessionOptions): LiveSession {
 					if (current !== session.current) return; // Live stopped meanwhile
 					const hint = notAppliedHint(result, options.t);
 					if (hint && hint !== notApplied.current) options.inform(hint);
+					// The blocks the board refused are shown; an edit that went through clears them.
+					if (hint) editor.current?.highlight(result?.blockIds ?? []);
 					const hintReplaced = notApplied.current !== null && !hint;
+					if (hintReplaced) editor.current?.highlight([]);
 					notApplied.current = hint;
 					// The blocks run again after a hint: the next poll puts the Live status back in its place.
 					// After an edit that went through, nothing changes on screen (#366).

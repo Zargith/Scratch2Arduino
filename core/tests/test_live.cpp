@@ -1121,7 +1121,8 @@ TEST(Session, RefusesEditedBlocksThatFailTheValidationAndKeepsTheOldOnes) {
     // No start block: the program of the board stays, and the editor is told why (audit #285).
     const auto refused = session.update(withScript({led("solo", "OFF")}));
     ASSERT_TRUE(refused.has_value());
-    EXPECT_NE(refused->find("when the program starts"), std::string::npos);
+    EXPECT_NE(refused->message.find("when the program starts"), std::string::npos);
+    EXPECT_FALSE(refused->blocks.empty()); // the editor can show where
     std::this_thread::sleep_for(milliseconds(300));
     EXPECT_EQ(session.snapshot().state, Session::State::Running);
     EXPECT_EQ(session.snapshot().runningBlocks, std::vector<std::string>{"w1"});

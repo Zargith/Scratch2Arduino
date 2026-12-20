@@ -178,6 +178,26 @@ describe("Live and Upload flows", () => {
 		expect(liveButton("start")).toBeDefined();
 	}, 60_000);
 
+	it("shows the blocks of an edit the board refuses, and clears them once an edit goes through (#285)", async () => {
+		let answer: { ok: boolean; message?: string; blockIds?: string[] } = { ok: false, message: "A slot is empty.", blockIds: ["led"] };
+		const update = vi.fn(async () => answer);
+		const { host } = liveHost(() => ({ state: "running" }), { s2a_live_update: update });
+		installHost(host);
+		mounted = await mountApp();
+		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
+		await act(async () => liveButton("start")!.click());
+		await waitUntil(() => liveButton("stop") !== undefined, "Live mode running");
+
+		const highlighted = vi.spyOn(Blockly.WorkspaceSvg.prototype, "highlightBlock");
+		await act(async () => mounted!.workspace()!.getBlockById("led")!.setFieldValue("OFF", "STATE"));
+		await waitUntil(() => highlighted.mock.calls.some(([id, on]) => id === "led" && on === true), "the refused block shown");
+
+		answer = { ok: true };
+		highlighted.mockClear();
+		await act(async () => mounted!.workspace()!.getBlockById("led")!.setFieldValue("ON", "STATE"));
+		await waitUntil(() => highlighted.mock.calls.some(([id]) => id === null), "the highlight cleared");
+	}, 60_000);
+
 	// #319: the virtual board was asked every 100 ms whatever the answers, and answered after Stop.
 	it("asks the virtual board again only once it answered, and not after Stop", async () => {
 		let inFlight = 0;
