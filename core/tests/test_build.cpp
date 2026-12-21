@@ -255,6 +255,7 @@ TEST_F(Build, KeepsTheWarningsWhenTheCompilerFails) {
     EXPECT_FALSE(result.ok);
     ASSERT_EQ(result.warnings.size(), 1U);
     EXPECT_EQ(result.warningBlockIds, std::vector<std::string>{"repeat"});
+    EXPECT_EQ(result.details.rfind("- ", 0), 0U) << result.details; // listed in the details the child can open
 }
 
 TEST_F(Build, ExplainsAnUnknownBoard) {
