@@ -57,6 +57,12 @@ inline constexpr std::string_view kNameField = "NAME";
 /// True for the blocks of the "My code" category.
 [[nodiscard]] bool isUserCodeBlock(std::string_view type) noexcept;
 
+/// The 1-based line of the first `#include` (or `__has_include`) of C++ `code` that reads outside
+/// the sketch: an absolute path ("/etc/passwd", "C:\\x.h") or one with "..". A project found
+/// online could use it to show the content of a file of the computer in the compiler's messages
+/// (audit #312). 0 when there is none.
+[[nodiscard]] int unsafeIncludeLine(std::string_view code);
+
 /// True when a script of the project uses a "My code" block.
 [[nodiscard]] bool usesUserCode(const project::Project& project);
 

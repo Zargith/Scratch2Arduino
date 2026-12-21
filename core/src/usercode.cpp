@@ -730,6 +730,62 @@ bool isUserCodeBlock(std::string_view type) noexcept {
     return type == kCallBlock || type == kValueBlock || type == kGetBlock || type == kSetBlock;
 }
 
+namespace {
+
+/// True when the path of an include reaches outside the sketch.
+bool leavesTheSketch(std::string_view path) {
+    if (path.empty()) {
+        return false;
+    }
+    const bool drive = path.size() >= 2 && std::isalpha(static_cast<unsigned char>(path[0])) != 0 && path[1] == ':';
+    if (path.front() == '/' || path.front() == '\\' || drive) {
+        return true;
+    }
+    for (std::size_t at = path.find(".."); at != std::string_view::npos; at = path.find("..", at + 1)) {
+        const bool startsSegment = at == 0 || path[at - 1] == '/' || path[at - 1] == '\\';
+        const bool endsSegment = at + 2 == path.size() || path[at + 2] == '/' || path[at + 2] == '\\';
+        if (startsSegment && endsSegment) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The path written after `keyword` on `line` between quotes or angle brackets, or empty.
+std::string_view includedPath(std::string_view line, std::string_view keyword) {
+    const std::size_t found = line.find(keyword);
+    if (found == std::string_view::npos) {
+        return {};
+    }
+    const std::size_t open = line.find_first_of("\"<", found + keyword.size());
+    if (open == std::string_view::npos) {
+        return {};
+    }
+    const std::size_t close = line.find(line[open] == '"' ? '"' : '>', open + 1);
+    return close == std::string_view::npos ? std::string_view{} : line.substr(open + 1, close - open - 1);
+}
+
+} // namespace
+
+int unsafeIncludeLine(std::string_view code) {
+    int number = 0;
+    std::size_t start = 0;
+    while (start <= code.size()) {
+        ++number;
+        std::size_t end = code.find('\n', start);
+        if (end == std::string_view::npos) {
+            end = code.size();
+        }
+        const std::string_view line = code.substr(start, end - start);
+        // "include" is also found inside __has_include.
+        if (leavesTheSketch(includedPath(line, "include"))) {
+            return number;
+        }
+        start = end + 1;
+    }
+    return 0;
+}
+
 bool usesUserCode(const project::Project& project) {
     bool used = false;
     project::forEachBlock(project, [&used](const project::Block& block) { used = used || isUserCodeBlock(block.type); });

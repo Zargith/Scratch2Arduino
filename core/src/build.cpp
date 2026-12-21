@@ -216,6 +216,14 @@ bool definesFunction(const std::string& code, const std::string& name) {
     return false;
 }
 
+/// A C++ file that includes something outside the sketch is refused before the compiler reads it
+/// (audit #312): a shared project must not show the content of a file of the computer.
+BuildResult unsafeInclude(int line, const char* file, Language language) {
+    BuildResult result = failure(tr("text.unsafe_include", language, {{"line", std::to_string(line)}}));
+    result.problems.push_back({line, 0, tr("text.unsafe_include_line", language), file});
+    return result;
+}
+
 /// Python and JavaScript run on the computer (Live mode): Check only reads them.
 BuildResult checkScript(const project::Project& project, Language language, bool upload) {
     if (upload) {
@@ -269,6 +277,9 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
                 return failure(tr("text.cpp_missing_function", language, {{"name", function}}));
             }
         }
+        if (const int line = usercode::unsafeIncludeLine(project.code); line > 0) {
+            return unsafeInclude(line, "", language);
+        }
         source = project.code;
     } else {
         if (!toCheck.empty()) {
@@ -288,6 +299,9 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
         }
         if (project.userCode && project.userCode->language == project::ProgramLanguage::Cpp) {
             userSource = project.userCode->code;
+            if (const int line = usercode::unsafeIncludeLine(userSource); line > 0) {
+                return unsafeInclude(line, "user", language);
+            }
         }
         // Mistakes in the blocks are reported here, never while the user edits.
         const auto issues = validation::validate(project, BlockCatalog::builtin(), board, language);

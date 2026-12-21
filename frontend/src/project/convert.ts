@@ -86,6 +86,13 @@ export interface UserCode {
 	code: string;
 }
 
+/** True when the project brings its own C++, Python or JavaScript: a "My code" file or a text program (audit #312). */
+export function hasUserCode(project: Project): boolean {
+	const mine = project.userCode?.code.trim() !== undefined && project.userCode.code.trim() !== "";
+	const program = project.language !== undefined && project.language !== "blocks" && (project.code ?? "").trim() !== "";
+	return mine || program;
+}
+
 /** The project with (or without) a "My code" file: format 2 when it has one. */
 export function withUserCode(project: Project, userCode: UserCode | null): Project {
 	const { userCode: _userCode, ...rest } = project;

@@ -13,7 +13,7 @@ import {
 import type { Language } from "@/catalog";
 import { describeError } from "@/describeError";
 import type { MessageKey } from "@/i18n";
-import { unknownBlockTypes, type Project } from "@/project/convert";
+import { hasUserCode, unknownBlockTypes, type Project } from "@/project/convert";
 import type { Status } from "@/StatusBanner";
 import type { UnsavedChoice } from "@/UnsavedChanges";
 import { useAutosave } from "@/hooks/useAutosave";
@@ -101,7 +101,10 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 		setStatus(
 			unknown.length > 0
 				? { kind: "error", message: t("status.unknown_blocks"), details: unknown.join("\n") }
-				: { kind: "success", message: t("status.opened", { path: opened.name ?? opened.path }) }
+				: hasUserCode(opened.project)
+					? // A project found online can bring code the child never saw, run on the board at Upload (audit #312).
+						{ kind: "info", message: t("status.opened_with_code", { path: opened.name ?? opened.path }) }
+					: { kind: "success", message: t("status.opened", { path: opened.name ?? opened.path }) }
 		);
 	};
 

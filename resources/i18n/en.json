@@ -229,6 +229,8 @@
     "missing_semicolon": "A \";\" is missing at the end of an instruction (often on the line before).",
     "missing_closing": "A \"{symbol}\" is missing: every opened bracket or brace must be closed.",
     "unknown_member": "\"{object}\" has no function or field \"{name}\": check the spelling.",
+    "unsafe_include": "Line {line}: an #include reaches a file outside the sketch (a path starting with / or C:, or containing ..). Only include libraries or files of the sketch.",
+    "unsafe_include_line": "This #include reads outside the sketch: use <Library.h> or a file next to the code.",
     "cpp_empty": "The program is empty: write at least the setup() and loop() functions.",
     "cpp_missing_function": "The {name}() function is missing: an Arduino program always has void setup() { ... } and void loop() { ... }.",
     "cpp_errors": "The program has {count} error(s). Line {line}: {message}",

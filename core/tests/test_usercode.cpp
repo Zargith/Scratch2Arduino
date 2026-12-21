@@ -159,6 +159,19 @@ TEST(UserCode, FindsDeclarationsOfAProjectAndItsBlocks) {
 
 // The code's own state (changed by its functions) is read-only for blocks, in every language;
 // comparisons do not count as changes.
+// Audit #312: an include outside the sketch could show a file of the computer in the compiler's messages.
+TEST(UserCode, FindsAnIncludeOutsideTheSketch) {
+    using s2a::usercode::unsafeIncludeLine;
+    EXPECT_EQ(unsafeIncludeLine("#include <Servo.h>\n#include \"mine.h\"\nvoid setup() {}\n"), 0);
+    EXPECT_EQ(unsafeIncludeLine("void setup() {}\n#include \"/etc/passwd\"\n"), 2);
+    EXPECT_EQ(unsafeIncludeLine("#include \"../secret.h\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#  include <..\\x.h>\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#include \"C:\\Users\\x.h\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#if __has_include(\"/etc/hosts\")\n#endif\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#include \"a..b.h\"\n"), 0); // two dots in a name are not a parent folder
+    EXPECT_EQ(unsafeIncludeLine(""), 0);
+}
+
 TEST(UserCode, MarksTheVariablesTheCodeChangesItself) {
     EXPECT_EQ(summary(ProgramLanguage::Cpp, "int lampe = 0;\nint avant = 1;\nint seuil = 3;\nint compte;\n"
                                             "void f() {\n  if (seuil == 2 || seuil <= 1 || seuil != 0) { lampe = 1 - lampe; }\n"
