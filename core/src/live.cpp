@@ -2568,7 +2568,7 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
             return Error{ErrorCode::WriteFailed, sketch.u8string()};
         }
     }
-    if (auto installed = cli.isPlatformInstalled(board.platform); installed.ok() && !installed.value()) {
+    if (auto installed = toolchain::isPlatformReady(cli, board.platform); installed.ok() && !installed.value()) {
         auto outcome = toolchain::installPackageOf(cli, board);
         if (!outcome.ok()) {
             return outcome.error();

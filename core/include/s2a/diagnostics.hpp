@@ -24,6 +24,7 @@ enum class Problem {
     NetworkUnavailable,   ///< Downloading a core or library failed.
     Timeout,              ///< The tool took too long and was stopped.
     ToolWrongProcessor,   ///< A board tool is built for another processor ("bad CPU type": Rosetta missing on Apple chips).
+    PathTooLong,          ///< Windows: a file name of the board tools is too long (extraction failed).
     Unknown,
 };
 

@@ -252,15 +252,16 @@ TEST(BoardPackages, StatesTellWhatIsInstalledAndWhatToDownload) {
 TEST(BoardPackages, InstallsThePinnedVersion) {
     const Folders folders("s2a-packages-install-test");
     FakeRunner fake;
-    fake.replies = {reply("{}"), reply("{}")};
+    fake.replies = {reply(R"j({"platforms": []})j"), reply("{}"), reply("{}")};
     const ArduinoCli cli(folders.root / "bin" / "arduino-cli", folders.directories, fake.runner());
     const auto* esp32 = BoardPackages::builtin().find("esp32");
     ASSERT_NE(esp32, nullptr);
     const auto outcome = installBoardPackage(cli, *esp32);
     ASSERT_TRUE(outcome.ok());
-    ASSERT_EQ(fake.commands.size(), 2U);
-    EXPECT_EQ(fake.commands[0].args.at(1), "update-index");
-    EXPECT_EQ(fake.commands[1].args.at(2), "esp32:esp32@" + esp32->version);
+    ASSERT_EQ(fake.commands.size(), 3U);
+    EXPECT_EQ(fake.commands[0].args.at(1), "list");
+    EXPECT_EQ(fake.commands[1].args.at(1), "update-index");
+    EXPECT_EQ(fake.commands[2].args.at(2), "esp32:esp32@" + esp32->version);
 }
 
 Output stopped() {
@@ -345,16 +346,17 @@ TEST(BoardPackages, RemovesNothingWhenItCannotTellWhatWasInstalled) {
 TEST(BoardPackages, RemovesAPackageWithArduinoCli) {
     const Folders folders("s2a-packages-remove-test");
     FakeRunner fake;
-    fake.replies = {reply("{}"), reply(R"j({"platforms": []})j")};
+    fake.replies = {reply(std::string(kCoreList)), reply("{}")};
     const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
     const auto* esp32 = BoardPackages::builtin().find("esp32");
     ASSERT_NE(esp32, nullptr);
     const auto outcome = removeBoardPackage(cli, *esp32);
     ASSERT_TRUE(outcome.ok());
     EXPECT_TRUE(outcome.value().success);
-    ASSERT_EQ(fake.commands.size(), 2U);
-    EXPECT_EQ(fake.commands[0].args.at(1), "uninstall");
-    EXPECT_EQ(fake.commands[0].args.at(2), "esp32:esp32");
+    ASSERT_EQ(fake.commands.size(), 2U); // the platforms to keep are listed first: one call fewer to fail afterwards
+    EXPECT_EQ(fake.commands[0].args.at(1), "list");
+    EXPECT_EQ(fake.commands[1].args.at(1), "uninstall");
+    EXPECT_EQ(fake.commands[1].args.at(2), "esp32:esp32");
 }
 
 TEST(BoardPackages, TheShippedPackageCannotBeRemoved) {
@@ -364,6 +366,147 @@ TEST(BoardPackages, TheShippedPackageCannotBeRemoved) {
     ASSERT_NE(avr, nullptr);
     EXPECT_FALSE(removeBoardPackage(cli, *avr).ok());
     EXPECT_TRUE(fake.commands.empty());
+}
+
+/// An ESP32 index (every host listed, so that the tests do not depend on the system running them).
+void writeEsp32Index(const Folders& folders) {
+    Folders::write(folders.directories.data / "package_esp32_index.json", R"j({"packages": [{
+      "name": "esp32",
+      "platforms": [{"architecture": "esp32", "version": "3.0.0", "archiveFileName": "esp32-3.0.0.zip", "size": "10",
+        "toolsDependencies": [{"packager": "esp32", "name": "xtensa", "version": "1"}]}],
+      "tools": [{"name": "xtensa", "version": "1", "systems": [
+        {"host": "x86_64-pc-linux-gnu", "archiveFileName": "x-linux.tar.gz", "size": "5"},
+        {"host": "aarch64-linux-gnu", "archiveFileName": "x-arm.tar.gz", "size": "5"},
+        {"host": "x86_64-mingw32", "archiveFileName": "x-win.zip", "size": "5"},
+        {"host": "x86_64-apple-darwin", "archiveFileName": "x-mac.tar.gz", "size": "5"},
+        {"host": "arm64-apple-darwin", "archiveFileName": "x-mac-arm.tar.gz", "size": "5"}]}]
+    }]})j");
+}
+
+constexpr std::string_view kEsp32Listed = R"j({"platforms": [
+  {"id": "esp32:esp32", "installed_version": "3.0.0", "latest_version": "3.0.0"}]})j";
+
+// Audit #299: arduino-cli lists a core whose install was killed before the tools were extracted.
+TEST(BoardPackages, ToolsInstalledTellsAnInterruptedInstall) {
+    const Folders folders("s2a-packages-tools-test");
+    EXPECT_FALSE(toolsInstalled(folders.directories, "acme:rocket", "1.10.0", HostSystem::LinuxX64));
+    fs::create_directories(folders.directories.data / "packages/acme/tools/gcc/2"); // an empty folder is not a tool
+    Folders::write(folders.directories.data / "packages/acme/tools/uploader/1/bin/up", "x");
+    EXPECT_FALSE(toolsInstalled(folders.directories, "acme:rocket", "1.10.0", HostSystem::LinuxX64));
+    Folders::write(folders.directories.data / "packages/acme/tools/gcc/2/bin/gcc", "x");
+    EXPECT_TRUE(toolsInstalled(folders.directories, "acme:rocket", "1.10.0", HostSystem::LinuxX64));
+}
+
+TEST(BoardPackages, ToolsInstalledTrustsWhatTheIndexesDoNotDescribe) {
+    const Folders folders("s2a-packages-tools-unknown-test");
+    EXPECT_TRUE(toolsInstalled(folders.directories, "other:board", "1.0.0", HostSystem::LinuxX64));
+    // No build of the uploader for this host: nothing to expect on disk for it.
+    EXPECT_TRUE(toolsInstalled(folders.directories, "acme:anvil", "3.0.0", HostSystem::LinuxArm64));
+}
+
+TEST(BoardPackages, AnInterruptedInstallIsNotAnInstalledPackage) {
+    const Folders folders("s2a-packages-interrupted-states-test");
+    writeEsp32Index(folders);
+    FakeRunner fake;
+    fake.replies = {reply(std::string(kEsp32Listed))};
+    const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
+    const auto states = packageStates(cli);
+    ASSERT_TRUE(states.ok());
+    for (const auto& state : states.value()) {
+        if (state.package->id == "esp32") {
+            EXPECT_EQ(state.installedVersion, ""); // listed, but the xtensa tools are missing
+        }
+    }
+}
+
+TEST(BoardPackages, ACompleteInstallIsShownAsInstalled) {
+    const Folders folders("s2a-packages-complete-states-test");
+    writeEsp32Index(folders);
+    Folders::write(folders.directories.data / "packages/esp32/tools/xtensa/1/bin/gcc", "x");
+    FakeRunner fake;
+    fake.replies = {reply(std::string(kEsp32Listed))};
+    const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
+    const auto states = packageStates(cli);
+    ASSERT_TRUE(states.ok());
+    for (const auto& state : states.value()) {
+        if (state.package->id == "esp32") {
+            EXPECT_EQ(state.installedVersion, "3.0.0");
+        }
+    }
+}
+
+TEST(BoardPackages, PlatformIsNotReadyWithoutItsTools) {
+    const Folders folders("s2a-packages-ready-test");
+    writeEsp32Index(folders);
+    FakeRunner fake;
+    fake.replies = {reply(std::string(kEsp32Listed)), reply(std::string(kEsp32Listed))};
+    const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
+    const auto missing = isPlatformReady(cli, "esp32:esp32");
+    ASSERT_TRUE(missing.ok());
+    EXPECT_FALSE(missing.value());
+    Folders::write(folders.directories.data / "packages/esp32/tools/xtensa/1/bin/gcc", "x");
+    const auto complete = isPlatformReady(cli, "esp32:esp32");
+    ASSERT_TRUE(complete.ok());
+    EXPECT_TRUE(complete.value());
+}
+
+TEST(BoardPackages, InstallingOverAnInterruptedInstallStartsClean) {
+    const Folders folders("s2a-packages-repair-test");
+    writeEsp32Index(folders);
+    FakeRunner fake;
+    fake.replies = {reply(std::string(kEsp32Listed)), reply("{}"), reply("{}"), reply("{}")};
+    const ArduinoCli cli(folders.root / "bin" / "arduino-cli", folders.directories, fake.runner());
+    const auto* esp32 = BoardPackages::builtin().find("esp32");
+    ASSERT_NE(esp32, nullptr);
+    const auto outcome = installBoardPackage(cli, *esp32);
+    ASSERT_TRUE(outcome.ok());
+    ASSERT_EQ(fake.commands.size(), 4U);
+    EXPECT_EQ(fake.commands[1].args.at(1), "uninstall"); // the broken core first
+    EXPECT_EQ(fake.commands[2].args.at(1), "update-index");
+    EXPECT_EQ(fake.commands[3].args.at(1), "install");
+}
+
+// Audit #299: the archives are cleaned from the list taken before the removal, not from a second call.
+TEST(BoardPackages, RemovalCleansTheArchivesWithoutAskingTheListAgain) {
+    const Folders folders("s2a-packages-remove-archives-test");
+    for (const char* name : {"rocket-1.10.0.zip", "gcc-2-linux.tar.bz2", "uploader-linux.tar.gz", "anvil-3.0.0.zip"}) {
+        folders.download(name);
+    }
+    s2a::toolchain::BoardPackage rocket;
+    rocket.id = "rocket";
+    rocket.platform = "acme:rocket";
+    FakeRunner fake;
+    fake.replies = {reply(R"j({"platforms": [
+      {"id": "acme:rocket", "installed_version": "1.10.0"}, {"id": "acme:anvil", "installed_version": "3.0.0"}]})j"),
+                    reply("{}")}; // no third reply: a second list call would fail
+    const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
+    const auto outcome = removeBoardPackage(cli, rocket);
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_EQ(fake.commands.size(), 2U);
+    EXPECT_TRUE(outcome.value().err.empty());
+    const fs::path downloads = folders.directories.downloads / "packages";
+    EXPECT_FALSE(fs::exists(downloads / "rocket-1.10.0.zip"));
+    EXPECT_FALSE(fs::exists(downloads / "gcc-2-linux.tar.bz2"));
+    EXPECT_TRUE(fs::exists(downloads / "uploader-linux.tar.gz")); // the anvil needs it
+    EXPECT_TRUE(fs::exists(downloads / "anvil-3.0.0.zip"));
+}
+
+TEST(BoardPackages, RemovalSaysWhenTheArchivesCouldNotBeCleaned) {
+    const Folders folders("s2a-packages-remove-leftovers-test");
+    folders.download("rocket-1.10.0.zip");
+    s2a::toolchain::BoardPackage rocket;
+    rocket.id = "rocket";
+    rocket.platform = "acme:rocket";
+    Output failed;
+    failed.exitCode = 1;
+    FakeRunner fake;
+    fake.replies = {failed, reply("{}"), failed}; // the list fails before and after the removal
+    const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
+    const auto outcome = removeBoardPackage(cli, rocket);
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().success);
+    EXPECT_NE(outcome.value().err.find("could not be cleaned"), std::string::npos);
+    EXPECT_TRUE(fs::exists(folders.directories.downloads / "packages" / "rocket-1.10.0.zip"));
 }
 
 } // namespace

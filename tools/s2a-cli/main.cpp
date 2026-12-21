@@ -311,7 +311,7 @@ std::optional<ArduinoCli> Cli::arduinoCli() const {
 }
 
 int Cli::ensurePlatform(const ArduinoCli& cli, const s2a::Board& board) const {
-    const auto installed = cli.isPlatformInstalled(board.platform);
+    const auto installed = s2a::toolchain::isPlatformReady(cli, board.platform);
     if (!installed.ok()) {
         std::cerr << tr(s2a::errorMessageKey(installed.error().code)) << '\n';
         if (options_.verbose) {

@@ -181,7 +181,7 @@ rather than in the public folder: `json_input.hpp` (`parseUntrustedJson`, for ev
 | `codegen` | block tree to Arduino sketch | `codegen::generate`, `Sketch`, `Generator` (internal class of `codegen.cpp`, with its handler tables) |
 | `build` | Check / Upload pipeline | `toolchain::buildProject`, `BuildOptions`, `BuildResult`, `BuildStep` |
 | `arduino_cli` | wrapper around the bundled arduino-cli | `ArduinoCli`, `requiredLibraries`, `DetectedPort` |
-| `board_packages` | optional board packages: state, size, install, removal | `BoardPackages`, `BoardPackage`, `PackageState` |
+| `board_packages` | optional board packages: state, size, install, removal, repair of an interrupted install | `BoardPackages`, `BoardPackage`, `PackageState` |
 | `diagnostics` | compiler / uploader output to friendly messages, mapped to blocks | `diagnoseInstall`, `diagnoseCompile`, `diagnoseUpload`, `Diagnosis` |
 | `live` | Live mode: protocol client, interpreter, session | `LiveLink`, `Interpreter`, `Session`, `Pins`, `checkWiring` |
 | `simulator` | the virtual board, answering like the firmware | `sim::VirtualBoard`, `sim::Connection` |

@@ -51,7 +51,8 @@
     "timeout": "The operation took too long and was stopped. Try again.",
     "unknown": "Something unexpected went wrong. The technical details can help find the problem.",
     "rosetta_missing": "This board's tools need Rosetta, an Apple component for Macs with an Apple chip (M1, M2, M3, M4). Click \"Install Rosetta\" (macOS asks for your password), then try again.",
-    "tool_wrong_cpu": "This board's tools do not exist for this computer's processor. Try another board or another computer."
+    "tool_wrong_cpu": "This board's tools do not exist for this computer's processor. Try another board or another computer.",
+    "path_too_long": "A file name of the board tools is too long for Windows (the folder of the program is too deep). Ask an adult to turn on long file names in Windows (setting LongPathsEnabled), or to use a Windows account with a shorter name, then try again."
   },
   "cli": {
     "done": "Done.",
