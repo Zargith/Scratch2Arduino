@@ -603,14 +603,16 @@ Result<CommandOutcome> removeBoardPackage(const ArduinoCli& cli, const BoardPack
         platforms = cli.installedPlatforms();
     }
     if (!platforms.ok()) {
-        outcome.value().err += "\nthe downloaded archives could not be cleaned (platform list unavailable): " +
-                               cli.directories().downloads.u8string();
+        outcome.value().error = "removed, but the downloaded archives could not be cleaned (platform list unavailable): " +
+                                cli.directories().downloads.u8string();
         return outcome;
     }
     std::error_code error;
     for (const fs::path& archive : archivesOnlyUsedBy(cli.directories(), package.platform, platforms.value())) {
         if (!fs::remove(archive, error) && error) {
-            outcome.value().err += "\nthe archive could not be deleted: " + archive.u8string() + " (" + error.message() + ")";
+            outcome.value().error += (outcome.value().error.empty() ? "removed, but " : "; ") +
+                                     std::string("an archive could not be deleted: ") + archive.u8string() + " (" +
+                                     error.message() + ")";
             error.clear();
         }
     }

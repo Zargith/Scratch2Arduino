@@ -412,11 +412,14 @@ TEST(BoardPackages, AnInterruptedInstallIsNotAnInstalledPackage) {
     const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
     const auto states = packageStates(cli);
     ASSERT_TRUE(states.ok());
+    bool found = false;
     for (const auto& state : states.value()) {
         if (state.package->id == "esp32") {
+            found = true;
             EXPECT_EQ(state.installedVersion, ""); // listed, but the xtensa tools are missing
         }
     }
+    EXPECT_TRUE(found);
 }
 
 TEST(BoardPackages, ACompleteInstallIsShownAsInstalled) {
@@ -428,11 +431,14 @@ TEST(BoardPackages, ACompleteInstallIsShownAsInstalled) {
     const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
     const auto states = packageStates(cli);
     ASSERT_TRUE(states.ok());
+    bool found = false;
     for (const auto& state : states.value()) {
         if (state.package->id == "esp32") {
+            found = true;
             EXPECT_EQ(state.installedVersion, "3.0.0");
         }
     }
+    EXPECT_TRUE(found);
 }
 
 TEST(BoardPackages, PlatformIsNotReadyWithoutItsTools) {
@@ -448,6 +454,23 @@ TEST(BoardPackages, PlatformIsNotReadyWithoutItsTools) {
     const auto complete = isPlatformReady(cli, "esp32:esp32");
     ASSERT_TRUE(complete.ok());
     EXPECT_TRUE(complete.value());
+}
+
+TEST(BoardPackages, ReadinessOfPlatformsWithoutAnIncompleteInstall) {
+    const Folders folders("s2a-packages-ready-other-test");
+    writeEsp32Index(folders);
+    FakeRunner fake;
+    fake.replies = {reply(std::string(kCoreList)), reply(std::string(kCoreList)), reply(std::string(kCoreList))};
+    const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
+    const auto shipped = isPlatformReady(cli, "arduino:avr"); // shipped: trusted as arduino-cli lists it
+    ASSERT_TRUE(shipped.ok());
+    EXPECT_TRUE(shipped.value());
+    const auto absent = isPlatformReady(cli, "esp8266:esp8266"); // not listed
+    ASSERT_TRUE(absent.ok());
+    EXPECT_FALSE(absent.value());
+    const auto unknown = isPlatformReady(cli, "acme:rocket"); // listed without an installed version: not installed
+    ASSERT_TRUE(unknown.ok());
+    EXPECT_FALSE(unknown.value());
 }
 
 TEST(BoardPackages, InstallingOverAnInterruptedInstallStartsClean) {
@@ -483,7 +506,7 @@ TEST(BoardPackages, RemovalCleansTheArchivesWithoutAskingTheListAgain) {
     const auto outcome = removeBoardPackage(cli, rocket);
     ASSERT_TRUE(outcome.ok());
     EXPECT_EQ(fake.commands.size(), 2U);
-    EXPECT_TRUE(outcome.value().err.empty());
+    EXPECT_TRUE(outcome.value().error.empty());
     const fs::path downloads = folders.directories.downloads / "packages";
     EXPECT_FALSE(fs::exists(downloads / "rocket-1.10.0.zip"));
     EXPECT_FALSE(fs::exists(downloads / "gcc-2-linux.tar.bz2"));
@@ -505,7 +528,7 @@ TEST(BoardPackages, RemovalSaysWhenTheArchivesCouldNotBeCleaned) {
     const auto outcome = removeBoardPackage(cli, rocket);
     ASSERT_TRUE(outcome.ok());
     EXPECT_TRUE(outcome.value().success);
-    EXPECT_NE(outcome.value().err.find("could not be cleaned"), std::string::npos);
+    EXPECT_NE(outcome.value().error.find("could not be cleaned"), std::string::npos);
     EXPECT_TRUE(fs::exists(folders.directories.downloads / "packages" / "rocket-1.10.0.zip"));
 }
 

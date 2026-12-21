@@ -53,8 +53,7 @@ Problem commonProblem(const CommandOutcome& outcome, std::string_view text) {
         return Problem::ToolWrongProcessor;
     }
     // Windows: tool archives with deep folders do not fit in 260 characters when the user name is long.
-    if (containsAny(text, {"filename or extension is too long", "path, file name, or both are too long",
-                           "Path too long", "path too long", "File name too long", "file name too long"})) {
+    if (containsAny(text, {"filename or extension is too long", "path, file name, or both are too long"})) {
         return Problem::PathTooLong;
     }
     if (containsAny(text, {"platform not installed", "Platform '", "platform not found"}) &&
