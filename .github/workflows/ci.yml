@@ -10,8 +10,10 @@ on:
 permissions:
   contents: read
 
+# One group per commit on main: a newer push never replaces the pending run of the commit that
+# bumps VERSION, so the release is cut from that commit (audit #314). Elsewhere one group per ref.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   # Never on main: a second push there cancelled a run while it uploaded the release files, which
   # left a release with missing files that later runs skipped (audit #203).
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -181,7 +183,8 @@ jobs:
         # The serial layer must not be skipped silently where a pseudo-terminal exists (Linux runners).
         env:
           S2A_REQUIRE_PTY: ${{ runner.os == 'Linux' && '1' || '' }}
-        run: ctest --test-dir build -C Release --output-on-failure
+        # --timeout: a hung serial or network test must not hold a runner until the job limit (audit #314).
+        run: ctest --test-dir build -C Release --output-on-failure --timeout 300
 
       - name: Install (smoke test)
         shell: bash
@@ -388,7 +391,7 @@ jobs:
       - name: The version is only written in CMakeLists.txt (tools/ci/version.sh, #317)
         run: ./tools/ci/version.sh --check
       - name: Validate block catalogs
-        run: pipx run check-jsonschema --schemafile blocks/schema/catalog.schema.json blocks/catalog/*.json
+        run: pipx run --spec check-jsonschema==0.40.0 check-jsonschema --schemafile blocks/schema/catalog.schema.json blocks/catalog/*.json
       - name: Wiring picture tool (tools/wiring, its tests draw an example)
         run: |
           python3 -m venv "$RUNNER_TEMP/wiring"
@@ -407,6 +410,7 @@ jobs:
     # A merge into main without a new VERSION was green and published nothing (audit #203).
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -735,7 +739,10 @@ jobs:
     env:
       # Code signing (Windows SmartScreen): set the secrets WINDOWS_CERTIFICATE (base64 of a .pfx)
       # and WINDOWS_CERTIFICATE_PASSWORD to sign the installer; without them it stays unsigned.
-      HAS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+      # Only on a push to main: a pull request of this repository could edit this file and read the
+      # secrets (audit #314). Once a certificate exists, also protect it with an environment that
+      # needs reviewers (repository settings).
+      HAS_CERTIFICATE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.WINDOWS_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -1012,7 +1019,13 @@ jobs:
           fi
           if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::v$version is already released: bump VERSION in CMakeLists.txt to publish a new release."
+            # A push to main that is not the released commit and has no new VERSION used to be green
+            # and publish nothing (audit #314). A re-run of the release commit itself stays green.
+            if [ "$(git rev-list -n 1 "v$version")" != "$GITHUB_SHA" ]; then
+              echo "::error::v$version is already released from another commit: bump VERSION in CMakeLists.txt before pushing to main."
+              exit 1
+            fi
+            echo "::notice::v$version is already released from this commit."
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
