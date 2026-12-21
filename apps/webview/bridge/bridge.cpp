@@ -1924,6 +1924,11 @@ fs::path locateFrontend() {
     return {};
 }
 
+void Bridge::openFileNow(fs::path path) {
+    startupFile_ = std::move(path);
+    window_.eval("window.dispatchEvent(new Event('s2a-open-file'))");
+}
+
 fs::path startupFileFrom(const std::vector<fs::path>& arguments) {
     for (const fs::path& argument : arguments) {
         const std::string text = argument.u8string();

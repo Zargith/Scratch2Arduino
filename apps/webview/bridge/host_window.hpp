@@ -26,6 +26,8 @@ public:
     virtual void setTitle(const std::string& title) = 0;
     /// Runs `work` on the UI thread.
     virtual void dispatch(std::function<void()> work) = 0;
+    /// Runs the JavaScript `code` in the page (nothing happens while no page is loaded).
+    virtual void eval(const std::string& code) = 0;
     /// Ends the window's event loop (the program then exits).
     virtual void terminate() = 0;
 };

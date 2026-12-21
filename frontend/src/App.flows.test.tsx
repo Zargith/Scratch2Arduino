@@ -57,6 +57,21 @@ describe("App flows", () => {
 		expect(mounted.errors).toEqual([]);
 	});
 
+	it("opens a project the system hands over while the editor runs (audit #309)", async () => {
+		let calls = 0;
+		installHost({
+			...defaultHost(),
+			s2a_startup_project: async (language) => (calls++ === 0 ? null : startupProject(project("Donné", { id: "rep", type: "control_repeat" }))(language)),
+		});
+		mounted = await mountApp();
+		await waitUntil(() => calls >= 1, "the first start-up question");
+
+		window.dispatchEvent(new Event("s2a-open-file"));
+
+		await waitUntil(() => calls >= 2, "the second question, asked by the event");
+		expect(mounted.errors).toEqual([]);
+	});
+
 	// CLAUDE.md: "The interface must not throw errors when the user is building his project, but
 	// only when the user is trying to build/run it."
 	it("says nothing about a broken program until Check, then shows the faulty block", async () => {

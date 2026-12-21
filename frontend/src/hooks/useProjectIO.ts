@@ -142,6 +142,21 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	const startupProject = useEffectEvent(() => bridge.startupProject(language));
 	const showStartupAnswer = useEffectEvent((answer: OpenAnswer) => showAnswer(answer));
 	const startupFailed = useEffectEvent((error: unknown) => fail(error));
+	// A project the system hands over while the editor runs (double click in Finder, audit #309).
+	const openGivenProject = useEffectEvent(async () => {
+		if (!mayReplace("open")) return; // as Open: unsaved changes are not replaced without asking
+		try {
+			const opened = await startupProject();
+			if (opened) await showAnswer(opened);
+		} catch (error) {
+			fail(error);
+		}
+	});
+	useEffect(() => {
+		const listener = () => void openGivenProject();
+		window.addEventListener("s2a-open-file", listener);
+		return () => window.removeEventListener("s2a-open-file", listener);
+	}, []);
 	const firstStart = useEffectEvent(() => options.onFirstStart());
 	useEffect(() => {
 		if (!hasHost()) return;

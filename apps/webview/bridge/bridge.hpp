@@ -45,6 +45,11 @@ public:
     /// the editor opens it once it has started.
     void setStartupFile(std::filesystem::path path) { startupFile_ = std::move(path); }
 
+    /// A project the system gives to the program while it runs (Finder, macOS): kept like the
+    /// start-up one, and the editor is told with the "s2a-open-file" event, so that it asks for it
+    /// (audit #309). Called on the UI thread.
+    void openFileNow(std::filesystem::path path);
+
 private:
     /// What "open" returns to the editor for the project at `path`; adds it to the recent projects.
     /// A project made with a newer version gives {"newer": true, "name": ...} unless `acceptNewer`:

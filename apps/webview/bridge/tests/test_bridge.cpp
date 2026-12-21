@@ -86,7 +86,16 @@ public:
         title_ = title;
     }
     void dispatch(std::function<void()> work) override { work(); }
+    void eval(const std::string& code) override {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        evaluated_.push_back(code);
+    }
     void terminate() override {}
+
+    [[nodiscard]] std::vector<std::string> evaluated() const {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        return evaluated_;
+    }
 
     [[nodiscard]] std::set<std::string> names() const {
         const std::lock_guard<std::mutex> lock(mutex_);
@@ -150,6 +159,7 @@ private:
     std::map<std::string, Callback> bound_;
     std::map<std::string, Answer> answers_;
     std::string title_;
+    std::vector<std::string> evaluated_;
     int nextId_ = 0;
 };
 
@@ -744,6 +754,16 @@ TEST(FileUrl, KeepsTheServerOfANetworkPath) {
     EXPECT_EQ(fileUrlOfGenericPath("C:/Program Files/S2A/index.html"), "file:///C:/Program%20Files/S2A/index.html");
     // A share of Windows (generic form //server/share/...) is file://server/share/..., not file:////server/...
     EXPECT_EQ(fileUrlOfGenericPath("//serveur/partage/s2a/index.html"), "file://serveur/partage/s2a/index.html");
+}
+
+TEST(StartupFile, AFileGivenWhileRunningIsKeptAndTheEditorIsTold) {
+    FakeWindow window;
+    s2a::webview::Bridge bridge(window, s2a::Language::French);
+    bridge.bind();
+    bridge.openFileNow("/tmp/projet.s2a");
+    const auto events = window.evaluated();
+    ASSERT_EQ(events.size(), 1U);
+    EXPECT_NE(events.front().find("s2a-open-file"), std::string::npos);
 }
 
 } // namespace

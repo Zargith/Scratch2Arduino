@@ -34,10 +34,19 @@ namespace s2a::webview {
 void onOpenFiles(std::function<void(std::filesystem::path)> onOpen) {
     static S2AOpenFilesHandler* handler = [[S2AOpenFilesHandler alloc] init];
     g_onOpen = std::move(onOpen);
-    [[NSAppleEventManager sharedAppleEventManager] setEventHandler:handler
-                                                       andSelector:@selector(handleOpenDocuments:withReply:)
-                                                     forEventClass:kCoreEventClass
-                                                        andEventID:kAEOpenDocuments];
+    // NSApplication installs its own handler of this event when it finishes launching: ours goes in
+    // right before, as Apple advises (applicationWillFinishLaunching).
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationWillFinishLaunchingNotification
+                                                      object:nil
+                                                       queue:nil
+                                                  usingBlock:^(NSNotification* note) {
+                                                    (void)note;
+                                                    [[NSAppleEventManager sharedAppleEventManager]
+                                                        setEventHandler:handler
+                                                            andSelector:@selector(handleOpenDocuments:withReply:)
+                                                          forEventClass:kCoreEventClass
+                                                             andEventID:kAEOpenDocuments];
+                                                  }];
 }
 
 } // namespace s2a::webview

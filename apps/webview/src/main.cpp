@@ -58,6 +58,7 @@ public:
     }
     void setTitle(const std::string& title) override { window_.set_title(title); }
     void dispatch(std::function<void()> work) override { window_.dispatch(std::move(work)); }
+    void eval(const std::string& code) override { window_.eval(code); }
     void terminate() override { window_.terminate(); }
 
 private:
@@ -96,7 +97,7 @@ int run(const std::filesystem::path& startupFile) {
         }
 #ifdef __APPLE__
         // A project double-clicked in Finder arrives as an Apple Event once the program runs.
-        s2a::webview::onOpenFiles([&bridge](std::filesystem::path file) { bridge.setStartupFile(std::move(file)); });
+        s2a::webview::onOpenFiles([&bridge](std::filesystem::path file) { bridge.openFileNow(std::move(file)); });
 #endif
         if (const auto frontend = s2a::webview::locateFrontend(); !frontend.empty()) {
             window.navigate(s2a::webview::fileUrl(frontend / "index.html"));
