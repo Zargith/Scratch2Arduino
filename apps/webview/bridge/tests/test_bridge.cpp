@@ -559,6 +559,34 @@ TEST(BridgeHelpers, DownloadsOnlyTheProjectsInstallers) {
     EXPECT_FALSE(isReleaseInstaller("https://github.com/Zargith/Scratch2Arduino/releases/download/v1/a b.exe"));
 }
 
+TEST(BridgeHelpers, InstallsOnlyANewerRelease) {
+    using s2a::webview::detail::isNewerRelease;
+    const std::string base = "https://github.com/Zargith/Scratch2Arduino/releases/download/";
+    const std::string file = "/Scratch2Arduino_installer.exe";
+    EXPECT_TRUE(isNewerRelease(base + "v1.3.4" + file, 1, 3, 3));
+    EXPECT_TRUE(isNewerRelease(base + "v1.4.0" + file, 1, 3, 9));
+    EXPECT_TRUE(isNewerRelease(base + "v2.0.0" + file, 1, 9, 9));
+    EXPECT_TRUE(isNewerRelease(base + "v1.10.0" + file, 1, 9, 0)); // numbers, not text
+    EXPECT_FALSE(isNewerRelease(base + "v1.3.3" + file, 1, 3, 3)); // the running version
+    EXPECT_FALSE(isNewerRelease(base + "v1.2.9" + file, 1, 3, 3)); // an older one
+    EXPECT_FALSE(isNewerRelease(base + "latest" + file, 1, 3, 3));
+    EXPECT_FALSE(isNewerRelease(base + "v1.3" + file, 1, 3, 3));
+    EXPECT_FALSE(isNewerRelease(base + "v1.3.4-beta" + file, 1, 3, 3));
+    EXPECT_FALSE(isNewerRelease("https://example.org/v9.0.0/x.exe", 1, 3, 3));
+}
+
+TEST(BridgeHelpers, KeepsTheFoldersOfARecentUpdate) {
+    namespace fs = std::filesystem;
+    using s2a::webview::detail::isOlderThan;
+    const fs::path folder = fs::temp_directory_path() / "s2a-older-than-test";
+    fs::create_directories(folder);
+    EXPECT_FALSE(isOlderThan(folder, std::chrono::hours(24)));
+    fs::last_write_time(folder, fs::file_time_type::clock::now() - std::chrono::hours(48));
+    EXPECT_TRUE(isOlderThan(folder, std::chrono::hours(24)));
+    EXPECT_FALSE(isOlderThan(folder / "missing", std::chrono::hours(24)));
+    fs::remove_all(folder);
+}
+
 TEST(BridgeHelpers, OpensOnlyThePagesOfTheProject) {
     using s2a::webview::detail::isProjectPage;
     EXPECT_TRUE(isProjectPage("https://github.com/Zargith/Scratch2Arduino/releases/tag/v1.3.3"));

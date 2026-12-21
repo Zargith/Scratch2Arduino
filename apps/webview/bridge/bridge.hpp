@@ -83,6 +83,7 @@ private:
     };
     std::mutex mutex_;
     std::list<Worker> workers_; ///< Finished ones are joined when the next call starts.
+    std::atomic<bool> updating_{false}; ///< An update is being downloaded: a second one is refused.
     std::atomic<bool> closing_{false}; ///< The app is closing: open dialogs close themselves.
     std::mutex liveMutex_;
     std::unique_ptr<live::Session> live_; ///< Live mode, when started.

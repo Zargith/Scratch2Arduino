@@ -64,7 +64,13 @@ export function useUpdater({ language, t, fail }: UpdaterOptions): Updater {
 			if (!(await readyToClose())) return;
 			setInstalling(true);
 			setInstallError("");
-			setInstallError(await installRelease(release, language, t));
+			// Changes made during the download are asked about again: the installer is already waiting.
+			const closeWhenSaved = async () => {
+				if (!(await readyToClose())) return t("update.waiting");
+				await bridge.quit();
+				return "";
+			};
+			setInstallError(await installRelease(release, language, t, closeWhenSaved));
 		} finally {
 			setInstalling(false);
 			updating.current = false;

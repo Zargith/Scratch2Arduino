@@ -20,6 +20,16 @@ namespace s2a::webview::detail {
 [[nodiscard]] std::string base64Encode(std::string_view bytes);
 /// An installer of a release of the project: the only files the in-app update downloads.
 [[nodiscard]] bool isReleaseInstaller(const std::string& url);
+/// True when the installer's URL names a release (".../download/v1.3.4/...") strictly newer than
+/// major.minor.patch: an older release, perhaps a vulnerable one, is never installed (audit #308).
+[[nodiscard]] bool isNewerRelease(const std::string& url, int major, int minor, int patch);
+/// True when `path` was last written more than `age` ago: the folders of an update still being
+/// downloaded, perhaps by another instance, are left alone.
+[[nodiscard]] bool isOlderThan(const std::filesystem::path& path, std::chrono::hours age);
+/// Checks `installer` against the SHA256SUMS file `sumsFile` (entry `fileName`); a refused installer is
+/// deleted. Done again just before the launch, with the files held, to shorten the swap window (#308).
+[[nodiscard]] bool verifyInstaller(const std::filesystem::path& installer, const std::filesystem::path& sumsFile,
+                                   const std::string& fileName);
 /// Fetches `url` into `target` and answers whether the file is acceptable (`accept` looks at it).
 using Downloader = std::function<bool(const std::string& url, const std::filesystem::path& target,
                                       bool (*accept)(const std::filesystem::path&))>;
