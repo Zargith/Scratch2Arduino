@@ -120,8 +120,7 @@ std::string projectBoardPassword(const project::Project& project) {
         }
         project::forEachBlock(script.blocks, [&found](const project::Block& block) {
             if (found.empty() && block.type == "phone_wifi_password") {
-                const auto field = block.fields.find("PASSWORD");
-                found = field != block.fields.end() ? field->second : std::string();
+                found = boardPasswordOf(block);
             }
         });
     }
@@ -646,6 +645,14 @@ Status LiveLink::unlock(const std::string& password) {
 bool isBoardPassword(std::string_view password) {
     return password.size() >= 8 && password.size() <= 63 &&
            std::all_of(password.begin(), password.end(), [](char c) { return c >= 0x20 && c <= 0x7E; });
+}
+
+std::string boardPasswordOf(const project::Block& block) {
+    if (const auto input = block.inputs.find("PASSWORD"); input != block.inputs.end()) {
+        return input->second.block ? std::string() : input->second.value;
+    }
+    const auto field = block.fields.find("PASSWORD");
+    return field != block.fields.end() ? field->second : std::string();
 }
 
 void LiveLink::phoneSend(const std::string& text) {

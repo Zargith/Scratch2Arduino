@@ -41,6 +41,9 @@ inline constexpr std::string_view kHello = "S2A 11";
 inline constexpr std::string_view kDefaultBoardPassword = "scratch2arduino";
 /// Whether `password` can protect the board's network: 8 to 63 printable ASCII characters (WPA2).
 [[nodiscard]] bool isBoardPassword(std::string_view password);
+/// What the "board's Wi-Fi password" block holds: the text typed in its slot (how the editor saves a
+/// text argument), else a "PASSWORD" field (older projects). A reporter plugged in gives "".
+[[nodiscard]] std::string boardPasswordOf(const project::Block& block);
 /// Steps of a turn of a 28BYJ-48 stepper motor driven two coils at a time (blocks give degrees).
 inline constexpr long kStepsPerTurn = 2048; ///< Changes with the protocol: an older firmware is uploaded again.
 

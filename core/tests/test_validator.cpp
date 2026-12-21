@@ -1,4 +1,5 @@
 #include "s2a/validator.hpp"
+#include "s2a/live.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -459,6 +460,19 @@ TEST(Validator, ChecksTheBluetoothModule) {
     issues = check(project);
     ASSERT_FALSE(issues.empty());
     EXPECT_EQ(issues[0].rule, Rule::NoBluetooth);
+}
+
+TEST(Validator, ReadsTheBoardsWifiPasswordTypedInTheEditor) {
+    // The editor saves a text argument as an input, not a field (Copilot review of #419, audit #420).
+    Block password = block("pw", "phone_wifi_password");
+    password.inputs["PASSWORD"].value = "robot-de-lea";
+    Project project = program({hat(), password});
+    project.boardId = "esp32";
+    EXPECT_TRUE(check(project).empty());
+    EXPECT_EQ(s2a::live::boardPasswordOf(project.scripts[0].blocks[1]), "robot-de-lea");
+    project.scripts[0].blocks[1].inputs["PASSWORD"].value = "court";
+    ASSERT_EQ(check(project).size(), 1U);
+    EXPECT_EQ(check(project)[0].rule, Rule::BoardPassword);
 }
 
 TEST(Validator, ChecksTheBoardsWifiPassword) {
