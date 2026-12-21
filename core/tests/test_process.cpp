@@ -7,6 +7,10 @@
 #include <gtest/gtest.h>
 #include <string>
 #include <thread>
+#ifndef _WIN32
+#include <csignal>
+#include <sys/types.h>
+#endif
 
 namespace {
 
@@ -71,6 +75,31 @@ TEST(Process, StopsProgramsThatRunTooLong) {
     EXPECT_FALSE(result.value().succeeded());
     EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
 }
+
+#ifndef _WIN32
+// Audit #294: what a stopped program started (avrdude under arduino-cli) is stopped with it.
+TEST(Process, StopsWhatAStoppedProgramStarted) {
+    const auto file = std::filesystem::temp_directory_path() / "s2a-process-grandchild.pid";
+    std::filesystem::remove(file);
+    Command command = helper({"spawn", file.u8string(), "30000"});
+    command.timeout = 1500ms;
+    const auto result = s2a::process::run(command);
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.value().timedOut);
+    long pid = 0;
+    std::ifstream(file) >> pid;
+    ASSERT_GT(pid, 0);
+    bool gone = false;
+    for (int i = 0; i < 50 && !gone; ++i) { // a killed child may stay a zombie for a moment, owned by init
+        gone = ::kill(static_cast<pid_t>(pid), 0) != 0;
+        if (!gone) {
+            std::this_thread::sleep_for(100ms);
+        }
+    }
+    EXPECT_TRUE(gone) << "the grandchild " << pid << " still runs";
+    std::filesystem::remove(file);
+}
+#endif
 
 TEST(Process, StopsProgramsThatCloseTheirOutputsAndKeepRunning) {
     Command command = helper({"quiet-sleep", "10000"});
