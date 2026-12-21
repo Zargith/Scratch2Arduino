@@ -136,6 +136,9 @@ TEST_F(Build, InstallsTheLibrariesOfTheBlocksFirstWhenMissing) {
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     EXPECT_EQ(steps, (std::vector<BuildStep>{BuildStep::InstallingLibraries, BuildStep::Compiling}));
     ASSERT_EQ(fake.commands.size(), 5U);
+    // The board is given, so that the libraries of its package count as installed (audit #301).
+    EXPECT_EQ(withoutConfigFile(fake.commands[1].args),
+              (std::vector<std::string>{"lib", "list", "--fqbn", "arduino:avr:uno", "--json", "--no-color"}));
     EXPECT_EQ(withoutConfigFile(fake.commands[3].args),
               (std::vector<std::string>{"lib", "install", "Servo", "--json", "--no-color"}));
 }

@@ -520,6 +520,49 @@ TEST(ArduinoCli, ListsAndInstallsLibraries) {
     EXPECT_EQ(fake.commands[3].args.at(2), "Servo");
 }
 
+// Audit #301: the libraries of a board package are only listed for a board.
+TEST(ArduinoCli, ListsTheLibrariesOfTheBoardPackageForABoard) {
+    FakeRunner fake;
+    fake.replies = {reply(R"({"installed_libraries":[{"library":{"name":"Servo","location":"platform"}}]})"),
+                    reply(R"({"installed_libraries":[]})")};
+    const ArduinoCli cli("arduino-cli", kDirectories, fake.runner());
+    const auto missing = s2a::toolchain::missingLibraries(cli, {"Servo"}, "arduino:avr:uno");
+    ASSERT_TRUE(missing.ok());
+    EXPECT_TRUE(missing.value().empty()); // Servo comes with the AVR core: nothing to download
+    ASSERT_EQ(fake.commands.size(), 1U);
+    const auto& args = fake.commands[0].args;
+    const auto fqbn = std::find(args.begin(), args.end(), "--fqbn");
+    ASSERT_NE(fqbn, args.end());
+    EXPECT_EQ(*(fqbn + 1), "arduino:avr:uno");
+    EXPECT_FALSE(cli.listLibraries("--bad").ok()); // never read as an option
+}
+
+TEST(ArduinoCli, InstallsLibrariesOfflineWhenTheLibraryIndexIsThere) {
+    FakeRunner offline;
+    offline.replies = {reply("", 1), reply("{}")}; // update-index fails (no network), install runs
+    const fs::path data = fs::temp_directory_path() / "s2a-lib-index-test";
+    fs::remove_all(data);
+    fs::create_directories(data);
+    const Directories directories{data, kDirectories.downloads, kDirectories.user};
+
+    const ArduinoCli without("arduino-cli", directories, offline.runner());
+    const auto refused = without.installLibraries({"Servo"});
+    ASSERT_TRUE(refused.ok());
+    EXPECT_FALSE(refused.value().success); // no index yet: the failure is reported
+    EXPECT_EQ(offline.commands.size(), 1U);
+
+    std::ofstream(data / "library_index.json") << "{}";
+    offline.replies = {reply("", 1), reply("{}")};
+    offline.commands.clear();
+    const ArduinoCli with("arduino-cli", directories, offline.runner());
+    const auto installed = with.installLibraries({"Servo"});
+    ASSERT_TRUE(installed.ok());
+    EXPECT_TRUE(installed.value().success);
+    ASSERT_EQ(offline.commands.size(), 2U); // the install was tried
+    EXPECT_EQ(offline.commands[1].args.at(1), "install");
+    fs::remove_all(data);
+}
+
 TEST(ArduinoCli, ListsInstalledLibrariesWithTheirVersion) {
     FakeRunner fake;
     fake.replies = {reply(R"j({"installed_libraries": [

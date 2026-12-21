@@ -385,7 +385,7 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
     const std::vector<std::string> required = requiredLibraries(source + "\n" + userSource);
     std::vector<std::string> missing;
     if (!required.empty() || !project.libraries.empty()) {
-        const auto installedLibraries = cli.listLibraries();
+        const auto installedLibraries = cli.listLibraries(board->fqbn);
         if (!installedLibraries.ok()) {
             return failure(tr(errorMessageKey(installedLibraries.error().code), language),
                            installedLibraries.error().detail);

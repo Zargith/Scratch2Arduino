@@ -475,8 +475,8 @@ Result<CommandOutcome> ArduinoCli::uninstallPlatform(std::string_view platform) 
     return commandOutcome(output.value());
 }
 
-Result<std::vector<std::string>> ArduinoCli::installedLibraries() const {
-    auto libraries = listLibraries();
+Result<std::vector<std::string>> ArduinoCli::installedLibraries(std::string_view fqbn) const {
+    auto libraries = listLibraries(fqbn);
     if (!libraries.ok()) {
         return libraries.error();
     }
@@ -522,8 +522,17 @@ bool safeLibrary(std::string_view name, std::string_view version) {
 
 } // namespace
 
-Result<std::vector<InstalledLibrary>> ArduinoCli::listLibraries() const {
-    auto output = run({"lib", "list"}, kQuickTimeout);
+Result<std::vector<InstalledLibrary>> ArduinoCli::listLibraries(std::string_view fqbn) const {
+    std::vector<std::string> args{"lib", "list"};
+    if (!fqbn.empty()) {
+        // Without a board, arduino-cli leaves out the libraries of the board packages (audit #301).
+        if (!safeArgument(fqbn, ":_=,.-")) {
+            return Error{ErrorCode::ProcessFailed, "invalid board name"};
+        }
+        args.push_back("--fqbn");
+        args.emplace_back(fqbn);
+    }
+    auto output = run(std::move(args), kQuickTimeout);
     if (!output.ok()) {
         return output.error();
     }
@@ -661,7 +670,11 @@ Result<CommandOutcome> ArduinoCli::installLibraries(const std::vector<std::strin
     if (!index.ok()) {
         return index.error();
     }
-    if (!index.value().succeeded()) {
+    // Offline with an index already there: the install may still work (a library in the downloads
+    // folder), as for the board packages (audit #301).
+    std::error_code error;
+    const bool haveIndex = fs::is_regular_file(directories_.data / "library_index.json", error);
+    if (!index.value().succeeded() && !haveIndex) {
         return commandOutcome(index.value());
     }
     std::vector<std::string> args{"lib", "install"};
@@ -706,11 +719,12 @@ std::vector<std::string> requiredLibraries(std::string_view source) {
     return {found.begin(), found.end()};
 }
 
-Result<std::vector<std::string>> missingLibraries(const ArduinoCli& cli, const std::vector<std::string>& required) {
+Result<std::vector<std::string>> missingLibraries(const ArduinoCli& cli, const std::vector<std::string>& required,
+                                                  std::string_view fqbn) {
     if (required.empty()) {
         return std::vector<std::string>{};
     }
-    auto installed = cli.installedLibraries();
+    auto installed = cli.installedLibraries(fqbn);
     if (!installed.ok()) {
         return installed.error();
     }
