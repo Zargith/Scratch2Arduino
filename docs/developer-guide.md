@@ -434,6 +434,12 @@ work". Update both languages in the same pull request.
   first operand to `double`, divide already did. Python and JavaScript translated to C++ (`convert.cpp`)
   follow the same rule (#289): their whole numbers become `long`, `*` of two `int` is computed in `long`
   and `/` divides exactly (`(float)`), as in Live.
+- **The main window never leaves the page** (#311): every page loaded there gets the `window.s2a_*` bridge. The
+  sanitizer drops the `href` of any link to another site (`frontend/src/sanitize.ts`, so the docs keep no
+  clickable external link), and `installNavigationGuard` (`frontend/src/navigationGuard.ts`, started in
+  `main.tsx`) cancels a click, a middle click or Enter on a link that is not a fragment of the page. No
+  filter exists in the native host: webview/webview has no navigation callback, and WebKitGTK `decide-policy`
+  or WebView2 `NavigationStarting` would each need platform code that CI cannot exercise.
 - **A shared project can bring code** (#312): opening a project that has "My code" or a text program shows an
   info notice (`status.opened_with_code`, `hasUserCode` in `frontend/src/project/convert.ts`), and Check and Upload
   refuse a C++ file whose `#include` (or `__has_include`) reaches outside the sketch, with an absolute

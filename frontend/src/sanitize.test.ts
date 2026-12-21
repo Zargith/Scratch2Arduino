@@ -21,6 +21,22 @@ const shape = (html: string) =>
 				.join("")}`
 	);
 
+describe("safeHtml links (audit #311)", () => {
+	it("drops the href of a link to another site, keeps fragments and pages of the docs", () => {
+		const root = parse(
+			safeHtml(
+				'<a id="a" href="https://example.org/" target="_blank">x</a><a id="b" href="//example.org/">x</a><a id="c" href="file:///etc/hosts">x</a>' +
+					'<a id="d" href="javascript:alert(1)">x</a><a id="e" href="02-traffic-light.md#wiring">x</a><a id="f" href="#top">x</a>'
+			)
+		);
+		const href = (id: string) => root.querySelector(`#${id}`)?.getAttribute("href");
+		for (const id of ["a", "b", "c", "d"]) expect(href(id), id).toBeNull();
+		expect(root.querySelector("#a")?.hasAttribute("target")).toBe(false);
+		expect(href("e")).toBe("02-traffic-light.md#wiring");
+		expect(href("f")).toBe("#top");
+	});
+});
+
 describe("safeHtml", () => {
 	it("keeps the documentation markup: headings, links, pictures, tables, code", () => {
 		const html =
