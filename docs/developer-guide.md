@@ -411,6 +411,13 @@ work". Update both languages in the same pull request.
   SHA-256 hash of the inlined bundle: HTML injected by mistake (an `onerror` attribute, a `<script>`)
   cannot run code and reach the bridge. A new network call, image source or font needs its origin added
   there. The webview's own scripts (bridge functions, answers) are not concerned.
+- **The CI cannot leak the signing certificate or release the wrong commit** (#314): the Windows signing step
+  runs only on a push to `main`, which keeps normal pull requests from signing. A pull request of this repository
+  that edits `ci.yml` could still read the secrets: before a certificate is added, put it in an environment
+  limited to `main` with required reviewers (repository settings, to do then). On `main` each commit has its own concurrency group, so the run of the commit that bumps `VERSION`
+  is never replaced by a newer pending one, and the release job fails when the tag of `VERSION` exists on
+  another commit (a push to `main` without a bump). `ctest` has `--timeout 300` on every OS, and the
+  pinned tools are `check-jsonschema==0.40.0` and `pillow==12.1.1`. The bridge coverage floor job already existed.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
   in a new temporary folder before Windows runs it as administrator. A source build without Node.js
