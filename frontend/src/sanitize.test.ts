@@ -21,6 +21,26 @@ const shape = (html: string) =>
 				.join("")}`
 	);
 
+describe("safeHtml links (audit #311)", () => {
+	it("drops the href of a link to another site, keeps fragments and pages of the docs", () => {
+		const root = parse(
+			safeHtml(
+				'<a id="a" href="https://example.org/" target="_blank">x</a><a id="b" href="//example.org/">x</a><a id="c" href="file:///etc/hosts">x</a>' +
+					'<a id="d" href="javascript:alert(1)">x</a><a id="e" href="02-traffic-light.md#wiring">x</a><a id="f" href="#top">x</a>'
+			)
+		);
+		const href = (id: string) => root.querySelector(`#${id}`)?.getAttribute("href");
+		for (const id of ["a", "b", "c", "d"]) expect(href(id), id).toBeNull();
+		expect(root.querySelector("#a")?.hasAttribute("target")).toBe(false);
+		expect(href("e")).toBe("02-traffic-light.md#wiring");
+		// A scheme hidden by a tab or a newline, an upper case one, a Windows share, an image map.
+		const hidden = parse(safeHtml('<a id="g" href="ht&#9;tps://example.org">x</a><a id="h" href="HTTPS://example.org">x</a><a id="i" href="\\\\host\\share">x</a>'));
+		for (const id of ["g", "h", "i"]) expect(hidden.querySelector(`#${id}`)?.getAttribute("href"), id).toBeNull();
+		expect(safeHtml('<img src="data:image/png;base64,AAAA" usemap="#m"><map name="m"><area href="https://example.org"></map>')).not.toContain("area");
+		expect(href("f")).toBe("#top");
+	});
+});
+
 describe("safeHtml", () => {
 	it("keeps the documentation markup: headings, links, pictures, tables, code", () => {
 		const html =

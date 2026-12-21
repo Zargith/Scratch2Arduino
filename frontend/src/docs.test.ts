@@ -48,7 +48,16 @@ describe("bundled documentation", () => {
 		const shape = (html: string) => {
 			const root = document.createElement("div");
 			root.innerHTML = html;
-			return [...root.querySelectorAll("*")].map((element) => `${element.tagName}[${element.getAttributeNames().sort().join(",")}]`);
+			// A link to another site loses its href on purpose (audit #311): the docs would load it in the main window.
+			const external = (element: Element) => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(element.getAttribute("href") ?? "");
+			return [...root.querySelectorAll("*")].map(
+				(element) =>
+					`${element.tagName}[${element
+						.getAttributeNames()
+						.filter((name) => !(element.tagName === "A" && external(element) && (name === "href" || name === "target")))
+						.sort()
+						.join(",")}]`
+			);
 		};
 		for (const language of ["fr", "en"] as const) {
 			for (const path of pages(language)) {
