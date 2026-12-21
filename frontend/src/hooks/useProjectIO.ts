@@ -60,6 +60,8 @@ export interface ProjectIO {
 	unsavedAsked: boolean;
 	/** True when Scratch2Arduino may close now (nothing to save, saved, or changes ignored). */
 	readyToClose: () => Promise<boolean>;
+	/** Forgets a "discard" answer: asked again at the next close (an update that ended without closing). */
+	forgetDiscard: () => void;
 	answerUnsaved: (choice: UnsavedChoice) => void;
 }
 
@@ -281,6 +283,14 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	const unsavedAnswer = useRef<((choice: UnsavedChoice) => void) | null>(null);
 	/** The question being asked: a second call waits for the same answer instead of replacing it (audit #196). */
 	const closing = useRef<Promise<boolean> | null>(null);
+	// The latest save, not the one of the render that made readyToClose (an update calls it twice).
+	const latestSave = useRef<() => Promise<boolean>>(async () => false);
+	useEffect(() => {
+		latestSave.current = save;
+	});
+	const forgetDiscard = () => {
+		discardedAt.current = -1;
+	};
 	const readyToClose = (): Promise<boolean> => {
 		if (!dirtyNow.current || discardedAt.current === editCount.current) return Promise.resolve(true);
 		if (closing.current) return closing.current;
@@ -294,7 +304,7 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 				discardedAt.current = editCount.current; // not asked again unless something changes
 				return true;
 			}
-			return save();
+			return latestSave.current();
 		})().finally(() => {
 			closing.current = null;
 		});
@@ -324,6 +334,7 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 		discardRestore,
 		unsavedAsked,
 		readyToClose,
+		forgetDiscard,
 		answerUnsaved,
 	};
 }

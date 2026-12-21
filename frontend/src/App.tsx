@@ -378,7 +378,7 @@ export function App() {
 		fail,
 		setStatus,
 	});
-	const { path, dirty, markDirty, readyToClose } = projectIO;
+	const { path, dirty, markDirty, readyToClose, forgetDiscard } = projectIO;
 	/** A change made on the virtual board (a button held, a slider moved): stable, the diagram keeps it. */
 	const simInput = useCallback((...input: SimInput) => void bridge.simInput(...input).catch(fail), [fail]);
 
@@ -1605,7 +1605,7 @@ export function App() {
 				onUpdate={updater.setUpdate}
 				installing={updater.installing}
 				installError={updater.installError}
-				onInstall={(release) => void updater.startUpdate(release, readyToClose)}
+				onInstall={(release) => void updater.startUpdate(release, readyToClose, forgetDiscard)}
 				onClose={() => setSettingsShown(false)}
 				onError={fail}
 			/>
@@ -1750,7 +1750,7 @@ export function App() {
 						<Button size="xs" variant="light" onClick={() => void bridge.openPage(update.page, t("status.browser_failed")).catch(fail)}>
 							{t("update.notes")}
 						</Button>
-						<Button size="xs" loading={updater.installing} onClick={() => void updater.startUpdate(update, readyToClose)}>
+						<Button size="xs" loading={updater.installing} onClick={() => void updater.startUpdate(update, readyToClose, forgetDiscard)}>
 							{t(update.download.endsWith(".exe") ? "settings.install_update" : "update.download")}
 						</Button>
 					</Group>

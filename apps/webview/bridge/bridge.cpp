@@ -273,7 +273,7 @@ bool startInstaller(const fs::path& installer, const std::string& fileName) {
     const HeldFile heldInstaller(installer);
     const HeldFile heldSums(sums);
     if (!heldInstaller.ok() || !heldSums.ok() || !detail::verifyInstaller(installer, sums, fileName)) {
-        std::cerr << "Scratch2Arduino: the installer cannot be held and checked again, error " << GetLastError() << '\n';
+        std::cerr << "Scratch2Arduino: the installer cannot be held or no longer matches its checksum\n";
         return false;
     }
     const ComScope com; // ShellExecuteEx needs COM on the calling thread
@@ -1027,6 +1027,7 @@ void Bridge::bind() {
                     throw UserError{tr("webview.update_failed", language)};
                 }
                 const std::string fileName = url.substr(url.rfind('/') + 1);
+                g_installerRefused = false; // from an earlier attempt: only this one counts
                 const auto start = [&fileName](const fs::path& installer) { return startInstaller(installer, fileName); };
                 if (!detail::installVerifiedUpdate(url, folder, downloadReleaseFile, start)) {
                     fs::remove_all(folder, error);
