@@ -191,6 +191,8 @@ void detachTree(int /*id*/) {}
 /// Ends every process that descends from `root` (SIGKILL, deepest first). Taken from one snapshot of
 /// the process table: a child that appears meanwhile escapes, which a hung tool does not do.
 void killDescendants(int root) {
+    // Stopped first: it cannot start another program (a retry) between the snapshot and the kills.
+    (void)::kill(static_cast<pid_t>(root), SIGSTOP);
     std::map<pid_t, std::vector<pid_t>> children;
     if (FILE* table = popen("ps -A -o pid= -o ppid= 2>/dev/null", "r")) {
         long pid = 0;
@@ -292,25 +294,37 @@ constexpr std::chrono::milliseconds kStopCheckInterval{100};
 } // namespace
 
 void stopAllPrograms() {
-    const std::lock_guard<std::mutex> lock(runningMutex);
-    stoppingAll = true;
-    for (auto& [id, program] : runningIds) {
-        if (program.mustFinish) {
-            continue;
+    std::vector<int> toKill;
+    {
+        const std::lock_guard<std::mutex> lock(runningMutex);
+        stoppingAll = true;
+        for (auto& [id, program] : runningIds) {
+            if (!program.mustFinish) {
+                program.killed = true;
+                toKill.push_back(id);
+            }
         }
+    }
+    // Outside the lock: finding the descendants runs `ps`, which can be slow.
+    for (const int id : toKill) {
         killProgram(id);
-        program.killed = true;
     }
 }
 
 void Canceller::cancel() {
     cancelled_ = true;
-    const std::lock_guard<std::mutex> lock(runningMutex);
-    for (auto& [id, program] : runningIds) {
-        if (program.canceller == this) {
-            killProgram(id);
-            program.killed = true;
+    std::vector<int> toKill;
+    {
+        const std::lock_guard<std::mutex> lock(runningMutex);
+        for (auto& [id, program] : runningIds) {
+            if (program.canceller == this) {
+                program.killed = true;
+                toKill.push_back(id);
+            }
         }
+    }
+    for (const int id : toKill) {
+        killProgram(id);
     }
 }
 
@@ -369,15 +383,18 @@ Result<Output> run(const Command& command) {
     }
     RunningEntry running(command.canceller, command.mustFinish);
     TreeGuard tree;
-    const auto [id, idError] = process.pid();
+    const auto pidResult = process.pid();
+    const int id = pidResult.first;
+    const std::error_code idError = pidResult.second;
     if (!idError) {
         tree.id = id;
         attachTree(id);
     }
-    // What the program started goes with it when it is stopped (audit #294).
+    // What the program started goes with it when it is stopped (audit #294); the program itself is
+    // killed at once (a stopped one would not act on the polite request of process.stop).
     const auto stopProgram = [&]() {
         if (!idError) {
-            killDescendants(id);
+            killProgram(id);
         }
         (void)process.stop(options.stop);
     };
