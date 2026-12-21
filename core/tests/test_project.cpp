@@ -783,13 +783,24 @@ TEST(ProjectFile, SavingIntoAReadOnlyFolderKeepsTheOriginal) {
     const fs::path path = directory.path() / "p.s2a";
     ASSERT_TRUE(save(blink(), path).ok());
     const std::string before = contentsOf(path);
+    // Gives the folder back its rights at the end, whatever happens, so that it can be removed.
+    struct Restore {
+        fs::path folder;
+        ~Restore() {
+            std::error_code ignored;
+            fs::permissions(folder, fs::perms::owner_all, ignored);
+        }
+    } restore{directory.path()};
     fs::permissions(directory.path(), fs::perms::owner_read | fs::perms::owner_exec);
+    if (std::ofstream(directory.path() / "probe")) {
+        GTEST_SKIP() << "this system ignores the rights of folders";
+    }
 
     Project changed = blink();
     changed.name = "Another name";
     const auto result = save(changed, path);
 
-    fs::permissions(directory.path(), fs::perms::owner_all); // so that the folder can be removed
+    ASSERT_FALSE(result.ok());
     EXPECT_EQ(result.error().code, ErrorCode::WriteFailed);
     EXPECT_EQ(contentsOf(path), before);
     EXPECT_EQ(entriesIn(directory.path()), 1U);
@@ -803,6 +814,7 @@ TEST(ProjectFile, EveryTruncatedArchiveIsRejectedWithoutCrashing) {
     for (std::size_t length = 0; length < whole.size(); length += 7) {
         const auto result = fromArchive(std::string_view(whole).substr(0, length));
         ASSERT_FALSE(result.ok()) << "a prefix of " << length << " bytes opened";
+        // A zip keeps its index at the end: a cut one never reaches the JSON stage.
         EXPECT_EQ(result.error().code, ErrorCode::InvalidArchive) << length;
     }
 }
