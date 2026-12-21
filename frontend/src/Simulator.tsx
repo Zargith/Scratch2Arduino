@@ -26,32 +26,40 @@ interface SimulatorProps {
 	controlsOnly?: boolean;
 }
 
+/** A part whose on/off state is announced. */
+interface AnnouncedPart {
+	key: string;
+	on: boolean;
+	name: string;
+}
+
 /** Hides an element from the eye and keeps it for screen readers. */
 const VISUALLY_HIDDEN = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;
 /** Least time between two announcements: a blinking LED must not make a screen reader talk all the time. */
 const ANNOUNCE_INTERVAL_MS = 1500;
 
 /**
- * The text to announce for the items (key, state text) that changed since the last announcement,
+ * The text to announce for the parts whose state changed since the last announcement,
  * at most one announcement per ANNOUNCE_INTERVAL_MS.
  */
-function useAnnouncement(items: ReadonlyArray<readonly [string, string]>): string {
+function useAnnouncement(t: SimulatorProps["t"], items: ReadonlyArray<AnnouncedPart>): string {
 	const [text, setText] = useState("");
-	const announced = useRef(new Map<string, string>());
+	// The raw state is kept, not its translation: a language change is not news.
+	const announced = useRef(new Map<string, boolean>());
 	const lastAt = useRef(0);
 	const signature = JSON.stringify(items);
 	useEffect(() => {
-		const changed = items.filter(([key, state]) => announced.current.get(key) !== state);
+		const changed = items.filter(({ key, on }) => announced.current.get(key) !== on);
 		if (changed.length === 0) return;
 		const announce = () => {
-			for (const [key, state] of changed) announced.current.set(key, state);
+			for (const { key, on } of changed) announced.current.set(key, on);
 			lastAt.current = Date.now();
-			setText(changed.map(([, state]) => state).join(". "));
+			setText(changed.map(({ name, on }) => `${name}, ${t(on ? "sim.led_on" : "sim.led_off")}`).join(". "));
 		};
 		const wait = Math.max(0, lastAt.current + ANNOUNCE_INTERVAL_MS - Date.now());
 		if (wait === 0 && announced.current.size === 0) {
 			// The first state is the starting point, not news.
-			for (const [key, state] of items) announced.current.set(key, state);
+			for (const { key, on } of items) announced.current.set(key, on);
 			return;
 		}
 		const timer = window.setTimeout(announce, wait);
@@ -251,11 +259,12 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 	useBuzzer(sounding?.kind === "buzzer" ? sounding.frequency : (Object.values(state?.tones ?? {})[0] ?? 0), muted);
 
 	const announcement = useAnnouncement(
+		t,
 		parts.flatMap((part) =>
 			part.kind === "led"
-				? [[part.key, `${part.name}, ${t(part.level > 0 ? "sim.led_on" : "sim.led_off")}`] as const]
+				? [{ key: part.key, on: part.level > 0, name: part.name }]
 				: part.kind === "rgb"
-					? [[part.key, `${part.name}, ${t(Math.max(...part.color) > 0 ? "sim.led_on" : "sim.led_off")}`] as const]
+					? [{ key: part.key, on: Math.max(...part.color) > 0, name: part.name }]
 					: []
 		)
 	);
