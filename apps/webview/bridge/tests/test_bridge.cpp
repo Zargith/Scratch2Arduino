@@ -86,7 +86,16 @@ public:
         title_ = title;
     }
     void dispatch(std::function<void()> work) override { work(); }
+    void eval(const std::string& code) override {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        evaluated_.push_back(code);
+    }
     void terminate() override {}
+
+    [[nodiscard]] std::vector<std::string> evaluated() const {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        return evaluated_;
+    }
 
     [[nodiscard]] std::set<std::string> names() const {
         const std::lock_guard<std::mutex> lock(mutex_);
@@ -150,6 +159,7 @@ private:
     std::map<std::string, Callback> bound_;
     std::map<std::string, Answer> answers_;
     std::string title_;
+    std::vector<std::string> evaluated_;
     int nextId_ = 0;
 };
 
@@ -724,6 +734,36 @@ TEST(BridgeUpdate, RefusesAnErrorPageInPlaceOfTheInstaller) {
     release.sums = s2a::integrity::sha256Hex(release.installerBytes) + "  installer.exe\n";
     EXPECT_FALSE(release.run()); // not a program ("MZ"): the download is not accepted
     EXPECT_EQ(release.started, 0);
+}
+
+// Audit #309: what the program makes of its arguments and of its install path.
+TEST(StartupFile, SkipsOptionsAndMakesThePathAbsolute) {
+    namespace fs = std::filesystem;
+    using s2a::webview::startupFileFrom;
+    EXPECT_TRUE(startupFileFrom({}).empty());
+    EXPECT_TRUE(startupFileFrom({"--help"}).empty());
+    EXPECT_TRUE(startupFileFrom({"-psn_0_12345"}).empty()); // added by old versions of macOS
+    EXPECT_EQ(startupFileFrom({"-psn_0_12345", "projet.s2a"}), fs::absolute("projet.s2a"));
+    EXPECT_EQ(startupFileFrom({"a.s2a", "b.s2a"}), fs::absolute("a.s2a")); // the first one
+    EXPECT_TRUE(startupFileFrom({""}).empty());
+}
+
+TEST(FileUrl, KeepsTheServerOfANetworkPath) {
+    using s2a::webview::fileUrlOfGenericPath;
+    EXPECT_EQ(fileUrlOfGenericPath("/home/lea/Mon projet/index.html"), "file:///home/lea/Mon%20projet/index.html");
+    EXPECT_EQ(fileUrlOfGenericPath("C:/Program Files/S2A/index.html"), "file:///C:/Program%20Files/S2A/index.html");
+    // A share of Windows (generic form //server/share/...) is file://server/share/..., not file:////server/...
+    EXPECT_EQ(fileUrlOfGenericPath("//serveur/partage/s2a/index.html"), "file://serveur/partage/s2a/index.html");
+}
+
+TEST(StartupFile, AFileGivenWhileRunningIsKeptAndTheEditorIsTold) {
+    FakeWindow window;
+    s2a::webview::Bridge bridge(window, s2a::Language::French);
+    bridge.bind();
+    bridge.openFileNow("/tmp/projet.s2a");
+    const auto events = window.evaluated();
+    ASSERT_EQ(events.size(), 1U);
+    EXPECT_NE(events.front().find("s2a-open-file"), std::string::npos);
 }
 
 } // namespace

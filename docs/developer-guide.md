@@ -434,6 +434,14 @@ work". Update both languages in the same pull request.
   first operand to `double`, divide already did. Python and JavaScript translated to C++ (`convert.cpp`)
   follow the same rule (#289): their whole numbers become `long`, `*` of two `int` is computed in `long`
   and `/` divides exactly (`(float)`), as in Live.
+- **The project given at start-up** (#309): `startupFileFrom` (`apps/webview/bridge`) takes the first argument that is
+  not an option (`--help`, the `-psn_...` of old macOS versions) as an absolute path, and `fileUrl` writes a Windows
+  network install (`//server/share/...`) as `file://server/share/...`. On macOS the Info.plist
+  (`apps/webview/macos/Info.plist.in`) declares the `.s2a` document type and `macos_open_files.mm` receives
+  the Apple Event of a double click in Finder (registered before the window is created, because the webview library starts the application inside its constructor; a file that arrives before the bridge exists is held until it does).
+  The file is kept like the start-up one; when the editor already runs, the host calls `eval` to send it the
+  `s2a-open-file` event and the editor asks for the project (and asks before replacing unsaved changes).
+  Not tested on a Mac yet (listed in the README hardware section).
 - **The main window never leaves the page** (#311): every page loaded there gets the `window.s2a_*` bridge. The
   sanitizer drops the `href` of any link to another site (`frontend/src/sanitize.ts`, so the docs keep no
   clickable external link), and `installNavigationGuard` (`frontend/src/navigationGuard.ts`, started in

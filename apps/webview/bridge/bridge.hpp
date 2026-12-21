@@ -45,6 +45,11 @@ public:
     /// the editor opens it once it has started.
     void setStartupFile(std::filesystem::path path) { startupFile_ = std::move(path); }
 
+    /// A project the system gives to the program while it runs (Finder, macOS): kept like the
+    /// start-up one, and the editor is told with the "s2a-open-file" event, so that it asks for it
+    /// (audit #309). Called on the UI thread.
+    void openFileNow(std::filesystem::path path);
+
 private:
     /// What "open" returns to the editor for the project at `path`; adds it to the recent projects.
     /// A project made with a newer version gives {"newer": true, "name": ...} unless `acceptNewer`:
@@ -157,7 +162,16 @@ private:
 /// Folder holding index.html of the frontend, or empty when it cannot be found.
 [[nodiscard]] std::filesystem::path locateFrontend();
 
-/// file:// URL of a local file.
+/// The project to open at start-up among the program's arguments (the program name is not one of
+/// them): the first that is not an option ("--help", the "-psn_..." that old macOS versions add),
+/// as an absolute path. Empty when there is none (audit #309).
+[[nodiscard]] std::filesystem::path startupFileFrom(const std::vector<std::filesystem::path>& arguments);
+
+/// The URL of an absolute path written with "/" (what fileUrl does with it, apart from asking the
+/// file system for the absolute path): split off so that every platform can test the Windows forms.
+[[nodiscard]] std::string fileUrlOfGenericPath(std::string path);
+
+/// file:// URL of a local file; a Windows network path (//server/share/...) gives file://server/share/...
 [[nodiscard]] std::string fileUrl(const std::filesystem::path& file);
 
 } // namespace s2a::webview

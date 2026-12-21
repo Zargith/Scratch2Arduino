@@ -1924,9 +1924,32 @@ fs::path locateFrontend() {
     return {};
 }
 
+void Bridge::openFileNow(fs::path path) {
+    startupFile_ = std::move(path);
+    window_.eval("window.dispatchEvent(new Event('s2a-open-file'))");
+}
+
+fs::path startupFileFrom(const std::vector<fs::path>& arguments) {
+    for (const fs::path& argument : arguments) {
+        const std::string text = argument.u8string();
+        if (text.empty() || text.front() == '-') {
+            continue;
+        }
+        std::error_code error;
+        fs::path absolute = fs::absolute(argument, error);
+        return error ? argument : absolute;
+    }
+    return {};
+}
+
 std::string fileUrl(const fs::path& file) {
-    std::string path = fs::absolute(file).generic_u8string();
-    if (path.empty() || path.front() != '/') {
+    return fileUrlOfGenericPath(fs::absolute(file).generic_u8string());
+}
+
+std::string fileUrlOfGenericPath(std::string path) {
+    if (path.size() > 2 && path.compare(0, 2, "//") == 0 && path[2] != '/') {
+        path.erase(0, 2); // //server/share/x -> file://server/share/x, not file:////server/share/x
+    } else if (path.empty() || path.front() != '/') {
         path.insert(0, "/"); // C:/... -> /C:/...
     }
     static constexpr char kHex[] = "0123456789ABCDEF";
