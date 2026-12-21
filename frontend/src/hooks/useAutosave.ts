@@ -65,12 +65,16 @@ export function useAutosave({ currentProject, path, t, warn }: AutosaveOptions):
 
 	const saveStarted = useCallback(() => {
 		const savedEdits = edits.current;
+		tracker.current.beginSave();
 		tracker.current.started(savedEdits);
 		return savedEdits;
 	}, []);
 	const settled = useCallback(() => autosaving.current, []);
 	const saveSucceeded = useCallback((savedEdits: number) => tracker.current.forget(savedEdits), []);
-	const saveEnded = useCallback((savedEdits: number) => tracker.current.released(savedEdits), []);
+	const saveEnded = useCallback((savedEdits: number) => {
+		tracker.current.released(savedEdits);
+		tracker.current.endSave();
+	}, []);
 	const getEdits = useCallback(() => edits.current, []);
 
 	// The timer reads the latest values through a ref: it is set once.
