@@ -151,6 +151,11 @@ release: it installs the `.deb` on Ubuntu and the `.rpm` on Fedora 44 and openSU
 menu entry, udev rule, libraries found, `s2a-cli`, then removes them), and mounts each `.dmg` to check the
 application inside (files, signature, processor) without installing it.
 
+**Checking a download**: every release file carries a build provenance attestation made by the CI
+(`gh attestation verify <file> -R Zargith/Scratch2Arduino`). The Windows installer is not signed with a
+certificate yet: the [code signing policy](docs/code-signing-policy.md) explains the free signing asked from
+the SignPath Foundation, and what is prepared.
+
 ### Windows
 
 **`Scratch2Arduino_installer.exe`** (built by CI, artifact `installer-windows`) installs Scratch2Arduino **prebuilt** by the CI (programs, Visual C++ runtime, block editor, arduino-cli and the Arduino AVR core for Uno / Nano / Mega / Leonardo / Micro, so nothing is downloaded on each computer of a classroom), plus Start-menu and desktop shortcuts and an uninstaller. It first asks for its language (French or English), then for a **simple** (advised) or **advanced** installation (choice of the folder, expert option). Optional **board packages** (Nano Every, Uno R4, Raspberry Pi Pico, ESP32, ESP8266) can be ticked on the tasks page, each with its size: they are downloaded at the end of the installation; on an update, those already installed show as such, greyed. An expert option builds Scratch2Arduino on the computer instead (installs CMake and the Visual Studio C++ compiler if needed). Details: [`installer/windows/README.md`](installer/windows/README.md).

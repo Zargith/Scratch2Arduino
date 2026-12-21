@@ -126,7 +126,9 @@ PowerShell and installs other programs. The cure is to **sign** it with a code s
   authority: SmartScreen trusts the publisher once enough people have installed signed versions;
 - an **EV** certificate (more expensive, hardware token or cloud HSM): trusted at once.
 
-The CI signs `Scratch2Arduino_installer.exe` when the repository has the secrets `WINDOWS_CERTIFICATE`
+The **SignPath Foundation** signs open source projects for free: the CI has the steps ready (secret
+`SIGNPATH_API_TOKEN` and variables `SIGNPATH_*`, see [`docs/code-signing-policy.md`](../../docs/code-signing-policy.md)),
+inactive until the project is accepted. The CI also signs `Scratch2Arduino_installer.exe` when the repository has the secrets `WINDOWS_CERTIFICATE`
 (the `.pfx` file in base64: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx"))`) and
 `WINDOWS_CERTIFICATE_PASSWORD`. Without them the installer stays unsigned. A false positive can also be
 reported to Microsoft at <https://www.microsoft.com/wdsi/filesubmission>.

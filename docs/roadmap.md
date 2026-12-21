@@ -127,7 +127,8 @@ R4 and the Pico, the LED matrix of the Uno R4 WiFi.
 
 Not planned yet, to choose from the users' feedback:
 
-- signed installers (Windows certificate, Apple notarization);
+- signed installers: Windows (the free SignPath Foundation service is prepared in the CI and waits for the
+  project to be accepted, see `docs/code-signing-policy.md`) and Apple notarization (paid developer account);
 - more components (more boards: see 1.3.0 above);
 - more interface languages (contributions welcome);
 - more interactive tutorials.

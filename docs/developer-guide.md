@@ -418,6 +418,13 @@ work". Update both languages in the same pull request.
   is never replaced by a newer pending one, and the release job fails when the tag of `VERSION` exists on
   another commit (a push to `main` without a bump). `ctest` has `--timeout 300` on every OS, and the
   pinned tools are `check-jsonschema==0.40.0` and `pillow==12.1.1`. The bridge coverage floor job already existed.
+- **Signing** (prepared, inactive): the `windows-installer` job has two alternatives, both only on a push to
+  `main`: a certificate (`WINDOWS_CERTIFICATE`, `signtool`) and the free SignPath Foundation service
+  (`HAS_SIGNPATH`: the unsigned installer is uploaded as an artifact of the run, SignPath signs it and the
+  step "Use the signed installer" checks `Get-AuthenticodeSignature` is Valid before it replaces the built
+  file, so the tests and the release use the signed one). It is not tested until the project is accepted.
+  The policy page SignPath asks for is `docs/code-signing-policy.md`. Linux packages and the other files
+  are not signed by a key: their build provenance attestation (below) is their proof.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
   `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
   in a new temporary folder before Windows runs it as administrator. A source build without Node.js
