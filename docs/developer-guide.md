@@ -440,6 +440,12 @@ work". Update both languages in the same pull request.
   first operand to `double`, divide already did. Python and JavaScript translated to C++ (`convert.cpp`)
   follow the same rule (#289): their whole numbers become `long`, `*` of two `int` is computed in `long`
   and `/` divides exactly (`(float)`), as in Live.
+- **Stopping a program stops what it started** (#294): arduino-cli runs avrdude, esptool and the compilers as
+  children, so killing it alone left an avrdude holding the serial port after the upload timeout. When
+  `process::run` stops a program (timeout, `Canceller`, `stopAllPrograms`) it first kills the programs that
+  descend from it: on Linux and macOS from one snapshot of `ps`, on Windows through a Job object the program is
+  put in (`TerminateJobObject`; no kill-on-close, a program that ends on its own leaves what it started).
+  The Windows part is only compiled by the CI; `StopsWhatAStoppedProgramStarted` tests the POSIX one.
 - **Libraries without a network** (#301): `listLibraries(fqbn)` runs `lib list --fqbn <board>`, because without a
   board arduino-cli leaves out the libraries of the board package (Servo, LiquidCrystal of `arduino:avr`), and
   Check, Upload and Live pass the project's board, so a servo project builds in a room without internet.

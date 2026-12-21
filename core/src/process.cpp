@@ -8,6 +8,7 @@
 #include <mutex>
 #include <map>
 #include <utility>
+#include <vector>
 #include <reproc++/run.hpp>
 #include <sstream>
 #include <system_error>
@@ -141,7 +142,84 @@ bool isStopped(const Command& command) {
            (!command.mustFinish && isStoppingAll());
 }
 
+// The tools started by arduino-cli (avrdude, esptool, the compilers) are its children: stopping only
+// arduino-cli leaves them running, an avrdude keeping the serial port (audit #294). The programs
+// of a stopped command are therefore ended with it.
+#ifdef _WIN32
+std::mutex jobsMutex;
+std::map<int, HANDLE> jobs; // one job per running program, guarded by jobsMutex
+
+/// Puts the program in a job: TerminateJobObject then ends it with everything it started.
+void attachTree(int id) {
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (job == nullptr) {
+        return;
+    }
+    HANDLE handle = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, static_cast<DWORD>(id));
+    const bool assigned = handle != nullptr && AssignProcessToJobObject(job, handle) != FALSE;
+    if (handle != nullptr) {
+        CloseHandle(handle);
+    }
+    if (!assigned) {
+        CloseHandle(job);
+        return;
+    }
+    const std::lock_guard<std::mutex> lock(jobsMutex);
+    jobs[id] = job;
+}
+
+void detachTree(int id) {
+    const std::lock_guard<std::mutex> lock(jobsMutex);
+    if (const auto found = jobs.find(id); found != jobs.end()) {
+        CloseHandle(found->second); // no kill-on-close: a program that ended on its own leaves what it started
+        jobs.erase(found);
+    }
+}
+
+/// Ends what the program started (and the program itself, in its job).
+void killDescendants(int id) {
+    const std::lock_guard<std::mutex> lock(jobsMutex);
+    if (const auto found = jobs.find(id); found != jobs.end()) {
+        (void)TerminateJobObject(found->second, 1);
+    }
+}
+#else
+void attachTree(int /*id*/) {}
+void detachTree(int /*id*/) {}
+
+/// Ends every process that descends from `root` (SIGKILL, deepest first). Taken from one snapshot of
+/// the process table: a child that appears meanwhile escapes, which a hung tool does not do.
+void killDescendants(int root) {
+    // Stopped first: it cannot start another program (a retry) between the snapshot and the kills.
+    (void)::kill(static_cast<pid_t>(root), SIGSTOP);
+    std::map<pid_t, std::vector<pid_t>> children;
+    Command ps;
+    ps.program = "/bin/ps"; // the same path on Linux and macOS
+    ps.args = {"-A", "-o", "pid=", "-o", "ppid="};
+    ps.timeout = std::chrono::seconds(5);
+    ps.mustFinish = true; // not stopped by stopAllPrograms() itself
+    if (const auto table = run(ps); table.ok()) {
+        std::istringstream lines(table.value().out);
+        long pid = 0;
+        long parent = 0;
+        while (lines >> pid >> parent) {
+            children[static_cast<pid_t>(parent)].push_back(static_cast<pid_t>(pid));
+        }
+    }
+    std::vector<pid_t> order{static_cast<pid_t>(root)};
+    for (std::size_t next = 0; next < order.size(); ++next) {
+        if (const auto found = children.find(order[next]); found != children.end()) {
+            order.insert(order.end(), found->second.begin(), found->second.end());
+        }
+    }
+    for (std::size_t index = order.size(); index-- > 1;) { // not the root itself
+        (void)::kill(order[index], SIGKILL);
+    }
+}
+#endif
+
 void killProgram(int id) {
+    killDescendants(id);
 #ifdef _WIN32
     if (HANDLE handle = OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(id))) {
         (void)TerminateProcess(handle, 1);
@@ -151,6 +229,19 @@ void killProgram(int id) {
     (void)::kill(static_cast<pid_t>(id), SIGKILL);
 #endif
 }
+
+/// Releases the job of a program when run() ends.
+struct TreeGuard {
+    int id = -1;
+    TreeGuard() = default;
+    TreeGuard(const TreeGuard&) = delete;
+    TreeGuard& operator=(const TreeGuard&) = delete;
+    ~TreeGuard() {
+        if (id >= 0) {
+            detachTree(id);
+        }
+    }
+};
 
 /// Keeps a started program in runningIds while its outputs are read.
 class RunningEntry {
@@ -207,25 +298,37 @@ constexpr std::chrono::milliseconds kStopCheckInterval{100};
 } // namespace
 
 void stopAllPrograms() {
-    const std::lock_guard<std::mutex> lock(runningMutex);
-    stoppingAll = true;
-    for (auto& [id, program] : runningIds) {
-        if (program.mustFinish) {
-            continue;
+    std::vector<int> toKill;
+    {
+        const std::lock_guard<std::mutex> lock(runningMutex);
+        stoppingAll = true;
+        for (auto& [id, program] : runningIds) {
+            if (!program.mustFinish) {
+                program.killed = true;
+                toKill.push_back(id);
+            }
         }
+    }
+    // Outside the lock: finding the descendants runs `ps`, which can be slow.
+    for (const int id : toKill) {
         killProgram(id);
-        program.killed = true;
     }
 }
 
 void Canceller::cancel() {
     cancelled_ = true;
-    const std::lock_guard<std::mutex> lock(runningMutex);
-    for (auto& [id, program] : runningIds) {
-        if (program.canceller == this) {
-            killProgram(id);
-            program.killed = true;
+    std::vector<int> toKill;
+    {
+        const std::lock_guard<std::mutex> lock(runningMutex);
+        for (auto& [id, program] : runningIds) {
+            if (program.canceller == this) {
+                program.killed = true;
+                toKill.push_back(id);
+            }
         }
+    }
+    for (const int id : toKill) {
+        killProgram(id);
     }
 }
 
@@ -283,15 +386,30 @@ Result<Output> run(const Command& command) {
                      "cannot start " + command.program.u8string() + ": " + error.message()};
     }
     RunningEntry running(command.canceller, command.mustFinish);
+    TreeGuard tree;
+    const auto pidResult = process.pid();
+    const int id = pidResult.first;
+    const std::error_code idError = pidResult.second;
+    if (!idError) {
+        tree.id = id;
+        attachTree(id);
+    }
+    // What the program started goes with it when it is stopped (audit #294); the program itself is
+    // killed at once (a stopped one would not act on the polite request of process.stop).
+    const auto stopProgram = [&]() {
+        if (!idError) {
+            killProgram(id);
+        }
+        (void)process.stop(options.stop);
+    };
     if (stoppable) {
-        const auto [id, idError] = process.pid();
         if (idError) {
             (void)process.stop(options.stop);
             return Error{ErrorCode::ProcessFailed,
                          "cannot follow " + command.program.u8string() + ": " + idError.message()};
         }
         if (!running.add(id)) { // stopAllPrograms() was called while it started
-            (void)process.stop(options.stop);
+            stopProgram();
             output.cancelled = true;
             return output;
         }
@@ -303,12 +421,12 @@ Result<Output> run(const Command& command) {
     if (error == std::errc::timed_out) {
         output.timedOut = true;
     } else if (error && !stopped) {
-        (void)process.stop(options.stop);
+        stopProgram();
         return Error{ErrorCode::ProcessFailed,
                      "error while running " + command.program.u8string() + ": " + error.message()};
     }
     if (output.timedOut) {
-        (void)process.stop(options.stop);
+        stopProgram();
         return output;
     }
     // A tool can close its outputs and keep running: the deadline and stopAllPrograms() still
@@ -319,7 +437,7 @@ Result<Output> run(const Command& command) {
             const auto left =
                 std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
             if (left.count() <= 0) {
-                (void)process.stop(options.stop);
+                stopProgram();
                 output.timedOut = true;
                 return output;
             }
@@ -333,12 +451,12 @@ Result<Output> run(const Command& command) {
             return output;
         }
         if (waitError != std::errc::timed_out) {
-            (void)process.stop(options.stop);
+            stopProgram();
             return Error{ErrorCode::ProcessFailed,
                          "cannot wait for " + command.program.u8string() + ": " + waitError.message()};
         }
         if (stoppable && isStopped(command)) {
-            (void)process.stop(options.stop);
+            stopProgram();
             output.cancelled = true;
             return output;
         }

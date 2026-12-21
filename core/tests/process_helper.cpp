@@ -6,6 +6,7 @@
 //   process_helper pwd                  prints the working directory
 //   process_helper sleep <ms>           sleeps
 //   process_helper quiet-sleep <ms>     closes stdout and stderr, then sleeps
+//   process_helper spawn <file> <ms>    starts a child that sleeps <ms>, writes its pid in <file>, then sleeps too (POSIX)
 //   process_helper mark <file> <command...>  creates <file> (the test knows it started), then runs <command>
 //                                            (quiet-sleep: once its outputs are closed)
 #include <chrono>
@@ -17,6 +18,10 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -106,6 +111,18 @@ int main(int argc, char* argv[]) {
         std::this_thread::sleep_for(std::chrono::milliseconds(std::stoi(args[2])));
         return 0;
     }
+#ifndef _WIN32
+    if (command == "spawn" && argc > 3) {
+        const pid_t child = fork();
+        if (child == 0) {
+            execl(args[0].c_str(), args[0].c_str(), "sleep", args[3].c_str(), static_cast<char*>(nullptr));
+            _exit(2);
+        }
+        std::ofstream(std::filesystem::u8path(args[2])) << child;
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::stoi(args[3])));
+        return 0;
+    }
+#endif
     if (command == "sleep" && argc > 2) {
         std::this_thread::sleep_for(std::chrono::milliseconds(std::stoi(args[2])));
         return 0;
