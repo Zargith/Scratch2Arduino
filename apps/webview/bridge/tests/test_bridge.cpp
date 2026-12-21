@@ -726,4 +726,24 @@ TEST(BridgeUpdate, RefusesAnErrorPageInPlaceOfTheInstaller) {
     EXPECT_EQ(release.started, 0);
 }
 
+// Audit #309: what the program makes of its arguments and of its install path.
+TEST(StartupFile, SkipsOptionsAndMakesThePathAbsolute) {
+    namespace fs = std::filesystem;
+    using s2a::webview::startupFileFrom;
+    EXPECT_TRUE(startupFileFrom({}).empty());
+    EXPECT_TRUE(startupFileFrom({"--help"}).empty());
+    EXPECT_TRUE(startupFileFrom({"-psn_0_12345"}).empty()); // added by old versions of macOS
+    EXPECT_EQ(startupFileFrom({"-psn_0_12345", "projet.s2a"}), fs::absolute("projet.s2a"));
+    EXPECT_EQ(startupFileFrom({"a.s2a", "b.s2a"}), fs::absolute("a.s2a")); // the first one
+    EXPECT_TRUE(startupFileFrom({""}).empty());
+}
+
+TEST(FileUrl, KeepsTheServerOfANetworkPath) {
+    using s2a::webview::fileUrlOfGenericPath;
+    EXPECT_EQ(fileUrlOfGenericPath("/home/lea/Mon projet/index.html"), "file:///home/lea/Mon%20projet/index.html");
+    EXPECT_EQ(fileUrlOfGenericPath("C:/Program Files/S2A/index.html"), "file:///C:/Program%20Files/S2A/index.html");
+    // A share of Windows (generic form //server/share/...) is file://server/share/..., not file:////server/...
+    EXPECT_EQ(fileUrlOfGenericPath("//serveur/partage/s2a/index.html"), "file://serveur/partage/s2a/index.html");
+}
+
 } // namespace

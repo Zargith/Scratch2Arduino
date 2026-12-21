@@ -1,5 +1,8 @@
 #include "bridge.hpp"
 #include "welcome_page.hpp"
+#ifdef __APPLE__
+#include "macos_open_files.hpp"
+#endif
 
 #include "s2a/i18n.hpp"
 
@@ -9,6 +12,8 @@
 #include <iostream>
 #include <portable-file-dialogs.h>
 #include <string>
+#include <utility>
+#include <vector>
 #include <webview/webview.h>
 
 #ifdef _WIN32
@@ -89,6 +94,10 @@ int run(const std::filesystem::path& startupFile) {
         if (!startupFile.empty()) {
             bridge.setStartupFile(startupFile);
         }
+#ifdef __APPLE__
+        // A project double-clicked in Finder arrives as an Apple Event once the program runs.
+        s2a::webview::onOpenFiles([&bridge](std::filesystem::path file) { bridge.setStartupFile(std::move(file)); });
+#endif
         if (const auto frontend = s2a::webview::locateFrontend(); !frontend.empty()) {
             window.navigate(s2a::webview::fileUrl(frontend / "index.html"));
         } else {
@@ -113,15 +122,15 @@ int WINAPI WinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, LPSTR /*cmdLi
     // Lets the installer see that the program is open before updating it (AppMutex).
     HANDLE running = CreateMutexW(nullptr, FALSE, L"Scratch2ArduinoRunning");
     // The project dropped on the icon or double-clicked, in UTF-16 (any accent in its path).
-    std::filesystem::path startupFile;
+    std::vector<std::filesystem::path> given;
     int count = 0;
     if (LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &count)) {
-        if (count > 1) {
-            startupFile = std::filesystem::path(arguments[1]);
+        for (int i = 1; i < count; ++i) {
+            given.emplace_back(arguments[i]);
         }
         LocalFree(arguments);
     }
-    const int status = run(startupFile);
+    const int status = run(s2a::webview::startupFileFrom(given));
     if (running != nullptr) {
         CloseHandle(running);
     }
@@ -129,6 +138,10 @@ int WINAPI WinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, LPSTR /*cmdLi
 }
 #else
 int main(int argc, char** argv) {
-    return run(argc > 1 ? std::filesystem::u8path(argv[1]) : std::filesystem::path{});
+    std::vector<std::filesystem::path> given;
+    for (int i = 1; i < argc; ++i) {
+        given.push_back(std::filesystem::u8path(argv[i]));
+    }
+    return run(s2a::webview::startupFileFrom(given));
 }
 #endif

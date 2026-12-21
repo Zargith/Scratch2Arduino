@@ -51,9 +51,19 @@ elseif(APPLE)
     list(APPEND _s2a_icon_sources "${_s2a_icns}")
 endif()
 
+set(_s2a_platform_sources)
+if(APPLE)
+    # Finder gives a double-clicked .s2a as an Apple Event: a few lines of Objective-C++, built by
+    # the C++ compiler (the project does not enable the OBJCXX language).
+    set(_s2a_open_files "${CMAKE_CURRENT_SOURCE_DIR}/src/macos_open_files.mm")
+    set_source_files_properties("${_s2a_open_files}" PROPERTIES LANGUAGE CXX COMPILE_FLAGS "-x objective-c++ -fobjc-arc")
+    list(APPEND _s2a_platform_sources "${_s2a_open_files}")
+endif()
+
 add_executable(scratch2arduino WIN32 MACOSX_BUNDLE
     src/main.cpp
     src/welcome_page.cpp
+    ${_s2a_platform_sources}
     ${_s2a_icon_sources}
 )
 target_include_directories(scratch2arduino PRIVATE src)
@@ -69,6 +79,11 @@ if(APPLE)
     # Scratch2Arduino.app in the Applications folder (the file systems of macOS ignore the case: an
     # older scratch2arduino.app is the same folder and is updated in place).
     set_target_properties(scratch2arduino PROPERTIES OUTPUT_NAME "Scratch2Arduino")
+endif()
+if(APPLE)
+    # Cocoa for the Apple Event; the Info.plist adds the .s2a document type to the default one.
+    target_link_libraries(scratch2arduino PRIVATE "-framework Cocoa")
+    set_target_properties(scratch2arduino PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in")
 endif()
 set_target_properties(scratch2arduino PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME "Scratch2Arduino"
