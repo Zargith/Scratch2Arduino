@@ -178,6 +178,9 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Test
+        # The serial layer must not be skipped silently where a pseudo-terminal exists (Linux runners).
+        env:
+          S2A_REQUIRE_PTY: ${{ runner.os == 'Linux' && '1' || '' }}
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Install (smoke test)

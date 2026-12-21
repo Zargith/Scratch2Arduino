@@ -124,7 +124,7 @@ Failures that only happen with a board are tested without one: `core/tests/test_
 and macOS (lines cut anywhere, an unplugged board, a path that is not a serial port, a port that refuses any
 later open, other programs included, and is freed when closed: `TIOCEXCL` does not refuse a program that
 opened the port earlier, unlike the share mode 0 of Windows; a driver without `TIOCEXCL` (`ENOTTY` / `EINVAL`)
-keeps a shared port).
+keeps a shared port). Where no pseudo-terminal can be made these tests are skipped, unless `S2A_REQUIRE_PTY=1` is set (the Linux CI sets it) which fails them instead, so the serial layer is never skipped silently.
 `core/tests/test_arduino_cli_fixtures.cpp` replays real outputs of the pinned arduino-cli
 (`core/tests/data/arduino-cli-1.5.1/`: compile error, missing library or core, sketch too big, missing
 port, port without permission) through the diagnosis to the fr / en message: capture them again when

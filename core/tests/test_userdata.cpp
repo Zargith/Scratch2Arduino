@@ -1,4 +1,6 @@
 #include "s2a/userdata.hpp"
+#include "s2a/codegen.hpp"
+#include "s2a/project.hpp"
 
 #include <algorithm>
 
@@ -256,6 +258,54 @@ s2a::project::Project group() {
     call.fields["FUNCTION"] = "f1";
     blocks.scripts.push_back({0, 0, {set, call}});
     return blocks;
+}
+
+// Audit #328: save a group, use it in a project, save and reopen the .s2a, generate the same sketch.
+TEST(UserData, ASavedGroupUsedInAProjectSurvivesSavingAndReopening) {
+    const TempDir dir;
+    Store store(dir.path() / "data");
+    ASSERT_TRUE(store.addToLibrary("Remise", group()).ok());
+    const auto groups = store.library();
+    ASSERT_EQ(groups.size(), 1U);
+
+    // What the editor does when a group is dropped on a project: its parts join the project.
+    s2a::project::Project project = s2a::project::newProject(s2a::Language::English);
+    const s2a::project::Project& taken = groups[0].blocks;
+    project.variables.insert(project.variables.end(), taken.variables.begin(), taken.variables.end());
+    project.functions.insert(project.functions.end(), taken.functions.begin(), taken.functions.end());
+    s2a::project::Block hat;
+    hat.id = "hat";
+    hat.type = "events_when_program_starts";
+    s2a::project::Script script = taken.scripts[0];
+    script.blocks.insert(script.blocks.begin(), hat);
+    project.scripts.push_back(script);
+
+    const auto bytes = s2a::project::toArchive(project);
+    ASSERT_TRUE(bytes.ok());
+    const auto reopened = s2a::project::fromArchive(bytes.value());
+    ASSERT_TRUE(reopened.ok());
+    EXPECT_EQ(s2a::codegen::generate(reopened.value()).source, s2a::codegen::generate(project).source);
+    EXPECT_NE(s2a::codegen::generate(project).source.find("score"), std::string::npos);
+}
+
+// A group from another computer with block types this version does not know is kept as it is:
+// importing never throws away what it cannot read, and the project loads.
+TEST(UserData, ImportingAGroupWithUnknownBlockTypesKeepsItsBlocks) {
+    const TempDir dir;
+    Store source(dir.path() / "source");
+    s2a::project::Project strange = group();
+    strange.scripts[0].blocks[0].type = "from_a_newer_version";
+    ASSERT_TRUE(source.addToLibrary("Nouveau", strange).ok());
+    const fs::path file = dir.path() / "groups.json";
+    ASSERT_TRUE(source.exportLibrary(file).ok());
+
+    Store target(dir.path() / "target");
+    const auto imported = target.importLibrary(file);
+    ASSERT_TRUE(imported.ok());
+    EXPECT_EQ(imported.value(), 1U);
+    const auto groups = target.library();
+    ASSERT_EQ(groups.size(), 1U);
+    EXPECT_EQ(groups[0].blocks.scripts[0].blocks[0].type, "from_a_newer_version");
 }
 
 TEST(UserData, LibraryAddRenameRemove) {

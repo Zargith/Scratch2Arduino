@@ -57,6 +57,18 @@ class Drawing(unittest.TestCase):
                 self.assertEqual(drawn.size, shipped.size)
                 self.assertEqual(drawn.mode, "P")  # 256 colours: the editor bundles the pictures
 
+    def test_every_hand_drawn_example_draws_without_error(self) -> None:
+        # Audit #328: only the traffic light was drawn, a broken helper elsewhere went unseen.
+        with tempfile.TemporaryDirectory() as folder:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(wiring.main(["--out", folder, *wiring.EXAMPLES]), 0)
+            for name in wiring.EXAMPLES:
+                with Image.open(Path(folder) / f"{name}.png") as drawn, \
+                        Image.open(PROJECTS / name / "wiring.png") as shipped:
+                    self.assertEqual(drawn.size, shipped.size, name)
+                    # Not a blank page: the picture holds several colours (parts, wires, labels).
+                    self.assertGreater(len(drawn.convert("RGB").getcolors(maxcolors=1 << 20) or []), 8, name)
+
     def test_the_core_drawing_fills_the_same_page(self) -> None:
         html = from_core.page(Path("/tmp/a<b>.svg"))
         self.assertIn('src="a&lt;b&gt;.svg"', html)

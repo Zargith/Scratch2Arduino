@@ -131,6 +131,9 @@ TEST(UserCode, NeverFailsOnHalfTypedCode) {
         for (const std::string code : {"", "void f(", "int x = ", "def f(a,\n", "function f(a) { return", "\"unterminated",
                                        "/* open comment", "}}}{{{", "''' open"}) {
             EXPECT_NO_THROW((void)declarations(language, code)) << code;
+            if (code.empty()) {
+                EXPECT_TRUE(declarations(language, code).empty());
+            }
         }
     }
     EXPECT_TRUE(declarations(ProgramLanguage::Blocks, "int x;").empty());

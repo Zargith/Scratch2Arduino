@@ -130,9 +130,10 @@ TEST(Convert, KeepsWhatItDoesNotKnowAsAComment) {
     EXPECT_TRUE(has(python.code, "print(carre(2));")) << python.code;
 
     // Half-typed code never stops it.
-    EXPECT_NO_THROW((void)convert("void f( {\n  if (x\n", kCpp, kPython));
-    EXPECT_NO_THROW((void)convert("def f(:\n    if\n", kPython, kCpp));
-    EXPECT_NO_THROW((void)convert("}}}{{(", kJs, kCpp));
+    // ... and it still hands back text to show, not an empty answer.
+    EXPECT_FALSE(convert("void f( {\n  if (x\n", kCpp, kPython).code.empty());
+    EXPECT_FALSE(convert("def f(:\n    if\n", kPython, kCpp).code.empty());
+    EXPECT_FALSE(convert("}}}{{(", kJs, kCpp).code.empty());
 }
 
 TEST(Convert, IncludesComeBackInCpp) {
