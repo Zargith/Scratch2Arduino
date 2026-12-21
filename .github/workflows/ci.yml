@@ -739,9 +739,9 @@ jobs:
     env:
       # Code signing (Windows SmartScreen): set the secrets WINDOWS_CERTIFICATE (base64 of a .pfx)
       # and WINDOWS_CERTIFICATE_PASSWORD to sign the installer; without them it stays unsigned.
-      # Only on a push to main: a pull request of this repository could edit this file and read the
-      # secrets (audit #314). Once a certificate exists, also protect it with an environment that
-      # needs reviewers (repository settings).
+      # Only on a push to main, so a normal pull request never signs. This does NOT stop a pull request
+      # of this repository that edits this file: before a certificate is added, put it in an
+      # environment limited to main with required reviewers (repository settings, audit #314).
       HAS_CERTIFICATE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.WINDOWS_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

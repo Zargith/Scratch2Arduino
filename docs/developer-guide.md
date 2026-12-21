@@ -412,9 +412,9 @@ work". Update both languages in the same pull request.
   cannot run code and reach the bridge. A new network call, image source or font needs its origin added
   there. The webview's own scripts (bridge functions, answers) are not concerned.
 - **The CI cannot leak the signing certificate or release the wrong commit** (#314): the Windows signing step
-  runs only on a push to `main` (a pull request of this repository could otherwise edit `ci.yml` and read the
-  secrets; once a certificate exists, also give it an environment with required reviewers in the repository
-  settings). On `main` each commit has its own concurrency group, so the run of the commit that bumps `VERSION`
+  runs only on a push to `main`, which keeps normal pull requests from signing. A pull request of this repository
+  that edits `ci.yml` could still read the secrets: before a certificate is added, put it in an environment
+  limited to `main` with required reviewers (repository settings, to do then). On `main` each commit has its own concurrency group, so the run of the commit that bumps `VERSION`
   is never replaced by a newer pending one, and the release job fails when the tag of `VERSION` exists on
   another commit (a push to `main` without a bump). `ctest` has `--timeout 300` on every OS, and the
   pinned tools are `check-jsonschema==0.40.0` and `pillow==12.1.1`. The bridge coverage floor job already existed.
