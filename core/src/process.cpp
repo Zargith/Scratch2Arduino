@@ -2,7 +2,6 @@
 
 #include <cstring>
 #include <algorithm>
-#include <cstdio>
 #include <cstdlib>
 #include <cwchar>
 #include <cwctype>
@@ -194,13 +193,18 @@ void killDescendants(int root) {
     // Stopped first: it cannot start another program (a retry) between the snapshot and the kills.
     (void)::kill(static_cast<pid_t>(root), SIGSTOP);
     std::map<pid_t, std::vector<pid_t>> children;
-    if (FILE* table = popen("ps -A -o pid= -o ppid= 2>/dev/null", "r")) {
+    Command ps;
+    ps.program = "/bin/ps"; // the same path on Linux and macOS
+    ps.args = {"-A", "-o", "pid=", "-o", "ppid="};
+    ps.timeout = std::chrono::seconds(5);
+    ps.mustFinish = true; // not stopped by stopAllPrograms() itself
+    if (const auto table = run(ps); table.ok()) {
+        std::istringstream lines(table.value().out);
         long pid = 0;
         long parent = 0;
-        while (std::fscanf(table, "%ld %ld", &pid, &parent) == 2) {
+        while (lines >> pid >> parent) {
             children[static_cast<pid_t>(parent)].push_back(static_cast<pid_t>(pid));
         }
-        (void)pclose(table);
     }
     std::vector<pid_t> order{static_cast<pid_t>(root)};
     for (std::size_t next = 0; next < order.size(); ++next) {
