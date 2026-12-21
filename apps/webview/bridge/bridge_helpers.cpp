@@ -17,7 +17,7 @@ bool isProgramFile(const std::filesystem::path& file) {
 }
 
 bool smallFile(const std::filesystem::path& file) {
-    constexpr std::uintmax_t kMaxSumsBytes = 64 * 1024;
+    constexpr std::uintmax_t kMaxSumsBytes = 65536U; // 64 KiB
     std::error_code error;
     return std::filesystem::is_regular_file(file, error) && std::filesystem::file_size(file, error) <= kMaxSumsBytes &&
            !error;

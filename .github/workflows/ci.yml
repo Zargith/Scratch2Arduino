@@ -471,8 +471,11 @@ jobs:
       - name: Run the tests and check the floor
         run: |
           build-cov/apps/webview/bridge/tests/s2a_bridge_tests
-          gcovr -r . --object-directory build-cov/apps/webview/bridge --filter 'apps/webview/bridge/' \
-            --exclude 'apps/webview/bridge/tests/' --print-summary --fail-under-line 50
+          # --merge-lines: one count per source line, not one per template or lambda instance.
+          gcovr -r . --object-directory build-cov/apps/webview/bridge --merge-lines \
+            --gcov-ignore-errors=no_working_dir_found --gcov-ignore-errors=source_not_found \
+            --filter 'apps/webview/bridge/' --exclude 'apps/webview/bridge/tests/' \
+            --print-summary --fail-under-line 50
 
   clang-tidy:
     name: Core static analysis (clang-tidy)
