@@ -112,6 +112,8 @@ french.BuildCancelled=Installation annulée.
 english.BuildCancelled=Setup cancelled.
 french.InstallingWebView2=Installation de Microsoft WebView2 (affichage de l'éditeur)...
 english.InstallingWebView2=Installing Microsoft WebView2 (shows the editor)...
+french.UninstallBoards=Supprimer aussi les cartes et bibliothèques téléchargées ?%n%n%1%n%nElles peuvent occuper plusieurs Go (ESP32 : environ 8 Go). Si tu les gardes, une prochaine installation les retrouvera.
+french.WebView2Unsigned=Le programme d'installation de WebView2 téléchargé n'est pas signé par Microsoft : il n'est pas lancé.%n%nInstalle WebView2 depuis https://developer.microsoft.com/microsoft-edge/webview2/ puis lance Scratch2Arduino.
 french.WebView2Failed=Microsoft WebView2 n'a pas pu être installé : Scratch2Arduino en a besoin pour s'afficher.%n%nInstalle-le depuis https://developer.microsoft.com/microsoft-edge/webview2/ puis lance Scratch2Arduino.
 french.ModeTitle=Type d'installation
 english.ModeTitle=Kind of installation
@@ -152,6 +154,8 @@ english.CancelBoardsConfirm=Stop downloading the extra boards?%n%nScratch2Arduin
 #if HaveBoards
   #include "board-messages.isi"
 #endif
+english.UninstallBoards=Also remove the downloaded boards and libraries?%n%n%1%n%nThey can take several GB (ESP32: about 8 GB). If you keep them, a later installation finds them again.
+english.WebView2Unsigned=The downloaded WebView2 installer is not signed by Microsoft: it was not started.%n%nInstall WebView2 from https://developer.microsoft.com/microsoft-edge/webview2/ then start Scratch2Arduino.
 english.WebView2Failed=Microsoft WebView2 could not be installed: Scratch2Arduino needs it to show its window.%n%nInstall it from https://developer.microsoft.com/microsoft-edge/webview2/ then start Scratch2Arduino.
 
 [Tasks]
@@ -653,6 +657,22 @@ begin
   Result := WaitUntilAppClosed();
 end;
 
+// The boards and libraries the app downloaded (audit #313). Ask first, default "no": silent
+// uninstalls keep them. The folder of the account running the uninstaller (another administrator's profile when
+// that one typed the UAC password: the question shows the folder, and answering no is safe).
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Boards: String;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    Exit;
+  Boards := ExpandConstant('{localappdata}\Scratch2Arduino\arduino');
+  if UninstallSilent() or not DirExists(Boards) then
+    Exit;
+  if MsgBox(FmtMessage(CustomMessage('UninstallBoards'), [Boards]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    DelTree(Boards, True, True, True);
+end;
+
 function UninstallKey(): String;
 begin
   Result := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5640ABA3-0554-4DD2-9C29-429857852E2F}_is1';
@@ -1007,6 +1027,17 @@ begin
     (RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
 end;
 
+// True when the file has a valid Authenticode signature of Microsoft Corporation.
+function SignedByMicrosoft(FileName: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' +
+    '$s = Get-AuthenticodeSignature -LiteralPath ' + PsQuoted(FileName) + '; ' +
+    'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.GetNameInfo(''SimpleName'', $false) -eq ''Microsoft Corporation'') { exit 0 } else { exit 1 }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
 // Prebuilt installation: WebView2 is part of Windows 11 and of an up-to-date Windows 10. When it
 // is missing, Microsoft's small bootstrapper installs it.
 procedure InstallWebView2();
@@ -1021,6 +1052,13 @@ begin
   try
     try
       DownloadTemporaryFile('https://go.microsoft.com/fwlink/p/?LinkId=2124703', 'MicrosoftEdgeWebview2Setup.exe', '', nil);
+      // The link serves a file that changes, so no hash: the signature is checked before it runs
+      // as administrator (audit #313).
+      if not SignedByMicrosoft(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe')) then
+      begin
+        SuppressibleMsgBox(CustomMessage('WebView2Unsigned'), mbError, MB_OK, IDOK);
+        Exit;
+      end;
       // Through PowerShell, so that the window keeps working while it runs (see RunWatched).
       Params := '-NoProfile -ExecutionPolicy Bypass -Command "' +
         'Set-Content -LiteralPath ' + PsQuoted(ExpandConstant('{tmp}\webview2.pid')) + ' -Value $PID; ' +

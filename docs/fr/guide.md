@@ -78,6 +78,9 @@ dans la partie *Assets* de la dernière version.
 Pour désinstaller : *Paramètres > Applications*, Scratch2Arduino, *Désinstaller*. Seuls les fichiers
 de Scratch2Arduino sont supprimés : si tu l'as installé dans un dossier qui contenait d'autres fichiers,
 ils restent.
+Le désinstalleur te demande ensuite s'il doit aussi supprimer les cartes et bibliothèques téléchargées pour toi
+(plusieurs Go possibles, ESP32 environ 8 Go) : la réponse par défaut est non, et une désinstallation silencieuse
+les garde.
 
 ### macOS
 

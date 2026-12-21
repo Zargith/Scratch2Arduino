@@ -76,7 +76,9 @@ page, in the *Assets* part of the latest version.
    ![The last page of the installer: the Launch Scratch2Arduino box is ticked, before clicking Finish](../images/en/installer-finish.png)
 
 To uninstall: *Settings > Apps*, Scratch2Arduino, *Uninstall*. Only the files of Scratch2Arduino are
-removed: if you installed it in a folder holding other files, they stay.
+removed: if you installed it in a folder holding other files, they stay. The uninstaller then asks whether to
+also remove the boards and libraries downloaded for you (they can take several GB, ESP32 about 8 GB): the
+default is no, and a silent uninstall keeps them.
 
 ### macOS
 
