@@ -26,6 +26,25 @@ describe("navigation guard (audit #311)", () => {
 		}
 	});
 
+	it("stops a link without an address and an image map area", () => {
+		stop = installNavigationGuard();
+		document.body.innerHTML = '<a id="bare">x</a><map><area id="zone" href="https://example.org/"></map>';
+		for (const id of ["bare", "zone"]) {
+			const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+			document.getElementById(id)!.dispatchEvent(event);
+			expect(event.defaultPrevented, id).toBe(true);
+		}
+	});
+
+	it("refuses what is dropped on the window", () => {
+		stop = installNavigationGuard();
+		for (const type of ["dragover", "drop"]) {
+			const event = new Event(type, { bubbles: true, cancelable: true });
+			document.body.dispatchEvent(event);
+			expect(event.defaultPrevented, type).toBe(true);
+		}
+	});
+
 	it("lets a link to a place of the page work", () => {
 		stop = installNavigationGuard();
 		expect(follows("#section", "click")).toBe(true);

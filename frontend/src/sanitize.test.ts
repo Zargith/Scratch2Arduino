@@ -33,6 +33,10 @@ describe("safeHtml links (audit #311)", () => {
 		for (const id of ["a", "b", "c", "d"]) expect(href(id), id).toBeNull();
 		expect(root.querySelector("#a")?.hasAttribute("target")).toBe(false);
 		expect(href("e")).toBe("02-traffic-light.md#wiring");
+		// A scheme hidden by a tab or a newline, an upper case one, a Windows share, an image map.
+		const hidden = parse(safeHtml('<a id="g" href="ht&#9;tps://example.org">x</a><a id="h" href="HTTPS://example.org">x</a><a id="i" href="\\\\host\\share">x</a>'));
+		for (const id of ["g", "h", "i"]) expect(hidden.querySelector(`#${id}`)?.getAttribute("href"), id).toBeNull();
+		expect(safeHtml('<img src="data:image/png;base64,AAAA" usemap="#m"><map name="m"><area href="https://example.org"></map>')).not.toContain("area");
 		expect(href("f")).toBe("#top");
 	});
 });

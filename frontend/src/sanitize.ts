@@ -5,7 +5,11 @@
 import DOMPurify from "dompurify";
 
 /** True for a link that stays in the page: a fragment, or a relative path of the docs (audit #311). */
-const staysInside = (href: string): boolean => href.trim().startsWith("#") || !/^(?:[a-z][a-z0-9+.-]*:|\/\/|\\)/i.test(href.trim());
+// The browser ignores tabs, newlines and spaces inside a URL ("ht<tab>tps:" is https:), so they go first.
+const staysInside = (href: string): boolean => {
+	const url = [...href].filter((character) => character.charCodeAt(0) > 0x20).join("");
+	return url.startsWith("#") || !/^(?:[a-z][a-z0-9+.-]*:|\/\/|\\)/i.test(url);
+};
 
 // A link to another site would load it in the main window, where it would find the whole bridge (open,
 // save, update, Live): the docs keep no such link, whatever the click that follows it (audit #311).
@@ -20,7 +24,8 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
 export function safeHtml(html: string): string {
 	return DOMPurify.sanitize(html, {
 		USE_PROFILES: { html: true },
-		FORBID_TAGS: ["form", "input", "button", "select", "textarea", "style"],
+		// map and area: an image map is a link no handler of the docs would take.
+		FORBID_TAGS: ["form", "input", "button", "select", "textarea", "style", "map", "area"],
 	});
 }
 
