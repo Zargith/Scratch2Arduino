@@ -20,9 +20,17 @@ export function choosePort(current: string | null, found: readonly Port[]): { po
 	return { port: found[0]?.address ?? SIM_PORT, lost };
 }
 
-/** Board after a detection: the one of the first plugged-in board, when known. `replaced` names the board it replaces. */
-export function detectedBoard(current: string, found: readonly Port[]): { boardId: string; replaced: string | null } {
-	const detected = found[0]?.boardId;
+/**
+ * Board after a detection: the one of the chosen port, when it is a plugged-in board that is known.
+ * A Wi-Fi, Bluetooth or virtual port keeps the current board, and so does a port other than the first
+ * (a Nano chosen on the second port stays a Nano, audit #423). `replaced` names the board it replaces.
+ */
+export function detectedBoard(
+	current: string,
+	found: readonly Port[],
+	port: string | null,
+): { boardId: string; replaced: string | null } {
+	const detected = found.find((candidate) => candidate.address === port)?.boardId;
 	if (!detected || !findBoard(detected) || detected === current) return { boardId: current, replaced: null };
 	return { boardId: detected, replaced: current };
 }

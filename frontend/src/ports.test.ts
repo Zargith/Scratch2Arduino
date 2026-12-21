@@ -26,9 +26,22 @@ describe("port and board after a detection", () => {
 	});
 
 	it("tells when the detected board replaces the chosen one", () => {
-		expect(detectedBoard("mega", [nano])).toEqual({ boardId: "nano", replaced: "mega" });
-		expect(detectedBoard("nano", [nano])).toEqual({ boardId: "nano", replaced: null });
-		expect(detectedBoard("mega", [{ address: "/dev/ttyS0", label: "?" }])).toEqual({ boardId: "mega", replaced: null });
-		expect(detectedBoard("mega", [{ ...nano, boardId: "not-a-board" }])).toEqual({ boardId: "mega", replaced: null });
+		expect(detectedBoard("mega", [nano], nano.address)).toEqual({ boardId: "nano", replaced: "mega" });
+		expect(detectedBoard("nano", [nano], nano.address)).toEqual({ boardId: "nano", replaced: null });
+		const unknown = { address: "/dev/ttyS0", label: "?" };
+		expect(detectedBoard("mega", [unknown], unknown.address)).toEqual({ boardId: "mega", replaced: null });
+		expect(detectedBoard("mega", [{ ...nano, boardId: "not-a-board" }], nano.address)).toEqual({ boardId: "mega", replaced: null });
+	});
+
+	// Copilot review of #419 (audit #423): the board follows the chosen port, not the first one listed.
+	it("keeps the board of a port chosen after the first one", () => {
+		expect(detectedBoard("nano", [uno, nano], nano.address)).toEqual({ boardId: "nano", replaced: null });
+		expect(detectedBoard("mega", [uno, nano], nano.address)).toEqual({ boardId: "nano", replaced: "mega" });
+	});
+
+	it("keeps the board for a Wi-Fi, Bluetooth or virtual port", () => {
+		for (const port of ["wifi:192.168.4.1", "bt:S2A-1", SIM_PORT, null]) {
+			expect(detectedBoard("esp32", [uno], port)).toEqual({ boardId: "esp32", replaced: null });
+		}
 	});
 });
