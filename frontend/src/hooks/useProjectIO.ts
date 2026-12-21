@@ -60,6 +60,8 @@ export interface ProjectIO {
 	unsavedAsked: boolean;
 	/** True when Scratch2Arduino may close now (nothing to save, saved, or changes ignored). */
 	readyToClose: () => Promise<boolean>;
+	/** Forgets a "discard" answer: asked again at the next close (an update that ended without closing). */
+	forgetDiscard: () => void;
 	answerUnsaved: (choice: UnsavedChoice) => void;
 }
 
@@ -78,17 +80,28 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	});
 	const { noteEdit } = autosave;
 
+	// What readyToClose sees now, not at the render that made it: an update asks twice, before and
+	// after the download, and the edits (or the save) in between count (audit #308).
+	const dirtyNow = useRef(false);
+	const editCount = useRef(0);
+	const discardedAt = useRef(-1);
 	const markDirty = useCallback(() => {
 		noteEdit();
+		editCount.current += 1;
+		dirtyNow.current = true;
 		setDirty(true);
 	}, [noteEdit]);
+	const clearDirty = () => {
+		dirtyNow.current = false; // at once: the state only changes at the next render
+		setDirty(false);
+	};
 
 	/** Asks before unsaved changes are replaced: "new" for a new project, "open" for another file. */
 	const mayReplace = (question: "new" | "open" = "new") => !dirty || window.confirm(t(question === "new" ? "confirm.new" : "confirm.open"));
 
 	const reset = () => {
 		setPath("");
-		setDirty(false);
+		clearDirty();
 		autosave.forget();
 	};
 
@@ -100,7 +113,7 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 		projectShown.current = true;
 		setRestore(null);
 		setPath(opened.path);
-		setDirty(false);
+		clearDirty();
 		const unknown = unknownBlockTypes(opened.project);
 		autosave.forget();
 		// A project found online can bring code the child never saw, run on the board at Upload (audit #312).
@@ -202,7 +215,7 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 			if (!saved) return false;
 			setPath(saved);
 			autosave.saveSucceeded(savedEdits); // the host dropped the autosave
-			if (autosave.edits() === savedEdits) setDirty(false);
+			if (autosave.edits() === savedEdits) clearDirty();
 			setStatus({ kind: "success", message: t("status.saved", { path: saved }) });
 			return true;
 		} catch (error) {
@@ -270,8 +283,16 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	const unsavedAnswer = useRef<((choice: UnsavedChoice) => void) | null>(null);
 	/** The question being asked: a second call waits for the same answer instead of replacing it (audit #196). */
 	const closing = useRef<Promise<boolean> | null>(null);
+	// The latest save, not the one of the render that made readyToClose (an update calls it twice).
+	const latestSave = useRef<() => Promise<boolean>>(async () => false);
+	useEffect(() => {
+		latestSave.current = save;
+	});
+	const forgetDiscard = () => {
+		discardedAt.current = -1;
+	};
 	const readyToClose = (): Promise<boolean> => {
-		if (!dirty) return Promise.resolve(true);
+		if (!dirtyNow.current || discardedAt.current === editCount.current) return Promise.resolve(true);
 		if (closing.current) return closing.current;
 		const asked = (async () => {
 			const choice = await new Promise<UnsavedChoice>((resolve) => {
@@ -279,7 +300,11 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 				setUnsavedAsked(true);
 			});
 			if (choice === "cancel") return false;
-			return choice === "discard" || (await save());
+			if (choice === "discard") {
+				discardedAt.current = editCount.current; // not asked again unless something changes
+				return true;
+			}
+			return latestSave.current();
 		})().finally(() => {
 			closing.current = null;
 		});
@@ -309,6 +334,7 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 		discardRestore,
 		unsavedAsked,
 		readyToClose,
+		forgetDiscard,
 		answerUnsaved,
 	};
 }

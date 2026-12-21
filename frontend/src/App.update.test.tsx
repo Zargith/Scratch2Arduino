@@ -35,6 +35,7 @@ afterEach(async () => {
 async function mountWithChanges(save: HostFunctions["s2a_save"]) {
 	const titles: string[] = [];
 	const install = vi.fn(async () => true);
+	const quit = vi.fn(async () => true);
 	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
 	vi.stubGlobal(
 		"fetch",
@@ -54,6 +55,7 @@ async function mountWithChanges(save: HostFunctions["s2a_save"]) {
 		s2a_startup_project: startupProject(project),
 		s2a_save: save,
 		s2a_install_update: install,
+		s2a_quit: quit,
 	});
 	mounted = await mountApp();
 	await waitUntil(() => button(t("settings.install_update")) !== undefined, "the update notice");
@@ -64,7 +66,7 @@ async function mountWithChanges(save: HostFunctions["s2a_save"]) {
 		block.render();
 	});
 	await waitUntil(() => titles.some((title) => title.startsWith("* ")), "the project marked as changed");
-	return { install, titles, workspace };
+	return { install, quit, titles, workspace };
 }
 
 const dialogButton = (key: MessageKey) =>
@@ -95,7 +97,7 @@ describe("update with unsaved work", () => {
 			order.push("save");
 			return "/projets/test.s2a";
 		});
-		const { install } = await mountWithChanges(save);
+		const { install, quit } = await mountWithChanges(save);
 		install.mockImplementation(async () => {
 			order.push("install");
 			return true;
@@ -106,6 +108,7 @@ describe("update with unsaved work", () => {
 		await act(async () => dialogButton("unsaved.save")!.click());
 		await waitUntil(() => install.mock.calls.length > 0, "the installer started");
 		expect(order).toEqual(["save", "install"]);
+		await waitUntil(() => quit.mock.calls.length > 0, "the program closed once saved (audit #308)");
 		expect(install).toHaveBeenCalledWith(installer, "fr");
 	}, 60_000);
 });

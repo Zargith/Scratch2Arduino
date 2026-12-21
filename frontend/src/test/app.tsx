@@ -17,6 +17,7 @@ export function defaultHost(): FakeHost {
 		s2a_settings: async () => ({ language: "fr", checkUpdates: false, theme: "light" }),
 		s2a_ports: async () => [],
 		s2a_set_title: async () => undefined,
+		s2a_quit: async () => true,
 		s2a_autosaved: async () => null,
 		s2a_autosave: async () => null,
 		s2a_autosave_clear: async () => null,

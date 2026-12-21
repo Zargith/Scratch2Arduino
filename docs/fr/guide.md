@@ -155,6 +155,9 @@ ou désactiver cette recherche.
   (proxy, antivirus, réseau filtré), ton navigateur télécharge l'installeur à la place : lance-le une fois
   téléchargé. Avant de le lancer, Scratch2Arduino vérifie que l'installeur téléchargé est bien celui publié
   (empreinte SHA-256 de la liste `SHA256SUMS.txt` de la version) ; sinon, il passe aussi par le navigateur.
+  Seule une version plus récente est installée. Si tu refuses la question d'administrateur de Windows, la
+  mise à jour est simplement annulée. Si tu modifies ton projet pendant le téléchargement, Scratch2Arduino
+  redemande avant de se fermer.
 - macOS : *Télécharger* récupère le `.dmg` de ton Mac dans le navigateur ; ouvre-le et glisse
   Scratch2Arduino dans Applications comme la première fois.
 - Linux : *Télécharger* ouvre la page de la version : télécharge le nouveau `.deb` ou `.rpm` et installe-le

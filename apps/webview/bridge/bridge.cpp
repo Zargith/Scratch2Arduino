@@ -231,20 +231,51 @@ bool downloadReleaseFile(const std::string& url, const fs::path& target, bool (*
     return accept(target);
 }
 
-/// Removes the folders of earlier updates (the installer they hold is no longer needed).
+/// Removes the folders of earlier updates (the installer they hold is no longer needed), but not a recent
+/// one: another instance may be downloading into it (audit #308).
 void removeOldUpdateFolders(const fs::path& temp) {
+    constexpr std::chrono::hours kKeepRecent(24);
     std::error_code error;
     for (fs::directory_iterator it(temp, error), end; !error && it != end; it.increment(error)) {
         const std::string name = it->path().filename().u8string();
-        if (name.rfind("Scratch2Arduino-update", 0) == 0) {
+        if (name.rfind("Scratch2Arduino-update", 0) == 0 && detail::isOlderThan(it->path(), kKeepRecent)) {
             std::error_code ignored;
             fs::remove_all(it->path(), ignored);
         }
     }
 }
 
-/// Starts the downloaded installer (Windows asks for the administrator rights).
-bool startInstaller(const fs::path& installer) {
+/// Set when the user refused the administrator prompt: not a failed update (audit #308).
+std::atomic<bool> g_installerRefused{false};
+
+/// Holds `file` so that nobody can write to it or delete it until the handle is closed.
+struct HeldFile {
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    explicit HeldFile(const fs::path& file)
+        : handle(CreateFileW(file.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                             FILE_ATTRIBUTE_NORMAL, nullptr)) {}
+    HeldFile(const HeldFile&) = delete;
+    HeldFile& operator=(const HeldFile&) = delete;
+    ~HeldFile() {
+        if (handle != INVALID_HANDLE_VALUE) {
+            CloseHandle(handle);
+        }
+    }
+    [[nodiscard]] bool ok() const { return handle != INVALID_HANDLE_VALUE; }
+};
+
+/// Starts the downloaded installer (Windows asks for the administrator rights). The files are held
+/// and checked once more first, so that a program of the same user cannot swap them between the
+/// check and the start (audit #308). `fileName`: the installer's entry in SHA256SUMS.txt.
+bool startInstaller(const fs::path& installer, const std::string& fileName) {
+    g_installerRefused = false;
+    const fs::path sums = installer.parent_path() / "SHA256SUMS.txt";
+    const HeldFile heldInstaller(installer);
+    const HeldFile heldSums(sums);
+    if (!heldInstaller.ok() || !heldSums.ok() || !detail::verifyInstaller(installer, sums, fileName)) {
+        std::cerr << "Scratch2Arduino: the installer cannot be held or no longer matches its checksum\n";
+        return false;
+    }
     const ComScope com; // ShellExecuteEx needs COM on the calling thread
     const std::wstring file = installer.wstring();
     SHELLEXECUTEINFOW info{};
@@ -254,7 +285,9 @@ bool startInstaller(const fs::path& installer) {
     info.lpFile = file.c_str();
     info.nShow = SW_SHOWNORMAL;
     if (ShellExecuteExW(&info) == FALSE) {
-        std::cerr << "Scratch2Arduino: cannot start the installer, error " << GetLastError() << '\n';
+        const DWORD code = GetLastError();
+        g_installerRefused = code == ERROR_CANCELLED;
+        std::cerr << "Scratch2Arduino: cannot start the installer, error " << code << '\n';
         return false;
     }
     return true;
@@ -970,9 +1003,18 @@ void Bridge::bind() {
                 const std::string url = stringArg(args, 0);
                 const Language language = languageArg(args, 1, language_);
 #ifdef _WIN32
-                if (!detail::isReleaseInstaller(url)) {
+                if (!detail::isReleaseInstaller(url) ||
+                    !detail::isNewerRelease(url, version::kMajor, version::kMinor, version::kPatch)) {
                     throw UserError{tr("webview.update_failed", language)};
                 }
+                // One update at a time: a second click would delete the folder of the first download.
+                if (updating_.exchange(true)) {
+                    throw UserError{tr("webview.update_running", language)};
+                }
+                const struct Done {
+                    std::atomic<bool>& flag;
+                    ~Done() { flag = false; }
+                } done{updating_};
                 // A new folder for each update: no other program can prepare a file at a known path.
                 std::error_code error;
                 const fs::path temp = fs::temp_directory_path(error);
@@ -984,12 +1026,19 @@ void Bridge::bind() {
                 if (!fs::create_directories(folder, error) || error) {
                     throw UserError{tr("webview.update_failed", language)};
                 }
-                if (!detail::installVerifiedUpdate(url, folder, downloadReleaseFile, startInstaller)) {
-                    fs::remove_all(folder, error); // the browser downloads it instead
-                    throw UserError{tr("webview.update_failed", language)};
+                const std::string fileName = url.substr(url.rfind('/') + 1);
+                g_installerRefused = false; // from an earlier attempt: only this one counts
+                const auto start = [&fileName](const fs::path& installer) { return startInstaller(installer, fileName); };
+                if (!detail::installVerifiedUpdate(url, folder, downloadReleaseFile, start)) {
+                    fs::remove_all(folder, error);
+                    // A refused administrator prompt is the user's choice: no error, no browser download.
+                    if (g_installerRefused) {
+                        return Json("cancelled").dump();
+                    }
+                    throw UserError{tr("webview.update_failed", language)}; // the browser downloads it instead
                 }
-                // The installer waits for the program to close (AppMutex): close it.
-                window_.dispatch([this]() { window_.terminate(); });
+                // The installer waits for the program to close (AppMutex): the editor closes it with
+                // s2a_quit once it knows there is nothing unsaved (changes made during the download).
                 return Json(true).dump(-1, ' ', false, Json::error_handler_t::replace);
 #else
                 // macOS and Linux: the editor opens the .dmg or the release page in the browser.
@@ -997,6 +1046,16 @@ void Bridge::bind() {
                 (void)language;
                 return Json(false).dump(-1, ' ', false, Json::error_handler_t::replace);
 #endif
+            });
+        });
+
+    // The editor closes the program (after an update was started and the project is saved).
+    window_.bind(
+        "s2a_quit",
+        [this](const std::string& id, const std::string& /*request*/) {
+            async(id, [this]() {
+                window_.dispatch([this]() { window_.terminate(); });
+                return Json(true).dump();
             });
         });
 

@@ -26,7 +26,7 @@ export interface Updater {
 	/** Looks for a newer release than `version`, in the background (no network is no problem). */
 	check: (version: string) => void;
 	/** `readyToClose`: true when the program may close now (asks to save first when the project changed). */
-	startUpdate: (release: Release, readyToClose: () => Promise<boolean>) => Promise<void>;
+	startUpdate: (release: Release, readyToClose: () => Promise<boolean>, forgetDiscard: () => void) => Promise<void>;
 }
 
 /** Only the Windows installer closes the program; elsewhere the link is just opened. */
@@ -52,7 +52,7 @@ export function useUpdater({ language, t, fail }: UpdaterOptions): Updater {
 	 * Windows: the program downloads and starts the installer, then closes (the browser downloads it
 	 * when that fails). Elsewhere the browser downloads the .dmg (or shows the release page).
 	 */
-	const startUpdate = async (release: Release, readyToClose: () => Promise<boolean>) => {
+	const startUpdate = async (release: Release, readyToClose: () => Promise<boolean>, forgetDiscard: () => void) => {
 		if (!installCloses(release.download)) {
 			await bridge.openPage(release.download, t("status.browser_failed")).catch(fail);
 			return;
@@ -64,10 +64,17 @@ export function useUpdater({ language, t, fail }: UpdaterOptions): Updater {
 			if (!(await readyToClose())) return;
 			setInstalling(true);
 			setInstallError("");
-			setInstallError(await installRelease(release, language, t));
+			// Changes made during the download are asked about again: the installer is already waiting.
+			const closeWhenSaved = async () => {
+				if (!(await readyToClose())) return t("update.waiting");
+				await bridge.quit();
+				return "";
+			};
+			setInstallError(await installRelease(release, language, t, closeWhenSaved));
 		} finally {
 			setInstalling(false);
 			updating.current = false;
+			forgetDiscard(); // the program did not close: what was discarded is asked about again
 		}
 	};
 

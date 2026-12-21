@@ -417,7 +417,13 @@ work". Update both languages in the same pull request.
   checks the prebuilt frontend archive against the same list (or `-DS2A_FRONTEND_SHA256=<hash>`,
   `cmake/S2AFrontend.cmake`). That list proves the download is intact, not who made it: the release
   files and `SHA256SUMS.txt` carry a build provenance attestation for that
-  (`gh attestation verify <file> -R Zargith/Scratch2Arduino`).
+  (`gh attestation verify <file> -R Zargith/Scratch2Arduino`). The update (#308) also: installs only a release
+  strictly newer than the running version (`isNewerRelease`, so a crafted request cannot install an older
+  one), allows one update at a time, only removes `Scratch2Arduino-update*` folders older than a day, holds
+  the installer and the list (no write or delete) and checks them again just before the start, treats a
+  refused administrator prompt as "cancelled" (a message, no browser download), and lets the editor close
+  the program with `s2a_quit` after asking again about changes made during the download (the installer
+  waits for the program to close). Still accepted: no signature (#174).
 - **Every downloaded dependency is pinned**: FetchContent archives have a `URL_HASH`, actions are pinned by
   commit SHA (Dependabot updates them), Inno Setup by version, and every board package of
   `resources/board-packages.json` has a `version`, the shipped Arduino AVR core included (the seed installs

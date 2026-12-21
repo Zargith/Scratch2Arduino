@@ -150,7 +150,9 @@ version found, without checking again; you can also check there, or switch this 
   turns into a spinner while the installer downloads. If the download fails (proxy, antivirus, filtered
   network), your browser downloads the installer instead: run it once downloaded. Before running it,
   Scratch2Arduino checks that the downloaded installer is the one published (SHA-256 hash from the
-  `SHA256SUMS.txt` list of the release); if not, the browser is used too.
+  `SHA256SUMS.txt` list of the release); if not, the browser is used too. Only a newer version is installed.
+  If you refuse Windows' administrator question, the update is simply cancelled. If you change your project
+  while the installer downloads, Scratch2Arduino asks again before closing.
 - macOS: *Download* gets the `.dmg` for your Mac in the browser; open it and drag Scratch2Arduino to
   Applications like the first time.
 - Linux: *Download* opens the release page: download the new `.deb` or `.rpm` and install it like the

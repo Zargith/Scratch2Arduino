@@ -315,7 +315,8 @@ export interface HostFunctions {
 	s2a_settings(): Promise<Settings>;
 	s2a_save_settings(settings: Settings): Promise<boolean>;
 	s2a_open_url(url: string): Promise<boolean>;
-	s2a_install_update(url: string, language: Language): Promise<boolean>;
+	s2a_install_update(url: string, language: Language): Promise<boolean | "cancelled">;
+	s2a_quit(): Promise<boolean>;
 	s2a_rosetta_state?(language: Language): Promise<{ missing: boolean; message: string }>;
 	s2a_rosetta_install?(language: Language): Promise<{ ok: boolean; message: string }>;
 	s2a_convert(code: string, from: string, to: string): Promise<Converted>;
@@ -417,6 +418,8 @@ export const bridge = {
 	},
 	/** Windows: downloads and starts the installer of a release, then the program closes. False elsewhere. */
 	installUpdate: (url: string, language: Language) => host("s2a_install_update")(url, language),
+	/** Closes the program (after an update started: the installer waits for it). */
+	quit: () => host("s2a_quit")(),
 	/** Mac with an Apple chip: Rosetta, needed by the board compilers, is missing (never true elsewhere, or before 1.3.2). */
 	rosettaState: async (language: Language): Promise<{ missing: boolean; message: string }> => {
 		const state = window.s2a_rosetta_state;

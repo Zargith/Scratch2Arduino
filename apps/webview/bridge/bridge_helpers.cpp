@@ -3,6 +3,7 @@
 #include "s2a/integrity.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <fstream>
 #include <iostream>
@@ -36,6 +37,14 @@ bool installVerifiedUpdate(const std::string& url, const std::filesystem::path& 
         !download(url, installer, isProgramFile)) {
         return false;
     }
+    if (!verifyInstaller(installer, sumsFile, fileName)) {
+        return false;
+    }
+    return start(installer);
+}
+
+bool verifyInstaller(const std::filesystem::path& installer, const std::filesystem::path& sumsFile,
+                     const std::string& fileName) {
     std::ifstream in(sumsFile, std::ios::binary);
     const std::string sums((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     if (const auto verified = integrity::verifyFile(installer, sums, fileName); !verified.ok()) {
@@ -44,7 +53,7 @@ bool installVerifiedUpdate(const std::string& url, const std::filesystem::path& 
         std::filesystem::remove(installer, error);
         return false;
     }
-    return start(installer);
+    return true;
 }
 
 /// Bytes of a base64 text (a "data:...;base64," prefix is skipped); invalid characters are ignored.
@@ -100,6 +109,37 @@ bool isReleaseInstaller(const std::string& url) {
     return std::all_of(url.begin(), url.end(), [](char c) {
         return std::isalnum(static_cast<unsigned char>(c)) != 0 || std::string_view("/:.-_").find(c) != std::string_view::npos;
     });
+}
+
+bool isNewerRelease(const std::string& url, int major, int minor, int patch) {
+    static const std::string kDownloads = "https://github.com/Zargith/Scratch2Arduino/releases/download/v";
+    if (url.rfind(kDownloads, 0) != 0) {
+        return false;
+    }
+    constexpr std::size_t kMaxDigits = 6;
+    std::array<int, 3> release{};
+    std::size_t position = kDownloads.size();
+    for (std::size_t index = 0; index < release.size(); ++index) {
+        const std::size_t start = position;
+        while (position < url.size() && std::isdigit(static_cast<unsigned char>(url[position])) != 0 &&
+               position - start < kMaxDigits) {
+            release[index] = release[index] * 10 + (url[position] - '0');
+            ++position;
+        }
+        const char separator = index + 1 < release.size() ? '.' : '/';
+        if (position == start || position >= url.size() || url[position] != separator) {
+            return false; // no number, or not "v1.3.4/"
+        }
+        ++position;
+    }
+    const std::array<int, 3> running{major, minor, patch};
+    return std::lexicographical_compare(running.begin(), running.end(), release.begin(), release.end());
+}
+
+bool isOlderThan(const std::filesystem::path& path, std::chrono::hours age) {
+    std::error_code error;
+    const auto written = std::filesystem::last_write_time(path, error);
+    return !error && std::filesystem::file_time_type::clock::now() - written > age;
 }
 
 /// A page of the project's repository, with only plain URL characters: the only links the editor
