@@ -158,7 +158,10 @@ ou désactiver cette recherche.
   (proxy, antivirus, réseau filtré), ton navigateur télécharge l'installeur à la place : lance-le une fois
   téléchargé. Avant de le lancer, Scratch2Arduino vérifie que l'installeur téléchargé est bien celui publié
   (empreinte SHA-256 de la liste `SHA256SUMS.txt` de la version) ; sinon, il passe aussi par le navigateur.
-  Seule une version plus récente est installée. Si tu refuses la question d'administrateur de Windows, la
+  Seule une version plus récente est installée. Pour vérifier un fichier toi-même, lance
+  `gh attestation verify <fichier> -R Zargith/Scratch2Arduino` : chaque fichier d'une version porte une
+  preuve qu'il a été construit par la CI du projet (voir la
+  [politique de signature](../code-signing-policy.md), en anglais). Si tu refuses la question d'administrateur de Windows, la
   mise à jour est simplement annulée. Si tu modifies ton projet pendant le téléchargement, Scratch2Arduino
   redemande avant de se fermer.
 - macOS : *Télécharger* récupère le `.dmg` de ton Mac dans le navigateur ; ouvre-le et glisse
