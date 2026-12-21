@@ -674,7 +674,9 @@ Result<CommandOutcome> ArduinoCli::installLibraries(const std::vector<std::strin
     // folder), as for the board packages (audit #301).
     std::error_code error;
     const bool haveIndex = fs::is_regular_file(directories_.data / "library_index.json", error);
-    if (!index.value().succeeded() && !haveIndex) {
+    const bool indexFailed = !index.value().succeeded();
+    // Not after a timeout either: a second long wait would follow the first.
+    if (indexFailed && (!haveIndex || index.value().timedOut)) {
         return commandOutcome(index.value());
     }
     std::vector<std::string> args{"lib", "install"};
@@ -683,7 +685,14 @@ Result<CommandOutcome> ArduinoCli::installLibraries(const std::vector<std::strin
     if (!install.ok()) {
         return install.error();
     }
-    return commandOutcome(install.value());
+    CommandOutcome outcome = commandOutcome(install.value());
+    if (indexFailed && !outcome.success) {
+        // The index could not be refreshed (no network?): its message goes with the install's, so
+        // that the diagnosis can still say "no network" when the install only says "not found".
+        const CommandOutcome refresh = commandOutcome(index.value());
+        outcome.err += (outcome.err.empty() ? "" : "\n") + refresh.err + (refresh.error.empty() ? "" : "\n" + refresh.error);
+    }
+    return outcome;
 }
 
 std::vector<std::string> requiredLibraries(std::string_view source) {

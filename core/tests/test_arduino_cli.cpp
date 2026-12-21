@@ -560,6 +560,16 @@ TEST(ArduinoCli, InstallsLibrariesOfflineWhenTheLibraryIndexIsThere) {
     EXPECT_TRUE(installed.value().success);
     ASSERT_EQ(offline.commands.size(), 2U); // the install was tried
     EXPECT_EQ(offline.commands[1].args.at(1), "install");
+
+    // The install fails too: the index error goes with it, so that "no network" can still be said.
+    FakeRunner failing;
+    failing.replies = {reply(R"({"error":"dial tcp: lookup downloads.arduino.cc: no such host"})", 1),
+                       reply(R"({"error":"library not found"})", 1)};
+    const ArduinoCli stale("arduino-cli", directories, failing.runner());
+    const auto failed = stale.installLibraries({"Servo"});
+    ASSERT_TRUE(failed.ok());
+    EXPECT_FALSE(failed.value().success);
+    EXPECT_NE(failed.value().err.find("no such host"), std::string::npos);
     fs::remove_all(data);
 }
 
