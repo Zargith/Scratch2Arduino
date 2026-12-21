@@ -1,0 +1,116 @@
+0: mode 2 1; mode 7 2; digital 7 1; mode 25 2; digital 25 1; mode 3 2; analog 3 255; mode 5 2; analog 5 0; mode 6 2; analog 6 255; mode 26 0; mode 27 0; analog 3 137; analog 5 0; analog 6 63; servo 10 90; tone 8 392 200; lcd 1 Température; dht 13 11; lcd 2 21.50; dht 13 11; oled 8 40; pixels 12 8 0 0,0,255; pixels 12 8 3 255,255,255; mode 20 2; mode 21 2; mode 22 2; matrix 20,21,22 1 60; matrix 20,21,22 2 66; matrix 20,21,22 3 165; matrix 20,21,22 4 129; matrix 20,21,22 5 165; matrix 20,21,22 6 153; matrix 20,21,22 7 66; matrix 20,21,22 8 60; matrix 20,21,22 4 129; print Bonjour "Arduino" !
+100: digital 25 0
+200: digital 7 0; distance 4 28; tone 8 880 0; mode 10 2; mode 12 2; mode 13 2; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 10
+201: digital 7 1
+301: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 10
+401: digital 7 0
+402: digital 7 1; distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 10
+503: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 10
+602: digital 7 0; mode 9 2; analog 9 185; digital 25 1; print 185.95
+603: analog 9 185; digital 25 1; print 185.95
+604: analog 9 185; digital 25 1; distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 185.95; print 10
+605-624 x20: analog 9 185; digital 25 1; print 185.95
+625-700 x76: analog 9 210; digital 25 1; print 210.13
+705: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+801: analog 9 210; digital 25 1; print 210.13
+806: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+907: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+1008: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+1101: digital 25 1
+1102: analog 9 234; digital 25 1; print 234.31
+1109: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+1201: digital 25 0
+1210: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+1311: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+1403-1411 x9: analog 9 27; digital 25 0; print 27.42
+1412: analog 9 27; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 27; mode 28 1; distance 4 28; print 27.42; print 50
+1413-1512 x100: analog 9 27; digital 25 0; print 27.42
+1513: analog 9 27; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 27; mode 28 1; distance 4 28; print 27.42; print 50
+1514-1613 x100: analog 9 27; digital 25 0; print 27.42
+1614: analog 9 27; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 27; mode 28 1; distance 4 28; print 27.42; print 50
+1615-1624 x10: analog 9 27; digital 25 0; print 27.42
+1625-1714 x90: analog 9 51; digital 25 0; print 51.60
+1715: analog 9 51; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 51; mode 28 1; distance 4 28; print 51.60; print 50
+1716-1815 x100: analog 9 51; digital 25 0; print 51.60
+1816: analog 9 51; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 51; mode 28 1; distance 4 28; print 51.60; print 50
+1817-1874 x58: analog 9 51; digital 25 0; print 51.60
+1875-1916 x42: analog 9 75; digital 25 0; print 75.78
+1917: analog 9 75; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 75; mode 28 1; distance 4 28; print 75.78; print 50
+1918-1999 x82: analog 9 75; digital 25 0; print 75.78
+2000: analog 9 75; digital 25 0; lcd 0 ; lcd16 7 2 Bonjour !; lcd16 7 0 ; oled 0 ; print 75.78
+2001: mode 9 2; analog 9 75; digital 25 0; print 75.78
+2002-2017 x16: analog 9 75; digital 25 0; print 75.78
+2018: analog 9 75; digital 25 0; distance 4 28; tone 8 0 0; mode 10 2; mode 12 2; digital 12 1; digital 13 0; analog 10 75; mode 28 1; distance 4 28; print 75.78; print 50
+2019-2100 x82: analog 9 75; digital 25 0; print 75.78
+2119: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 75; mode 28 1
+2202: digital 25 1
+2220: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 99; mode 28 1
+2301: analog 9 99; digital 25 0; print 99.96
+2302: digital 25 0
+2321: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 99; mode 28 1
+2422: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 124; mode 28 1
+2523: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 124; mode 28 1
+2624: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 124; mode 28 1
+2725: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 148; mode 28 1
+2826: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 148; mode 28 1; distance 4 28; print 50
+2927: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 10
+3028: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 10
+3129: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 10
+3230: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 10
+3302: analog 9 196; digital 25 1; print 196.67
+3303: analog 9 196; digital 25 1; digital 25 1; print 196.67
+3304-3330 x27: analog 9 196; digital 25 1; print 196.67
+3331: analog 9 196; digital 25 1; distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 196.67; print 10
+3332-3374 x43: analog 9 196; digital 25 1; print 196.67
+3375-3402 x28: analog 9 220; digital 25 1; print 220.85
+3403: analog 9 220; digital 25 1; digital 25 0; print 220.85
+3404-3431 x28: analog 9 220; digital 25 1; print 220.85
+3432: analog 9 220; digital 25 1; distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 220.85; print 10
+3433-3500 x68: analog 9 220; digital 25 1; print 220.85
+3533: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+3634: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+3735: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+3836: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+3937: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+4001: analog 9 13; digital 25 0; print 13.96
+4038: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+4139: distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1
+4202-4239 x38: analog 9 38; digital 25 0; print 38.14
+4240: analog 9 38; digital 25 0; distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 38.14; print 10
+4241-4340 x100: analog 9 38; digital 25 0; print 38.14
+4341: analog 9 38; digital 25 0; distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 38.14; print 10
+4342-4374 x33: analog 9 38; digital 25 0; print 38.14
+4375-4403 x29: analog 9 62; digital 25 0; print 62.32
+4404: analog 9 62; digital 25 0; digital 25 1; print 62.32
+4405-4441 x37: analog 9 62; digital 25 0; print 62.32
+4442: analog 9 62; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 62; mode 28 1; distance 4 28; print 62.32; print 50
+4443-4503 x61: analog 9 62; digital 25 0; print 62.32
+4504: analog 9 62; digital 25 0; digital 25 0; print 62.32
+4505-4542 x38: analog 9 62; digital 25 0; print 62.32
+4543: analog 9 62; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 62; mode 28 1; distance 4 28; print 62.32; print 50
+4544-4624 x81: analog 9 62; digital 25 0; print 62.32
+4625-4643 x19: analog 9 86; digital 25 0; print 86.50
+4644: analog 9 86; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 86; mode 28 1; distance 4 28; print 86.50; print 50
+4645-4744 x100: analog 9 86; digital 25 0; print 86.50
+4745: analog 9 86; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 86; mode 28 1; distance 4 28; print 86.50; print 50
+4746-4845 x100: analog 9 86; digital 25 0; print 86.50
+4846: analog 9 86; digital 25 0; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 86; mode 28 1; distance 4 28; print 86.50; print 50
+4847-4874 x28: analog 9 86; digital 25 0; print 86.50
+4875-4900 x26: analog 9 110; digital 25 1; print 110.67
+4947: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 110; mode 28 1
+5048: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 110; mode 28 1
+5149: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 134; mode 28 1
+5250: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 134; mode 28 1
+5351: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 134; mode 28 1
+5452: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 159; mode 28 1
+5505: digital 25 1
+5553: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 159; mode 28 1
+5605: digital 25 0
+5654: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 183; mode 28 1; distance 4 28; print 50
+5755: distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 183; mode 28 1; distance 4 28; print 50
+5801-5855 x55: analog 9 183; digital 25 1; print 183.21
+5856: analog 9 183; digital 25 1; distance 4 28; tone 8 0 0; digital 12 1; digital 13 0; analog 10 183; mode 28 1; distance 4 28; print 183.21; print 50
+5857-5874 x18: analog 9 183; digital 25 1; print 183.21
+5875-5956 x82: analog 9 207; digital 25 1; print 207.39
+5957: analog 9 207; digital 25 1; distance 4 28; tone 8 880 0; digital 12 0; digital 13 0; analog 10 0; mode 28 1; distance 4 28; print 207.39; print 10
+5958-6000 x43: analog 9 207; digital 25 1; print 207.39

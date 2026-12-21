@@ -24,8 +24,9 @@ Block block(std::string id, std::string type) {
     return result;
 }
 
+/// Waits (at most 10 s, room for a slow runner) for `predicate`.
 template <typename Predicate> bool waitFor(Predicate predicate) {
-    for (int i = 0; i < 300; ++i) {
+    for (int i = 0; i < 1000; ++i) {
         if (predicate()) {
             return true;
         }
@@ -105,8 +106,8 @@ TEST(Simulator, AShortToneEndsByItself) {
     VirtualBoard board(uno());
     EXPECT_EQ(board.answer("T 8 880 30"), "ok");
     EXPECT_EQ(board.state().tones.at("8"), 880);
-    std::this_thread::sleep_for(milliseconds(60));
-    EXPECT_TRUE(board.state().tones.empty());
+    // Waits for the end of the tone (30 ms) with a deadline, not a fixed delay (#202).
+    EXPECT_TRUE(waitFor([&board] { return board.state().tones.empty(); }));
 }
 
 TEST(Simulator, ReadsTheInputsTheEditorSets) {
@@ -147,7 +148,7 @@ TEST(Simulator, ReadsTheInputsTheEditorSets) {
 
     board->press("99", true); // no such pin: ignored
     EXPECT_EQ(board->state().pressed.count("99"), 0U);
-    EXPECT_EQ(board->answer("Z 1"), "! Z 1");
+    EXPECT_EQ(board->answer("E 1"), "! E 1"); // no such command
     EXPECT_EQ(board->answer("D x"), "! D x");
 }
 

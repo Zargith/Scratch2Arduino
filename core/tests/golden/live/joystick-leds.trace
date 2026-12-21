@@ -1,0 +1,43 @@
+0: mode 15 0; mode 8 2; digital 8 0; mode 9 2; digital 9 0; mode 14 0; mode 10 2; digital 10 0; mode 11 2; digital 11 0; mode 2 1; tone 6 880 100
+101: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+202: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+303: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+404: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+505: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+606: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+707-874 x168: digital 8 0; digital 9 0; digital 10 0; digital 11 0
+875-1124 x250: digital 8 0; digital 9 1; digital 10 0; digital 11 0
+1125-1374 x250: digital 8 0; digital 9 1; digital 10 0; digital 11 1
+1375-1399 x25: digital 8 1; digital 9 0; digital 10 0; digital 11 1
+1400: digital 8 1; digital 9 0; digital 10 0; digital 11 1; tone 6 880 100
+1501: digital 8 1; digital 9 0; digital 10 0; digital 11 1; tone 6 880 100
+1602: digital 8 1; digital 9 0; digital 10 0; digital 11 1; tone 6 880 100
+1703: digital 8 1; digital 9 0; digital 10 1; digital 11 0; tone 6 880 100
+1804: digital 8 1; digital 9 0; digital 10 1; digital 11 0; tone 6 880 100
+1905: digital 8 1; digital 9 0; digital 10 1; digital 11 0; tone 6 880 100
+2006: digital 8 1; digital 9 0; digital 10 1; digital 11 0; tone 6 880 100
+2107-2124 x18: digital 8 1; digital 9 0; digital 10 1; digital 11 0
+2125-2374 x250: digital 8 0; digital 9 0; digital 10 1; digital 11 0
+2375-2799 x425: digital 8 0; digital 9 0; digital 10 0; digital 11 0
+2800: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+2901: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+3002: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+3103: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+3204: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+3305: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+3406: digital 8 0; digital 9 1; digital 10 0; digital 11 0; tone 6 880 100
+3507-3624 x118: digital 8 0; digital 9 1; digital 10 0; digital 11 0
+3625-4124 x500: digital 8 0; digital 9 1; digital 10 0; digital 11 1
+4125-4199 x75: digital 8 1; digital 9 0; digital 10 0; digital 11 1
+4200: digital 8 1; digital 9 0; digital 10 0; digital 11 1; tone 6 880 100
+4301: digital 8 1; digital 9 0; digital 10 0; digital 11 1; tone 6 880 100
+4402: digital 8 1; digital 9 0; digital 10 1; digital 11 0; tone 6 880 100
+4503: digital 8 1; digital 9 0; digital 10 1; digital 11 0; tone 6 880 100
+4604: digital 8 1; digital 9 0; digital 10 1; digital 11 0; tone 6 880 100
+4705: digital 8 0; digital 9 0; digital 10 1; digital 11 0; tone 6 880 100
+4806: digital 8 0; digital 9 0; digital 10 1; digital 11 0; tone 6 880 100
+4907-5599 x693: digital 8 0; digital 9 0; digital 10 0; digital 11 0
+5600: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+5701: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+5802: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100
+5903: digital 8 0; digital 9 0; digital 10 0; digital 11 0; tone 6 880 100

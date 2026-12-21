@@ -1,0 +1,49 @@
+// The sketch generator and the Live interpreter handle the same blocks (#199): a block
+// forgotten by one of them would make the uploaded program and the Live mode disagree.
+#include "s2a/blocks.hpp"
+#include "s2a/codegen.hpp"
+#include "s2a/live.hpp"
+
+#include <gtest/gtest.h>
+
+#include <set>
+#include <string>
+
+namespace {
+
+using s2a::BlockCatalog;
+using s2a::BlockShape;
+using s2a::HandledBlocks;
+
+bool isValue(BlockShape shape) {
+    return shape == BlockShape::Reporter || shape == BlockShape::Boolean;
+}
+
+/// Catalog blocks of each kind; hats start scripts, so no back end lists them.
+HandledBlocks catalogBlocks() {
+    HandledBlocks blocks;
+    for (const auto& block : BlockCatalog::builtin().blocks()) {
+        if (block.shape != BlockShape::Hat) {
+            (isValue(block.shape) ? blocks.values : blocks.statements).insert(block.type);
+        }
+    }
+    return blocks;
+}
+
+TEST(BlockHandlers, SketchGeneratorHandlesEveryBlock) {
+    const HandledBlocks catalog = catalogBlocks();
+    const HandledBlocks sketch = s2a::codegen::handledBlocks();
+
+    EXPECT_EQ(sketch.statements, catalog.statements);
+    EXPECT_EQ(sketch.values, catalog.values);
+}
+
+TEST(BlockHandlers, LiveInterpreterHandlesEveryBlock) {
+    const HandledBlocks catalog = catalogBlocks();
+    const HandledBlocks live = s2a::live::Interpreter::handledBlocks();
+
+    EXPECT_EQ(live.statements, catalog.statements);
+    EXPECT_EQ(live.values, catalog.values);
+}
+
+} // namespace

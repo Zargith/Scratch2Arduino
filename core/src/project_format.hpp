@@ -20,6 +20,7 @@ struct ArchiveDocument {
 
 /// Parses the project.json of an archive. `files` holds the entries at the root of the archive,
 /// where the code files named in project.json are looked up.
-[[nodiscard]] Result<Project> fromArchiveDocument(std::string_view json, const std::map<std::string, std::string>& files);
+[[nodiscard]] Result<Project> fromArchiveDocument(std::string_view json, const std::map<std::string, std::string>& files,
+                                                  ReadOptions options);
 
 } // namespace s2a::project::detail

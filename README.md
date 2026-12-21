@@ -6,7 +6,7 @@
 
 > Program real Arduino boards with Scratch-style blocks - no coding experience required.
 
-**Status: every phase of the [roadmap](docs/roadmap.md) is done.** Blocks, Live mode, simulation without a board, wiring diagrams, wireless boards, C++ / Python / JavaScript, tutorials and installers for the three systems are all in place. Uno and Mega 2560 are tested on real hardware; other boards and components are checked by CI and still waiting for a real-board test (see [Tested on real hardware](#tested-on-real-hardware)).
+**Status: every phase of the [roadmap](docs/roadmap.md) is built**; phases 2, 6, 8 and 10 wait for their acceptance on real boards and with newcomers. Blocks, Live mode, simulation without a board, wiring diagrams, wireless boards, C++ / Python / JavaScript, tutorials and installers for the three systems are all in place. Uno and Mega 2560 are tested on real hardware; other boards and components are checked by CI and still waiting for a real-board test (see [Tested on real hardware](#tested-on-real-hardware)).
 
 ---
 
@@ -20,7 +20,7 @@ It bridges the gap between visual programming and physical computing: LEDs blink
 
 - **Accessible**: designed for children, classrooms and workshops; French by default, English available.
 - **Forgiving**: the editor never shows errors while you build. Problems are reported only when you click **Build** or **Run**, with clear, friendly messages that point to the block involved.
-- **Native and offline**: a C/C++ application built with CMake, like the Arduino IDE. No website, no account, no internet needed once installed.
+- **Native and offline**: a C/C++ application built with CMake, like the Arduino IDE. No website, no account, no internet needed once installed and once the board tools are there (the Windows installer ships the Arduino AVR ones; elsewhere they are downloaded at the first Check, Upload or Live).
 - **Open**: community-driven, with contributions, bug reports and feature requests welcome.
 
 ## Features
@@ -36,7 +36,7 @@ It bridges the gap between visual programming and physical computing: LEDs blink
 | Debugging | Serial monitor, live variable/sensor view with graphs, block highlighting, friendly build errors pointing to the block or the line |
 | Wireless | Live mode over Wi-Fi and Bluetooth (ESP32, ESP8266) or through an HC-05 / HC-06 module (Uno, Nano, Mega); Phone blocks talking to a Bluetooth terminal app |
 | Reuse | Functions with inputs; save groups of blocks to **My blocks** and reuse them in any project |
-| Projects | Save, export and re-import projects as a single `.s2a` file; gallery of example projects (beginner and advanced levels); autosave and recovery |
+| Projects | Save, export and re-import projects as a single `.s2a` file; gallery of example projects (beginner and advanced levels); autosave and recovery (one copy per open window) |
 | Libraries | **Arduino libraries** window: search, install, update the libraries of the Arduino registry, saved with the project |
 | Learning | User guide, 8 step-by-step tutorials, an interactive tutorial inside the editor and a teacher / workshop kit, in French and English |
 | Settings | French (default) or English, light or dark appearance, check for new versions, *Report a problem* |
@@ -99,13 +99,15 @@ editor with the same look as the other tools.
 ```
 
 - **Upload mode**: blocks -> validated -> Arduino C++ -> compiled and uploaded with the bundled `arduino-cli`. The board runs on its own.
-- **Live mode**: a small *S2A live* firmware (Firmata-like) is flashed once; the computer then drives the pins in real time and streams sensor values back.
+- **Live mode**: a small *S2A live* firmware (Firmata-like) is flashed once, after the user agrees; the computer then drives the pins in real time and streams sensor values back.
+
+Diagrams of the parts, the core modules, the main classes and the flows (Check, Upload, Live, the virtual board, the life of a block, CI, installation): [docs/architecture.md](docs/architecture.md).
 
 ## Repository layout
 
 ```
 Scratch2Arduino/
-├── CMakeLists.txt          # top-level build, option S2A_BUILD_WEBVIEW (OFF: core only)
+├── CMakeLists.txt          # top-level build, option S2A_BUILD_WEBVIEW (ON by default; OFF builds the core only)
 ├── CMakePresets.json
 ├── Makefile                # Linux/macOS convenience wrapper around CMake
 ├── Scratch2Arduino_installer.sh              # Linux/macOS one-command installer
@@ -118,10 +120,10 @@ Scratch2Arduino/
 ├── firmware/               # S2A live firmware for Arduino / ESP boards
 ├── tools/s2a-cli/          # command-line access to the toolchain
 ├── installer/
-│   └── windows/            # Scratch2Arduino_installer.exe script (Inno Setup / NSIS)
-├── resources/              # boards, translations (fr/en), icons, Linux .desktop template
+│   └── windows/            # Scratch2Arduino_installer.exe script (Inno Setup, scratch2arduino.iss)
+├── resources/              # boards, translations (fr/en), Arduino helpers of the sketches, icons, Linux .desktop template
 ├── examples/               # sketches (Blink); example projects with their wiring diagrams
-└── docs/                   # user guide, tutorials and teacher kit (fr, en), roadmap, developer guide
+└── docs/                   # user guide, tutorials and teacher kit (fr, en), roadmap, developer guide, architecture
 ```
 
 ## Getting started
@@ -139,13 +141,15 @@ system (step by step, with troubleshooting: part 1 of the [guide](docs/en/guide.
 | macOS, Apple chip (M1 to M4) | `Scratch2Arduino-<version>-macos-arm64.dmg` | drag the app to Applications; first time: *System Settings > Privacy & Security > Open Anyway* (signed ad hoc, not by Apple); the board compilers need Rosetta, the app offers to install it |
 | macOS, Intel processor | `Scratch2Arduino-<version>-macos-x86_64.dmg` | same as above (no Rosetta needed) |
 | Ubuntu 24.04+, Debian 13, Mint 22 | `scratch2arduino_<version>_amd64.deb` | `sudo apt install ./scratch2arduino_*_amd64.deb` |
-| Fedora 40+, openSUSE | `scratch2arduino-<version>-1.x86_64.rpm` | `sudo dnf install ./scratch2arduino-*.rpm` |
+| Fedora 44+, openSUSE Tumbleweed | `scratch2arduino-<version>-1.x86_64.rpm` | `sudo dnf install ./scratch2arduino-*.rpm` |
 | Others (Arch, Raspberry Pi...) | *Source code* | `./Scratch2Arduino_installer.sh` (below) |
 
 The Linux packages install in `/usr` with a menu entry and a udev rule (`/usr/lib/udev/rules.d/60-scratch2arduino.rules`)
-that gives the logged-in user the serial ports of Arduino, CH340, CP210x, FTDI and Espressif boards: no `dialout`
-group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) and installs
-them to check them before attaching them to the release.
+that gives the logged-in user the serial ports of Arduino, CH340, CP210x, FTDI, Espressif and Raspberry Pi Pico boards: no `dialout`
+group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) before attaching them to the
+release: it installs the `.deb` on Ubuntu and the `.rpm` on Fedora 44 and openSUSE Tumbleweed, in containers (files,
+menu entry, udev rule, libraries found, `s2a-cli`, then removes them), and mounts each `.dmg` to check the
+application inside (files, signature, processor) without installing it.
 
 ### Windows
 
@@ -157,12 +161,27 @@ them to check them before attaching them to the release.
 ./Scratch2Arduino_installer.sh            # installs missing dependencies (apt / dnf / pacman / brew), builds and installs
 ./Scratch2Arduino_installer.sh --user     # same, for the current user only (~/.local)
 ./Scratch2Arduino_installer.sh --boards esp32,esp8266   # also download optional board packages
-./Scratch2Arduino_installer.sh --uninstall
+./Scratch2Arduino_installer.sh --uninstall   # works without the build folder (add --user if installed with it)
+./Scratch2Arduino_installer.sh --no-deps     # do not touch the system packages (they are installed already)
+./Scratch2Arduino_installer.sh --deps-only   # only install the system packages, then stop (no build)
 
 # or, with the dependencies already installed:
 make && sudo make install
-sudo make uninstall
+make test                # builds and runs the unit tests (plain `make` skips them)
+sudo make uninstall      # without the build folder: sudo make uninstall PREFIX=<prefix used>
 ```
+
+CI runs the script and the `Makefile` on Ubuntu (install, update, uninstall) and on macOS (with `--no-deps`:
+the `.app` in `~/Applications`, then `make uninstall`, which must remove the whole `.app`), and
+`--deps-only` in Fedora and Arch Linux containers, so the dnf and pacman package lists are checked too.
+
+Plain `make` does not build the tests, so it does not download GoogleTest: once the sources and the
+dependencies downloaded by the first build are there, `make && sudo make install` works offline.
+The installer script needs `make` or `ninja`, and root or `sudo` only to install packages or to write
+to a prefix you do not own (else it stops with a message suggesting `--user`); a relative `--prefix`
+is taken from the current folder. `make uninstall` and `--uninstall` only remove the installed files
+below the prefix: if the list of installed files names any other path (relative, with `..`, outside
+the prefix or through a symbolic link leading out of it), they refuse and remove nothing.
 
 ### Manual build
 
@@ -170,9 +189,10 @@ Prerequisites:
 
 - CMake >= 3.25 and a C++17 compiler (GCC, Clang or MSVC)
 - WebKitGTK 4.1 + pkg-config on Linux (WebKit on macOS and WebView2 on Windows are built in)
-- Block editor (`frontend/`): Node.js 20+ and pnpm (`corepack enable`) to build it; without them
-  the build downloads the prebuilt editor published with the release of the same version
-  (or point `-DS2A_FRONTEND_DIST=<folder>` at a prebuilt one). On Linux, `zenity` (or `kdialog`) shows the
+- Block editor (`frontend/`): Node.js 20.19+ (or 22.13+, for Vite 8 and ESLint 10) and pnpm (`corepack enable`) to build it; without them
+  the build downloads the prebuilt editor published with the release of the same version and checks
+  it against the release's `SHA256SUMS.txt` (a version not released yet, as on `dev`, needs Node.js),
+  or point `-DS2A_FRONTEND_DIST=<folder>` at a prebuilt one. On Linux, `zenity` (or `kdialog`) shows the
   open/save dialogs.
 - `arduino-cli` is downloaded by the build
 
@@ -187,8 +207,10 @@ cmake --preset core-only && cmake --build --preset core-only   # core + tests, n
 
 ### Board packages
 
-The Arduino AVR boards (Uno, Nano, Mega, Leonardo, Micro) come with Scratch2Arduino and work without the Internet. The other
-board families are **optional packages** ([`resources/board-packages.json`](resources/board-packages.json)), each
+The Windows installer ships the Arduino AVR boards (Uno, Nano, Mega, Leonardo, Micro): they work without the Internet
+from the start. The `.deb`, `.rpm`, `.dmg` and `Scratch2Arduino_installer.sh` installations do not ship them: their tools are
+downloaded at the first Check, Upload or Live (Internet needed once, then never again), or beforehand with `s2a-cli setup`.
+The other board families are **optional packages** ([`resources/board-packages.json`](resources/board-packages.json)), each
 one an `arduino-cli` platform at a fixed version:
 
 | Package | Boards | To download | On the disk |
@@ -211,6 +233,12 @@ They are installed:
 The size to download is read from the board indexes of `arduino-cli` (the estimate above until they are
 downloaded). Removing a package also removes its downloaded archives.
 
+An install can be stopped at any time with the **Cancel the installation** button (in Settings > More boards, or in the
+dialog offered when a board needs its package). A first install is then removed, so nothing half-installed stays; cancelling
+an update keeps the version already installed. Closing the application still waits for an install under way. While it
+runs, the bytes written to the disk are shown, and an install that writes nothing for ten minutes is stopped (a slow
+download that keeps going is never cut).
+
 ### Check the toolchain with `s2a-cli`
 
 `s2a-cli` is installed next to the application. It uses the same bundled `arduino-cli` and the same
@@ -219,7 +247,7 @@ friendly messages, and is handy to check a classroom computer before a workshop:
 ```bash
 s2a-cli boards                                        # supported boards
 s2a-cli ports                                         # plugged-in boards (port and board name)
-s2a-cli setup                                         # install the tools of the shipped boards (Uno, Nano, Mega)
+s2a-cli setup                                         # install the tools of the Arduino AVR boards (Uno, Nano, Mega), Internet needed outside the Windows installer
 s2a-cli board list                                    # board packages: installed or not, size to download / on the disk
 s2a-cli board install esp32                           # download an optional board package (Internet needed)
 s2a-cli board remove esp32                            # remove it and its downloaded archives
@@ -244,9 +272,19 @@ On Windows the installer does not add Scratch2Arduino to the `PATH`: call it wit
 in PowerShell `& "$env:ProgramFiles\Scratch2Arduino\bin\s2a-cli.exe" ports`.
 
 Messages are in the system language; `--lang en` or `--lang fr` forces one, `--verbose` shows the raw tool output.
+Options also take the `--board=uno` form, and `--` ends the options (a file name starting with `-` comes after it).
+For scripts, the exit code is 0 on success, 1 when the work failed (unreadable project, project whose own board
+is unknown, mistake in the blocks, compilation, upload, file that cannot be written...) and 2 for a wrong command
+line (unknown command or option, missing or wrong option value, missing argument, unknown `--board`), with the
+usage on the error output. `compile` and `upload` check the blocks first, as the application does. Live mode
+turns the board's outputs off when it stops, whether by Ctrl+C, the end of `--seconds`, an error, or the
+terminal being closed. Details: [tools/s2a-cli](tools/s2a-cli/README.md).
 Scratch2Arduino keeps its own copy of the Arduino cores and libraries (in `~/.local/share/Scratch2Arduino`,
 `~/Library/Application Support/Scratch2Arduino` or `%LOCALAPPDATA%\Scratch2Arduino`), so it never changes an
 Arduino IDE installed on the same computer.
+The recent projects, the autosaved copies (one per open window) and the **My blocks** groups are kept in the
+user data folder: `%APPDATA%\Scratch2Arduino` on Windows, `~/Library/Application Support/Scratch2Arduino` on
+macOS, `~/.config/scratch2arduino` on Linux (the `S2A_USER_DIR` environment variable changes it).
 
 On Linux, uploading needs access to the serial port: `sudo usermod -aG dialout $USER`, then log out and back in.
 
@@ -279,8 +317,12 @@ opens it too. (On macOS, dropping on the Dock icon is not supported yet: use **O
 | Ctrl+Z | Undo |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Delete or Backspace | Delete the selected block |
+| F9 / F10 | Live mode: pause or resume / run the next block |
 
 While typing in a field (a number, a text, the project name), these keys act on the text instead.
+
+The blocks can also be built without a mouse: Tab to the block area, then the arrows, Enter, T (palette),
+M (move) and Esc; press / in the block area for the full list ([guide](docs/en/guide.md#14-keyboard-shortcuts)).
 
 ### Live mode
 
@@ -335,8 +377,11 @@ Scratch2Arduino refuse with a message asking to update instead of opening them e
 
 With an ESP32 or an ESP8266, the Live mode also works without the cable. Start it once over USB: the *S2A live*
 firmware is installed with Wi-Fi. The board then creates its own network **S2A-xxxx** (password
-`scratch2arduino`): connect the computer to it and choose **Wi-Fi - the board's network** in the port
-list. To keep the Internet on the computer, open the **Wi-Fi** button (shown for an ESP32 or an ESP8266), type the
+`scratch2arduino`, or the one of the **board's Wi-Fi password** block: when the project has that block,
+Live asks for a confirmation before the board takes the password over USB; a project without it never
+changes the board's password): connect the computer to it and choose **Wi-Fi - the board's network** in the port
+list. Over Wi-Fi the app gives that password before driving the board, and the board never lets a
+computer change its networks without the cable. To keep the Internet on the computer, open the **Wi-Fi** button (shown for an ESP32 or an ESP8266), type the
 home or school network and its password and send them to the board over USB: it remembers them, joins
 that network at every start, and its address is added to the port list. Programs are still uploaded
 with the cable. If the computer goes away, the board switches its outputs off.
@@ -401,7 +446,8 @@ name, attach blocks under **define <name>**, then use **call <name>** anywhere (
 The blocks of the function run, then the program goes on after the call. A function does not run on its
 own at start-up, and it cannot call itself (Check explains why). In the Arduino code, each function
 becomes a C++ function. Example: [`traffic-light`](examples/projects/traffic-light/project.json), with the
-functions *feu vert*, *feu orange* and *feu rouge*.
+functions *feu vert*, *feu orange* and *feu rouge* (*green light*, *orange light* and *red light* when
+the editor is in English).
 
 A function can have up to 4 **inputs**: numbers given by each call (for instance *biper (fois) (durée)*,
 "beep (times) (length)"). Add them in the function window (**Make a function**, or right-click *define* or
@@ -416,7 +462,13 @@ parameters (`void s2a_function_biper(double arg_fois, double arg_duree)`).
 The **serial monitor** button (top bar) opens a panel showing what the board writes. Use the block
 **write ... to the serial monitor** (category *Serial monitor*), upload, then click **Connect** (9600 bauds,
 the speed of the generated code). A line typed at the bottom is sent to the board. Uploading pauses the
-monitor and reconnects it afterwards; in Live mode the panel shows what the blocks write.
+monitor and reconnects it afterwards; in Live mode the panel shows what the blocks write. While the monitor
+or Live mode uses the port, other programs that try to open it afterwards (the Arduino IDE, another serial
+monitor, a second Scratch2Arduino window) are refused instead of sharing the board's bytes. When another
+program already holds the port, Scratch2Arduino shows a clear "port already used" message. On Windows the
+port is always opened for one program at a time; on Linux and macOS a program that opened the port before
+Scratch2Arduino without asking for exclusive use is not refused, so close it first. Some adapters (and
+Bluetooth `rfcomm` ports) cannot be kept exclusive: they still work, shared as before.
 
 ### Working on the block editor
 
@@ -424,7 +476,7 @@ monitor and reconnects it afterwards; in Live mode the panel shows what the bloc
 cd frontend
 pnpm install
 pnpm dev        # editor in a browser (the functions of the C++ host report that they need the app)
-pnpm test       # unit tests (project <-> Blockly conversion)
+pnpm test       # unit tests (vitest, jsdom)
 pnpm build      # dist/index.html + dist/media, what the app loads
 ```
 
@@ -433,7 +485,7 @@ once installed, or in the folder given by the `S2A_FRONTEND_DIR` environment var
 
 ## Project files
 
-A project is a single **`.s2a`** file (a zip archive) containing `project.json` (blocks, board, variables, format version, version of Scratch2Arduino that saved it), the code typed by the user in its own files (`my_code.cpp`, `.py` or `.js` for "My code" beside the blocks, `program.cpp`, `.py` or `.js` for a program written as text), a `thumbnail.png` shown in the recent projects list, and any assets under `assets/`. It can be exported, shared and re-imported. Saving the same project twice gives identical bytes, and newer format versions are refused with a clear message instead of being misread. Saved **My blocks** live in the user's data folder (`library.json`, next to the recent projects list and the autosaved copy of the project being edited) and can be exported to a `.s2ablocks` file and imported on another computer. That folder is `%APPDATA%\Scratch2Arduino` on Windows, `~/Library/Application Support/Scratch2Arduino` on macOS and `~/.config/scratch2arduino` on Linux (`S2A_USER_DIR` replaces it).
+A project is a single **`.s2a`** file (a zip archive) containing `project.json` (blocks, board, variables, format version, version of Scratch2Arduino that saved it), the code typed by the user in its own files (`my_code.cpp`, `.py` or `.js` for "My code" beside the blocks, `program.cpp`, `.py` or `.js` for a program written as text), a `thumbnail.png` shown in the recent projects list, and any assets under `assets/`. It can be exported, shared and re-imported. Saving the same project twice gives identical bytes. A save is written to a temporary file, flushed to the disk, then renamed over the old file: a crash or a power cut during a save leaves the previous file intact. A symbolic link to a project stays a link, and the file keeps its permissions (on Linux and macOS). Infinite or NaN numbers are saved as 0, and a project that an older version saved with such a number (as `null`) still opens. A `project.json` saved by Windows Notepad (with its byte order mark) opens too. A project this version cannot read entirely (a newer format version, a top-level part of `project.json` it does not know, or blocks it does not know) is never read silently: the editor warns that part or all of it may be lost and opens it only if the user accepts. Saved **My blocks** live in the user's data folder (`library.json`, next to the recent projects list and the autosaved copy of the project being edited) and can be exported to a `.s2ablocks` file and imported on another computer. A library the editor cannot read entirely is never shown empty without a word: a notice at start-up tells the user, a library saved by a newer version is never written over, a library that cannot be opened at the moment (locked by another program) is read again once, then left untouched, a damaged one (unreadable, or with groups that do not load) is copied aside as `library.damaged-<seconds>.json` before the next change rewrites it, and a library that cannot be read is never exported as an empty file. That folder is `%APPDATA%\Scratch2Arduino` on Windows, `~/Library/Application Support/Scratch2Arduino` on macOS and `~/.config/scratch2arduino` on Linux (`S2A_USER_DIR` replaces it).
 
 ```json
 {
@@ -484,15 +536,18 @@ example and of the Live firmware for each board), but only part of it has run on
 **Not tested yet** (help welcome: [report a problem](https://github.com/Zargith/Scratch2Arduino/issues/new/choose)
 or tell us it works):
 
-- boards: Arduino Nano, ESP32 (USB upload, Live over Wi-Fi and Bluetooth), ESP8266, and the boards added in 1.3.0
+- boards: Arduino Nano, ESP32 (USB upload, Live over Wi-Fi and Bluetooth, and the board's Wi-Fi password: firmware
+  protocol 11), ESP8266, and the boards added in 1.3.0
   (Leonardo, Micro, Nano Every, Uno R4 Minima / WiFi, Raspberry Pi Pico / Pico W: upload and Live over USB);
 - Linux and macOS with a real board (serial ports, drivers, Bluetooth pairing on a Mac; Mac testers found the
   missing Rosetta and the macOS system ports offered as boards, fixed in 1.3.2), the Intel Mac `.dmg`;
+- a `.s2a` double-clicked in Finder (document type and open event, 1.3.4), and the application installed on a network share;
 - the Windows update from the application with Windows' own downloader (1.3.3; the update from 1.3.1 failed);
 - components: NeoPixel strip (Light gauge example), I2C LCD, OLED SSD1306, RGB LED, DC motors with an L298N driver,
   light sensor, HC-05 / HC-06 Bluetooth modules, joystick (KY-023), PIR motion sensor (HC-SR501), infrared
-  obstacle sensor (FC-51 / KY-032);
-- example projects added since: Button and LED, Joystick and LEDs, Motion alarm, Obstacle detector, Remote robot
+  obstacle sensor (FC-51 / KY-032), 28BYJ-48 stepper motor (ULN2003 board), TM1637 4-digit display;
+- example projects added since: Button and LED, Joystick and LEDs, Motion alarm, Obstacle detector, Parking
+  barrier, Countdown, Remote robot
   (ESP32 and Uno + HC-05), Phone lamp, Wireless station, ESP32 dimmer, and the "advanced" variants with "My code";
 - functions with inputs on a board (upload and Live);
 - Live mode features: step-by-step mode (Pause / Next block), the wiring check at start-up;
@@ -501,7 +556,7 @@ or tell us it works):
 
 ## Contributing
 
-Bug reports, feature requests, translations, example projects and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), the [developer guide](docs/developer-guide.md) and the [roadmap](docs/roadmap.md).
+Bug reports, feature requests, translations, example projects and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), the [developer guide](docs/developer-guide.md), the [architecture diagrams](docs/architecture.md) and the [roadmap](docs/roadmap.md).
 
 ## License
 

@@ -13,21 +13,10 @@ vi.mock("@/updates", () => ({
 	platform: () => "windows",
 }));
 
+const onError = vi.fn();
+
 describe("settings window", () => {
 	it("changes the language and the update check at start-up", async () => {
-		(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-		window.matchMedia ??= (() => ({
-			matches: false,
-			addEventListener() {},
-			removeEventListener() {},
-			addListener() {},
-			removeListener() {},
-		})) as never;
-		globalThis.ResizeObserver ??= class {
-			observe() {}
-			unobserve() {}
-			disconnect() {}
-		} as never;
 		const onLanguage = vi.fn();
 		const onSettings = vi.fn();
 		const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
@@ -55,6 +44,7 @@ describe("settings window", () => {
 						installError=""
 						onInstall={() => undefined}
 						onClose={() => undefined}
+						onError={onError}
 					/>
 				</MantineProvider>
 			)
@@ -75,12 +65,19 @@ describe("settings window", () => {
 		const url = new URL(openUrl.mock.calls[0]?.[0] ?? "");
 		expect(url.searchParams.get("body")).toContain("Scratch2Arduino version: 0.9.0");
 		expect(url.searchParams.get("body")).toContain("Board: Arduino Uno");
+		// Audit 2026-11-24 (#190): a link that does not open was silent (a button doing nothing).
+		openUrl.mockRejectedValueOnce("no browser");
+		await act(async () => report?.click());
+		expect(onError).toHaveBeenCalledWith("no browser");
+		// Audit #304: the host answers false when the browser could not be started.
+		openUrl.mockResolvedValueOnce(false);
+		await act(async () => report?.click());
+		expect(onError).toHaveBeenLastCalledWith(translate("fr", "status.browser_failed"));
 		openUrl.mockRestore();
 		await act(async () => root.unmount());
 	});
 
 	it("installs the release found by Check now", async () => {
-		(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 		const onInstall = vi.fn();
 		const onUpdate = vi.fn();
 		const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
@@ -108,6 +105,7 @@ describe("settings window", () => {
 						installError=""
 						onInstall={onInstall}
 						onClose={() => undefined}
+						onError={onError}
 					/>
 				</MantineProvider>
 			)
@@ -122,7 +120,6 @@ describe("settings window", () => {
 	});
 
 	it("shows the release already found without checking again", async () => {
-		(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 		const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
 		const container = document.createElement("div");
 		document.body.append(container);
@@ -148,6 +145,7 @@ describe("settings window", () => {
 						installError="Le téléchargement a échoué"
 						onInstall={() => undefined}
 						onClose={() => undefined}
+						onError={onError}
 					/>
 				</MantineProvider>
 			)

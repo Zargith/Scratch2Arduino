@@ -28,6 +28,7 @@ InstallResult install(const process::Runner& runner, toolchain::HostSystem host)
     command.args = {"-e", "do shell script \"/usr/sbin/" + std::string(kInstallCommand) +
                               "\" with administrator privileges"};
     command.timeout = std::chrono::minutes(20);
+    command.mustFinish = true; // softwareupdate must not be stopped halfway
     const auto result = runner(command);
     if (!result.ok()) {
         return InstallResult::Failed;

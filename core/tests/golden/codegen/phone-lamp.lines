@@ -1,0 +1,15 @@
+forever 123
+if-off 128
+if-on 123
+if-temperature 133
+lamp-off 130
+lamp-on 125
+led-off 129
+led-on 124
+measure 134
+pause 138
+say-label 135
+say-off 131
+say-on 126
+say-temperature 136
+start 120

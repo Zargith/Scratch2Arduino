@@ -36,19 +36,6 @@ describe("library manager window", () => {
 	});
 
 	it("finds a library and adds it to the project once installed", async () => {
-		(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-		window.matchMedia ??= (() => ({
-			matches: false,
-			addEventListener() {},
-			removeEventListener() {},
-			addListener() {},
-			removeListener() {},
-		})) as never;
-		globalThis.ResizeObserver ??= class {
-			observe() {}
-			unobserve() {}
-			disconnect() {}
-		} as never;
 		const found: RegistryLibrary = {
 			name: "ArduinoJson",
 			author: "Benoit",
@@ -65,6 +52,7 @@ describe("library manager window", () => {
 		const install = vi.fn(async (): Promise<LibraryChange> => ({ ok: true, message: "", details: "" }));
 		window.s2a_library_install = install;
 		const onChange = vi.fn();
+		const onError = vi.fn();
 		const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
 		const container = document.createElement("div");
 		document.body.append(container);
@@ -72,7 +60,7 @@ describe("library manager window", () => {
 		await act(async () =>
 			root.render(
 				<MantineProvider>
-					<ArduinoLibraries opened language="fr" t={t} libraries={[]} usesCpp onChange={onChange} onClose={() => undefined} />
+					<ArduinoLibraries opened language="fr" t={t} libraries={[]} usesCpp onChange={onChange} onClose={() => undefined} onError={onError} />
 				</MantineProvider>
 			)
 		);
@@ -89,7 +77,9 @@ describe("library manager window", () => {
 		const add = [...document.querySelectorAll("button")].find((button) => button.textContent === t("libraries.add"));
 		await act(async () => add?.click());
 		expect(install).toHaveBeenCalledWith("ArduinoJson", "", "fr");
-		expect(onChange).toHaveBeenCalledWith([{ name: "ArduinoJson" }]);
+		// A function applied to the list at the end of the install, not a list taken at the click.
+		const update = onChange.mock.calls[0]?.[0] as (libraries: { name: string }[]) => { name: string }[];
+		expect(update([{ name: "Servo" }])).toEqual([{ name: "ArduinoJson" }, { name: "Servo" }]);
 		expect(document.body.textContent).toContain(t("libraries.added", { name: "ArduinoJson" }));
 		// The source of the list, opened in the browser.
 		expect(document.body.textContent).toContain(t("libraries.source"));
@@ -98,6 +88,10 @@ describe("library manager window", () => {
 		const openUrl = vi.spyOn(bridge, "openUrl").mockResolvedValue(true);
 		await act(async () => source?.click());
 		expect(openUrl).toHaveBeenCalledWith(LIBRARIES_SOURCE_URL);
+		// Audit #304: a browser that does not open is told, not silent.
+		openUrl.mockResolvedValueOnce(false);
+		await act(async () => source?.click());
+		expect(onError).toHaveBeenCalledWith(t("status.browser_failed"));
 		openUrl.mockRestore();
 		await act(async () => root.unmount());
 	}, 30000); // renders a whole Mantine window: slow on a busy machine

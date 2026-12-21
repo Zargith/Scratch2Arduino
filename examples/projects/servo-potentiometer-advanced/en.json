@@ -1,0 +1,6 @@
+{
+	"names": {
+		"angleLisse": "smoothAngle"
+	},
+	"code": "// My code (C++): the measurement is \"smoothed\" so that the arm does not shake.\nfloat smooth = 0;  // the smoothed measurement, from 0 to 100\n\n// Takes the position of the potentiometer (0 to 100), gives the angle of the servo (0 to 180).\nint smoothAngle(float measurement) {\n  // Only go a fifth of the way to the new measurement: the small jumps disappear.\n  smooth = smooth + (measurement - smooth) / 5;\n  return (int)(smooth * 180 / 100);\n}\n"
+}

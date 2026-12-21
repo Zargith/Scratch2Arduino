@@ -1,0 +1,13 @@
+0: phone-module 19 2; digits 13 14 off; mode 33 0; mode 32 0; digits 13 14 13; mode 4 1; phone bouton; mode 5 0; mode 16 1; phone alerte
+1-124 x124: digits 13 14 13; phone bouton; phone alerte
+125-699 x575: phone bouton; phone alerte
+1400-2099 x700: phone bouton; phone alerte
+2125-2374 x250: digits 13 14 98
+2375-2624 x250: digits 13 14 7
+2800-3499 x700: phone bouton; phone alerte
+4200-4624 x425: phone bouton; phone alerte
+4625-4874 x250: digits 13 14 93; phone bouton; phone alerte
+4875-4899 x25: digits 13 14 2; phone bouton; phone alerte
+4900-5124 x225: digits 13 14 2
+5125-5374 x250: digits 13 14 11
+5600-6000 x401: phone bouton; phone alerte

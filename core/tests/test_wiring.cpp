@@ -34,6 +34,7 @@ Project program(Stack blocks, std::string board = "uno") {
 /// "component pin -> board pin [via]" lines of a component, to compare in one go.
 std::vector<std::string> wires(const s2a::wiring::Component& component) {
     std::vector<std::string> lines;
+    lines.reserve(component.connections.size());
     for (const auto& connection : component.connections) {
         lines.push_back(connection.componentPin + " -> " + connection.boardPin +
                         (connection.via.empty() ? "" : " [" + connection.via + "]"));

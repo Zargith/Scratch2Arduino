@@ -7,10 +7,13 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "@/App";
 import { ErrorBoundary } from "@/ErrorBoundary";
+import { installNavigationGuard } from "@/navigationGuard";
 import { cssVariablesResolver, theme } from "@/theme/theme";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
+
+installNavigationGuard();
 
 createRoot(root).render(
 	<StrictMode>

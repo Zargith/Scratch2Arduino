@@ -1,6 +1,7 @@
 // .s2a archives: a zip file holding project.json, the code files, a thumbnail and the assets.
 #include "s2a/project.hpp"
 
+#include "atomic_file.hpp"
 #include "project_format.hpp"
 
 #include <algorithm>
@@ -79,12 +80,11 @@ Result<std::string> toArchive(const Project& project) {
     // Enforce the limits fromArchive() applies, so a saved project can always be reopened.
     const detail::ArchiveDocument document = detail::toArchiveDocument(project);
     const std::string& json = document.json;
-    std::uint64_t total = json.size() + project.thumbnail.size();
+    // A picture too large is left out rather than failing the save: loading ignores it anyway (#189).
+    const bool withThumbnail = !project.thumbnail.empty() && project.thumbnail.size() <= kMaxThumbnailSize;
+    std::uint64_t total = json.size() + (withThumbnail ? project.thumbnail.size() : 0);
     if (json.size() > kMaxEntrySize) {
         return Error{ErrorCode::WriteFailed, "project.json is too large"};
-    }
-    if (project.thumbnail.size() > kMaxThumbnailSize) {
-        return Error{ErrorCode::WriteFailed, "the thumbnail is too large"};
     }
     for (const auto& [name, code] : document.files) {
         total += code.size();
@@ -106,7 +106,7 @@ Result<std::string> toArchive(const Project& project) {
             return Error{ErrorCode::WriteFailed, "cannot add '" + name + "': " + zip.lastError()};
         }
     }
-    if (!project.thumbnail.empty() && !add(std::string(kThumbnailEntry), project.thumbnail)) {
+    if (withThumbnail && !add(std::string(kThumbnailEntry), project.thumbnail)) {
         return Error{ErrorCode::WriteFailed, "cannot add the thumbnail: " + zip.lastError()};
     }
     for (const auto& [name, data] : project.assets) {
@@ -131,7 +131,7 @@ Result<std::string> toArchive(const Project& project) {
     return bytes;
 }
 
-Result<Project> fromArchive(std::string_view bytes) {
+Result<Project> fromArchive(std::string_view bytes, ReadOptions options) {
     Zip zip;
     if (!mz_zip_reader_init_mem(zip.get(), bytes.data(), bytes.size(), 0)) {
         return Error{ErrorCode::InvalidArchive, "not a zip archive: " + zip.lastError()};
@@ -189,7 +189,7 @@ Result<Project> fromArchive(std::string_view bytes) {
         return Error{ErrorCode::InvalidArchive, "the archive has no project.json"};
     }
 
-    auto project = detail::fromArchiveDocument(json, rootFiles);
+    auto project = detail::fromArchiveDocument(json, rootFiles, options);
     if (project.ok()) {
         project.value().assets = std::move(assets);
         const auto thumbnail = rootFiles.find(std::string(kThumbnailEntry));
@@ -200,6 +200,24 @@ Result<Project> fromArchive(std::string_view bytes) {
     return project;
 }
 
+namespace {
+
+/// miniz reads the archive through this, straight from the file: only the zip directory and the
+/// thumbnail are read, not the whole project (audit #302). An ifstream opens Unicode paths on
+/// Windows too, which miniz's own fopen does not.
+std::size_t readFileAt(void* opaque, mz_uint64 offset, void* buffer, std::size_t size) {
+    auto& in = *static_cast<std::ifstream*>(opaque);
+    in.clear();
+    in.seekg(static_cast<std::streamoff>(offset));
+    if (!in) {
+        return 0;
+    }
+    in.read(static_cast<char*>(buffer), static_cast<std::streamsize>(size));
+    return static_cast<std::size_t>(in.gcount());
+}
+
+} // namespace
+
 std::string thumbnailOf(const std::filesystem::path& path) {
     std::error_code error;
     const auto size = std::filesystem::file_size(path, error);
@@ -207,9 +225,13 @@ std::string thumbnailOf(const std::filesystem::path& path) {
         return {};
     }
     std::ifstream in(path, std::ios::binary);
-    const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (!in) {
+        return {};
+    }
     Zip zip;
-    if (!in || !mz_zip_reader_init_mem(zip.get(), bytes.data(), bytes.size(), 0)) {
+    zip.get()->m_pRead = readFileAt;
+    zip.get()->m_pIO_opaque = &in;
+    if (!mz_zip_reader_init(zip.get(), size, 0)) {
         return {};
     }
     const int index = mz_zip_reader_locate_file(zip.get(), std::string(kThumbnailEntry).c_str(), nullptr, 0);
@@ -230,32 +252,15 @@ Status save(const Project& project, const std::filesystem::path& path) {
     if (!bytes.ok()) {
         return bytes.error();
     }
-    std::filesystem::path temporary = path;
-    temporary += ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        if (!out) {
-            return Error{ErrorCode::WriteFailed, "cannot create " + temporary.u8string()};
-        }
-        out.write(bytes.value().data(), static_cast<std::streamsize>(bytes.value().size()));
-        out.close();
-        if (!out) {
-            std::error_code ignored;
-            std::filesystem::remove(temporary, ignored);
-            return Error{ErrorCode::WriteFailed, "cannot write " + temporary.u8string()};
-        }
-    }
+    // The folder must exist: a project is saved where the user chose, never in a folder made up here.
     std::error_code error;
-    std::filesystem::rename(temporary, path, error);
-    if (error) {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-        return Error{ErrorCode::WriteFailed, "cannot replace " + path.u8string() + ": " + error.message()};
+    if (path.has_parent_path() && !std::filesystem::is_directory(path.parent_path(), error)) {
+        return Error{ErrorCode::WriteFailed, "no folder " + path.parent_path().u8string()};
     }
-    return success();
+    return s2a::detail::writeFileAtomically(path, bytes.value());
 }
 
-Result<Project> load(const std::filesystem::path& path) {
+Result<Project> load(const std::filesystem::path& path, ReadOptions options) {
     std::error_code error;
     if (!std::filesystem::exists(path, error)) {
         return Error{ErrorCode::FileNotFound, path.u8string() + " does not exist"};
@@ -271,16 +276,20 @@ Result<Project> load(const std::filesystem::path& path) {
     if (!in) {
         return Error{ErrorCode::ReadFailed, "cannot open " + path.u8string()};
     }
-    const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (in.bad()) {
         return Error{ErrorCode::ReadFailed, "cannot read " + path.u8string()};
+    }
+    // A project.json saved by Windows Notepad starts with a byte order mark (audit #296).
+    if (bytes.rfind("\xEF\xBB\xBF", 0) == 0) {
+        bytes.erase(0, 3);
     }
     // A .s2a file is a zip archive ("PK"); a bare project.json (the examples) is read as is.
     if (bytes.rfind("PK", 0) != 0 && bytes.find_first_not_of(" \t\r\n") != std::string::npos &&
         bytes[bytes.find_first_not_of(" \t\r\n")] == '{') {
-        return fromJson(bytes);
+        return fromJson(bytes, options);
     }
-    return fromArchive(bytes);
+    return fromArchive(bytes, options);
 }
 
 } // namespace s2a::project

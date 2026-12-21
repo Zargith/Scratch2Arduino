@@ -2,11 +2,20 @@
 
 Chaque dossier de [`projects/`](projects) contient un projet (`project.json`, à ouvrir dans
 Scratch2Arduino) et son **schéma de câblage** (`wiring.png`) pour un Arduino Uno. Sur une Nano, les broches
-portent les mêmes noms ; sur une Mega, l'I2C (SDA, SCL) est sur les broches 20 et 21.
+portent les mêmes noms ; sur une Mega, l'I2C (SDA, SCL) est sur les broches 20 et 21. Les dossiers
+`*-advanced` (le niveau avancé d'un exemple, avec **Mon code**) n'ont pas de `wiring.png` : l'éditeur montre
+celui de l'exemple. `all-blocks` n'en a pas non plus.
 
 Every folder of [`projects/`](projects) holds a project (`project.json`, to open in Scratch2Arduino) and its
 **wiring diagram** (`wiring.png`) for an Arduino Uno. A Nano has the same pin names; on a Mega, I2C (SDA,
-SCL) is on pins 20 and 21.
+SCL) is on pins 20 and 21. The `*-advanced` folders (the advanced level of an example, with **My code**)
+have no `wiring.png`: the editor shows the example's. `all-blocks` has none either.
+
+Les projets sont écrits en français. Le fichier `en.json` d'un dossier donne la version anglaise des noms
+de variables et de fonctions, des textes des blocs et de **Mon code** : l'éditeur l'utilise quand il ouvre
+l'exemple en anglais.
+Projects are written in French. The `en.json` file of a folder gives the English names of variables and
+functions, block texts and **My code**: the editor uses it when it opens the example in English.
 
 Sur les schémas, les fils rouges vont au 5V, les noirs au GND (par les rangées + et − de la platine
 d'essai). Dans une platine, les 5 trous d'une même colonne (a à e, ou f à j) sont reliés entre eux.
@@ -328,7 +337,7 @@ l'ordinateur suit la lampe et la température en mode Live par Wi-Fi, et peut ch
 Téléversé, le programme marche aussi avec le téléphone seul. Le mode Live par Bluetooth n'est pas possible
 avec les blocs Téléphone : la carte n'a qu'une connexion Bluetooth, prise par le téléphone.
 Wi-Fi and Bluetooth together. On the phone, a Bluetooth terminal app (for example "Serial Bluetooth
-Terminal" on Android) connects to the "S2A-..." board and sends `allume`, `eteins` or `temperature` (capital
+Terminal" on Android) connects to the "S2A-..." board and sends `on`, `off` or `temperature` (capital
 letters and accents do not matter): the board answers. Meanwhile the computer follows the lamp and the
 temperature in Live mode over Wi-Fi, and can change the blocks. Uploaded, the program also works with the
 phone alone. Live mode over Bluetooth is not possible with the Phone blocks: the board has one Bluetooth
@@ -350,8 +359,8 @@ répond "ok : ...". Chaque mouvement est une **fonction** (*avancer*, *reculer*,
 Two motors, driven from a phone over Bluetooth. Upload the program to the ESP32, unplug the USB cable and
 power the board from a USB power bank. On the phone, a Bluetooth terminal app (for example "Serial
 Bluetooth Terminal" on Android, whose M1 to M5 buttons can hold the words) connects to "S2A-..." and sends
-`avance`, `recule`, `gauche`, `droite` or `stop`: the robot moves and answers "ok : ...". Each move is a
-**function**. If a wheel turns the wrong way, swap its two wires on the L298N.
+`forward`, `back`, `left`, `right` or `stop`: the robot moves and answers "ok : ...". Each move is a
+**function** (*forward*, *backward*, *turn left*, *turn right*, *stop*). If a wheel turns the wrong way, swap its two wires on the L298N.
 
 Un seul L298N commande les deux moteurs : le moteur de gauche utilise ENA, IN1, IN2 (sorties OUT1, OUT2),
 celui de droite ENB, IN3, IN4 (sorties OUT3, OUT4) ; dans les blocs, chaque moteur a ses broches EN, IN1,
@@ -393,6 +402,12 @@ and GND.
 
 Les schémas sont dessinés par [`tools/wiring/wiring.py`](../tools/wiring/wiring.py) (Python + Pillow) :
 quand un exemple change de broches, mets à jour sa fonction dans ce script puis lance
-`python3 tools/wiring/wiring.py <exemple>`.
+`python3 tools/wiring/wiring.py <exemple>`. Les exemples Compte à rebours, Joystick et LED, Alarme de
+mouvement, Détecteur d'obstacle et Barrière de parking n'ont pas de fonction : leur schéma est celui que le
+core dessine à partir des blocs (vue *Câblage*), et la même commande le refait (il faut `s2a-cli` compilé et
+Firefox).
 The diagrams are drawn by [`tools/wiring/wiring.py`](../tools/wiring/wiring.py) (Python + Pillow): when an
 example changes its pins, update its function in that script and run `python3 tools/wiring/wiring.py <example>`.
+Countdown, Joystick and LEDs, Motion alarm, Obstacle detector and Parking barrier have no function: their
+diagram is the one the core draws from the blocks (*Wiring* view), and the same command redraws it (it needs
+a built `s2a-cli` and Firefox).

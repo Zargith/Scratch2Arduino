@@ -5,6 +5,8 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -99,7 +101,7 @@ function ajouter(valeur) {
 )";
     const auto python = convert(js, kJs, kPython);
     EXPECT_TRUE(python.toCheck.empty());
-    EXPECT_TRUE(has(convert(js, kJs, kCpp).code, "const int POIDS[] = {1, 2, 3};")) << convert(js, kJs, kCpp).code;
+    EXPECT_TRUE(has(convert(js, kJs, kCpp).code, "const long POIDS[] = {1, 2, 3};")) << convert(js, kJs, kCpp).code;
     EXPECT_TRUE(has(python.code, "def ajouter(valeur):\n    global total\n    for p in (1, 2, 3):\n")) << python.code;
     EXPECT_TRUE(has(python.code, "    return max(total, 0)\n")) << python.code;
     const auto back = convert(python.code, kPython, kJs);
@@ -128,9 +130,10 @@ TEST(Convert, KeepsWhatItDoesNotKnowAsAComment) {
     EXPECT_TRUE(has(python.code, "print(carre(2));")) << python.code;
 
     // Half-typed code never stops it.
-    EXPECT_NO_THROW((void)convert("void f( {\n  if (x\n", kCpp, kPython));
-    EXPECT_NO_THROW((void)convert("def f(:\n    if\n", kPython, kCpp));
-    EXPECT_NO_THROW((void)convert("}}}{{(", kJs, kCpp));
+    // ... and it still hands back text to show, not an empty answer.
+    EXPECT_FALSE(convert("void f( {\n  if (x\n", kCpp, kPython).code.empty());
+    EXPECT_FALSE(convert("def f(:\n    if\n", kPython, kCpp).code.empty());
+    EXPECT_FALSE(convert("}}}{{(", kJs, kCpp).code.empty());
 }
 
 TEST(Convert, IncludesComeBackInCpp) {
@@ -176,6 +179,81 @@ TEST(Convert, KeepsACommentAboveTheFunctionItDescribes) {
 
 TEST(Convert, BlocksAreNotAText) {
     EXPECT_EQ(convert("x", ProgramLanguage::Blocks, kCpp).code, "x");
+}
+
+// Audit 2026-11-24 (#178): the converter's parser had no depth limit: code nested thousands of
+// times overflowed the stack and crashed the application. Too deep, a statement is kept as a
+// comment to convert by hand, and the rest is still converted.
+TEST(Convert, KeepsCodeNestedTooDeeplyAsAComment) {
+    constexpr int kDeep = 100000;
+    std::string chain = "1";
+    for (int i = 0; i < kDeep; ++i) {
+        chain += " + 1";
+    }
+    const std::string parens = std::string(kDeep, '(') + "1" + std::string(kDeep, ')');
+    const std::string minus = std::string(kDeep, '-') + "1";
+    std::string blocks;
+    for (int i = 0; i < 5000; ++i) {
+        blocks += "if (x) {\n";
+    }
+    blocks += std::string(5000, '}') + "\n";
+    const std::vector<std::pair<ProgramLanguage, std::string>> sources{
+        {kJs, "let a = " + chain + ";\nlet b = " + parens + ";\nlet c = " + minus + ";\nlet x = 1;\n" + blocks + "let d = 2;\n"},
+        {kCpp, "int a = " + chain + ";\nint b = " + parens + ";\nint c = " + minus + ";\nint d = 2;\n"},
+        {kPython, "a = " + chain + "\nb = " + parens + "\nc = " + minus + "\nn = " + [] {
+             std::string nots;
+             for (int i = 0; i < kDeep; ++i) {
+                 nots += "not ";
+             }
+             return nots;
+         }() + "1\nd = 2\n"},
+    };
+    for (const auto& [from, source] : sources) {
+        for (const auto to : {kCpp, kPython, kJs}) {
+            if (to == from) {
+                continue;
+            }
+            const auto result = convert(source, from, to);
+            EXPECT_FALSE(result.toCheck.empty());
+            EXPECT_TRUE(has(result.code, "d = 2")) << result.code.substr(0, 200);
+        }
+    }
+}
+
+TEST(Convert, NumbersDoNotWrapOnAvrBoards) {
+    // int is 16 bits on the Uno: Python and JavaScript numbers become long, "*" of two ints is
+    // computed in long, and "/" divides exactly as in Live (#289).
+    for (const auto& [language, source] : std::vector<std::pair<ProgramLanguage, std::string>>{
+             {kPython, "x = 1000\ny = x * 100\nlevel = analogRead(A0) * 100 / 1023\nhalf = x / 2\n"},
+             {kJs, "let x = 1000;\nlet y = x * 100;\nlet level = analogRead(A0) * 100 / 1023;\nlet half = x / 2;\n"}}) {
+        const auto result = convert(source, language, kCpp);
+        const std::string& code = result.code;
+        EXPECT_TRUE(has(code, "long x = 1000;")) << code;
+        EXPECT_TRUE(has(code, "long y = x * 100;")) << code;
+        EXPECT_TRUE(has(code, "float level = (float)((long)analogRead(A0) * 100) / 1023;")) << code;
+        EXPECT_TRUE(has(code, "float half = (float)x / 2;")) << code;
+    }
+}
+
+TEST(Convert, LocalsAndSumsDoNotWrapOnAvrBoards) {
+    // Locals, loop counters and int + int are known too, and % after an exact division compiles (#289).
+    const std::string source = "def lire():\n"
+                               "    val = analogRead(A0)\n"
+                               "    y = val * 100\n"
+                               "    z = (analogRead(A0) - 512) * 100\n"
+                               "    for i in range(50):\n"
+                               "        w = i * 1000\n"
+                               "    s = millis() / 1000 % 60\n"
+                               "    return y\n";
+    const std::string code = convert(source, kPython, kCpp).code;
+    EXPECT_TRUE(has(code, "int val = analogRead(A0);")) << code;
+    EXPECT_TRUE(has(code, "y = (long)val * 100;")) << code;
+    EXPECT_TRUE(has(code, "z = (long)(analogRead(A0) - 512) * 100;")) << code;
+    EXPECT_TRUE(has(code, "w = (long)i * 1000;")) << code;
+    EXPECT_TRUE(has(code, "s = fmod((float)millis() / 1000, 60);")) << code;
+    EXPECT_TRUE(has(code, "for (int i = 0; i < 50; i++)")) << code;
+    const std::string big = convert("for i in range(40000):\n    print(i)\n", kPython, kCpp).code;
+    EXPECT_TRUE(has(big, "for (long i = 0; i < 40000; i++)")) << big;
 }
 
 } // namespace

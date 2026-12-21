@@ -40,6 +40,7 @@ TEST(Status, Success) {
 TEST(ErrorMessageKey, IsNamespaced) {
     EXPECT_EQ(s2a::errorMessageKey(s2a::ErrorCode::FileNotFound), "error.file_not_found");
     EXPECT_EQ(s2a::errorMessageKey(s2a::ErrorCode::UnsupportedVersion), "error.unsupported_version");
+    EXPECT_EQ(s2a::errorMessageKey(s2a::ErrorCode::PortBusy), "error.port_busy");
 }
 
 } // namespace

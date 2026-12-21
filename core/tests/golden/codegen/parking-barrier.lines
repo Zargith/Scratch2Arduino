@@ -1,0 +1,11 @@
+close 46
+forever 41
+green_off 47
+green_on 43
+if_pressed 41
+open 44
+red_off 42
+red_on 48
+red_start 37
+start 37
+wait 45

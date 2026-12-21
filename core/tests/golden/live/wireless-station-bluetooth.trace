@@ -1,0 +1,6 @@
+0: dht 4 11; dht 4 11; mode 25 2; digital 25 0; mode 2 2; digital 2 1; print 21.50
+200: digital 2 0
+2201: dht 4 11; dht 4 11; digital 25 0; digital 2 1; print 23.50
+2401: digital 2 0
+4402: dht 4 11; dht 4 11; digital 25 1; digital 2 1; print 25.50
+4602: digital 2 0

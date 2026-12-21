@@ -11,7 +11,7 @@ un cadre te guide étape par étape (blocs, schéma de câblage, carte virtuelle
 Python) et voit tout seul quand chaque étape est faite. Dès que tu cliques sur *Suivant*, les blocs de
 l'étape réussie sont verrouillés : impossible de les déplacer, de les jeter ou de les changer par erreur, et
 les étapes suivantes restent faisables. *Précédent* les déverrouille, et tout est déverrouillé quand le
-tutoriel est fermé.
+tutoriel est fermé. *Échap* réduit le cadre (un lecteur d'écran lit chaque nouvelle étape).
 
 ![Le tutoriel interactif "Ma sonnette" : un cadre en haut à droite affiche l'étape 2 sur 16, entoure la famille Événements dans la palette et indique que l'étape est réussie](../images/fr/interactive-tutorial.png)
 
@@ -48,6 +48,8 @@ dans la partie *Assets* de la dernière version.
 3. Choisis la langue de l'installeur (français ou anglais), puis le type d'installation : **simple**
    (conseillée : le dossier habituel, rien d'autre à choisir) ou **avancée** (choix du dossier, et option pour
    experts pour compiler Scratch2Arduino sur l'ordinateur). Une mise à jour propose le type choisi la dernière fois.
+   Si le dossier choisi contient déjà d'autres fichiers, Scratch2Arduino s'installe dans un sous-dossier
+   `Scratch2Arduino`, pour ne jamais toucher à ces fichiers.
 
    ![La première fenêtre de l'installeur : choix de la langue, Français sélectionné](../images/fr/installer-language.png)
 
@@ -69,9 +71,16 @@ dans la partie *Assets* de la dernière version.
 
    ![La page Prêt à installer : le dossier de destination et les tâches choisies, avant de cliquer sur Installer](../images/fr/installer-ready.png)
 
-6. La dernière page a une case **Lancer Scratch2Arduino** cochée : clique sur *Terminer* et Scratch2Arduino s'ouvre.
+6. La dernière page a une case **Exécuter Scratch2Arduino** cochée : clique sur *Terminer* et Scratch2Arduino s'ouvre.
 
-Pour désinstaller : *Paramètres > Applications*, Scratch2Arduino, *Désinstaller*.
+   ![La dernière page de l'installeur : la case Exécuter Scratch2Arduino est cochée, avant de cliquer sur Terminer](../images/fr/installer-finish.png)
+
+Pour désinstaller : *Paramètres > Applications*, Scratch2Arduino, *Désinstaller*. Seuls les fichiers
+de Scratch2Arduino sont supprimés : si tu l'as installé dans un dossier qui contenait d'autres fichiers,
+ils restent.
+Le désinstalleur te demande ensuite s'il doit aussi supprimer les cartes et bibliothèques téléchargées pour toi
+(plusieurs Go possibles, ESP32 environ 8 Go) : la réponse par défaut est non, et une désinstallation silencieuse
+les garde.
 
 ### macOS
 
@@ -109,7 +118,7 @@ sudo apt install ./scratch2arduino_*_amd64.deb
 
 (Un double clic sur le fichier ouvre aussi la Logithèque, qui sait l'installer.)
 
-**Fedora 40 ou plus récent, openSUSE Tumbleweed** : télécharge `scratch2arduino-<version>-1.x86_64.rpm`, puis :
+**Fedora 44 ou plus récent, openSUSE Tumbleweed** : télécharge `scratch2arduino-<version>-1.x86_64.rpm`, puis :
 
 ```bash
 sudo dnf install ./scratch2arduino-*.x86_64.rpm        # Fedora
@@ -126,8 +135,15 @@ Pour désinstaller : `sudo apt remove scratch2arduino` (ou `sudo dnf remove scra
 sources. Télécharge *Source code* (zip ou tar.gz), décompresse-le, puis dans ce dossier, dans un terminal :
 `./Scratch2Arduino_installer.sh` (ou `./Scratch2Arduino_installer.sh --user` pour l'installer seulement pour
 toi). Le script installe ce qui manque (apt, dnf, pacman ou brew), compile et installe Scratch2Arduino.
+Pour le désinstaller : `./Scratch2Arduino_installer.sh --uninstall` (ajoute `--user` si tu l'as installé avec
+`--user`), même si tu as supprimé le dossier de compilation.
+Le script a besoin de `make` (ou `ninja`), et des droits administrateur (root ou `sudo`) seulement pour
+installer les paquets manquants ou pour installer hors de tes dossiers : sans eux, il s'arrête et
+propose `--user`.
 Dans ce cas, sur Linux, pour pouvoir envoyer les programmes sur la carte, tape une fois
 `sudo usermod -aG dialout $USER` puis ferme ta session et rouvre-la.
+Avec `--no-deps`, le script ne touche pas aux paquets du système (installe-les toi-même avant) ;
+`--deps-only` les installe seulement, puis s'arrête. `./Scratch2Arduino_installer.sh --help` liste toutes les options.
 
 ### Mises à jour
 
@@ -140,7 +156,11 @@ ou désactiver cette recherche.
   si ton projet n'est pas enregistré, une question te propose d'abord de l'enregistrer, de l'ignorer ou
   d'annuler. Le bouton tourne pendant le téléchargement de l'installeur. Si le téléchargement échoue
   (proxy, antivirus, réseau filtré), ton navigateur télécharge l'installeur à la place : lance-le une fois
-  téléchargé.
+  téléchargé. Avant de le lancer, Scratch2Arduino vérifie que l'installeur téléchargé est bien celui publié
+  (empreinte SHA-256 de la liste `SHA256SUMS.txt` de la version) ; sinon, il passe aussi par le navigateur.
+  Seule une version plus récente est installée. Si tu refuses la question d'administrateur de Windows, la
+  mise à jour est simplement annulée. Si tu modifies ton projet pendant le téléchargement, Scratch2Arduino
+  redemande avant de se fermer.
 - macOS : *Télécharger* récupère le `.dmg` de ton Mac dans le navigateur ; ouvre-le et glisse
   Scratch2Arduino dans Applications comme la première fois.
 - Linux : *Télécharger* ouvre la page de la version : télécharge le nouveau `.deb` ou `.rpm` et installe-le
@@ -149,7 +169,8 @@ ou désactiver cette recherche.
 
 ### Les outils des cartes
 
-Les outils des Arduino Uno, Nano, Mega, Leonardo et Micro sont fournis avec Scratch2Arduino. Les autres cartes sont des
+L'installeur Windows fournit les outils des Arduino Uno, Nano, Mega, Leonardo et Micro. Sur macOS et Linux, ils se
+téléchargent au premier Vérifier, Téléverser ou Live (il faut Internet une fois). Les autres cartes sont des
 **paquets facultatifs**, téléchargés seulement si tu les veux (il faut Internet cette fois-là, puis plus
 jamais) :
 
@@ -168,6 +189,15 @@ jamais) :
   projet fait pour elle, ou cliquer sur Vérifier, Téléverser ou Live propose de télécharger son paquet, avec
   sa taille. Tu peux répondre *Plus tard* : la carte reste choisie, et la **carte virtuelle** marche déjà avec
   elle.
+- Pendant qu'un paquet s'installe, **Annuler l'installation** (dans *Cartes supplémentaires*, ou dans la question
+  qui propose le paquet) l'arrête tout de suite. Une première installation est alors supprimée, pour qu'aucun outil
+  à moitié installé ne reste ; annuler une mise à jour garde la version déjà installée.
+- Pendant qu'un paquet s'installe, le nombre d'octets écrits sur le disque monte sous le bouton : un téléchargement
+  lent n'est pas bloqué tant qu'il monte. Une installation qui n'écrit plus rien pendant dix minutes est arrêtée avec
+  un message qui le dit (aucune limite de durée pour une installation qui avance).
+- Fermer Scratch2Arduino pendant qu'il actualise la liste des cartes arrête tout de suite, et aucun paquet
+  n'est alors installé (réessaie plus tard). Une fois l'installation d'un paquet commencée, la fermeture attend
+  la fin de l'installation, pour que les outils de la carte ne restent jamais à moitié installés.
 
 Scratch2Arduino garde sa propre copie de ces outils : il ne modifie pas un Arduino IDE installé sur le même
 ordinateur.
@@ -184,7 +214,8 @@ ordinateur.
    du bouton. Sur une Pico, les broches s'appellent GP0 à GP28 (comme sur la carte) et la LED de la carte est
    la broche "LED".
 3. Choisis le **Port** : la liste montre les cartes branchées. Si elle est vide, clique sur
-   **Chercher les cartes branchées** (la flèche qui tourne, à côté).
+   **Chercher les cartes branchées** (la flèche qui tourne, à côté). Quand une carte reconnue remplace
+   celle que tu avais choisie, ou quand la carte choisie est débranchée, un message le dit. Si les cartes ne peuvent pas être cherchées (outils des cartes absents), rien ne s'affiche au démarrage : un clic sur la flèche qui tourne explique pourquoi, et le port choisi reste. Pendant le démarrage ou le fonctionnement du mode Live, les listes de carte et de port sont grisées. Pendant le mode Live, une vérification ou un téléversement, le port choisi ne change pas.
 
 > Débranche toujours la carte avant de modifier les fils, et vérifie le montage avant de la rebrancher.
 
@@ -200,8 +231,8 @@ ordinateur.
 - **Zone de travail** (au centre) : là où tu assembles les blocs. La molette fait défiler ; les boutons
   **+**, **−** et **=** (en bas à droite) zooment ; la **poubelle** jette les blocs qu'on y dépose.
 - **Panneaux** (à droite, quand ils sont ouverts) : les valeurs en direct du mode Live, le moniteur série.
-- **Barre d'état** (en bas) : ce qui se passe ("Vérification du programme...") et les problèmes à
-  corriger.
+- **Message d'état** (en bas) : ce qui se passe ("Vérification du programme...") et les problèmes à
+  corriger. Chaque message commence par son état en mots et une icône : "Problème", "C'est fait" ou "Info". Il reste à l'écart des panneaux et du tutoriel, et sa croix le ferme.
 
 ![La fenêtre de Scratch2Arduino avec l'exemple Clignotant : la barre du haut, la palette des familles de blocs à gauche et le programme dans la zone de travail](../images/fr/editor-blink.png)
 
@@ -252,6 +283,7 @@ cliques sur **Vérifier**, **Téléverser** ou **Live**.
 | Fonctions | Réutiliser un groupe de blocs | *Créer une fonction*, définir ..., appeler ... |
 | Moniteur série | Écrire à l'ordinateur | écrire ... sur le moniteur série |
 | Téléphone (ESP32, ou Arduino avec un module HC-05 / HC-06) | Parler à un téléphone par Bluetooth | module Bluetooth HC-05 / HC-06, le téléphone a envoyé ..., nombre reçu du téléphone, envoyer ... au téléphone |
+| Mon code | Les fonctions et les variables de ton code | un bloc par fonction ou variable de l'onglet **Mon code**, voir [Écrire du code : "Mon code"](#11-écrire-du-code--mon-code) |
 | Mes blocs | Tes groupes de blocs enregistrés | voir [Mes blocs](#mes-blocs) |
 
 Passe la souris sur un bloc de la palette : une bulle explique ce qu'il fait et **comment brancher le
@@ -268,8 +300,9 @@ composant**. La liste complète est dans le [catalogue des blocs](../block-catal
 
 ![La vue Code : le code Arduino (C++) fabriqué à partir des blocs de l'exemple Clignotant, avec setup() et loop()](../images/fr/code-view.png)
 
-Quand il y a un problème, la barre d'état explique **ce qui ne va pas** et **comment le corriger**, et
-le bloc concerné est mis en évidence dans la zone de travail. Exemples :
+Quand il y a un problème, le message d'état explique **ce qui ne va pas** et **comment le corriger**, et
+le bloc concerné est mis en évidence dans la zone de travail. Le bouton **Montrer le bloc** du message
+sélectionne ce bloc, aussi au clavier (Tab jusqu'au bouton, puis Entrée). Exemples :
 
 - "Ton programme ne commence nulle part." -> ajoute *quand le programme démarre* et accroche tes blocs
   dessous ;
@@ -277,7 +310,9 @@ le bloc concerné est mis en évidence dans la zone de travail. Exemples :
 - "La broche 7 de la carte Arduino Uno ne sait pas faire "sortie PWM" (bloc "...")." -> choisis une des broches
   proposées (celles marquées d'un `~` sur la carte).
 
-![Une erreur après Vérifier : la condition a été retirée du bloc "si ... alors ... sinon", qui est encadré en rouge, et la barre d'état explique qu'il manque une condition et comment la remettre](../images/fr/check-error.png)
+Son titre donne l'état en mots, **Problème**, **C'est fait** ou **Info**, avec une icône ; un lecteur d'écran annonce tout de suite un problème.
+
+![Une erreur après Vérifier : la condition a été retirée du bloc "si ... alors ... sinon", qui est encadré en rouge, et le message d'état explique qu'il manque une condition et comment la remettre](../images/fr/check-error.png)
 
 ## 7. Le mode Live
 
@@ -287,7 +322,9 @@ câble. Tu vois tout de suite l'effet d'un changement, sans téléverser :
 - les scripts qui tournent sont **éclairés** ;
 - le panneau de droite montre les **variables** et les **capteurs** lus par les blocs, avec un graphique
   des 30 dernières secondes ;
-- modifie un bloc (un nombre, une broche, un bloc ajouté...) : la carte suit immédiatement.
+- modifie un bloc (un nombre, une broche, un bloc ajouté...) : la carte suit immédiatement. Tant qu'un
+  bloc est incomplet (une case vide, une broche qui n'existe pas), la carte garde les blocs d'avant et un
+  message explique pourquoi ; dès que les blocs sont complets, ils sont envoyés.
 
 **Sorties du programme** : ce que ton programme écrit (bloc *écrire ... sur le moniteur série*, `print()`
 en Python ou JavaScript) s'affiche dans le panneau du moniteur série, qui s'ouvre tout seul à la première
@@ -300,6 +337,8 @@ dit quoi regarder : un bouton toujours appuyé, une broche qui "flotte" (valeurs
 seules : fil débranché ou résistance manquante), un capteur de distance sans écho, un capteur DHT qui ne
 répond pas. *Voir les blocs* montre les blocs concernés. Ce sont des conseils : le programme tourne quand
 même. Après avoir corrigé, relance Live pour vérifier encore.
+Les mêmes conseils apparaissent pendant que tes blocs tournent : un capteur DHT qui ne répond plus (3 lectures
+ratées de suite) ou un capteur de distance sans écho pendant une longue série de lectures est signalé une fois.
 
 **Pas à pas** : pour comprendre ce que fait ton programme, clique sur **Pause** (à côté d'*Arrêter*,
 touche F9). Les blocs s'arrêtent et le bloc qui va s'exécuter est éclairé. Chaque clic sur **Bloc
@@ -308,9 +347,15 @@ Les blocs *attendre* ne font plus attendre en pas à pas. Avec plusieurs scripts
 tour. **Reprendre** (F9) relance le programme à vitesse normale. Le pas à pas marche pour les blocs (même
 avec "Mon code"), pas pour un programme entier écrit en Python ou en JavaScript.
 
-La première fois, Scratch2Arduino installe sur la carte un petit programme, *S2A live*, qui écoute les
-ordres de l'ordinateur (quelques secondes). Clique sur **Arrêter** pour quitter le mode Live : les
-sorties de la carte sont éteintes. Pour que la carte fonctionne seule, sans ordinateur, utilise
+Pendant que Live tourne, un changement dans "Mon code" (Python ou JavaScript) est aussi pris en compte : le
+code est rechargé et les blocs repartent avec lui (les variables reviennent à leur valeur de départ ; la carte garde ses broches telles quelles jusqu'à ce que les blocs les changent). Un programme entier tapé en Python ou en JavaScript
+s'exécute une fois depuis son début : un changement demande d'arrêter Live et de le relancer.
+
+La première fois, Scratch2Arduino propose d'installer sur la carte un petit programme, *S2A live*, qui
+écoute les ordres de l'ordinateur (quelques secondes) : il demande d'abord ton accord, car le programme
+déjà téléversé sur la carte est remplacé (tu pourras le renvoyer avec **Téléverser**). **Arrêter** pendant cette
+installation l'interrompt : la carte garde son programme si l'envoi n'avait pas encore commencé. Clique sur **Arrêter** pour quitter le mode Live : les
+sorties de la carte sont éteintes. Ouvrir un autre projet (Nouveau, Ouvrir, un exemple, Projets récents, ou la récupération d'une copie de sauvegarde) quitte aussi le mode Live de la même façon. Pour que la carte fonctionne seule, sans ordinateur, utilise
 **Téléverser**.
 
 **Sans carte : la carte virtuelle**. Pas de carte sous la main ? Choisis le port **Carte virtuelle
@@ -339,9 +384,13 @@ reçoit pas de programme : pour **Téléverser**, branche une vraie carte et cho
 ## 8. Le moniteur série
 
 Le bouton **Moniteur série** ouvre un panneau qui affiche ce que la carte écrit avec le bloc
-*écrire ... sur le moniteur série*. Téléverse ton programme, puis clique sur **Connecter** (vitesse 9600).
+*écrire ... sur le moniteur série*. Téléverse ton programme, puis clique sur **Connecter** (vitesse 9600 ; pour un programme écrit en C++, choisis la vitesse de son
+`Serial.begin` : 9600, 19200, 57600 ou 115200).
 Une ligne tapée en bas est envoyée à la carte. Pendant un téléversement le moniteur se met en pause puis
-se reconnecte. En mode Live, le panneau montre ce que les blocs écrivent.
+se reconnecte. En mode Live, le panneau montre ce que les blocs écrivent. Tant que Scratch2Arduino utilise le
+port de la carte, les autres programmes qui essaient de l'ouvrir ensuite (Arduino IDE, autre moniteur série,
+deuxième fenêtre de Scratch2Arduino) sont refusés. Sous Linux et macOS, un programme qui a ouvert le port avant
+Scratch2Arduino peut ne pas être refusé : ferme-le avant de te connecter.
 
 ## 9. Le schéma de câblage
 
@@ -349,8 +398,8 @@ Le bouton **Schéma de câblage** (dans la vue Blocs comme dans la vue Code) mon
 composants **utilisés par tes blocs** :
 
 - **Schéma de câblage** : la carte, une platine d'essai et les composants, avec un fil de couleur par
-  branchement (molette ou double-clic pour zoomer, glisser pour se déplacer, *Enregistrer l'image* pour
-  l'imprimer) ;
+  branchement (molette ou double-clic pour zoomer, glisser pour se déplacer ; au clavier + et - zooment, les
+  flèches déplacent ; *Enregistrer l'image* pour l'imprimer) ;
 - **Composants à brancher** : le même câblage en tableau - chaque patte de chaque composant, la broche
   de la carte où elle va et ce qu'il faut mettre entre les deux (par exemple la résistance de 220 Ω d'une
   LED) ; *Voir les blocs* montre les blocs concernés ;
@@ -389,6 +438,9 @@ Dans la famille *Fonctions*, clique sur **Créer une fonction**, accroche des bl
 puis utilise **appeler ...** autant de fois que tu veux. Une fonction ne s'exécute pas toute seule au
 démarrage, et elle ne peut pas s'appeler elle-même. Clic droit sur *définir* pour la renommer ou la
 supprimer. Exemple : le [Feu tricolore](tutorials/02-traffic-light.md).
+Quand plusieurs scripts tournent en même temps, chaque *appeler* recopie les blocs de la fonction : des
+fonctions qui en appellent d'autres de nombreuses fois peuvent devenir trop grosses, et *Vérifier* dit
+alors quel appel changer.
 
 Une fonction peut aussi avoir des **entrées** (jusqu'à 4) : des nombres que chaque *appeler* lui donne.
 Par exemple une fonction *biper* avec les entrées *fois* et *durée* peut biper 3 fois vite ou une seule
@@ -405,6 +457,13 @@ Pour garder un groupe de blocs **pour tous tes projets** : clic droit sur le pre
 la famille *Mes blocs* : clique dessus pour l'ajouter à ton projet. **Gérer mes blocs** permet de les
 renommer, de les supprimer, de les **exporter** (fichier `.s2ablocks`) et de les **importer** sur un autre
 ordinateur.
+
+Si tes groupes enregistrés ne peuvent pas être lus (un fichier abîmé, ou des groupes enregistrés par une
+version plus récente de Scratch2Arduino), un message le dit au démarrage de l'éditeur. Rien n'est perdu :
+les groupes d'une version plus récente sont laissés tels quels (mets à jour Scratch2Arduino pour les voir),
+et avant de remplacer un fichier abîmé, une copie nommée `library.damaged-....json` est gardée dans ton
+dossier de données (le message dit où). Si le fichier est seulement occupé (un autre programme l'utilise),
+rien n'est modifié : relance Scratch2Arduino un peu plus tard.
 
 ![La famille Mes blocs : le bouton Gérer mes blocs et le groupe "Bouton qui allume une LED" qui vient d'être enregistré](../images/fr/my-blocks.png)
 
@@ -430,14 +489,16 @@ côté des blocs : elles deviennent de nouveaux blocs.
 - En **Python** ou **JavaScript**, ton code tourne sur l'ordinateur, avec le bouton **Live** (avec les
   fonctions `digitalWrite`, `analogRead`, `delay`... de l'Arduino). *Téléverser* marche aussi : ton code
   est alors traduit en C++ et compilé avec les blocs. Si une ligne ne peut pas être traduite, le message
-  donne son numéro.
+  donne son numéro. Les nombres donnent les mêmes résultats qu'en Live : `x * 100` ne déborde pas et
+  `7 / 2` vaut 3,5.
 - Les erreurs de ton code s'affichent sur leur ligne, seulement quand tu cliques sur *Vérifier*,
   *Téléverser* ou *Live*. *Supprimer mon code* (dans l'onglet) l'enlève du projet.
 - **Changer de langage** : choisis un autre langage pour "Mon code" (ou pour le programme en mode
   expert) et ton code est **converti** : C++, Python et JavaScript dans tous les sens, même le C++ fait à
   partir des blocs que tu n'as pas modifié (seul un exemple vide est remplacé par celui du nouveau langage). Les variables, les
   fonctions, les si / sinon, les boucles et les fonctions Arduino sont traduits ; ce que la conversion ne
-  sait pas traduire reste en commentaires, et le message dit quelles lignes reprendre à la main.
+  sait pas traduire reste en commentaires, et le message dit quelles lignes reprendre à la main (une ligne
+  avec énormément de parenthèses ou d'opérations à la suite aussi).
 - **Mode expert** : tout le programme peut aussi être écrit en texte (*Programme entier en C++, Python
   ou JavaScript*) ; *Aide du langage* rappelle les fonctions disponibles. En C++, le programme commence
   avec "Mon code", puis le code de tes blocs ; en Python ou en JavaScript, ce même code est traduit
@@ -476,15 +537,27 @@ son nom et propose des bibliothèques qui pourraient la contenir.
   exemple ouvert est une copie : enregistre-le pour garder tes changements.
 - **Enregistrer** (Ctrl+S) écrit un fichier **`.s2a`**, rangé par défaut dans
   `Documents/Scratch2Arduino`. Ce fichier contient tout le projet : c'est lui qu'on envoie à quelqu'un,
-  qu'on met sur une clé USB ou qu'on rend à son professeur.
+  qu'on met sur une clé USB ou qu'on rend à son professeur. Si tu tapes un nom sans `.s2a` et qu'un projet
+  porte déjà ce nom, Scratch2Arduino te demande avant de le remplacer.
+  Le nouveau fichier est écrit à côté de l'ancien et ne le remplace qu'une fois complet : si l'ordinateur
+  s'arrête pendant l'enregistrement, la version précédente reste.
   C'est une archive zip : renommé en `.zip`, il montre `project.json` (les blocs) et le code tapé
   ("Mon code" dans `my_code.cpp`, `.py` ou `.js` ; un programme écrit en texte dans `program.cpp`,
   `.py` ou `.js`).
 - **Ouvrir** relit un `.s2a`. Sous Windows, un double-clic sur un `.s2a` l'ouvre aussi, et on peut
-  déposer un projet sur l'icône de Scratch2Arduino.
+  déposer un projet sur l'icône de Scratch2Arduino. Si ton projet a des modifications non enregistrées,
+  Scratch2Arduino te demande d'abord si tu veux vraiment le remplacer (comme pour **Nouveau** et **Projets récents**).
+  Un projet fait avec une version plus récente de Scratch2Arduino peut contenir des blocs ou des réglages
+  que ta version ne connaît pas : elle te prévient qu'une partie du projet, ou tout, peut être perdue, et
+  ne l'ouvre que si tu acceptes. Pour ne rien perdre, mets plutôt Scratch2Arduino à jour.
 - **Projets récents** (l'horloge) rouvre les derniers projets, chacun avec une image de ses blocs ou de son code.
 - **Sauvegarde automatique** : toutes les 15 secondes, une copie de secours est gardée. Si le logiciel
   ou l'ordinateur s'arrête, Scratch2Arduino propose au démarrage suivant de **récupérer** le projet.
+  Chaque fenêtre garde sa propre copie : au démarrage, une copie n'est proposée que si la fenêtre qui l'a
+  faite n'est plus ouverte, si bien qu'une autre fenêtre encore ouverte ne voit pas ton travail.
+  Si la copie ne peut pas être écrite (disque plein par exemple), elle est retentée, et un message
+  te demande d'enregistrer ton projet après plusieurs échecs. Un projet ouvert en double-cliquant
+  sur son fichier remplace la copie de secours : elle n'est alors plus proposée.
 
 ## 13. Sans fil : Wi-Fi et Bluetooth (ESP32, ESP8266)
 
@@ -492,8 +565,17 @@ Une carte ESP32 ou ESP8266 peut être commandée en mode Live **sans câble** :
 
 - **Wi-Fi** (ESP32, ESP8266) : lance une fois le mode Live par le câble USB. La carte crée ensuite son
   propre réseau **S2A-xxxx** (mot de passe `scratch2arduino`) : connecte l'ordinateur à ce réseau et
-  choisis le port **Wi-Fi - réseau de la carte**. Le bouton **Wi-Fi** permet aussi de lui faire rejoindre
-  le réseau de la maison ou de l'école (l'ordinateur garde alors Internet).
+  choisis le port **Wi-Fi - réseau de la carte**. Pour choisir un autre mot de passe (pour que personne
+  autour ne puisse commander ton robot), mets le bloc **mot de passe du Wi-Fi de la carte** (famille
+  Téléphone) sous "quand le programme démarre", avec 8 à 63 lettres, chiffres ou signes (sans accents),
+  et lance une fois le mode Live par le câble USB : Scratch2Arduino demande d'abord de confirmer, puis la
+  carte le prend (un projet sans ce bloc ne change jamais le mot de passe de la carte). Connecte ensuite l'ordinateur à
+  "S2A-..." avec ce mot de passe. En Python ou en JavaScript, écris `boardWifiPassword("...")`. Le mode
+  Live par le Bluetooth l'utilise aussi. Le mot de passe est enregistré dans le projet : quelqu'un à qui
+  tu donnes le projet peut le lire. Le bouton **Wi-Fi** permet aussi de lui faire rejoindre
+  le réseau de la maison ou de l'école (l'ordinateur garde alors Internet). Si la carte n'a pas
+  encore le programme Live, Scratch2Arduino demande d'abord s'il peut l'envoyer (le programme déjà sur la carte est
+  remplacé) ; **Annuler** n'envoie rien.
 - **Bluetooth** (ESP32) : lance une fois le mode Live par le câble USB, puis bouton **Bluetooth** ->
   **Chercher les cartes** -> choisis ta carte "S2A-...". Sur Mac, connecte d'abord "S2A-..." dans
   *Réglages Système > Bluetooth*.
@@ -502,8 +584,10 @@ Une carte ESP32 ou ESP8266 peut être commandée en mode Live **sans câble** :
   1. Branche le module : VCC sur 5V, GND sur GND, **TXD** du module sur la broche qui reçoit (10 par
      défaut), **RXD** du module sur la broche qui envoie (11 par défaut) à travers un pont diviseur
      (1 kΩ entre la broche et RXD, 2 kΩ entre RXD et GND), car RXD n'accepte que 3,3 V.
-  2. Carte branchée en USB, choisis les broches et clique sur **Enregistrer sur la carte** : le
-     programme Live s'installe si besoin et la carte retient les broches.
+  2. Carte branchée en USB, choisis les broches et clique sur **Enregistrer sur la carte** : la
+     carte retient les broches. Si elle n'a pas encore le programme Live, Scratch2Arduino demande
+     d'abord s'il peut l'envoyer (le programme déjà sur la carte est remplacé) ; **Annuler** laisse la
+     carte comme elle est.
   3. Dans les réglages Bluetooth de l'ordinateur, appaire "HC-05" (ou "HC-06") avec le code **1234**
      (ou 0000), puis **Chercher les cartes** -> choisis ton module. Sur Mac, choisis ensuite le port
      "Bluetooth - HC-05" dans la liste des ports.
@@ -538,18 +622,51 @@ Les programmes s'envoient toujours avec le câble USB.
 
 Quand tu tapes dans une case (un nombre, un texte, le nom du projet), ces touches agissent sur le texte.
 
+### Construire un programme sans souris
+
+Les blocs se lisent, se posent et se modifient aussi au clavier. Appuie sur Tab jusqu'à la zone des
+blocs (ou clique dedans), puis :
+
+| Touche | Action |
+|---|---|
+| Flèches | Passer d'un bloc ou d'une case à l'autre |
+| N / B | Aller au groupe de blocs suivant ou précédent |
+| Entrée | Modifier la case choisie, ou poser le bloc choisi dans la palette |
+| T | Ouvrir la palette pour choisir un bloc |
+| M | Déplacer le bloc avec les flèches, Entrée pour le poser |
+| X | Détacher le bloc de ceux du dessus |
+| Échap | Sortir de la palette ou d'un déplacement |
+| / | Montrer ces touches dans l'application |
+
+
 ## 15. En cas de problème
 
 | Ce qui se passe | Que faire |
 |---|---|
-| La liste des ports est vide | Clique sur *Chercher les cartes branchées*. Essaie un autre câble (certains ne transportent pas de données) ou un autre port USB. Sur Linux, vérifie le groupe `dialout` ([installation](#1-installer-scratch2arduino)). Les cartes "compatibles" à puce CH340 demandent parfois un pilote sous Windows et macOS. |
+| La liste des ports est vide | Clique sur *Chercher les cartes branchées* : si les cartes ne peuvent pas être cherchées, un message explique pourquoi (rien ne s'affiche au démarrage). Essaie un autre câble (certains ne transportent pas de données) ou un autre port USB. Sur Linux, vérifie le groupe `dialout` ([installation](#1-installer-scratch2arduino)). Les cartes "compatibles" à puce CH340 demandent parfois un pilote sous Windows et macOS. |
 | "Les outils de cette carte ont besoin de Rosetta" (Mac à puce Apple) | Clique sur *Installer Rosetta* dans le message (ou tape `softwareupdate --install-rosetta --agree-to-license` dans le Terminal), puis réessaie. |
 | macOS : la liste des ports montre `/dev/cu.debug-console` ou `Bluetooth-Incoming-Port` | Ces ports appartiennent à macOS, pas à une carte : passe à la version 1.3.2 ou plus récente, qui les cache. Sans carte branchée, choisis *Carte virtuelle*. |
 | "Impossible d'utiliser le port de la carte" | Un autre programme utilise la carte : ferme l'Arduino IDE ou un autre moniteur série, puis réessaie. |
+| "Le port de la carte est déjà utilisé par un autre programme ou une autre fenêtre de Scratch2Arduino" | Ferme l'Arduino IDE, l'autre moniteur série ou l'autre fenêtre de Scratch2Arduino (ou arrête son mode Live et son moniteur série), puis réessaie. S'il apparaît à l'ouverture du moniteur série, arrête d'abord le mode Live de cette fenêtre. |
+| "Un programme Python tourne déjà en mode Live" (Vérifier) | Arrête le mode Live (bouton Stop), puis vérifie de nouveau. |
+| "Ce programme utilise trop de mémoire" (Python) | Une liste ou un texte grandit sans fin dans une boucle : vide-le, ou ne garde que ses dernières valeurs. |
+| "Cette ligne est trop imbriquée" (Python) | Découpe la ligne en plusieurs lignes, avec des variables pour les parties intérieures. |
+| "Ce module n'est pas disponible dans Scratch2Arduino" (Python) | `json` et `pickle` ne peuvent pas être utilisés : garde tes valeurs dans des listes et des variables. |
+| "Scratch2Arduino ne peut pas ouvrir sa fenêtre" au démarrage | Sous Windows, installe Microsoft Edge WebView2 (le lien est dans le message), puis relance. Sous Linux, installe le paquet WebKitGTK (`libwebkit2gtk-4.1`). |
 | "La carte ne répond pas" | Débranche la carte, rebranche-la, choisis de nouveau son port, puis réessaie. Vérifie que la bonne carte est choisie (Uno, Nano...). |
+| "Le Bluetooth de l'ordinateur est éteint ou absent" | Allume le Bluetooth dans les réglages de l'ordinateur (ou branche un adaptateur Bluetooth), puis clique de nouveau sur *Chercher les cartes*. |
+| "Le Bluetooth a besoin du paquet bluez" (Linux) | Installe-le (`sudo apt install bluez`), puis réessaie. |
+| "Impossible de joindre la carte par le Bluetooth" | La carte doit être allumée, près de l'ordinateur et avoir le programme Live (nom S2A-...) ; un module HC-05 / HC-06 doit d'abord être appairé avec l'ordinateur. |
+| "L'adresse de la carte est introuvable sur le réseau" (Wi-Fi) | Le message arrive au bout de 5 secondes au plus. Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau "S2A-..."). |
+| "La connexion avec la carte a été coupée" (Wi-Fi, Bluetooth) | La carte s'est éteinte ou est trop loin : vérifie-la, puis relance le mode Live. |
+| "La carte a refusé une commande (D 13)..." (Live) | Les blocs continuent de tourner, mais la carte ne fait pas ce que le bloc demande : la broche de ce bloc n'existe pas sur cette carte, ou elle est réservée. Change la broche du bloc. |
+| "Tes changements ne sont pas encore envoyés à la carte : ..." (Live) | Les blocs que tu viens de changer ne peuvent pas encore tourner (par exemple une case vide ou une broche que la carte n'a pas). Ils sont mis en évidence dans l'éditeur, et la carte continue avec les blocs précédents jusqu'à ce que tu les corriges. |
 | Le premier téléversement est long | Normal : les outils de la carte se téléchargent une seule fois (il faut Internet). |
 | Le programme est envoyé mais rien ne se passe | Ouvre le *Schéma de câblage* et compare avec ton montage : une LED montée à l'envers (patte longue = +), un fil dans la mauvaise colonne de la platine, un GND oublié... |
 | Une LED ne s'allume pas | Elle est peut-être à l'envers, ou sans résistance (elle a pu griller). Essaie-la avec le bloc *mettre la broche ... à l'état HAUT* tout seul. |
 | Le buzzer ne joue qu'un seul son | Utilise un buzzer **passif** pour jouer des notes ; un buzzer actif ne fait qu'un seul son. |
 | L'écran LCD reste vide | Tourne le petit potentiomètre de contraste (à l'arrière du module I2C, ou celui branché sur V0 pour un écran à 16 broches). |
+| L'enregistrement du projet échoue | Vérifie que le dossier existe et que le disque a de la place, puis enregistre de nouveau, dans le même dossier ou dans un autre. Un enregistrement raté ne modifie pas le fichier déjà enregistré. Pour connaître la raison exacte (disque plein, dossier protégé, fichier ouvert ailleurs), lance Scratch2Arduino depuis un terminal : elle y est écrite. |
+| Le navigateur ne s'ouvre pas ("Télécharger", "Signaler un problème") | Un message le dit. Ouvre ton navigateur toi-même et va sur github.com/Zargith/Scratch2Arduino. Sur Linux, installe `xdg-utils` pour que les liens s'ouvrent. |
+| Un message dit que tes paramètres n'ont pas pu être enregistrés | Ton dossier personnel est protégé en écriture : les paramètres marchent jusqu'à la fermeture puis reviennent comme avant. Demande à un adulte de vérifier les droits du dossier. |
 | "Oups, l'éditeur s'est arrêté" | Clique sur *Recommencer* : tes projets enregistrés ne sont pas touchés. Si cela recommence, envoie les détails affichés aux développeurs (voir [contribuer](../../CONTRIBUTING.md)). |

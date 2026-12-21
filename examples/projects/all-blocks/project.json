@@ -579,7 +579,7 @@
                       "id": "mstop",
                       "type": "motors_dc_stop",
                       "fields": {
-                        "EN_PIN": "11",
+                        "EN_PIN": "10",
                         "IN1_PIN": "12",
                         "IN2_PIN": "13"
                       }
@@ -597,7 +597,7 @@
                       "id": "mrun",
                       "type": "motors_dc_run",
                       "fields": {
-                        "EN_PIN": "11",
+                        "EN_PIN": "10",
                         "IN1_PIN": "12",
                         "IN2_PIN": "13",
                         "DIRECTION": "FORWARD"
@@ -831,6 +831,214 @@
         {
           "id": "oledclr",
           "type": "display_oled_clear"
+        }
+      ]
+    },
+    {
+      "x": 40,
+      "y": 1800,
+      "blocks": [
+        {
+          "id": "phstart",
+          "type": "events_when_program_starts"
+        },
+        {
+          "id": "phmod",
+          "type": "phone_module",
+          "fields": {
+            "RX_PIN": "10",
+            "TX_PIN": "11"
+          }
+        },
+        {
+          "id": "digclr",
+          "type": "display_digits_clear",
+          "fields": {
+            "CLK_PIN": "4",
+            "DIO_PIN": "5"
+          }
+        },
+        {
+          "id": "phloop",
+          "type": "control_forever",
+          "statements": {
+            "SUBSTACK": [
+              {
+                "id": "phif",
+                "type": "control_if",
+                "inputs": {
+                  "CONDITION": {
+                    "block": {
+                      "id": "phrecv",
+                      "type": "phone_received",
+                      "inputs": {
+                        "MESSAGE": {
+                          "value": "tourne"
+                        }
+                      }
+                    }
+                  }
+                },
+                "statements": {
+                  "SUBSTACK": [
+                    {
+                      "id": "stepper",
+                      "type": "motors_stepper_turn",
+                      "fields": {
+                        "IN1_PIN": "8",
+                        "IN2_PIN": "9",
+                        "IN3_PIN": "12",
+                        "IN4_PIN": "13"
+                      },
+                      "inputs": {
+                        "DEGREES": {
+                          "value": "90",
+                          "block": {
+                            "id": "phnum",
+                            "type": "phone_number"
+                          }
+                        },
+                        "RPM": {
+                          "value": "12"
+                        }
+                      }
+                    },
+                    {
+                      "id": "phsend",
+                      "type": "phone_send",
+                      "inputs": {
+                        "VALUE": {
+                          "value": "ok"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "joyif",
+                "type": "control_if",
+                "inputs": {
+                  "CONDITION": {
+                    "block": {
+                      "id": "joydir",
+                      "type": "sensors_joystick_direction",
+                      "fields": {
+                        "DIRECTION": "UP",
+                        "X_PIN": "A0",
+                        "Y_PIN": "A1",
+                        "SW_PIN": "2"
+                      }
+                    }
+                  }
+                },
+                "statements": {
+                  "SUBSTACK": [
+                    {
+                      "id": "digshow",
+                      "type": "display_digits_show",
+                      "fields": {
+                        "CLK_PIN": "4",
+                        "DIO_PIN": "5"
+                      },
+                      "inputs": {
+                        "VALUE": {
+                          "value": "0",
+                          "block": {
+                            "id": "joyx",
+                            "type": "sensors_joystick",
+                            "fields": {
+                              "AXIS": "X",
+                              "X_PIN": "A0",
+                              "Y_PIN": "A1",
+                              "SW_PIN": "2"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "joypif",
+                "type": "control_if",
+                "inputs": {
+                  "CONDITION": {
+                    "block": {
+                      "id": "joyp",
+                      "type": "sensors_joystick_pressed",
+                      "fields": {
+                        "X_PIN": "A0",
+                        "Y_PIN": "A1",
+                        "SW_PIN": "2"
+                      }
+                    }
+                  }
+                },
+                "statements": {
+                  "SUBSTACK": [
+                    {
+                      "id": "phsend2",
+                      "type": "phone_send",
+                      "inputs": {
+                        "VALUE": {
+                          "value": "bouton"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "motif",
+                "type": "control_if",
+                "inputs": {
+                  "CONDITION": {
+                    "block": {
+                      "id": "motion",
+                      "type": "sensors_motion",
+                      "fields": {
+                        "PIN": "3"
+                      }
+                    }
+                  }
+                },
+                "statements": {
+                  "SUBSTACK": [
+                    {
+                      "id": "obsif",
+                      "type": "control_if",
+                      "inputs": {
+                        "CONDITION": {
+                          "block": {
+                            "id": "obstacle",
+                            "type": "sensors_obstacle",
+                            "fields": {
+                              "PIN": "7"
+                            }
+                          }
+                        }
+                      },
+                      "statements": {
+                        "SUBSTACK": [
+                          {
+                            "id": "phsend3",
+                            "type": "phone_send",
+                            "inputs": {
+                              "VALUE": {
+                                "value": "alerte"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
         }
       ]
     },

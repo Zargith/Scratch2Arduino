@@ -3,10 +3,15 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <iterator>
+#include <limits>
 #include <map>
 #include <miniz.h>
 #include <optional>
 #include <string>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -145,6 +150,29 @@ TEST(ForEachBlock, VisitsNestedBlocksDepthFirst) {
 
 // --- project.json --------------------------------------------------------------------------
 
+// Audit 2026-11-24: a project nested very deep overflowed the stack instead of being refused.
+TEST(ProjectJson, RefusesJsonNestedTooDeep) {
+    const std::size_t depth = 200000;
+    const auto parsed = fromJson(R"({"format": "scratch2arduino-project", "formatVersion": 1, "x": )" +
+                                 std::string(depth, '[') + std::string(depth, ']') + "}");
+    ASSERT_FALSE(parsed.ok());
+    EXPECT_EQ(parsed.error().code, s2a::ErrorCode::InvalidJson);
+}
+
+// Audit 2026-11-24 (#187): json::dump() threw on text that is not UTF-8 (a Latin-1 name or code
+// file), out of Save and autosave. The bytes are replaced instead.
+TEST(ProjectJson, SavesTextThatIsNotUtf8) {
+    Project project = blink();
+    project.name = "Proj\xe9t"; // "Projét" in Latin-1
+    project.userCode = UserCode{ProgramLanguage::Cpp, "// caf\xe9\nvoid setup() {}\n"};
+    std::string json;
+    ASSERT_NO_THROW(json = toJson(project));
+    const auto reopened = fromJson(json);
+    ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
+    EXPECT_EQ(reopened.value().name, "Proj\xef\xbf\xbdt"); // U+FFFD
+    ASSERT_NO_THROW((void)toArchive(project));
+}
+
 TEST(ProjectJson, RoundTripsExactly) {
     const std::string json = toJson(blink());
     const auto parsed = fromJson(json);
@@ -279,7 +307,7 @@ TEST(ProjectJson, KeepsTheUserCodeBesideTheBlocks) {
     EXPECT_EQ(toJson(parsed.value()), json);
     const auto bytes = toArchive(project);
     ASSERT_TRUE(bytes.ok());
-    EXPECT_EQ(fromArchive(bytes.value()).value().userCode->code, project.userCode->code);
+    EXPECT_EQ(fromArchive(bytes.value()).value().userCode.value().code, project.userCode.value().code);
 }
 
 TEST(ProjectJson, RejectsUserCodeInBlocks) {
@@ -322,8 +350,8 @@ TEST(Archive, StoresTheCodeInItsOwnFiles) {
         EXPECT_NE(json.find("\"formatVersion\": 3"), std::string::npos);
         const auto reopened = fromArchive(bytes.value());
         ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
-        EXPECT_EQ(reopened.value().userCode->language, c.language);
-        EXPECT_EQ(reopened.value().userCode->code, withMyCode.userCode->code);
+        EXPECT_EQ(reopened.value().userCode.value().language, c.language);
+        EXPECT_EQ(reopened.value().userCode.value().code, withMyCode.userCode.value().code);
         EXPECT_EQ(toArchive(reopened.value()).value(), bytes.value());
 
         Project text = blink();
@@ -356,7 +384,7 @@ TEST(Archive, OpensVersion2ArchivesWithTheCodeInline) {
     project.userCode = UserCode{ProgramLanguage::Cpp, "int x = 1;\n"};
     const auto reopened = fromArchive(zipWith("project.json", toJson(project))); // as saved by 1.0
     ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
-    EXPECT_EQ(reopened.value().userCode->code, project.userCode->code);
+    EXPECT_EQ(reopened.value().userCode.value().code, project.userCode.value().code);
     EXPECT_TRUE(reopened.value().savedWith.empty());
 }
 
@@ -372,6 +400,30 @@ TEST(Archive, ReportsAMissingCodeFile) {
     EXPECT_EQ(fromJson(json).error().code, ErrorCode::InvalidFormat) << "a bare project.json has no files";
 }
 
+// Audit 2026-11-24 (#189): a thumbnail too large made Save (and autosave) fail, although
+// loading ignores it. It is left out instead: the project is what matters.
+TEST(Archive, LeavesOutAThumbnailTooLarge) {
+    Project project = blink();
+    project.thumbnail = std::string(s2a::project::kMaxThumbnailSize + 1, 'x');
+    const auto bytes = toArchive(project);
+    ASSERT_TRUE(bytes.ok()) << bytes.error().detail;
+    EXPECT_FALSE(entryOf(bytes.value(), "thumbnail.png"));
+}
+
+// Audit 2026-11-24 (#189): two variables with the same id became two declarations of the same
+// global, a raw compiler error. The first one is kept.
+TEST(ProjectJson, KeepsTheFirstOfTwoVariablesOrFunctionsWithTheSameId) {
+    const auto parsed = fromJson(R"({"format": "scratch2arduino-project", "formatVersion": 1, "name": "x", "board": "uno",
+        "variables": [{"id": "v", "name": "score", "initialValue": 1}, {"id": "v", "name": "other", "initialValue": 2}],
+        "functions": [{"id": "f", "name": "blink"}, {"id": "f", "name": "again"}],
+        "scripts": []})");
+    ASSERT_TRUE(parsed.ok()) << parsed.error().detail;
+    ASSERT_EQ(parsed.value().variables.size(), 1U);
+    EXPECT_EQ(parsed.value().variables[0].name, "score");
+    ASSERT_EQ(parsed.value().functions.size(), 1U);
+    EXPECT_EQ(parsed.value().functions[0].name, "blink");
+}
+
 TEST(Archive, KeepsTheThumbnail) {
     Project project = blink();
     project.thumbnail = std::string("\x89PNG\r\n\x1a\n\0data", 13);
@@ -385,7 +437,7 @@ TEST(Archive, KeepsTheThumbnail) {
     EXPECT_FALSE(entryOf(toArchive(blink()).value(), "thumbnail.png")) << "no thumbnail, no entry";
 
     project.thumbnail = std::string(kMaxThumbnailSize + 1, 'x');
-    EXPECT_EQ(toArchive(project).error().code, ErrorCode::WriteFailed);
+    EXPECT_FALSE(entryOf(toArchive(project).value(), "thumbnail.png")) << "too large: left out, the save works";
     const auto tooBig = fromArchive(zipOf({{"project.json", toJson(blink())}, {"thumbnail.png", project.thumbnail}}));
     ASSERT_TRUE(tooBig.ok()) << "only a picture: ignored";
     EXPECT_TRUE(tooBig.value().thumbnail.empty());
@@ -426,6 +478,57 @@ TEST(ProjectJson, RejectsNewerFormats) {
     EXPECT_EQ(parsed.error().code, ErrorCode::UnsupportedVersion);
 }
 
+// Audit #188: a project made with a newer version opens only when the user accepted to lose what
+// this version cannot read.
+constexpr const char* kFutureProject = R"({
+    "format": "scratch2arduino-project", "formatVersion": 99, "name": "Futur", "board": "uno",
+    "variables": [], "scripts": [{"x": 0, "y": 0, "blocks": [{"id": "a", "type": "events_when_start"}]}],
+    "sensors": [{"kind": "lidar"}]
+})";
+
+TEST(ProjectJson, OpensNewerFormatsWhenAccepted) {
+    const auto parsed = fromJson(kFutureProject, ReadOptions{true});
+    ASSERT_TRUE(parsed.ok()) << parsed.error().detail;
+    EXPECT_EQ(parsed.value().name, "Futur");
+    ASSERT_EQ(parsed.value().scripts.size(), 1U);
+    EXPECT_EQ(parsed.value().scripts[0].blocks[0].type, "events_when_start");
+}
+
+TEST(ProjectJson, RejectsPartsThisVersionDoesNotKnowUntilAccepted) {
+    // Format 1, but with a part a newer version added: reading it silently would drop it at save.
+    const std::string json = R"({
+        "format": "scratch2arduino-project", "formatVersion": 1, "name": "x", "board": "uno",
+        "variables": [], "scripts": [], "sensors": [], "cloud": {}
+    })";
+    const auto strict = fromJson(json);
+    ASSERT_FALSE(strict.ok());
+    EXPECT_EQ(strict.error().code, ErrorCode::UnsupportedVersion);
+    EXPECT_NE(strict.error().detail.find("cloud, sensors"), std::string::npos) << strict.error().detail;
+    EXPECT_TRUE(fromJson(json, ReadOptions{true}).ok());
+}
+
+TEST(ProjectJson, KnownPartsNeedNoConfirmation) {
+    Project project = blink();
+    project.functions.push_back(Function{"f1", "clignote", {}});
+    project.libraries.push_back(Library{"Servo", "1.2.1"});
+    project.userCode = UserCode{ProgramLanguage::Python, "x = 1\n"};
+    const auto reread = fromJson(toJson(project));
+    ASSERT_TRUE(reread.ok()) << reread.error().detail;
+    const auto archive = toArchive(project);
+    ASSERT_TRUE(archive.ok());
+    EXPECT_TRUE(fromArchive(archive.value()).ok()) << "savedWith and the code files are known parts";
+}
+
+TEST(Archive, LoadsANewerProjectOnlyWhenAccepted) {
+    const TempDir dir;
+    const fs::path path = dir.path() / "futur.json";
+    std::ofstream(path, std::ios::binary) << kFutureProject;
+    EXPECT_EQ(load(path).error().code, ErrorCode::UnsupportedVersion);
+    const auto loaded = load(path, ReadOptions{true});
+    ASSERT_TRUE(loaded.ok()) << loaded.error().detail;
+    EXPECT_EQ(loaded.value().name, "Futur");
+}
+
 TEST(ProjectJson, RejectsInvalidDocuments) {
     EXPECT_EQ(fromJson("{oops").error().code, ErrorCode::InvalidJson);
     EXPECT_EQ(fromJson(R"({"format": "something-else", "formatVersion": 1})").error().code,
@@ -446,7 +549,7 @@ TEST(ProjectJson, RejectsInvalidDocuments) {
 TEST(ProjectJson, RejectsAbsurdNesting) {
     std::string nested = R"({"id": "x", "type": "t"})";
     for (int i = 0; i < 300; ++i) {
-        nested = R"({"id": "x", "type": "t", "inputs": {"A": {"block": )" + nested + "}}}";
+        nested = std::string(R"({"id": "x", "type": "t", "inputs": {"A": {"block": )").append(nested).append("}}}");
     }
     const auto parsed = fromJson(R"({"format": "scratch2arduino-project", "formatVersion": 1, "board": "uno",
         "scripts": [{"blocks": [)" + nested + "]}]}");
@@ -551,6 +654,169 @@ TEST(ProjectFile, OpensABareProjectJson) {
     ASSERT_TRUE(loaded.ok()) << loaded.error().detail;
     EXPECT_EQ(loaded.value().name, blink().name);
     EXPECT_EQ(loaded.value().scripts.size(), blink().scripts.size());
+}
+
+} // namespace
+
+namespace {
+
+// --- Audit #296: a saved project can always be reopened -----------------------------------
+
+TEST(ProjectJson, SavesNonFiniteNumbersAsZero) {
+    Project project = blink();
+    project.variables[0].initialValue = std::numeric_limits<double>::infinity();
+    project.scripts[0].x = std::numeric_limits<double>::quiet_NaN();
+    const auto reopened = fromJson(toJson(project));
+    ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
+    EXPECT_EQ(reopened.value().variables[0].initialValue, 0.0);
+    EXPECT_EQ(reopened.value().scripts[0].x, 0.0);
+    EXPECT_EQ(reopened.value().scripts[0].y, 60.25);
+}
+
+TEST(ProjectJson, ReadsANullNumberAsItsDefault) {
+    // Written by an older version for a non-finite number: the project must still open.
+    std::string json = toJson(blink());
+    const std::string x = "\"x\": 40.0";
+    const auto at = json.find(x);
+    ASSERT_NE(at, std::string::npos) << json;
+    json.replace(at, x.size(), "\"x\": null");
+    const auto reopened = fromJson(json);
+    ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
+    EXPECT_EQ(reopened.value().scripts[0].x, 0.0);
+}
+
+TEST(ProjectFile, OpensAProjectJsonWithAByteOrderMark) {
+    // Windows Notepad adds one when it saves a project.json.
+    TempDir directory;
+    const fs::path path = directory.path() / "project.json";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "\xEF\xBB\xBF" << toJson(blink());
+    }
+    const auto reopened = load(path);
+    ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
+    EXPECT_EQ(reopened.value().name, blink().name);
+}
+
+#ifndef _WIN32
+TEST(ProjectFile, SavingKeepsThePermissionsAndTheSymbolicLink) {
+    TempDir directory;
+    const fs::path target = directory.path() / "real.s2a";
+    const fs::path link = directory.path() / "link.s2a";
+    ASSERT_TRUE(save(blink(), target).ok());
+    fs::permissions(target, fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
+    fs::create_symlink(target, link);
+
+    ASSERT_TRUE(save(blink(), link).ok());
+
+    EXPECT_TRUE(fs::is_symlink(link));
+    EXPECT_EQ(fs::status(target).permissions() & fs::perms::all,
+              fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
+    EXPECT_TRUE(load(link).ok());
+    // No temporary file left behind.
+    std::size_t files = 0;
+    for ([[maybe_unused]] const auto& entry : fs::directory_iterator(directory.path())) {
+        ++files;
+    }
+    EXPECT_EQ(files, 2U);
+}
+
+TEST(ProjectFile, SavingThroughALinkToAFileNotCreatedYetKeepsTheLink) {
+    TempDir directory;
+    const fs::path link = directory.path() / "link.s2a";
+    fs::create_symlink("later.s2a", link); // relative and dangling
+    ASSERT_TRUE(save(blink(), link).ok());
+    EXPECT_TRUE(fs::is_symlink(link));
+    EXPECT_TRUE(fs::is_regular_file(directory.path() / "later.s2a"));
+    EXPECT_TRUE(load(link).ok());
+}
+#endif
+
+TEST(ProjectFile, SavingIntoAMissingFolderCreatesNothing) {
+    TempDir directory;
+    EXPECT_EQ(save(blink(), directory.path() / "missing" / "p.s2a").error().code, ErrorCode::WriteFailed);
+    EXPECT_FALSE(fs::exists(directory.path() / "missing"));
+}
+
+TEST(ProjectFile, SavedNonFiniteNumbersReopenFromTheFile) {
+    TempDir directory;
+    Project project = blink();
+    project.variables[0].initialValue = std::numeric_limits<double>::infinity();
+    const fs::path path = directory.path() / "p.s2a";
+    ASSERT_TRUE(save(project, path).ok());
+    const auto reopened = load(path);
+    ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
+    EXPECT_EQ(reopened.value().variables[0].initialValue, 0.0);
+}
+
+// --- Audit #328: a failed save keeps the original and leaves nothing behind -----------------
+
+namespace {
+
+std::size_t entriesIn(const fs::path& folder) {
+    return static_cast<std::size_t>(std::distance(fs::directory_iterator(folder), fs::directory_iterator()));
+}
+
+std::string contentsOf(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+} // namespace
+
+TEST(ProjectFile, SavingOntoAFolderFailsAndLeavesNoTemporaryFile) {
+    TempDir directory;
+    const fs::path target = directory.path() / "p.s2a";
+    fs::create_directory(target);
+    EXPECT_EQ(save(blink(), target).error().code, ErrorCode::WriteFailed);
+    EXPECT_TRUE(fs::is_directory(target));
+    EXPECT_EQ(entriesIn(directory.path()), 1U); // only the folder itself, no ".tmp"
+    EXPECT_EQ(entriesIn(target), 0U);
+}
+
+#ifndef _WIN32
+TEST(ProjectFile, SavingIntoAReadOnlyFolderKeepsTheOriginal) {
+    if (geteuid() == 0) {
+        GTEST_SKIP() << "root writes anywhere";
+    }
+    TempDir directory;
+    const fs::path path = directory.path() / "p.s2a";
+    ASSERT_TRUE(save(blink(), path).ok());
+    const std::string before = contentsOf(path);
+    // Gives the folder back its rights at the end, whatever happens, so that it can be removed.
+    struct Restore {
+        fs::path folder;
+        ~Restore() {
+            std::error_code ignored;
+            fs::permissions(folder, fs::perms::owner_all, ignored);
+        }
+    } restore{directory.path()};
+    fs::permissions(directory.path(), fs::perms::owner_read | fs::perms::owner_exec);
+    if (std::ofstream(directory.path() / "probe")) {
+        GTEST_SKIP() << "this system ignores the rights of folders";
+    }
+
+    Project changed = blink();
+    changed.name = "Another name";
+    const auto result = save(changed, path);
+
+    ASSERT_FALSE(result.ok());
+    EXPECT_EQ(result.error().code, ErrorCode::WriteFailed);
+    EXPECT_EQ(contentsOf(path), before);
+    EXPECT_EQ(entriesIn(directory.path()), 1U);
+}
+#endif
+
+TEST(ProjectFile, EveryTruncatedArchiveIsRejectedWithoutCrashing) {
+    const auto bytes = toArchive(blink());
+    ASSERT_TRUE(bytes.ok());
+    const std::string& whole = bytes.value();
+    for (std::size_t length = 0; length < whole.size(); length += 7) {
+        const auto result = fromArchive(std::string_view(whole).substr(0, length));
+        ASSERT_FALSE(result.ok()) << "a prefix of " << length << " bytes opened";
+        // A zip keeps its index at the end: a cut one never reaches the JSON stage.
+        EXPECT_EQ(result.error().code, ErrorCode::InvalidArchive) << length;
+    }
 }
 
 } // namespace

@@ -23,8 +23,7 @@
                 "type": "mycode_call",
                 "fields": {
                   "NAME": "sos"
-                },
-                "inputs": {}
+                }
               },
               {
                 "id": "pause",

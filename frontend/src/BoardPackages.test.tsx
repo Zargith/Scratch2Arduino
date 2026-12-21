@@ -1,7 +1,7 @@
 import { MantineProvider } from "@mantine/core";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BoardPackageDialog, BoardPackageList, formatSize, needsPackage, packageOf } from "@/BoardPackages";
 import { bridge, type BoardPackage } from "@/bridge";
@@ -41,22 +41,6 @@ const esp8266: BoardPackage = {
 };
 
 let root: Root | null = null;
-
-beforeAll(() => {
-	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-	window.matchMedia ??= (() => ({
-		matches: false,
-		addEventListener() {},
-		removeEventListener() {},
-		addListener() {},
-		removeListener() {},
-	})) as never;
-	globalThis.ResizeObserver ??= class {
-		observe() {}
-		unobserve() {}
-		disconnect() {}
-	} as never;
-});
 
 afterEach(async () => {
 	vi.restoreAllMocks();
@@ -127,6 +111,15 @@ describe("board packages", () => {
 		expect(remove).toHaveBeenCalledWith("esp8266", "fr");
 	});
 
+	it("shows what a removal left behind", async () => {
+		vi.spyOn(bridge, "boardPackageRemove").mockResolvedValue({ ok: true, message: "", details: "removed, but 12 archives stay" });
+		vi.spyOn(window, "confirm").mockReturnValue(true);
+		await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32, esp8266]} onChanged={async () => undefined} />);
+		const card = document.querySelector('[data-testid="package-esp8266"]') as HTMLElement;
+		await act(async () => button("Supprimer", card)?.click());
+		expect(document.body.textContent).toContain("removed, but 12 archives stay");
+	});
+
 	it("offers the package of a chosen board, and goes on once installed", async () => {
 		const install = vi.spyOn(bridge, "boardPackageInstall").mockResolvedValue({ ok: true, message: "", details: "" });
 		const onInstalled = vi.fn(async () => undefined);
@@ -157,10 +150,156 @@ describe("board packages", () => {
 		expect(onClose).toHaveBeenCalled();
 	});
 
+	it("cancels an install at any time and says so calmly", async () => {
+		let finish: (answer: Awaited<ReturnType<typeof bridge.boardPackageInstall>>) => void = () => undefined;
+		vi.spyOn(bridge, "boardPackageInstall").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+		const cancel = vi.spyOn(bridge, "boardPackageCancel").mockResolvedValue(undefined);
+		const onChanged = vi.fn(async () => undefined);
+		await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32, esp8266]} onChanged={onChanged} />);
+		const card = document.querySelector('[data-testid="package-esp32"]') as HTMLElement;
+		expect(button("Annuler l'installation")).toBeUndefined();
+		await act(async () => button("Installer", card)?.click());
+
+		await act(async () => button("Annuler l'installation")?.click());
+		expect(cancel).toHaveBeenCalledTimes(1);
+		await act(async () => finish({ ok: false, cancelled: true, message: "", details: "" }));
+		expect(document.body.textContent).toContain("Cartes ESP32 : installation annulée.");
+		expect(document.body.textContent).not.toContain("installées.");
+		expect(button("Annuler l'installation")).toBeUndefined();
+		expect(onChanged).toHaveBeenCalled();
+	});
+
+	it("shows what a slow install has written so far, so it is not taken for a hang (#365)", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			let finish: (answer: Awaited<ReturnType<typeof bridge.boardPackageInstall>>) => void = () => undefined;
+			vi.spyOn(bridge, "boardPackageInstall").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+			const progress = vi.spyOn(bridge, "boardPackageProgress").mockResolvedValue({ bytes: 997e6 });
+			await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32, esp8266]} onChanged={vi.fn(async () => undefined)} />);
+			const card = document.querySelector('[data-testid="package-esp32"]') as HTMLElement;
+			expect(card.textContent).not.toContain("écrits sur le disque");
+
+			await act(async () => button("Installer", card)?.click());
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(1600);
+			});
+			expect(progress).toHaveBeenCalled();
+			expect(card.textContent).toContain("écrits sur le disque");
+			expect(card.querySelector('[role="progressbar"]')).not.toBeNull();
+
+			await act(async () => finish({ ok: true, message: "", details: "" }));
+			expect(card.textContent).not.toContain("écrits sur le disque");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("asks for progress one question at a time, and without a total when the size is unknown (#365)", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			let answer: (value: { bytes: number }) => void = () => undefined;
+			let finish: (value: Awaited<ReturnType<typeof bridge.boardPackageInstall>>) => void = () => undefined;
+			vi.spyOn(bridge, "boardPackageInstall").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+			const progress = vi
+				.spyOn(bridge, "boardPackageProgress")
+				.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+			const unknownSize: BoardPackage = { ...esp32, downloadBytes: 0, diskBytes: 0 };
+			await render(<BoardPackageList language="fr" t={t} packages={[avr, unknownSize]} onChanged={vi.fn(async () => undefined)} />);
+			const card = document.querySelector('[data-testid="package-esp32"]') as HTMLElement;
+			await act(async () => button("Installer", card)?.click());
+
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(6000); // the first question is still waiting
+			});
+			expect(progress).toHaveBeenCalledTimes(1);
+
+			await act(async () => answer({ bytes: 5e6 }));
+			expect(card.textContent).toContain("écrits sur le disque");
+			expect(card.textContent).not.toContain("sur environ");
+			expect(card.querySelector('[role="progressbar"]')).toBeNull();
+			await act(async () => finish({ ok: true, message: "", details: "" })); // the install ends: nothing stays busy
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("goes on without progress when the host cannot tell (#365)", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			let finish: (value: Awaited<ReturnType<typeof bridge.boardPackageInstall>>) => void = () => undefined;
+			vi.spyOn(bridge, "boardPackageInstall").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+			vi.spyOn(bridge, "boardPackageProgress").mockRejectedValue(new Error("no host"));
+			await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32]} onChanged={vi.fn(async () => undefined)} />);
+			const card = document.querySelector('[data-testid="package-esp32"]') as HTMLElement;
+			await act(async () => button("Installer", card)?.click());
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(4000);
+			});
+			expect(card.textContent).not.toContain("écrits sur le disque");
+			expect(button("Annuler l'installation")).toBeDefined(); // still installing, and still cancellable
+			await act(async () => finish({ ok: true, message: "", details: "" }));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("does not offer to cancel a removal", async () => {
+		let finish: (answer: Awaited<ReturnType<typeof bridge.boardPackageRemove>>) => void = () => undefined;
+		vi.spyOn(bridge, "boardPackageRemove").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+		vi.spyOn(window, "confirm").mockReturnValue(true);
+		await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32, esp8266]} onChanged={async () => undefined} />);
+		const card = document.querySelector('[data-testid="package-esp8266"]') as HTMLElement;
+		await act(async () => button("Supprimer", card)?.click());
+		expect(document.body.textContent).toContain("Suppression...");
+		expect(button("Annuler l'installation")).toBeUndefined();
+		await act(async () => finish({ ok: true, message: "", details: "" }));
+	});
+
+	it("keeps the dialog open when the install of the chosen board is cancelled", async () => {
+		let finish: (answer: Awaited<ReturnType<typeof bridge.boardPackageInstall>>) => void = () => undefined;
+		vi.spyOn(bridge, "boardPackageInstall").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+		const cancel = vi.spyOn(bridge, "boardPackageCancel").mockResolvedValue(undefined);
+		const onInstalled = vi.fn(async () => undefined);
+		await render(
+			<BoardPackageDialog language="fr" t={t} boardId="esp32" packages={[avr, esp32]} onInstalled={onInstalled} onClose={() => undefined} />
+		);
+		await act(async () => button("Installer")?.click());
+		await act(async () => button("Annuler l'installation")?.click());
+		expect(cancel).toHaveBeenCalled();
+		await act(async () => finish({ ok: false, cancelled: true, message: "", details: "" }));
+		expect(onInstalled).not.toHaveBeenCalled();
+		expect(document.body.textContent).toContain("installation annulée");
+		expect(button("Installer")).toBeDefined(); // can be tried again
+	});
+
 	it("stays closed for a board that needs nothing", async () => {
 		await render(
 			<BoardPackageDialog language="fr" t={t} boardId="uno" packages={[avr]} onInstalled={async () => undefined} onClose={() => undefined} />
 		);
 		expect(button("Installer")).toBeUndefined();
+	});
+
+	// Audit #321: the settings list and the dialog each kept their own "working" flag, so one package
+	// could be installed twice at once.
+	it("refuses a second install while the other view is installing", async () => {
+		let finish: () => void = () => undefined;
+		const install = vi.spyOn(bridge, "boardPackageInstall").mockImplementation(
+			() => new Promise((resolve) => (finish = () => resolve({ ok: true, message: "", details: "" })))
+		);
+		await render(
+			<>
+				<BoardPackageList language="fr" t={t} packages={[esp32]} onChanged={async () => undefined} />
+				<BoardPackageDialog language="fr" t={t} boardId="esp32" packages={[esp32]} onInstalled={async () => undefined} onClose={() => undefined} />
+			</>
+		);
+		const installButtons = () => [...document.querySelectorAll("button")].filter((item) => item.textContent === t("packages.install"));
+		expect(installButtons().length).toBeGreaterThanOrEqual(2);
+		await act(async () => installButtons()[0]?.click());
+		expect(install).toHaveBeenCalledTimes(1);
+		// The dialog's own button is off while the list installs.
+		expect(installButtons().every((item) => item.disabled || item.hasAttribute("data-loading"))).toBe(true);
+		await act(async () => installButtons().forEach((item) => item.click()));
+		expect(install).toHaveBeenCalledTimes(1);
+		await act(async () => finish());
 	});
 });

@@ -1,6 +1,6 @@
 # Windows installer
 
-`Scratch2Arduino_installer.exe` is built with [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php).
+`Scratch2Arduino_installer.exe` is built with [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php) (the CI pins 6.7.1).
 The CI first installs a prebuilt Scratch2Arduino into a folder, then packs it:
 
 ```powershell
@@ -8,10 +8,13 @@ cmake -S . -B build-win -DS2A_BUILD_TESTS=OFF -DS2A_FRONTEND_DIST="$PWD\frontend
 cmake --build build-win --config Release --parallel
 cmake --install build-win --config Release --prefix installer\windows\prebuilt
 cmake -P installer\windows\board-packages.cmake   # the optional board packages become tasks
-iscc /DAppVersion=1.3.4 /DPrebuiltDir="$PWD\installer\windows\prebuilt" installer\windows\scratch2arduino.iss
+$version = bash tools/ci/version.sh   # VERSION of CMakeLists.txt, the only place it is written (Git Bash or WSL)
+iscc /DAppVersion=$version /DPrebuiltDir="$PWD\installer\windows\prebuilt" installer\windows\scratch2arduino.iss
 ```
 
-Without `/DPrebuiltDir`, the installer can only build from the sources (below).
+Without `/DPrebuiltDir`, the installer can only build from the sources (below). Without `/DAppVersion`, `iscc` stops
+with an error: the script has no version of its own, so a local build cannot show an old version in Windows'
+installed programs or to the update check (#317).
 
 ## What it does
 
@@ -20,7 +23,10 @@ Without `/DPrebuiltDir`, the installer can only build from the sources (below).
    Scratch2Arduino is already installed, it then says so and updates that installation in place:
    - **simple** (default): the usual folder (`Program Files\Scratch2Arduino`), no folder page;
    - **advanced**: the folder page (except for an update, which stays in its folder) and the expert option
-     below. An installation built from the sources before 1.3.0 counts as advanced.
+     below. An installation built from the sources before 1.3.0 counts as advanced. A chosen folder that
+     already holds other files gets a `Scratch2Arduino` sub-folder (`NextButtonClick`), and a silent install
+     with `/DIR=` into such a folder is refused (`PrepareToInstall`): `{app}` is always a folder of its own,
+     so `[InstallDelete]` and `[UninstallDelete]` never touch other files (audit #282).
 
    The tasks page then shows, in this order: "More boards", the expert option (advanced only; its `Check`
    is always true in a silent installation, so `/MERGETASKS=buildfromsource` keeps working) and the desktop
@@ -30,7 +36,7 @@ Without `/DPrebuiltDir`, the installer can only build from the sources (below).
    process name;
 3. **prebuilt (default)**: copies the programs into `<install dir>\bin` - `Scratch2Arduino.exe`, `s2a-cli.exe`,
    the Visual C++ runtime DLLs, the block editor, `arduino-cli.exe` and `arduino-seed` (the Arduino AVR core:
-   Uno, Nano, Mega). Nothing is compiled, and nothing is downloaded, except the WebView2 runtime on a Windows
+   Uno, Nano, Mega). Nothing is compiled, and nothing is downloaded, except the WebView2 runtime (its installer is run only when signed by Microsoft Corporation) on a Windows
    that does not have it (Microsoft's bootstrapper). The sources and build tree of an installation built
    before from the sources are removed;
 4. **"Build Scratch2Arduino on this computer" (expert option, unchecked, advanced mode only)**: unpacks the sources into
@@ -42,7 +48,11 @@ Without `/DPrebuiltDir`, the installer can only build from the sources (below).
      compiler and Windows SDK, the WebView2 runtime) - those already present are kept;
    - copies into `<install dir>\src` only the source files whose content changed;
    - runs CMake configure, build and install, reusing the build tree kept in `<install dir>\build`, so an
-     update recompiles only what changed (if that tree cannot be reused, it rebuilds everything);
+     update recompiles only what changed (if that tree cannot be reused, it rebuilds everything); the
+     Arduino AVR core is bundled as in the prebuilt installation (`S2A_BUNDLE_ARDUINO_CORES=arduino:avr`)
+     and the previous `bin\arduino-seed` is replaced as a whole;
+   - a failed build stops the installation like a cancel (nothing is registered, a silent install exits
+     with an error code) instead of a message box after which setup carried on;
    - removes the files of the previous version that are no longer installed;
 5. **"More boards"** (tasks page, unchecked): one task per optional board package of
    [`resources/board-packages.json`](../../resources/board-packages.json) (Nano Every, Uno R4, Raspberry Pi Pico, ESP32, ESP8266), with its size to
@@ -51,14 +61,29 @@ Without `/DPrebuiltDir`, the installer can only build from the sources (below).
    `board-*.isi` (not in git; without them the installer has no board tasks). At the end of the installation,
    the ticked packages are downloaded with `s2a-cli board install`, shown in the window like the build, with a
    **Cancel** that only stops the download (Scratch2Arduino stays installed); a failure (no internet) only
-   says that they can be installed later in the Settings. The download runs with `ExecAsOriginalUser`: the
-   installer is elevated, the packages go in the `%LOCALAPPDATA%` of the user who started it. Packages already
+   says that they can be installed later in the Settings. What `s2a-cli` printed is copied to the setup log
+   (`/LOG=<file>`; the CI keeps it), lines starting with `s2a-cli: `. The download runs with `ExecAsOriginalUser`: the
+   installer is elevated, the packages go in the `%LOCALAPPDATA%` of the user who started it. When another
+   administrator typed the password, `{localappdata}` is that administrator's folder: the installer asks the
+   user's folder to a small PowerShell run as the user (written to a file with a random name in
+   `ProgramData\Scratch2Arduino\setup`), to grey the packages that user already has and to show the free
+   room of the right disk (asked once, when the tasks page or the download first needs it). The download's
+   PID, exit code and output are written in that user's `%LOCALAPPDATA%\Scratch2Arduino\setup` (created by
+   the user's process, not by the elevated installer), with the random name of Setup's temporary folder in
+   their names, and **Cancel** runs
+   `taskkill` as that user: another account cannot plant a PID that the elevated installer would stop
+   (audit #205). The source build's PID and exit files are in Setup's own temporary folder for the same
+   reason (the advanced mode may install into a folder other accounts can write to). Packages already
    installed (an update, or installed from the application) show "(already installed)", ticked and greyed, and
    are not downloaded again. Inno Setup rebuilds the tasks list each time the page is shown, so the sizes
    and the greyed packages are set again in `CurPageChanged`. Unticking a package does not remove it: that is done in the Settings of
    Scratch2Arduino or with `s2a-cli board remove`;
 6. creates the Start-menu (and optional desktop) shortcuts, opens `.s2a` projects with Scratch2Arduino
-   (double-click, or a file dropped on the icon), and an uninstaller.
+   (double-click, or a file dropped on the icon), and an uninstaller. The uninstaller removes only what
+   Scratch2Arduino creates (`bin`, `src`, `build`, `tools`, logs...) and the folder itself when it is then
+   empty (`[UninstallDelete]`); then it asks, default no, whether to remove the downloaded boards
+   (`%LOCALAPPDATA%\Scratch2Arduino\arduino`, `CurUninstallStepChanged`; a silent uninstall keeps them, audit #313; the folder is the one of the account that runs the uninstaller, shown in the question). The installation folder never holds other files (see the
+   advanced mode above); `[InstallDelete]` only cleans an earlier installation (`OverPreviousInstall`).
 
 Silent installation (a classroom deployment, for example): `Scratch2Arduino_installer.exe /VERYSILENT /SUPPRESSMSGBOXES`;
 add `/MERGETASKS=buildfromsource` to build from the sources, `/MERGETASKS=board_esp32,board_esp8266` to
@@ -69,6 +94,7 @@ from the sources is built again on update (uncheck the option, choose the simple
 ## The shipped Arduino AVR core
 
 With `-DS2A_BUNDLE_ARDUINO_CORES=arduino:avr`, the build runs the bundled arduino-cli once to download the core
+(the `version` of the package in `resources/board-packages.json`: the build fails if another one gets installed)
 and its tools, and installs their archives and the board indexes in `arduino-seed`, next to `arduino-cli.exe`
 ([`cmake/S2AArduinoSeed.cmake`](../../cmake/S2AArduinoSeed.cmake)). The first time a board needs the core,
 Scratch2Arduino copies them into the user's private arduino-cli folders and installs that exact version without

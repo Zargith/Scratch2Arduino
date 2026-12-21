@@ -1,8 +1,9 @@
 # Scratch2Arduino roadmap
 
 Phased plan from the empty repository to a release. Each phase has a goal, deliverables and "done when" criteria.
-**Every phase is now done or dropped** (version 0.14.0, 2026-11-13): this file keeps the plan as a history, and the
-[remaining work](#remaining-work) lists what is still to check and what may come next.
+**Every phase is now built or dropped** (since version 0.14.0, 2026-11-13; current version 1.3.4). Phases 2, 6, 8 and 10 still wait for
+their acceptance (tests on real boards, a workshop with newcomers): their status says so. This file keeps the
+plan as a history, and the [remaining work](#remaining-work) lists what is still to check and what may come next.
 
 ## Status
 
@@ -10,19 +11,19 @@ Phased plan from the empty repository to a release. Each phase has a goal, deliv
 |---|---|
 | 0 - Setup and tooling | Done |
 | 1 - Core foundations | Done |
-| 2 - Arduino toolchain | Done: compile checked in CI on the 3 OS, upload tested on an Arduino Uno and a Mega 2560 |
+| 2 - Arduino toolchain | Built, acceptance pending (upload on a Nano, and on Linux and macOS): compile checked in CI on the 3 OS, upload tested on an Arduino Uno and a Mega 2560 |
 | 3a - Variant A MVP (webview) | Done: built and tested in CI on the 3 OS, used on real boards |
 | 3b - Variant B MVP (Qt native) | Dropped (built in v0.3.0, removed in favour of the webview application) |
-| 4 - Validation and friendly errors | Done: 10 rules with fr/en messages and hints (blocks not attached to a start block are greyed like comments, not reported), faulty blocks highlighted, compiler errors mapped to blocks |
+| 4 - Validation and friendly errors | Done: 32 rules, each with a test and fr/en messages and hints (blocks not attached to a start block are greyed like comments, not reported; an unknown first block is reported), advice messages for pins 0 and 1 on AVR boards, ESP strapping pins and a pin used by two components, faulty blocks highlighted, compiler errors mapped to blocks |
 | 5 - Live mode and real-time debugging | Done, tested on a Uno: firmware, protocol, interpreter, Live button (running scripts glow, variables and sensors with graphs), serial monitor and "write to the serial monitor" block, program output and errors in a Live console |
-| 6 - Sensors and actuators | Done: every listed component has blocks in upload and Live modes, with automatic library installation, plus joystick, PIR sensor, infrared obstacle sensor, 28BYJ-48 stepper motor and TM1637 display; example projects with wiring diagrams. Part of the components is tested on real hardware (see the README) |
-| 7 - Productivity and sharing | Done: "My blocks" library (export/import as `.s2ablocks`); example gallery with wiring diagrams on New; recent projects menu; autosave every 15 s with recovery at start-up; functions with up to 4 number inputs |
-| 8 - Wireless | Done, to be checked on real hardware: ESP32 (USB upload, Live over Wi-Fi and Bluetooth), ESP8266 (Live over Wi-Fi), Live mode and Phone blocks through an HC-05 / HC-06 module on Uno, Nano and Mega; wireless examples |
+| 6 - Sensors and actuators | Built, acceptance pending (several components still to test on real hardware, see the README): every listed component has blocks in upload and Live modes, with automatic library installation, plus joystick, PIR sensor, infrared obstacle sensor, 28BYJ-48 stepper motor and TM1637 display; example projects with wiring diagrams. Part of the components is tested on real hardware (see the README) |
+| 7 - Productivity and sharing | Done: "My blocks" library (export/import as `.s2ablocks`); example gallery with wiring diagrams on New; recent projects menu; autosave every 15 s, one copy per open window, with recovery at start-up; functions with up to 4 number inputs |
+| 8 - Wireless | Built, acceptance pending (Bluetooth and Wi-Fi on real boards): ESP32 (USB upload, Live over Wi-Fi and Bluetooth), ESP8266 (Live over Wi-Fi), Live mode and Phone blocks through an HC-05 / HC-06 module on Uno, Nano and Mega; wireless examples |
 | 9 - Text programming languages | Done (official feature since 2026-11-11): "My code" file beside the blocks (C++, Python or JavaScript) whose functions and variables become blocks, Blocks / Code views; expert mode for whole programs in C++ (compiled and uploaded), Python (pocketpy) and JavaScript (QuickJS-ng) in Live mode; CodeMirror 6 editor, friendly errors on their lines; conversion between the three languages (`s2a-cli convert`) |
-| 10 - Documentation and education | Done: user guide, 8 step-by-step tutorials and teacher / workshop kit in French and English (`docs/fr`, `docs/en`), shown in the editor ("Tutorials and help" panel); novice / advanced variants of the progression examples; interactive tutorial "My doorbell" checking each step by itself; developer guide (`docs/developer-guide.md`). A workshop with newcomers is still to run (see [remaining work](#remaining-work)) |
-| 11 - Packaging and release | Done (no code signing yet): every green push to `main` publishes a GitHub release with the Windows installer (`.exe`, incremental updates), `.deb` and `.rpm` packages (udev rule for the serial ports) and a macOS `.dmg`, each installed and checked by CI; release notes with install steps; check for new versions in the Settings, with "save before update"; issue forms and a *Report a problem* button |
+| 10 - Documentation and education | Built, acceptance pending (the workshop with a newcomer): user guide, 8 step-by-step tutorials and teacher / workshop kit in French and English (`docs/fr`, `docs/en`), shown in the editor ("Tutorials and help" panel); novice / advanced variants of the progression examples; interactive tutorial "My doorbell" checking each step by itself; developer guide (`docs/developer-guide.md`). A workshop with newcomers is still to run (see [remaining work](#remaining-work)) |
+| 11 - Packaging and release | Done (no code signing yet): every green push to `main` publishes a GitHub release with the Windows installer (`.exe`, incremental updates), `.deb` and `.rpm` packages (udev rule for the serial ports) and macOS `.dmg` files (Apple chip and Intel), all checked by CI (the CI runs the Windows installer silently, prebuilt, as an update and built from the sources, installs the `.deb` on Ubuntu and the `.rpm` on Fedora 44 and openSUSE Tumbleweed (containers, since #316), and mounts each `.dmg` to check the application, without installing it; `Scratch2Arduino_installer.sh` and the `Makefile` run on Ubuntu and macOS, and their dnf and pacman package lists in Fedora and Arch Linux containers, advisory); release notes with install steps; check for new versions in the Settings, with "save before update"; issue forms and a *Report a problem* button |
 | 12 - Variant comparison | Dropped (only the webview application is kept) |
-| 13 - Automatic wiring diagram | Done: components and pins computed from the blocks and from code (`wiring::plan`, `wiring::componentsInCode`, `s2a-cli wiring`), warnings (pin used twice, I2C pins taken, USB power), SVG diagram drawn by the core for every board (Uno, Nano, Mega, ESP32, ESP8266) with PNG export. Examples keep their hand-drawn breadboard pictures, shown first (decision of 2026-11-10) |
+| 13 - Automatic wiring diagram | Done: components and pins computed from the blocks and from code (`wiring::plan`, `wiring::componentsInCode`, `s2a-cli wiring`), warnings (pin used twice, I2C pins taken, USB power), SVG diagram drawn by the core for each of the 12 boards (Uno, Nano, Mega, Leonardo, Micro, Nano Every, Uno R4 Minima and WiFi, ESP32, ESP8266, Raspberry Pi Pico and Pico W) with PNG export. Examples keep their hand-drawn breadboard pictures, shown first (decision of 2026-11-10) |
 
 ## Beyond the phases
 
@@ -72,8 +73,11 @@ Phase 13 (automatic wiring diagram, asked on 2026-11-09) was itself added to the
 | 1.3.2 | **Interactive tutorial: finished steps locked**: on *Next*, the blocks that made the step right (start block, forever, if / else, button, LEDs, "melodie" block) cannot be moved, deleted or changed any more, so a wrong move cannot block the next steps; *Back* and closing the tutorial unlock them; blocks can still be added in their free slots | Asked after a tutorial test on 2026-11-18 |
 | 1.3.3 | **Windows update**: the installer is downloaded with Windows' own downloader (system proxy, certificate checks like the browser), curl only as a fallback (now with `--ssl-revoke-best-effort`), and checked to be a program; if it still fails, the browser downloads it; the *Download and install* button shows a spinner and cannot be clicked twice; after *Later*, the *Settings* show the version already found | The 1.3.1 to 1.3.2 update failed on Windows on 2026-11-19 while the browser download worked |
 | 1.3.4 | **Screenshots** of the editor, the virtual board and the Windows installer in French and English, in the README and the user guides, also shown by the guide inside the editor | Asked by the user on 2026-11-19, taken by Claude Code on Windows through the WebView2 debugging port |
+| 1.4.0 | **Audit of 2026-12-09**: about 460 commits of fixes and hardening. Safety: no data lost on save, autosave, crash or update (durable saves, locks on the user folder, damaged copies kept aside), a link cannot navigate the editor away, the in-app update only installs a newer, checked release and waits for the project to be saved, the WebView2 installer must be signed by Microsoft, stopping a program also stops avrdude and the compilers. Live: refused edits are highlighted, an unplugged board or a dead sensor is noticed, exceptions no longer close the app. Boards: board package installs can be cancelled and show the bytes written, libraries of the AVR core work without a network. Editor: keyboard navigation, reduced motion, dark contrast, a notice when a shared project brings code, a question before opening a project this version cannot read entirely. Windows: the uninstaller offers to remove the downloaded boards. macOS: a `.s2a` opens by double-click in Finder. CI: signing only on main, one release per commit, test timeouts, pinned tools | Fixes of the audit (#332) and the features asked in it |
 
 ## Remaining work
+
+Order of the open issues and what can be dropped: [retrospective of December 2026](retrospective-2026-12.md).
 
 Everything the phases plan is built. What is left:
 
@@ -104,7 +108,7 @@ up-to-date list ("Tested on real hardware"). Still to run on a real board:
 
 ### Known limits
 
-- On AVR boards (Uno, Nano, Mega) the Live firmware reads lines of 48 characters at most: long "send to the phone" texts are cut in Live mode (uploaded programs are not affected).
+- On AVR boards (Uno, Nano, Mega) the Live firmware reads lines of 48 characters at most: long "send to the phone" texts are cut in Live mode (uploaded programs are not affected); any other command that does not fit is refused ("! too long") rather than run with a part missing. The Live firmware nearly fills the Leonardo and the Micro (about 80 bytes of flash left).
 - The in-app Windows update of 1.3.1 and 1.3.2 can fail ("Could not download or start the update"): these versions download with curl.exe. Download the installer of the newer version from its release page once; from 1.3.3 on, the update uses Windows' own downloader and falls back to the browser.
 - The Windows installer and the macOS application are not signed with a certificate: Windows SmartScreen and macOS Gatekeeper ask for a confirmation the first time.
 - No package for Arch Linux or Raspberry Pi: they build from the sources with `Scratch2Arduino_installer.sh`.
@@ -133,7 +137,7 @@ Branches: `main` holds released states, `dev` integrates the work, each feature 
 
 ## Architecture decisions
 
-- **One application: `apps/webview`** - native C++ host embedding a system webview (library `webview/webview`, CEF as optional fallback). The UI (`frontend/`) is built from `scratch-blocks` + the `tools-react-components` theme and bundled **offline** inside the app (no server, no browser).
+- **One application: `apps/webview`** - native C++ host embedding a system webview (library `webview/webview`; a CEF fallback was considered and is not planned). The UI (`frontend/`) is built from `scratch-blocks` + the `tools-react-components` theme and bundled **offline** inside the app (no server, no browser).
   - Decision of 2026-11-05: the Qt 6 native variant (B, `apps/native`, custom block canvas), built up to v0.3.0, is dropped to keep a single editor with the style of `tools-react-components`. Phases 3b and 12 are closed accordingly.
 - **`core/` - `s2a_core` (C++17 static library)**, holding all the logic (tested without a GUI):
   - project model and `.s2a` format (zip: `project.json` + assets + format version) -> export / re-import;
@@ -141,12 +145,12 @@ Branches: `main` holds released states, `dev` integrates the work, each feature 
   - validator run **only** on Build/Run, returning kid-friendly localized errors tied to block IDs (the editor never raises errors);
   - code generator (block tree -> Arduino C++ `.ino`);
   - toolchain wrapper around a bundled `arduino-cli` (board detection, compile, upload, library install);
-  - board database (Uno, Nano, Mega, then ESP32 / ESP8266, then in 1.3.0 Leonardo, Micro, Nano Every, Uno R4 Minima / WiFi, Raspberry Pi Pico / Pico W), grouped in board packages (`resources/board-packages.json`, decided on 2026-11-17): Arduino AVR shipped, the other ones optional, downloaded on request at a pinned version and removable;
-  - transports: USB serial, Bluetooth (HC-05/HC-06, transparent serial), Wi-Fi (ESP, TCP/WebSocket);
+  - board database (Uno, Nano, Mega, then ESP32 / ESP8266, then in 1.3.0 Leonardo, Micro, Nano Every, Uno R4 Minima / WiFi, Raspberry Pi Pico / Pico W), grouped in board packages (`resources/board-packages.json`, decided on 2026-11-17): Arduino AVR shipped by the Windows installer, the other ones optional, downloaded on request at a pinned version and removable;
+  - transports: USB serial, Bluetooth (HC-05/HC-06, transparent serial), Wi-Fi (ESP, TCP; WebSocket not planned);
   - live protocol talking to the *S2A live* firmware (`firmware/`, Firmata-like) for real-time control and debugging;
   - "My blocks" user library (saved block groups, no new block types);
   - i18n: French (default) and English.
-- **Text languages**: read-only view of generated C++ first, then a C++ mode (sketch typed by the user, same toolchain as the blocks), Python (embedded `pocketpy`) and JavaScript (embedded `QuickJS-ng`) driving the board through the live protocol. A project stores its language and code (format version 2, written only for text projects so that block projects stay readable by older versions).
+- **Text languages**: read-only view of generated C++ first, then a C++ mode (sketch typed by the user, same toolchain as the blocks), Python (embedded `pocketpy`) and JavaScript (embedded `QuickJS-ng`) driving the board through the live protocol in Live mode; the "My code" of a block project is translated to C++ to be uploaded with the blocks. A project stores its language and code (format version 2, written only for text projects so that block projects stay readable by older versions).
 - **Install**: release packages made by CI (`.deb` and `.rpm` with CPack, macOS `.dmg`, `cmake/S2APackaging.cmake`); Windows `Scratch2Arduino_installer.exe` (`installer/windows/`) that copies the programs prebuilt by the CI with the Arduino AVR core shipped (since 1.2.0, decided on 2026-11-17 after a classroom test with 30 PCs on the same Wi-Fi), offers the optional board packages as tasks (1.3.0), and as an expert option installs the missing prerequisites and runs CMake configure/build/install, updating an existing installation incrementally (only changed sources are rebuilt); Linux/macOS `Scratch2Arduino_installer.sh` + top-level `Makefile` (`make`, `make install`, `make uninstall`) wrapping CMake.
 - Project overview and layout: [README](../README.md).
 
@@ -171,7 +175,7 @@ Each phase lists its **goal**, **deliverables** and **done when** criteria.
 
 ### Phase 3a - Variant A MVP (webview)
 - **Goal**: first usable app with scratch-blocks.
-- **Deliverables**: webview host; `frontend/` (pnpm + Vite/webpack) embedding `scratch-blocks` with the `tools-react-components` theme; JS ↔ C++ bridge (project, build, serial); basic blocks (events, digital/analog write & read, wait, repeat/forever, if/else, variables, math, logic); save / open; board and port picker; Build and Upload buttons; code generator for these blocks.
+- **Deliverables**: webview host; `frontend/` (pnpm + Vite/webpack) embedding `scratch-blocks` with the `tools-react-components` theme; JS <-> C++ bridge (project, build, serial); basic blocks (events, digital/analog write & read, wait, repeat/forever, if/else, variables, math, logic); save / open; board and port picker; Build and Upload buttons; code generator for these blocks.
 - **Done when**: a beginner builds Blink with blocks and uploads it; the project reopens identically.
 
 ### Phase 3b - Variant B MVP (Qt native) - dropped
@@ -192,12 +196,12 @@ Each phase lists its **goal**, **deliverables** and **done when** criteria.
 
 ### Phase 6 - Sensors and actuators
 - **Goal**: cover the usual beginner kits.
-- **Deliverables**: block sets with wiring help images for LEDs, RGB LED, buttons, potentiometer, light sensor, buzzer, servo, DC motor (driver), ultrasonic HC-SR04, DHT11/22, LCD 16x2 (I2C module or 16 pins), OLED SSD1306, NeoPixel, LED matrix; automatic Arduino library installation via `arduino-cli`; support in both upload and live modes.
+- **Deliverables** (the wiring help images became the automatic wiring diagram of Phase 13): block sets for LEDs, RGB LED, buttons, potentiometer, light sensor, buzzer, servo, DC motor (driver), ultrasonic HC-SR04, DHT11/22, LCD 16x2 (I2C module or 16 pins), OLED SSD1306, NeoPixel, LED matrix; automatic Arduino library installation via `arduino-cli`; support in both upload and live modes.
 - **Done when**: each component has at least one example project tested on real hardware.
 
 ### Phase 7 - Productivity and sharing
 - **Goal**: reuse and learn from others.
-- **Deliverables**: "My blocks" library (save a selection, reuse, export/import); example project gallery; project export / import (`.s2a`) and templates; autosave and recent projects.
+- **Deliverables**: "My blocks" library (save a selection, reuse, export/import); example project gallery (it serves as the templates: a gallery project opens as a new, unsaved project); project export / import (`.s2a`); autosave and recent projects.
 - **Done when**: a saved block group can be reused in another project and survives export/import.
 
 ### Phase 8 - Wireless
@@ -206,7 +210,7 @@ Each phase lists its **goal**, **deliverables** and **done when** criteria.
 - **Done when**: live mode works over Bluetooth and Wi-Fi with the same blocks as over USB.
 
 ### Phase 9 - Text programming languages
-- **Requested again on 2026-11-10** by the user, with a C/C++ mode for those who already know it.
+- **Requested again on 2026-11-10** by the user, with a C/C++ mode for those who already know it. **Official feature since 2026-11-11** (validated by the user, PR #76): a "My code" file (C++, Python or JavaScript) beside the blocks, whose functions and variables become blocks; Blocks / Code views; whole-program text modes as an expert mode.
 - **Goal**: a path from blocks to text code.
 - **Deliverables**: read-only Arduino C++ view synced with blocks; C++ mode (a sketch typed by the user, compiled and uploaded with `arduino-cli`, starting from the code of the blocks); Python mode (embedded `pocketpy`) and JavaScript mode (embedded `QuickJS-ng`) with an `arduino` API over the live protocol; editor with syntax highlighting, errors shown on their line after Check/Upload/Live; language and code stored in the project (format version 2).
 - **Done when**: the same Blink program can be written in blocks, Python and JavaScript.
@@ -216,10 +220,10 @@ Each phase lists its **goal**, **deliverables** and **done when** criteria.
 - **Deliverables** (fr and en): user guide; step-by-step tutorials following the learner progression below; teacher / workshop kits (lesson plans, hardware lists); contributor documentation.
 - **Done when**: a newcomer completes the first tutorial without outside help.
 
-### Phase 11 - Packaging and release
+### Phase 11 - Packaging and release - done without code signing (signing with a certificate left for later, see "Ideas for later" in `docs/roadmap.md`)
 - **Goal**: one-click installation everywhere.
-- **Deliverables**: final Windows `Scratch2Arduino_installer.exe` (prerequisite check/installation, CMake build & install, shortcuts, uninstaller, signed); final `Scratch2Arduino_installer.sh` (dependency install via apt / dnf / pacman / brew) and `Makefile` (`make`, `make install`, `make uninstall`); macOS bundle; update check; release process and changelog; CONTRIBUTING, issue templates.
-- **Done when**: CI produces release artifacts for the three OS, installed and smoke-tested on clean machines.
+- **Deliverables**: final Windows `Scratch2Arduino_installer.exe` (prerequisite check/installation, CMake build & install, shortcuts, uninstaller, signed: left for later, no certificate yet); final `Scratch2Arduino_installer.sh` (dependency install via apt / dnf / pacman / brew) and `Makefile` (`make`, `make install`, `make uninstall`); macOS bundle; update check; release process and changelog; CONTRIBUTING, issue templates.
+- **Done when**: CI produces release artifacts for the three OS, installed and smoke-tested on clean machines (the CI runs the Windows installer silently, prebuilt, as an update and built from the sources, installs the `.deb` on Ubuntu and the `.rpm` on Fedora 44 and openSUSE Tumbleweed (containers, since #316), and mounts each `.dmg` to check the application, without installing it; `Scratch2Arduino_installer.sh` and the `Makefile` run on Ubuntu and macOS, and their dnf and pacman package lists in Fedora and Arch Linux containers, advisory).
 
 ### Phase 12 - Variant comparison - dropped
 - **Dropped on 2026-11-05**: decision taken early, only the webview application is kept.
@@ -231,7 +235,7 @@ Each phase lists its **goal**, **deliverables** and **done when** criteria.
 - **Requested on 2026-11-09** by the user: the diagram of any project, not only of the examples.
 - **Goal**: show the wiring a project needs, computed from its blocks.
 - **Deliverables**: component and pin list extracted from the blocks by the core (the code generator already knows which component uses which pins); a description of each component (pins, parts that blocks do not tell - LED resistor, button to GND with pull-up, potentiometer on V0 of a 16-pin LCD, power) shared with `tools/wiring/wiring.py`; automatic placement on a breadboard and wire routing for Uno, Nano and Mega; a "Wiring" view in the editor that updates with the blocks, with a component / pin table for when the drawing gets crowded; warnings for pins used twice, I2C pins (SDA/SCL) taken by other blocks, too many components for the 5V supply; export as an image.
-- **Done when**: the diagram of every example project is generated from its blocks (no hand-written description left in `tools/wiring/wiring.py`) and a project with a component of each kind gives a readable diagram.
+- **Done when**: the diagram of every example project is generated from its blocks and a project with a component of each kind gives a readable diagram. (First written as "no hand-written description left in `tools/wiring/wiring.py`"; on 2026-11-10 the user chose to keep the hand-drawn breadboard pictures of the examples, shown first, next to the generated diagram.)
 
 ## Learner progression (example projects)
 
@@ -250,7 +254,7 @@ Each phase lists its **goal**, **deliverables** and **done when** criteria.
 - `@epitech/tools-react-components` (React + Mantine, fr/en locales) - design system.
 - [arduino-cli](https://github.com/arduino/arduino-cli) - compile, upload, board and library management.
 - [Firmata](https://github.com/firmata/protocol) - inspiration for the live protocol.
-- [webview/webview](https://github.com/webview/webview) - native webview for the application; [CEF](https://bitbucket.org/chromiumembedded/cef) as fallback.
+- [webview/webview](https://github.com/webview/webview) - native webview for the application (a [CEF](https://bitbucket.org/chromiumembedded/cef) fallback is not planned).
 - [pocketpy](https://github.com/pocketpy/pocketpy), [QuickJS-ng](https://github.com/quickjs-ng/quickjs) - embedded Python and JavaScript.
 - [GoogleTest](https://github.com/google/googletest) - C++ unit tests.
 - [Inno Setup](https://jrsoftware.org/isinfo.php) / [NSIS](https://nsis.sourceforge.io/) - Windows installer.

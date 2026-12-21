@@ -93,6 +93,18 @@ TEST(DiagnoseCompile, ToolForAnotherProcessor) {
               Problem::ToolWrongProcessor);
 }
 
+// Audit #299: Windows paths of the board tools can pass 260 characters with a long user name.
+TEST(DiagnoseInstall, AFileNameThatIsTooLongForWindows) {
+    const auto windows = diagnoseInstall(failedUpload("Error during install: extracting archive: open C:\\Users\\x\\"
+                                                      "AppData\\Local\\Scratch2Arduino\\arduino\\data\\staging\\a\\b: "
+                                                      "The filename or extension is too long."));
+    EXPECT_EQ(windows.problem, Problem::PathTooLong);
+    EXPECT_FALSE(describe(windows, Language::French).empty());
+    // Linux and macOS say it differently, and the advice about Windows would not fit.
+    EXPECT_NE(diagnoseInstall(failedUpload("open /x/y: file name too long")).problem, Problem::PathTooLong);
+    EXPECT_FALSE(describe(windows, Language::English).empty());
+}
+
 TEST(DiagnoseCompile, MemoryProblems) {
     EXPECT_EQ(diagnoseCompile(failedCompile("", "Sketch too big; see https://support.arduino.cc/... for tips")).problem,
               Problem::SketchTooBig);
@@ -122,6 +134,13 @@ TEST(DiagnoseUpload, PortProblems) {
                   .problem,
               Problem::PortPermissionDenied);
     EXPECT_EQ(diagnoseUpload(failedUpload("ser_open(): can't open device \"/dev/ttyACM0\": Device or resource busy"),
+                             "/dev/ttyACM0")
+                  .problem,
+              Problem::PortBusy);
+    // arduino-cli itself (1200-bps touch of a Leonardo) when Scratch2Arduino holds the port in
+    // exclusive use (#298).
+    EXPECT_EQ(diagnoseUpload(failedUpload("Cannot perform port reset: 1200-bps touch: opening port at 1200bps: "
+                                          "Serial port busy"),
                              "/dev/ttyACM0")
                   .problem,
               Problem::PortBusy);
@@ -207,3 +226,68 @@ TEST(ExplainCompilerMessage, ExplainsCommonMistakesOfTypedCode) {
 }
 
 } // namespace
+
+// Audit 2026-11-24 (#178): std::stoi threw on a line number too large, and the regex walked
+// very long lines (recursive in libstdc++ and MSVC).
+TEST(CompilerMessages, IgnoresAbsurdNumbersAndHugeLines) {
+    std::vector<s2a::toolchain::CompilerMessage> messages;
+    const std::string output = std::string("/s/sketch.ino:99999999999999999999:5: error: too big\n") +
+                               "/s/sketch.ino:12:5: error: 'pinMod' was not declared in this scope\n" +
+                               "/s/sketch.ino:3:1: warning: a long one " + std::string(200000, 'x') + ": error: inside\n";
+    // A line of 200 KB is read by hand: the regex used before recursed once per character and
+    // overflowed the 1 MB stack of a Windows thread on lines of a few KB.
+    ASSERT_NO_THROW(messages = s2a::toolchain::parseCompilerMessages(output));
+    ASSERT_EQ(messages.size(), 2U);
+    EXPECT_EQ(messages[0].line, 12);
+    EXPECT_EQ(messages[1].severity, "warning"); // the first marker wins, not ": error:" in the text
+    EXPECT_EQ(messages[1].line, 3);
+}
+
+// Audit #297: the explanations read the messages by hand (std::regex recursed once per character).
+TEST(ExplainCompilerMessage, ReadsHugeMessagesWithoutRecursing) {
+    using s2a::toolchain::CompilerMessage;
+    using s2a::toolchain::explainCompilerMessage;
+    const std::string huge(200000, 'x');
+    const auto explain = [](std::string text) {
+        return explainCompilerMessage(CompilerMessage{"a.ino", 1, 1, "error", std::move(text)}, s2a::Language::English);
+    };
+    const std::string undeclared = "'" + huge + "' was not declared in this scope";
+    EXPECT_NE(explain(undeclared).find(huge), std::string::npos);
+    const std::string tail = "expected ';' before " + huge;
+    EXPECT_NE(explain(tail).find("\";\" is missing"), std::string::npos);
+    const std::string member = "'class Servo' has no member named 'writ'" + huge;
+    EXPECT_NE(explain(member).find("\"writ\""), std::string::npos);
+    EXPECT_EQ(explain(huge), huge);
+    // The first closing quote followed by the words ends the name, as before.
+    EXPECT_NE(explain("'a' b' was not declared in this scope").find("\"a' b\""), std::string::npos);
+    EXPECT_EQ(explain("'' was not declared in this scope"), "'' was not declared in this scope");
+    // The UTF-8 quotes of GCC, alone or mixed with plain ones.
+    const std::string open = "\xE2\x80\x98";
+    const std::string close = "\xE2\x80\x99";
+    EXPECT_NE(explain(open + "class Servo" + close + " has no member named " + open + "writ" + close).find("\"writ\""),
+              std::string::npos);
+    EXPECT_NE(explain("'led" + close + " was not declared in this scope").find("\"led\""), std::string::npos);
+    EXPECT_NE(explain("expected " + open + ")" + close + " before " + open + ";" + close + " token").find("\")\""),
+              std::string::npos);
+    EXPECT_NE(explain("expected ']' at end of input").find("\"]\""), std::string::npos);
+    // Cut or different texts are left as they are.
+    for (const std::string& text : {std::string("'class Servo'"), std::string("'class Servo' has no member named '"),
+                                    std::string("'class ' has no member named 'x'"), std::string("'Servo' has no member named 'x'"),
+                                    std::string("expected '"), std::string("expected 'ab' before x")}) {
+        EXPECT_EQ(explain(text), text);
+    }
+}
+
+TEST(DiagnoseCompile, MissingLibraryWithAHugeMessage) {
+    const std::string huge(200000, 'y');
+    const auto diagnosis =
+        diagnoseCompile(failedCompile("/s/bad/bad.ino:1:10: fatal error: " + huge + ".h: No such file or directory\n"));
+    EXPECT_EQ(diagnosis.problem, Problem::LibraryMissing);
+    const auto subfolder =
+        diagnoseCompile(failedCompile("/s/bad/bad.ino:1:10: fatal error: Adafruit/GFX.hpp: No such file or directory\n"));
+    EXPECT_EQ(subfolder.problem, Problem::LibraryMissing);
+    EXPECT_EQ(subfolder.params, (s2a::TranslationParams{{"library", "Adafruit/GFX"}}));
+    const auto notHeader =
+        diagnoseCompile(failedCompile("/s/bad/bad.ino:1:10: fatal error: data.txt: No such file or directory\n"));
+    EXPECT_NE(notHeader.problem, Problem::LibraryMissing);
+}

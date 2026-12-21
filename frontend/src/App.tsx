@@ -1,6 +1,5 @@
 import {
 	ActionIcon,
-	Alert,
 	AppShell,
 	Button,
 	Card,
@@ -10,10 +9,8 @@ import {
 	LoadingOverlay,
 	Menu,
 	Modal,
-	ScrollArea,
 	SegmentedControl,
 	Select,
-	Spoiler,
 	Stack,
 	Text,
 	TextInput,
@@ -50,13 +47,9 @@ import {
 	bridge,
 	hasHost,
 	HostMissingError,
-	type AutosavedProject,
-	type LiveSnapshot,
 	type BoardPackage,
-	type OpenedProject,
 	type Outcome,
 	type Port,
-	type RecentProject,
 	type Settings as SavedSettings,
 	type SimInput,
 	type SimState,
@@ -67,6 +60,8 @@ import type { UserDeclaration } from "@/blocks/definitions";
 import { CodeView, type CodeTab } from "@/CodeView";
 import { Editor, type EditorHandle } from "@/Editor";
 import { type DocPath, docsHome, tutorialFor } from "@/docs";
+import { describeError } from "@/describeError";
+import { HostAnswerError } from "@/payloads";
 import { exampleProject, examples, type Example } from "@/examples";
 import { FoldButton } from "@/FoldButton";
 import { Gallery } from "@/Gallery";
@@ -92,16 +87,20 @@ import { isSimPort, SIM_PORT, simParts, usesPhone } from "@/simulation";
 import { SimBoard } from "@/SimBoard";
 import { Simulator } from "@/Simulator";
 import { useSavedColorScheme } from "@/theme/colorScheme";
-import { installRelease } from "@/installUpdate";
-import { findUpdate, platform, type Release, setHostSystem } from "@/updates";
+import { useLiveSession } from "@/hooks/useLiveSession";
+import { useProjectIO } from "@/hooks/useProjectIO";
+import { useUpdater } from "@/hooks/useUpdater";
+import { setHostSystem } from "@/updates";
 import { Tour } from "@/tour/Tour";
 import { melodyCode, PROJECT_NAME, steps as tourSteps, type TourContext, type TourStep } from "@/tour/steps";
 import { Tutorials } from "@/Tutorials";
-import { UnsavedChanges, type UnsavedChoice } from "@/UnsavedChanges";
+import { UnsavedChanges } from "@/UnsavedChanges";
 import { WifiDialog } from "@/WifiDialog";
 import { hasWifi, isWifiPort, rememberAddress, rememberedAddresses, wifiPort, wifiPorts } from "@/wifi";
 import { Sparkline } from "@/Sparkline";
+import { StatusBanner, type Status } from "@/StatusBanner";
 import { codeThumbnail } from "@/thumbnail";
+import { choosePort, detectedBoard } from "@/ports";
 import {
 	isScript,
 	isStarterCode,
@@ -116,7 +115,6 @@ import { detectLanguage, translate, type MessageKey } from "@/i18n";
 import {
 	emptyProject,
 	projectToWorkspace,
-	unknownBlockTypes,
 	withProgram,
 	withLibraries,
 	withUserCode,
@@ -127,18 +125,6 @@ import {
 	type UserCode,
 	type WorkspaceState,
 } from "@/project/convert";
-
-/** How often a modified project is copied aside, in case the program is closed without saving. */
-const autosaveInterval = 15_000;
-
-/** Points kept per graph: 30 s at one snapshot every 200 ms. */
-const historyLength = 150;
-
-interface Status {
-	kind: "info" | "success" | "error";
-	message: string;
-	details?: string;
-}
 
 /** Name of a text language in messages ("C++", "Python"...). */
 const programName = (program: ProgramLanguage, blocks: string): string =>
@@ -154,16 +140,46 @@ function shortcut(key: string): string {
 	return /Mac|iPhone|iPad/.test(navigator.platform) ? `⌘${key}` : `Ctrl+${key}`;
 }
 
+
+/**
+ * The blocks the status message talks about, once each (audit #324): every faulty block of a failed
+ * Check, but only the first warning's block, as only the first warning is shown.
+ */
+function messageBlocks(outcome: Outcome): string[] {
+	const ids = outcome.ok ? (outcome.warningBlockIds ?? []).slice(0, 1) : (outcome.blockIds ?? []);
+	return [...new Set(ids.filter((id) => id !== ""))];
+}
+
+/** Id of the title of the My blocks notice: it names the card for screen readers. */
+const LIBRARY_NOTICE_TITLE = "library-notice-title";
+
 export function App() {
 	const [language, setLanguage] = useState<Language>(detectLanguage);
+	// The page says its language: screen readers and voices read English with English rules (audit #211).
+	useEffect(() => {
+		document.documentElement.lang = language;
+	}, [language]);
 	const t = useCallback(
 		(key: MessageKey, params?: Record<string, string>) => translate(language, key, params),
 		[language]
 	);
+	/** The latest `t`, for callbacks that must keep one identity (read once, or passed to effects). */
+	const latestT = useRef(t);
+	latestT.current = t;
 
 	const editor = useRef<EditorHandle>(null);
 	const [editorKey, setEditorKey] = useState(0);
 	const initialState = useRef<WorkspaceState>(projectToWorkspace(starterProject("")));
+	/**
+	 * True from the moment a new Editor is asked for until it is mounted: `editor.current` is still the
+	 * old one then, and saving it would put its blocks over those just prepared (audit #320).
+	 */
+	const remounting = useRef(false);
+	/** The blocks on screen, or the ones about to be (an Editor being replaced). */
+	const workspaceNow = useCallback(
+		(): WorkspaceState => (remounting.current ? initialState.current : (editor.current?.save() ?? initialState.current)),
+		[]
+	);
 	const initialValues = useRef<Record<string, number>>({});
 
 	/** Blocks view, or code view (the code of the blocks and "My code"). */
@@ -205,10 +221,11 @@ export function App() {
 	const afterPackage = useRef<(() => void) | null>(null);
 	/** Narrow window: the Live, Check and Upload buttons show only their icon so that nothing overflows. */
 	const compact = useMediaQuery("(max-width: 1600px)") ?? false;
-	const [path, setPath] = useState("");
-	const [dirty, setDirty] = useState(false);
 	const [ports, setPorts] = useState<Port[]>([]);
 	const [port, setPort] = useState<string | null>(null);
+	/** The chosen port and board, read by the port detection (which keeps a stable identity). */
+	const choice = useRef({ port: null as string | null, boardId: defaultBoardId });
+	choice.current = { port, boardId };
 	/** Addresses of boards found on the home Wi-Fi (ESP32), offered as ports. */
 	const [wifiAddresses, setWifiAddresses] = useState<string[]>(rememberedAddresses);
 	const [wifiShown, setWifiShown] = useState(false);
@@ -217,8 +234,6 @@ export function App() {
 	const [bluetoothShown, setBluetoothShown] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [status, setStatus] = useState<Status | null>(null);
-	const [live, setLive] = useState(false);
-	const [liveSnapshot, setLiveSnapshot] = useState<LiveSnapshot | null>(null);
 	/** Simulation (Live mode on the virtual board): what it shows, and the components of the blocks. */
 	const [simState, setSimState] = useState<SimState | null>(null);
 	const [simPlan, setSimPlan] = useState<WiringPlan | null>(null);
@@ -232,16 +247,6 @@ export function App() {
 	const [simPhone, setSimPhone] = useState(false);
 	/** The wiring hints of this Live session were closed by the user. */
 	const [wiringClosed, setWiringClosed] = useState(false);
-	/** Step-by-step mode of the Live mode (block programs). */
-	const [livePaused, setLivePaused] = useState(false);
-	/** The output panel opened by itself once in this Live session (at the first printed line). */
-	const outputShown = useRef(false);
-	/** Live message on screen: shown again only when it changes (once closed, it stays closed). */
-	const liveMessage = useRef("");
-	const [variableNames, setVariableNames] = useState<Map<string, string>>(new Map());
-	const liveUpdate = useRef<ReturnType<typeof setTimeout> | null>(null);
-	/** Last values of each variable ("var:<id>") and sensor ("pin:<label>"), for the graphs. */
-	const history = useRef<Map<string, number[]>>(new Map());
 	const [monitorShown, setMonitorShown] = useState(false);
 	const [galleryShown, setGalleryShown] = useState(false);
 	const [settingsShown, setSettingsShown] = useState(false);
@@ -249,29 +254,22 @@ export function App() {
 	useSavedColorScheme(settings.theme);
 	/** Installed version, told by the host ("" outside the application). */
 	const [version, setVersion] = useState("");
-	/** A newer release, offered until the user says "Later" (never forced). */
-	const [update, setUpdate] = useState<Release | null>(null);
-	/** "Later" hides the notice; the settings still show the release found (no new check). */
-	const [updateLater, setUpdateLater] = useState(false);
-	/** Windows: the installer is being downloaded, or why it failed. */
-	const [installingUpdate, setInstallingUpdate] = useState(false);
-	const [updateError, setUpdateError] = useState("");
 	/** Mac with an Apple chip without Rosetta: why the board compilers cannot run (null: hidden). */
 	const [rosetta, setRosetta] = useState<string | null>(null);
+	/** Why "My blocks" are shown empty or partial (#305): stays until the child closes it. */
+	const [libraryNotice, setLibraryNotice] = useState<string | null>(null);
 	const [installingRosetta, setInstallingRosetta] = useState(false);
 	/** Page of the Tutorials panel, null when it is closed. */
 	const [tutorialPage, setTutorialPage] = useState<DocPath | null>(null);
 	/** The example being edited: its wiring diagram stays one click away. */
 	const [example, setExample] = useState<Example | null>(null);
 	const [wiringShown, setWiringShown] = useState(false);
-	const [recent, setRecent] = useState<RecentProject[]>([]);
 	const [library, setLibrary] = useState<SavedGroup[]>([]);
 	const [libraryShown, setLibraryShown] = useState(false);
 	/** Arduino libraries of the project (library manager), installed by the Build when missing. */
 	const [projectLibraries, setProjectLibraries] = useState<ProjectLibrary[]>([]);
 	const [librariesShown, setLibrariesShown] = useState(false);
 	/** Unsaved work found at start-up, offered back to the user. */
-	const [restore, setRestore] = useState<AutosavedProject | null>(null);
 	/** Interactive tutorial: the step shown, null when it is closed. */
 	const [tourStep, setTourStep] = useState<number | null>(null);
 	/** Changes of the blocks, counted while the tutorial is open (its steps look at the project). */
@@ -281,33 +279,16 @@ export function App() {
 	const lockedBlocks = useMemo(() => tourLocks.flat(), [tourLocks]);
 	/** Successful checks and uploads: a step of the tutorial waits for one. */
 	const [checks, setChecks] = useState(0);
-	/** Edits made so far, and how many the last autosave holds. */
-	const edits = useRef(0);
-	const autosavedEdits = useRef(0);
-	/** Autosave calls run one after the other (a save never races with an older autosave). */
-	const autosaving = useRef<Promise<unknown>>(Promise.resolve());
-
-	const markDirty = useCallback(() => {
-		edits.current += 1;
-		setDirty(true);
-	}, []);
-
-	/** The project on screen is saved or replaced: its autosaved copy is no longer needed. */
-	const forgetAutosave = useCallback(() => {
-		autosavedEdits.current = edits.current;
-		if (!hasHost()) return;
-		autosaving.current = autosaving.current.then(() => bridge.autosaveClear()).catch(() => undefined);
-	}, []);
 
 	/** The blocks of the project (still kept while the program is written as text). */
 	const currentBlocks = useCallback(
 		(): Project =>
-			workspaceToProject(editor.current?.save() ?? initialState.current, {
+			workspaceToProject(workspaceNow(), {
 				name,
 				board: boardId,
 				initialValues: initialValues.current,
 			}),
-		[name, boardId]
+		[name, boardId, workspaceNow]
 	);
 
 	const currentProject = useCallback(
@@ -335,9 +316,15 @@ export function App() {
 		if (found && hasHost()) {
 			bridge
 				.codeDeclarations(found.language, found.code)
-				.catch(() => [])
 				.then((list) => {
 					if (request === declarationsRequest.current) setDeclarations(list);
+				})
+				.catch((error: unknown) => {
+					// The palette stays without these functions: said, not left to look like a missing feature.
+					if (request === declarationsRequest.current && !(error instanceof HostMissingError)) {
+						const text = latestT.current;
+						setStatus({ kind: "error", message: text("status.declarations_unread", { message: describeError(error, text) }) });
+					}
 				});
 		}
 	}, []);
@@ -345,20 +332,67 @@ export function App() {
 	const fail = useCallback(
 		(error: unknown) => {
 			if (error instanceof HostMissingError) setStatus({ kind: "info", message: t("status.no_host") });
-			// The host rejects with a message already written for the user.
-			else if (typeof error === "string") setStatus({ kind: "error", message: error });
-			else setStatus({ kind: "error", message: t("status.error", { message: String(error) }) });
+			else if (error instanceof HostAnswerError) setStatus({ kind: "error", message: t("status.host_answer"), details: error.fn });
+			// The host rejects with a message already written for the user; anything else is told in words.
+			else setStatus({ kind: "error", message: describeError(error, t) });
 		},
 		[t]
 	);
+	// A promise nobody caught (a Blockly callback, a forgotten call): said, not silent (audit #321).
+	useEffect(() => {
+		const onRejection = (event: PromiseRejectionEvent) => {
+			fail(event.reason);
+		};
+		window.addEventListener("unhandledrejection", onRejection);
+		return () => window.removeEventListener("unhandledrejection", onRejection);
+	}, [fail]);
+	const liveMode = useLiveSession({
+		editor,
+		currentProject,
+		t,
+		fail,
+		inform: (message) => setStatus({ kind: "info", message }),
+		refresh: (message) => setStatus((current) => (current?.kind === "info" ? { kind: "info", message } : current)),
+		showOutput: () => setMonitorShown(true),
+		onFailed: (snapshot) => {
+			setStatus({ kind: "error", message: snapshot.message ?? "", details: snapshot.details });
+			editor.current?.highlight(snapshot.problems ?? []);
+			checkRosetta();
+			if (snapshot.line) showProblems([{ line: snapshot.line, message: snapshot.message ?? "", file: snapshot.file }]);
+		},
+		onNeedsFirmware: (message) => setFirmwareAsk(message),
+		onNeedsPassword: (message) => setPasswordAsk(message),
+	});
+	const { live } = liveMode;
+	/** True while the chosen port is in use (Live, Check, Upload): a port detection then leaves it. */
+	const portLocked = useRef(false);
+	portLocked.current = live || busy || liveMode.starting;
+	const projectIO = useProjectIO({
+		currentProject,
+		thumbnail: async (project) =>
+			program === "blocks" ? ((await editor.current?.thumbnail().catch(() => null)) ?? null) : codeThumbnail(project.code ?? ""),
+		display: (project) => displayProject(project),
+		onFirstStart: () => setTutorialPage(docsHome),
+		language,
+		t,
+		fail,
+		setStatus,
+	});
+	const { path, dirty, markDirty, readyToClose, forgetDiscard } = projectIO;
 	/** A change made on the virtual board (a button held, a slider moved): stable, the diagram keeps it. */
 	const simInput = useCallback((...input: SimInput) => void bridge.simInput(...input).catch(fail), [fail]);
 
 	/** Recreate the editor from a project (open, new) or from the current blocks (language). */
 	const reload = useCallback((state: WorkspaceState) => {
 		initialState.current = state;
+		remounting.current = true;
 		setEditorKey((key) => key + 1);
 	}, []);
+
+	// The new Editor is mounted (its ref set before this effect runs): saving reads it again.
+	useEffect(() => {
+		remounting.current = false;
+	}, [editorKey]);
 
 	// A board without Wi-Fi cannot use a Wi-Fi port: back to the first USB port.
 	useEffect(() => {
@@ -366,28 +400,42 @@ export function App() {
 		if (!reachableByBluetooth(boardId) && port?.startsWith("bt:")) setPort(ports[0]?.address ?? SIM_PORT);
 	}, [boardId, port, ports]);
 
-	const refreshPorts = useCallback(async () => {
+	/**
+	 * Looks for the plugged-in boards. A failed detection (arduino-cli missing...) is only told when
+	 * the child asked for it (`byUser`: the refresh button), never at start-up (audit #323): errors
+	 * show at Check, Upload or Live. An error is not "no board": the list and the chosen port stay.
+	 */
+	const refreshPorts = useCallback(async (byUser = false) => {
 		if (!hasHost()) return;
+		let found: Port[];
 		try {
-			const found = await bridge.ports();
-			setPorts(found);
-			// A Wi-Fi or Bluetooth port, or the virtual board, stays chosen: it is not in the list of
-			// plugged-in boards. Without any board, the virtual one is chosen.
-			setPort((current) =>
-				current &&
-				(isWifiPort(current) ||
-					current.startsWith("bt:") ||
-					(isSimPort(current) && found.length === 0) ||
-					found.some((candidate) => candidate.address === current))
-					? current
-					: (found[0]?.address ?? SIM_PORT)
-			);
-			const detected = found[0]?.boardId;
-			if (detected && findBoard(detected)) setBoardId(detected);
+			found = await bridge.ports();
 		} catch (error) {
-			fail(error);
+			if (byUser) fail(error);
+			return;
 		}
-	}, [fail]);
+		setPorts(found);
+		// While Live runs or a Check / Upload is under way, the chosen port and board stay (a USB
+		// port replaced by the virtual board would drive the simulation while the real board runs).
+		if (portLocked.current) return;
+		// Changes the child did not make are told (audit #191): a board plugged in instead of the
+		// chosen one, a cable pulled out.
+		const { port: nextPort, lost } = choosePort(choice.current.port, found);
+		const { boardId: nextBoard, replaced } = detectedBoard(choice.current.boardId, found, nextPort);
+		setPort(nextPort);
+		setBoardId(nextBoard);
+		const notices = [
+			lost ? t("status.port_lost", { port: lost }) : "",
+			// Not at start-up (no port chosen yet): the first detection only sets the default.
+			replaced && choice.current.port !== null
+				? t("status.board_detected", {
+						board: findBoard(nextBoard)?.name ?? nextBoard,
+						previous: findBoard(replaced)?.name ?? replaced,
+					})
+				: "",
+		].filter(Boolean);
+		if (notices.length > 0) setStatus({ kind: "info", message: notices.join(" ") });
+	}, [fail, t]);
 
 
 	useEffect(() => {
@@ -398,7 +446,8 @@ export function App() {
 
 	const switchLanguage = (next: Language) => {
 		if (next === language) return;
-		initialState.current = editor.current?.save() ?? initialState.current;
+		initialState.current = workspaceNow();
+		remounting.current = true;
 		// A project still named "My project" follows the language.
 		setName((current) => (current === translate(language, "project.untitled") ? translate(next, "project.untitled") : current));
 		setLanguage(next);
@@ -410,7 +459,15 @@ export function App() {
 	/** Applies and saves the settings (outside the application they only last until it closes). */
 	const changeSettings = (next: SavedSettings) => {
 		setSettings(next);
-		if (hasHost()) void bridge.saveSettings(next).catch(() => undefined);
+		// A failed save is told: otherwise the settings silently come back at the next start (#190).
+		// The host answers false when the file could not be written (audit #304).
+		if (hasHost())
+			void bridge
+				.saveSettings(next)
+				.then((saved) => {
+					if (saved === false) fail(t("settings.save_failed"));
+				})
+				.catch(fail);
 	};
 
 	// Once, at start-up: the host tells the system language. Later language changes are the
@@ -418,19 +475,20 @@ export function App() {
 	/** The latest list, for an action started again right after an install (older renders see the old one). */
 	const boardPackagesRef = useRef(boardPackages);
 	boardPackagesRef.current = boardPackages;
-	const refreshBoardPackages = useCallback(async () => {
+	const refreshBoardPackages = useCallback(async (quiet = false) => {
 		if (!hasHost()) return;
-		let list: BoardPackage[] = [];
+		let list: BoardPackage[] = boardPackagesRef.current ?? [];
 		try {
 			list = await bridge.boardPackages(language);
-		} catch {
-			// arduino-cli missing: Check explains it
+		} catch (error) {
+			// arduino-cli missing, most often: the last list is kept, and the reason told.
+			if (!quiet && !(error instanceof HostMissingError)) setStatus({ kind: "error", message: t("status.packages_unread", { message: describeError(error, t) }) });
 		}
 		boardPackagesRef.current = list;
 		setBoardPackages(list);
-	}, [language]);
+	}, [language, t]);
 	useEffect(() => {
-		void refreshBoardPackages();
+		void refreshBoardPackages(true); // at start-up: arduino-cli missing is explained by Check, not by a banner
 	}, [refreshBoardPackages]);
 	// A board chosen (in the list, by an opened project or example, or detected on a port) whose
 	// package is not installed: offer it once, with its size. The board stays chosen either way.
@@ -448,7 +506,9 @@ export function App() {
 		return true;
 	};
 
-	const startup = useRef({ fail, refreshPorts });
+	const updater = useUpdater({ language, t, fail });
+	const { update } = updater;
+	const startup = useRef({ fail, refreshPorts, checkUpdates: updater.check });
 	useEffect(() => {
 		if (!hasHost()) return;
 		void bridge
@@ -461,50 +521,52 @@ export function App() {
 					.rosettaState(info.language)
 					.then((state) => setRosetta(state.missing ? state.message : null))
 					.catch(() => undefined);
+				// My blocks shown empty or partial are explained, never silently (#305), in the user's language.
+				void bridge
+					.libraryProblem(info.language)
+					.then((problem) => setLibraryNotice(problem?.message ?? null))
+					.catch(() => undefined);
 				const saved = await bridge.settings().catch(() => null);
 				if (!saved) return;
 				setSettings(saved);
 				// In the background: the editor is usable at once, and no network is no problem.
-				if (saved.checkUpdates) {
-					void findUpdate(info.version)
-						.then((release) => {
-							if (release) setUpdate(release);
-						})
-						.catch(() => undefined);
-				}
+				if (saved.checkUpdates) startup.current.checkUpdates(info.version);
 			})
 			.catch(startup.current.fail);
 		void startup.current.refreshPorts();
 	}, []);
 
+	/** Live must not go on with blocks that are no longer on screen (audit #284). */
+	const leaveLive = () => {
+		if (live || liveMode.starting) void liveMode.stop();
+	};
+
 	const newProject = () => {
-		if (dirty && !window.confirm(t("confirm.new"))) return;
+		if (!projectIO.mayReplace()) return;
+		leaveLive();
 		setGalleryShown(false);
 		const untitled = t("project.untitled");
 		initialValues.current = {};
 		setName(untitled);
-		setPath("");
-		setDirty(false);
+		projectIO.reset();
 		setStatus(null);
 		setExample(null);
-		forgetAutosave();
 		loadProgram(starterProject(untitled));
 		reload(projectToWorkspace(starterProject(untitled)));
 	};
 
 	/** Starts the interactive tutorial on a new project (the current one is kept if the user says no). */
 	const startTour = () => {
-		if (dirty && !window.confirm(t("confirm.new"))) return;
+		if (!projectIO.mayReplace()) return;
+		leaveLive();
 		setGalleryShown(false);
 		setTutorialPage(null);
 		const projectName = PROJECT_NAME[language];
 		initialValues.current = {};
 		setName(projectName);
-		setPath("");
-		setDirty(false);
+		projectIO.reset();
 		setStatus(null);
 		setExample(null);
-		forgetAutosave();
 		loadProgram(starterProject(projectName));
 		reload(projectToWorkspace(starterProject(projectName)));
 		if (view === "code") void showBlocksView();
@@ -542,159 +604,28 @@ export function App() {
 	};
 
 	const openExample = (chosen: Example) => {
-		if (dirty && !window.confirm(t("confirm.new"))) return;
+		if (!projectIO.mayReplace()) return;
 		setGalleryShown(false);
 		const project = exampleProject(chosen, language);
-		showOpened({ path: "", project });
+		projectIO.showOpened({ path: "", project });
 		setExample(chosen);
 		setStatus({ kind: "success", message: t("status.example_opened", { name: project.name }) });
 	};
 
-	const showOpened = (opened: OpenedProject) => {
-		initialValues.current = Object.fromEntries(
-				opened.project.variables.map((variable) => [variable.id, variable.initialValue])
-			);
-			setName(opened.project.name);
-			setBoardId(findBoard(opened.project.board) ? opened.project.board : defaultBoardId);
-			setPath(opened.path);
-			setDirty(false);
-			setExample(null);
-			loadProgram(opened.project);
-			reload(projectToWorkspace(opened.project));
-			const unknown = unknownBlockTypes(opened.project);
-			forgetAutosave();
-			setStatus(
-				unknown.length > 0
-					? { kind: "error", message: t("status.unknown_blocks"), details: unknown.join("\n") }
-					: { kind: "success", message: t("status.opened", { path: opened.name ?? opened.path }) }
-			);
+	/** Puts a project in the editor: its name, board, blocks and code. */
+	const displayProject = (project: Project) => {
+		// First, and alone able to throw on a malformed file: the name, board and program of the
+		// project on screen stay its own until the new blocks are ready (audit #320).
+		const state = projectToWorkspace(project);
+		// The board must not keep running the old blocks under the new ones (audit #284).
+		leaveLive();
+		initialValues.current = Object.fromEntries(project.variables.map((variable) => [variable.id, variable.initialValue]));
+		setName(project.name);
+		setBoardId(findBoard(project.board) ? project.board : defaultBoardId);
+		setExample(null);
+		loadProgram(project);
+		reload(state);
 	};
-
-	const openProject = async () => {
-		try {
-			const opened = await bridge.open(language);
-			if (opened) showOpened(opened);
-		} catch (error) {
-			fail(error);
-		}
-	};
-
-	// A project dropped on the program's icon (or a double-clicked .s2a file) opens at start-up.
-	const showOpenedRef = useRef(showOpened);
-	showOpenedRef.current = showOpened;
-	useEffect(() => {
-		if (!hasHost()) return;
-		// The autosave is read first: opening the startup project forgets it.
-		const found = bridge.autosaved().catch(() => null);
-		void found
-			.then(() => bridge.startupProject(language))
-			.then((opened) => {
-				if (opened) showOpenedRef.current(opened);
-				return Boolean(opened);
-			})
-			.catch((error: unknown) => {
-				fail(error);
-				return true;
-			})
-			.then(async (projectGiven) => {
-				const saved = await found;
-				if (saved) setRestore(saved);
-				// First start (no project given, nothing to recover, no recent project): the tutorials.
-				else if (!projectGiven && (await bridge.recent().catch(() => null))?.length === 0) setTutorialPage(docsHome);
-			});
-		// Once, when the editor starts.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
-
-	const saveProject = async () => {
-		try {
-			const project = currentProject();
-			const savedEdits = edits.current;
-			await autosaving.current; // an older autosave must not land after the save
-			const thumbnail =
-				program === "blocks" ? await editor.current?.thumbnail().catch(() => null) : codeThumbnail(project.code ?? "");
-			const saved = await bridge.save(project, path, language, thumbnail ?? null);
-			if (!saved) return false;
-			setPath(saved);
-			autosavedEdits.current = savedEdits; // the host dropped the autosave
-			if (edits.current === savedEdits) setDirty(false);
-			setStatus({ kind: "success", message: t("status.saved", { path: saved }) });
-			return true;
-		} catch (error) {
-			fail(error);
-			return false;
-		}
-	};
-
-	/** Asked before the update installer closes Scratch2Arduino: save, ignore or cancel. */
-	const [unsavedAsked, setUnsavedAsked] = useState(false);
-	const unsavedAnswer = useRef<((choice: UnsavedChoice) => void) | null>(null);
-	/** True when Scratch2Arduino may close now (nothing to save, saved, or changes ignored). */
-	const readyToClose = async () => {
-		if (!dirty) return true;
-		const choice = await new Promise<UnsavedChoice>((resolve) => {
-			unsavedAnswer.current = resolve;
-			setUnsavedAsked(true);
-		});
-		if (choice === "cancel") return false;
-		return choice === "discard" || (await saveProject());
-	};
-	const answerUnsaved = (choice: UnsavedChoice) => {
-		setUnsavedAsked(false);
-		unsavedAnswer.current?.(choice);
-		unsavedAnswer.current = null;
-	};
-	/** Only the Windows installer closes the program; elsewhere the link is just opened. */
-	const installCloses = (download: string) => platform(navigator.userAgent) === "windows" && download.endsWith(".exe");
-	/**
-	 * Windows: the program downloads and starts the installer, then closes (the browser downloads it
-	 * when that fails). Elsewhere the browser downloads the .dmg (or shows the release page).
-	 */
-	const startUpdate = async (release: Release) => {
-		if (!installCloses(release.download)) {
-			await bridge.openUrl(release.download).catch(fail);
-			return;
-		}
-		if (installingUpdate || !(await readyToClose())) return;
-		setInstallingUpdate(true);
-		setUpdateError("");
-		try {
-			setUpdateError(await installRelease(release, language, t));
-		} finally {
-			setInstallingUpdate(false);
-		}
-	};
-
-	// Ctrl+S (Cmd+S on a Mac) saves, wherever the focus is.
-	const saveRef = useRef(saveProject);
-	saveRef.current = saveProject;
-	useEffect(() => {
-		const onKey = (event: KeyboardEvent) => {
-			if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
-				event.preventDefault();
-				void saveRef.current();
-			}
-		};
-		document.addEventListener("keydown", onKey);
-		return () => document.removeEventListener("keydown", onKey);
-	}, []);
-
-	// Every few seconds, a modified project is copied aside by the host.
-	const autosaveState = useRef({ currentProject, path });
-	autosaveState.current = { currentProject, path };
-	useEffect(() => {
-		if (!hasHost()) return;
-		const timer = setInterval(() => {
-			if (edits.current === autosavedEdits.current) return;
-			autosavedEdits.current = edits.current;
-			const { currentProject: snapshot, path: savedPath } = autosaveState.current;
-			const project = snapshot();
-			autosaving.current = autosaving.current
-				.then(() => bridge.autosave(project, savedPath))
-				.catch(() => undefined); // best effort: the user's own save still works
-		}, autosaveInterval);
-		return () => clearInterval(timer);
-	}, []);
 
 	// "My blocks" is shared by all projects: read once, then kept in sync with each change.
 	useEffect(() => {
@@ -702,7 +633,11 @@ export function App() {
 		bridge
 			.library()
 			.then(setLibrary)
-			.catch(() => setLibrary([]));
+			.catch((error: unknown) => {
+				if (error instanceof HostMissingError) return; // an older host without My blocks: nothing to tell
+				const text = latestT.current;
+				setStatus({ kind: "error", message: text("status.library_unread", { message: describeError(error, text) }) });
+			});
 	}, []);
 
 	const saveGroup = async (blocks: Project, groupName: string) => {
@@ -753,44 +688,6 @@ export function App() {
 		}
 	};
 
-	const loadRecent = async () => {
-		if (!hasHost()) return;
-		try {
-			setRecent(await bridge.recent());
-		} catch {
-			setRecent([]);
-		}
-	};
-
-	const openRecent = async (recentPath: string) => {
-		if (dirty && !window.confirm(t("confirm.new"))) return;
-		try {
-			showOpened(await bridge.openRecent(recentPath, language));
-		} catch (error) {
-			fail(error);
-		}
-	};
-
-	const acceptRestore = () => {
-		if (!restore) return;
-		const { project } = restore;
-		setRestore(null);
-		initialValues.current = Object.fromEntries(project.variables.map((variable) => [variable.id, variable.initialValue]));
-		setName(project.name);
-		setBoardId(findBoard(project.board) ? project.board : defaultBoardId);
-		setPath(restore.path);
-		setExample(null);
-		markDirty(); // still to be saved: the copy stays until then
-		loadProgram(project);
-		reload(projectToWorkspace(project));
-		setStatus({ kind: "success", message: t("status.restored", { name: project.name }) });
-	};
-
-	const discardRestore = () => {
-		setRestore(null);
-		if (!dirty) forgetAutosave();
-	};
-
 	/** Lets the overlay be painted before a long synchronous step (Blockly building the blocks). */
 	const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
@@ -801,13 +698,15 @@ export function App() {
 		setLoading(t("view.loading_code"));
 		try {
 			await nextFrame();
-			initialState.current = editor.current?.save() ?? initialState.current;
+			initialState.current = workspaceNow();
 			let made = "";
 			if (hasHost()) {
 				try {
 					made = await bridge.generate(currentBlocks());
 				} catch (error) {
+					// The view does not change: an empty code page would hide the reason.
 					fail(error);
+					return;
 				}
 			}
 			setBlocksCode(made);
@@ -824,7 +723,15 @@ export function App() {
 		try {
 			const mine = userCodeRef.current;
 			const request = ++declarationsRequest.current;
-			const list = mine && hasHost() ? await bridge.codeDeclarations(mine.language, mine.code).catch(() => []) : [];
+			let list: UserDeclaration[] = [];
+			if (mine && hasHost()) {
+				try {
+					list = await bridge.codeDeclarations(mine.language, mine.code);
+				} catch (error) {
+					if (!(error instanceof HostMissingError))
+						setStatus({ kind: "error", message: t("status.declarations_unread", { message: describeError(error, t) }) });
+				}
+			}
 			if (request === declarationsRequest.current) setDeclarations(list);
 			await nextFrame();
 			setView("blocks");
@@ -920,7 +827,7 @@ export function App() {
 			}
 			return;
 		}
-		if (program === "blocks") initialState.current = editor.current?.save() ?? initialState.current;
+		if (program === "blocks") initialState.current = workspaceNow();
 		const previous = lastExpert.current;
 		if (previous && previous.language === next && window.confirm(t("program.confirm_restore", { language: programNames[next] }))) {
 			setView("code");
@@ -935,6 +842,7 @@ export function App() {
 		let start = starterCode(next, language);
 		let fromBlocks = false;
 		let toCheck: number[] = [];
+		let noConversion = "";
 		// The blocks already are a program: with "My code" first (its functions are used by the
 		// blocks), it is the best starting point. In C++ as it is, in Python or JavaScript
 		// converted from that C++ (no need to go through the C++ mode first).
@@ -949,8 +857,9 @@ export function App() {
 					toCheck = converted.toCheck;
 				}
 				fromBlocks = true;
-			} catch {
-				// keep the example
+			} catch (error) {
+				// The example is kept, and the status says why it is not the blocks.
+				noConversion = describeError(error, t);
 			}
 		}
 		codeRef.current = start;
@@ -962,12 +871,13 @@ export function App() {
 			: toCheck.length > 0
 				? "status.program_script_from_blocks_check"
 				: "status.program_script_from_blocks";
+		const switched =
+			next === "cpp"
+				? t(fromBlocks ? "status.program_cpp_from_blocks" : "status.program_cpp")
+				: t(scriptKey, { language: programNames[next] });
 		setStatus({
 			kind: "info",
-			message:
-				next === "cpp"
-					? t(fromBlocks ? "status.program_cpp_from_blocks" : "status.program_cpp")
-					: t(scriptKey, { language: programNames[next] }),
+			message: noConversion ? `${t("status.program_no_conversion", { reason: noConversion })} ${switched}` : switched,
 		});
 	};
 
@@ -1000,6 +910,7 @@ export function App() {
 				kind: outcome.ok ? (warning ? "info" : "success") : "error",
 				message: warning ? `${outcome.message}\n${warning}` : outcome.message,
 				details: outcome.details,
+				blockIds: program === "blocks" ? messageBlocks(outcome) : [],
 			});
 			if (outcome.ok) setChecks((count) => count + 1);
 			else checkRosetta();
@@ -1047,20 +958,39 @@ export function App() {
 	// While the virtual board runs: follow its outputs (faster than the Live panel, for blinking LEDs).
 	useEffect(() => {
 		if (!simulated) return;
-		const timer = setInterval(() => {
+		// Each question starts once the previous one answered, and an answer after Stop is dropped:
+		// it would keep a stale board picture (#319).
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const poll = () => {
 			void bridge
 				.simState()
-				.then(setSimState)
-				.catch(() => undefined);
-		}, 100);
-		return () => clearInterval(timer);
+				.then((state) => {
+					if (!stopped) setSimState(state);
+				})
+				.catch(() => undefined)
+				.finally(() => {
+					if (!stopped) timer = setTimeout(poll, 100);
+				});
+		};
+		timer = setTimeout(poll, 100);
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
 	}, [simulated]);
 
-	const toggleLive = async () => {
+	/** The board needs the Live firmware: the question asked before replacing its program (audit #181). */
+	const [firmwareAsk, setFirmwareAsk] = useState<string | null>(null);
+	// The agreement is for the board that was asked about: another port or board drops the question.
+	useEffect(() => setFirmwareAsk(null), [port, boardId]);
+	/** The project saves a Wi-Fi password on the board: the question asked before it is written (SEC-01). */
+	const [passwordAsk, setPasswordAsk] = useState<string | null>(null);
+	useEffect(() => setPasswordAsk(null), [port, boardId]);
+	const toggleLive = async (mayUploadFirmware = false, mayChangeBoardPassword = false) => {
+		if (liveMode.starting || busy) return;
 		if (live) {
-			await bridge.liveStop().catch(fail);
-			setLive(false);
-			editor.current?.showRunning([]);
+			await liveMode.stop();
 			return;
 		}
 		if (program === "cpp") {
@@ -1072,85 +1002,30 @@ export function App() {
 			return;
 		}
 		// The virtual board needs no board tools.
-		if (!isSimPort(port) && packageMissing(() => void toggleLive())) return;
+		if (!isSimPort(port) && packageMissing(() => void toggleLive(mayUploadFirmware, mayChangeBoardPassword))) return;
 		showProblems([]);
-		try {
-			const started = await bridge.liveStart(currentProject(), port, language);
+		await liveMode.start(async () => {
+			const started = await bridge.liveStart(
+				currentProject(),
+				port,
+				language,
+				mayUploadFirmware,
+				mayChangeBoardPassword
+			);
 			if (!started.ok) {
 				setStatus({ kind: "error", message: started.message ?? "" });
-				return;
+				return false;
 			}
-			setLiveSnapshot(null);
 			setSimState(null);
 			if (isSimPort(port)) refreshSimPlan();
-			setLivePaused(false);
 			setWiringClosed(false);
-			outputShown.current = false;
-			history.current = new Map();
-			setLive(true);
-		} catch (error) {
-			fail(error);
-		}
+			return true;
+		});
 	};
 
-	// While Live mode runs: show what the board does.
-	useEffect(() => {
-		if (!live) return;
-		liveMessage.current = "";
-		const timer = setInterval(() => {
-			void bridge
-				.liveState()
-				.then((snapshot) => {
-					const record = (key: string, value: number) => {
-						const values = history.current.get(key) ?? [];
-						values.push(value);
-						if (values.length > historyLength) values.shift();
-						history.current.set(key, values);
-					};
-					for (const [id, value] of Object.entries(snapshot.variables ?? {})) record(`var:${id}`, value);
-					for (const [pin, value] of Object.entries(snapshot.readings ?? {})) record(`pin:${pin}`, value);
-					setLiveSnapshot(snapshot);
-					// The program printed something (print, printError, an error): show it, once.
-					if ((snapshot.outputCount ?? 0) > 0 && !outputShown.current) {
-						outputShown.current = true;
-						setMonitorShown(true);
-					}
-					setVariableNames(
-						new Map((editor.current?.save().variables ?? []).map((variable) => [variable.id, variable.name] as const))
-					);
-					editor.current?.showRunning(snapshot.running ?? []);
-					if (snapshot.state === "failed") {
-						setStatus({ kind: "error", message: snapshot.message ?? "", details: snapshot.details });
-						editor.current?.highlight(snapshot.problems ?? []);
-						checkRosetta();
-						if (snapshot.line) showProblems([{ line: snapshot.line, message: snapshot.message ?? "", file: snapshot.file }]);
-						setLive(false);
-					} else if (snapshot.state === "stopped") {
-						setLive(false);
-					} else {
-						const message = snapshot.paused && snapshot.state === "running" ? t("live.paused") : (snapshot.message ?? "");
-						if (message && message !== liveMessage.current) setStatus({ kind: "info", message });
-						liveMessage.current = message;
-					}
-				})
-				.catch(fail);
-		}, 200);
-		return () => clearInterval(timer);
-		// t: the status follows the language at the next poll anyway.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [live, fail]);
-
-	/** Step-by-step mode: pause or let the blocks run again. */
-	const toggleLivePause = useCallback(() => {
-		const next = !livePaused;
-		setLivePaused(next);
-		void bridge.livePause(next).catch(fail);
-	}, [livePaused, fail]);
-	const liveStep = useCallback(() => {
-		if (livePaused) void bridge.liveStep().catch(fail);
-	}, [livePaused, fail]);
 	/** Shows the step-by-step buttons: a block program (or blocks with "My code") in Live mode. */
 	const canStep = live && program === "blocks";
+	const { togglePause: toggleLivePause, step: liveStep, paused: livePaused, snapshot: liveSnapshot } = liveMode;
 	// F9 pauses or resumes, F10 runs the next block (as in many debuggers).
 	useEffect(() => {
 		if (!canStep) return;
@@ -1174,7 +1049,7 @@ export function App() {
 	const liveRows = [
 		...Object.entries(liveSnapshot?.variables ?? {}).map(([id, value]) => ({
 			key: `var:${id}`,
-			label: variableNames.get(id) ?? id,
+			label: liveMode.variableNames.get(id) ?? id,
 			value,
 		})),
 		...Object.entries(liveSnapshot?.readings ?? {}).map(([pin, value]) => ({
@@ -1184,8 +1059,15 @@ export function App() {
 		})),
 	];
 
+	// The pins held down on the virtual board, as a string: the tutorial is worked out again when
+	// they change, not at each answer of the board (#319).
+	const pressedPins = JSON.stringify(
+		Object.entries(simState?.pressed ?? {})
+			.filter(([, held]) => held)
+			.map(([pin]) => pin)
+			.sort() // the same pins give the same key, whatever the order of the answer
+	);
 	// What the tutorial's steps look at: worked out again when the blocks or the editor change.
-	// eslint-disable-next-line react-hooks/exhaustive-deps
 	const tourContext = useMemo<TourContext | null>(
 		() =>
 			tourStep === null
@@ -1196,13 +1078,13 @@ export function App() {
 						wiringShown,
 						live,
 						simulated: isSimPort(port),
-						pressed: Object.entries(simState?.pressed ?? {})
-							.filter(([, held]) => held)
-							.map(([pin]) => pin),
+						pressed: JSON.parse(pressedPins) as string[],
 						userCode,
 						checks,
 					},
-		[tourStep, tourEdits, view, wiringShown, live, port, simState, userCode, checks, currentProject]
+		// tourEdits is not read: it changes when the blocks change, so that currentProject() runs again.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[tourStep, tourEdits, view, wiringShown, live, port, pressedPins, userCode, checks, currentProject]
 	);
 
 	const boardParts = useMemo(() => simParts(simPlan, simState), [simPlan, simState]);
@@ -1216,7 +1098,7 @@ export function App() {
 	return (
 		<AppShell header={{ height: 64 }} padding={0}>
 			<AppShell.Header px="md">
-				<Group h="100%" gap="sm" wrap="nowrap">
+				<Group h="100%" gap="sm" wrap="nowrap" role="toolbar" aria-label={t("toolbar.label")}>
 					{/* The name of the tool is in the window title: the logo is enough here. */}
 					<img src={logo} alt={t("app.title")} width={36} height={36} style={{ borderRadius: 6, flexShrink: 0 }} />
 					<TextInput
@@ -1237,11 +1119,11 @@ export function App() {
 							</ActionIcon>
 						</Tooltip>
 						<Tooltip label={t("toolbar.open")}>
-							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.open")} onClick={() => void openProject()}>
+							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.open")} onClick={() => void projectIO.open()}>
 								<IconFolderOpen size={18} />
 							</ActionIcon>
 						</Tooltip>
-						<Menu position="bottom-start" onOpen={() => void loadRecent()} withinPortal>
+						<Menu position="bottom-start" onOpen={() => void projectIO.loadRecent()} withinPortal>
 							<Tooltip label={t("toolbar.recent")}>
 								<Menu.Target>
 									<ActionIcon variant="default" size="lg" aria-label={t("toolbar.recent")}>
@@ -1251,11 +1133,11 @@ export function App() {
 							</Tooltip>
 							<Menu.Dropdown maw={420}>
 								<Menu.Label>{t("toolbar.recent")}</Menu.Label>
-								{recent.length === 0 && <Menu.Item disabled>{t("recent.none")}</Menu.Item>}
-								{recent.map((entry) => (
+								{projectIO.recent.length === 0 && <Menu.Item disabled>{t("recent.none")}</Menu.Item>}
+								{projectIO.recent.map((entry) => (
 									<Menu.Item
 										key={entry.path}
-										onClick={() => void openRecent(entry.path)}
+										onClick={() => void projectIO.openRecent(entry.path)}
 										leftSection={
 											entry.thumbnail ? (
 												<img src={entry.thumbnail} alt="" width={64} height={40} style={{ objectFit: "contain" }} />
@@ -1275,7 +1157,7 @@ export function App() {
 							</Menu.Dropdown>
 						</Menu>
 						<Tooltip label={`${t("toolbar.save")} (${shortcut("S")})`}>
-							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.save")} onClick={() => void saveProject()}>
+							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.save")} onClick={() => void projectIO.save()}>
 								<IconDeviceFloppy size={18} />
 							</ActionIcon>
 						</Tooltip>
@@ -1303,6 +1185,7 @@ export function App() {
 							}
 						}}
 						allowDeselect={false}
+						disabled={live || liveMode.starting}
 						miw={100}
 						maw={190}
 						style={{ flex: 1, minWidth: 100 }}
@@ -1321,12 +1204,13 @@ export function App() {
 						].map((candidate) => ({ value: candidate.address, label: candidate.label }))}
 						value={port}
 						onChange={setPort}
+						disabled={live || liveMode.starting}
 						miw={100}
 						maw={240}
 						style={{ flex: 1, minWidth: 100 }}
 					/>
 					<Tooltip label={t("port.refresh")}>
-						<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts()}>
+						<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts(true)}>
 							<IconRefresh size={18} />
 						</ActionIcon>
 					</Tooltip>
@@ -1400,6 +1284,7 @@ export function App() {
 								aria-label={t(live ? "toolbar.stop_live" : "toolbar.live")}
 								px={compact ? "xs" : undefined}
 								disabled={program === "cpp"}
+								loading={liveMode.starting}
 								onClick={() => void toggleLive()}
 							>
 								{compact ? (
@@ -1443,7 +1328,7 @@ export function App() {
 								aria-label={t("toolbar.build")}
 								px={compact ? "xs" : undefined}
 								loading={busy}
-								disabled={live}
+								disabled={live || liveMode.starting}
 								onClick={() => void run("build")}
 							>
 								{compact ? <IconCheck size={18} /> : t("toolbar.build")}
@@ -1456,7 +1341,7 @@ export function App() {
 								aria-label={t("toolbar.upload")}
 								px={compact ? "xs" : undefined}
 								loading={busy}
-								disabled={live || isScript(program)}
+								disabled={live || liveMode.starting || isScript(program)}
 								onClick={() => void run("upload")}
 							>
 								{compact ? <IconUpload size={18} /> : t("toolbar.upload")}
@@ -1526,6 +1411,7 @@ export function App() {
 							userDeclarations={declarations}
 							onOpenCode={() => void showCodeView("mine")}
 							lockedBlocks={lockedBlocks}
+							onError={fail}
 							onLoadError={(lost) =>
 								setStatus({ kind: "error", message: t("status.load_failed", { count: String(lost) }) })
 							}
@@ -1534,11 +1420,9 @@ export function App() {
 								if (tourStep !== null) setTourEdits((count) => count + 1);
 								if (!live) return;
 								// Live mode: send the new blocks once the child stops dragging for a moment.
-								if (liveUpdate.current) clearTimeout(liveUpdate.current);
-								liveUpdate.current = setTimeout(() => {
-									void bridge.liveUpdate(currentProject()).catch(fail);
+								liveMode.scheduleUpdate(() => {
 									if (isSimPort(port)) refreshSimPlan();
-								}, 300);
+								});
 							}}
 						/>
 					)}
@@ -1647,7 +1531,7 @@ export function App() {
 									<Text size="sm" truncate style={{ flex: 1 }}>
 										{row.label}
 									</Text>
-									<Sparkline values={history.current.get(row.key) ?? []} label={row.label} />
+									<Sparkline values={liveMode.history(row.key)} label={row.label} />
 									<Code style={{ minWidth: 56, textAlign: "right" }}>
 										{Number.isInteger(row.value) ? row.value : row.value.toFixed(2)}
 									</Code>
@@ -1671,40 +1555,21 @@ export function App() {
 			)}
 
 			{status && (
-				// Over the workspace, between the palette and the zoom/trash controls.
-				<div
-					style={{
-						position: "fixed",
+				<StatusBanner
+					status={status}
+					busy={busy}
+					t={t}
+					space={{
 						left: view === "blocks" ? 330 : 64,
-						// Beside the panels on the right (live values, virtual board...), not over them.
-						right: sidePanels ? 400 : 110,
+						// Beside the panels on the right, not over them: the tutorials are 440 px wide (+ 24 margin),
+						// the others (live values, virtual board...) 360 px at most.
+						right: tutorialPage !== null ? 480 : sidePanels ? 400 : 110,
 						// Above the virtual board's panel when it is open.
-						bottom: boardShown ? `calc(${boardHeight} + 16px)` : 16,
-						zIndex: 150,
-						maxHeight: "50vh",
-						overflowY: "auto",
+						bottom: boardShown ? `calc(${boardHeight} + 16px)` : "16px",
 					}}
-				>
-					<Alert
-						color={status.kind === "error" ? "orange" : status.kind === "success" ? "green" : "blue"}
-						withCloseButton
-						onClose={() => setStatus(null)}
-						icon={busy ? <Loader size="xs" /> : undefined}
-					>
-						<Text size="sm" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-							{status.message}
-						</Text>
-						{status.details && (
-							<Spoiler maxHeight={0} showLabel={t("status.details")} hideLabel={t("status.details")}>
-								<ScrollArea.Autosize mah={160}>
-									<Code block style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-										{status.details}
-									</Code>
-								</ScrollArea.Autosize>
-							</Spoiler>
-						)}
-					</Alert>
-				</div>
+					onClose={() => setStatus(null)}
+					onShowBlock={view === "blocks" ? (blockId) => editor.current?.focusBlock(blockId) : undefined}
+				/>
 			)}
 
 			{tourStep !== null && tourContext && (
@@ -1729,7 +1594,7 @@ export function App() {
 				board={boards.find((candidate) => candidate.id === boardId)?.name ?? boardId}
 				settings={settings}
 				boardPackages={boardPackages}
-				onBoardPackagesChanged={refreshBoardPackages}
+				onBoardPackagesChanged={() => refreshBoardPackages()}
 				hasHost={hasHost()}
 				onLanguage={(next) => {
 					switchLanguage(next);
@@ -1737,11 +1602,12 @@ export function App() {
 				}}
 				onSettings={changeSettings}
 				update={update}
-				onUpdate={setUpdate}
-				installing={installingUpdate}
-				installError={updateError}
-				onInstall={(release) => void startUpdate(release)}
+				onUpdate={updater.setUpdate}
+				installing={updater.installing}
+				installError={updater.installError}
+				onInstall={(release) => void updater.startUpdate(release, readyToClose, forgetDiscard)}
 				onClose={() => setSettingsShown(false)}
+				onError={fail}
 			/>
 			<BoardPackageDialog
 				language={language}
@@ -1760,7 +1626,43 @@ export function App() {
 					setPackageAsked(null);
 				}}
 			/>
-			<UnsavedChanges opened={unsavedAsked} t={t} onChoice={answerUnsaved} />
+			<UnsavedChanges opened={projectIO.unsavedAsked} t={t} onChoice={projectIO.answerUnsaved} />
+			<Modal opened={firmwareAsk !== null} onClose={() => setFirmwareAsk(null)} title={t("live.firmware_title")} centered>
+				<Text size="sm" mb="md">
+					{firmwareAsk}
+				</Text>
+				<Group justify="flex-end" gap="xs">
+					<Button variant="default" onClick={() => setFirmwareAsk(null)}>
+						{t("dialog.cancel")}
+					</Button>
+					<Button
+						onClick={() => {
+							setFirmwareAsk(null);
+							void toggleLive(true);
+						}}
+					>
+						{t("live.firmware_send")}
+					</Button>
+				</Group>
+			</Modal>
+			<Modal opened={passwordAsk !== null} onClose={() => setPasswordAsk(null)} title={t("live.password_title")} centered>
+				<Text size="sm" mb="md">
+					{passwordAsk}
+				</Text>
+				<Group justify="flex-end" gap="xs">
+					<Button variant="default" onClick={() => setPasswordAsk(null)}>
+						{t("dialog.cancel")}
+					</Button>
+					<Button
+						onClick={() => {
+							setPasswordAsk(null);
+							void toggleLive(false, true);
+						}}
+					>
+						{t("live.password_change")}
+					</Button>
+				</Group>
+			</Modal>
 			{rosetta && (
 				<Card
 					withBorder
@@ -1769,7 +1671,7 @@ export function App() {
 					w={460}
 					style={{
 						position: "fixed",
-						top: update && !updateLater ? 236 : 76,
+						top: update && !updater.later ? 236 : 76,
 						left: "50%",
 						transform: "translateX(-50%)",
 						zIndex: 200,
@@ -1791,7 +1693,37 @@ export function App() {
 					</Group>
 				</Card>
 			)}
-			{update && !updateLater && (
+			{libraryNotice && (
+				<Card
+					withBorder
+					shadow="md"
+					padding="sm"
+					w={460}
+					role="status"
+					aria-labelledby={LIBRARY_NOTICE_TITLE}
+					style={{
+						position: "fixed",
+						// Below the update and Rosetta cards when they are shown.
+						top: 76 + (update && !updater.later ? 160 : 0) + (rosetta ? 160 : 0),
+						left: "50%",
+						transform: "translateX(-50%)",
+						zIndex: 200,
+					}}
+				>
+					<Text id={LIBRARY_NOTICE_TITLE} size="sm" fw={600}>
+						{t("library.title")}
+					</Text>
+					<Text size="xs" c="dimmed" mt={4}>
+						{libraryNotice}
+					</Text>
+					<Group gap="xs" mt="sm" justify="flex-end">
+						<Button size="xs" variant="subtle" color="gray" onClick={() => setLibraryNotice(null)}>
+							{t("status.close")}
+						</Button>
+					</Group>
+				</Card>
+			)}
+			{update && !updater.later && (
 				<Card
 					withBorder
 					shadow="md"
@@ -1812,24 +1744,24 @@ export function App() {
 						)}
 					</Text>
 					<Group gap="xs" mt="sm" justify="flex-end">
-						<Button size="xs" variant="subtle" color="gray" onClick={() => setUpdateLater(true)}>
+						<Button size="xs" variant="subtle" color="gray" onClick={() => updater.setLater(true)}>
 							{t("update.later")}
 						</Button>
-						<Button size="xs" variant="light" onClick={() => void bridge.openUrl(update.page).catch(fail)}>
+						<Button size="xs" variant="light" onClick={() => void bridge.openPage(update.page, t("status.browser_failed")).catch(fail)}>
 							{t("update.notes")}
 						</Button>
-						<Button size="xs" loading={installingUpdate} onClick={() => void startUpdate(update)}>
+						<Button size="xs" loading={updater.installing} onClick={() => void updater.startUpdate(update, readyToClose, forgetDiscard)}>
 							{t(update.download.endsWith(".exe") ? "settings.install_update" : "update.download")}
 						</Button>
 					</Group>
-					{installingUpdate && (
+					{updater.installing && (
 						<Text size="xs" mt="xs">
 							{t("settings.downloading")}
 						</Text>
 					)}
-					{updateError && (
+					{updater.installError && (
 						<Text size="xs" c="red" mt="xs">
-							{updateError}
+							{updater.installError}
 						</Text>
 					)}
 				</Card>
@@ -1848,19 +1780,19 @@ export function App() {
 				}}
 				onClose={() => setGalleryShown(false)}
 			/>
-			<Modal opened={restore !== null} onClose={discardRestore} title={t("restore.title")} centered>
+			<Modal opened={projectIO.restore !== null} onClose={projectIO.discardRestore} title={t("restore.title")} centered>
 				<Text mb="md">
-					{restore &&
+					{projectIO.restore &&
 						t("restore.message", {
-							name: restore.project.name,
-							time: new Date(restore.savedAt * 1000).toLocaleString(language),
+							name: projectIO.restore.project.name,
+							time: new Date(projectIO.restore.savedAt * 1000).toLocaleString(language),
 						})}
 				</Text>
 				<Group justify="flex-end">
-					<Button variant="default" onClick={discardRestore}>
+					<Button variant="default" onClick={projectIO.discardRestore}>
 						{t("restore.discard")}
 					</Button>
-					<Button onClick={acceptRestore} data-autofocus>
+					<Button onClick={projectIO.acceptRestore} data-autofocus>
 						{t("restore.accept")}
 					</Button>
 				</Group>
@@ -1895,11 +1827,12 @@ export function App() {
 				t={t}
 				libraries={projectLibraries}
 				usesCpp={program === "cpp" || userCode?.language === "cpp"}
-				onChange={(next) => {
-					setProjectLibraries(next);
+				onChange={(update) => {
+					setProjectLibraries(update);
 					markDirty();
 				}}
 				onClose={() => setLibrariesShown(false)}
+				onError={fail}
 			/>
 			<Library
 				opened={libraryShown}

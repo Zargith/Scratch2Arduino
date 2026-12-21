@@ -1,0 +1,7 @@
+{
+	"names": {
+		"feux": "lights",
+		"clignoterOrange": "blinkOrange"
+	},
+	"code": "// My code (C++): compiled with the blocks. Each function becomes a \"My code\" block.\nconst int RED = 12;\nconst int ORANGE = 11;\nconst int GREEN = 10;\n\n// Turns on the lights asked for: 1 = on, 0 = off.\nvoid lights(int red, int orange, int green) {\n  pinMode(RED, OUTPUT);\n  pinMode(ORANGE, OUTPUT);\n  pinMode(GREEN, OUTPUT);\n  digitalWrite(RED, red);\n  digitalWrite(ORANGE, orange);\n  digitalWrite(GREEN, green);\n}\n\n// The orange light blinks, then stays on for a second.\nvoid blinkOrange(int times) {\n  for (int i = 0; i < times; i++) {\n    lights(0, 1, 0);\n    delay(300);\n    lights(0, 0, 0);\n    delay(300);\n  }\n  lights(0, 1, 0);\n  delay(1000);\n}\n"
+}

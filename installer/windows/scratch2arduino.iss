@@ -1,5 +1,5 @@
 ﻿; Scratch2Arduino - Windows installer (Inno Setup 6).
-; Builds Scratch2Arduino_installer.exe:  iscc installer\windows\scratch2arduino.iss  (Inno Setup 6.3 or later)
+; Builds Scratch2Arduino_installer.exe:  iscc /DAppVersion=X.Y.Z installer\windows\scratch2arduino.iss  (Inno Setup 6.3 or later)
 ;
 ; The wizard first asks for its language (French or English), then for the kind of installation:
 ;  - simple: the usual folder, nothing else to choose;
@@ -23,8 +23,9 @@
 ; installer (they go in his %LOCALAPPDATA%). Packages already there show as installed, greyed.
 
 #define AppName "Scratch2Arduino"
+; The version comes only from CMakeLists.txt (#317): iscc /DAppVersion=<tools/ci/version.sh output>.
 #ifndef AppVersion
-  #define AppVersion "0.10.0"
+  #error AppVersion is not given: run iscc with /DAppVersion=X.Y.Z, read by tools/ci/version.sh from CMakeLists.txt
 #endif
 #define SourceRoot "..\.."
 
@@ -89,6 +90,10 @@ french.BuildFailed=La compilation de Scratch2Arduino a échoué.%n%nConsulte le 
 english.BuildFailed=Building Scratch2Arduino failed.%n%nSee the log:%n%1
 french.AppRunning=Scratch2Arduino est ouvert.%n%nEnregistre ton projet, ferme Scratch2Arduino, puis clique sur "Réessayer\".
 english.AppRunning=Scratch2Arduino is open.%n%nSave your project, close Scratch2Arduino, then click "Retry".
+french.FolderNotEmpty=Ce dossier contient déjà d'autres fichiers. Pour ne pas les toucher, Scratch2Arduino sera installé dans un sous-dossier :%n%n%1
+english.FolderNotEmpty=This folder already holds other files. To leave them alone, Scratch2Arduino will be installed in a sub-folder:%n%n%1
+french.FolderNotDedicated=Le dossier d'installation contient déjà d'autres fichiers : %1%n%nChoisis un dossier vide ou un sous-dossier (installation avancée), ou vide ce dossier.
+english.FolderNotDedicated=The installation folder already holds other files: %1%n%nChoose an empty folder or a sub-folder (advanced installation), or empty this folder.
 french.AppRunningCancelled=Installation annulée : Scratch2Arduino est encore ouvert.
 english.AppRunningCancelled=Setup cancelled: Scratch2Arduino is still open.
 french.BuildDetails=Détails de l'installation :
@@ -107,6 +112,8 @@ french.BuildCancelled=Installation annulée.
 english.BuildCancelled=Setup cancelled.
 french.InstallingWebView2=Installation de Microsoft WebView2 (affichage de l'éditeur)...
 english.InstallingWebView2=Installing Microsoft WebView2 (shows the editor)...
+french.UninstallBoards=Supprimer aussi les cartes et bibliothèques téléchargées ?%n%n%1%n%nElles peuvent occuper plusieurs Go (ESP32 : environ 8 Go). Si tu les gardes, une prochaine installation les retrouvera.
+french.WebView2Unsigned=Le programme d'installation de WebView2 téléchargé n'est pas signé par Microsoft : il n'est pas lancé.%n%nInstalle WebView2 depuis https://developer.microsoft.com/microsoft-edge/webview2/ puis lance Scratch2Arduino.
 french.WebView2Failed=Microsoft WebView2 n'a pas pu être installé : Scratch2Arduino en a besoin pour s'afficher.%n%nInstalle-le depuis https://developer.microsoft.com/microsoft-edge/webview2/ puis lance Scratch2Arduino.
 french.ModeTitle=Type d'installation
 english.ModeTitle=Kind of installation
@@ -147,6 +154,8 @@ english.CancelBoardsConfirm=Stop downloading the extra boards?%n%nScratch2Arduin
 #if HaveBoards
   #include "board-messages.isi"
 #endif
+english.UninstallBoards=Also remove the downloaded boards and libraries?%n%n%1%n%nThey can take several GB (ESP32: about 8 GB). If you keep them, a later installation finds them again.
+english.WebView2Unsigned=The downloaded WebView2 installer is not signed by Microsoft: it was not started.%n%nInstall WebView2 from https://developer.microsoft.com/microsoft-edge/webview2/ then start Scratch2Arduino.
 english.WebView2Failed=Microsoft WebView2 could not be installed: Scratch2Arduino needs it to show its window.%n%nInstall it from https://developer.microsoft.com/microsoft-edge/webview2/ then start Scratch2Arduino.
 
 [Tasks]
@@ -171,12 +180,12 @@ Type: filesandordirs; Name: "{app}\staging"
 ; Prebuilt over an installation built from the sources: its sources and build tree (several GB)
 ; are no longer used. The block editor and the shipped cores are replaced as a whole, so files
 ; of the previous version do not stay behind.
-Type: filesandordirs; Name: "{app}\src"; Check: not BuildFromSource
-Type: filesandordirs; Name: "{app}\build"; Check: not BuildFromSource
-Type: filesandordirs; Name: "{app}\tools"; Check: not BuildFromSource
-Type: files; Name: "{app}\install-log.txt"; Check: not BuildFromSource
-Type: filesandordirs; Name: "{app}\bin\frontend"; Check: not BuildFromSource
-Type: filesandordirs; Name: "{app}\bin\arduino-seed"; Check: not BuildFromSource
+Type: filesandordirs; Name: "{app}\src"; Check: OverPreviousInstall
+Type: filesandordirs; Name: "{app}\build"; Check: OverPreviousInstall
+Type: filesandordirs; Name: "{app}\tools"; Check: OverPreviousInstall
+Type: files; Name: "{app}\install-log.txt"; Check: OverPreviousInstall
+Type: filesandordirs; Name: "{app}\bin\frontend"; Check: OverPreviousInstall
+Type: filesandordirs; Name: "{app}\bin\arduino-seed"; Check: OverPreviousInstall
 
 [Files]
 #ifdef PrebuiltDir
@@ -203,8 +212,25 @@ Root: HKA; Subkey: "Software\Classes\Scratch2Arduino.Project\DefaultIcon"; Value
 Root: HKA; Subkey: "Software\Classes\Scratch2Arduino.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\bin\scratch2arduino.exe"" ""%1"""
 
 [UninstallDelete]
-; Files produced by the CMake build are not tracked by Inno Setup.
-Type: filesandordirs; Name: "{app}"
+; Files produced by the CMake build are not tracked by Inno Setup: only the folders and files
+; Scratch2Arduino creates are removed, never the whole folder (audit #171). {app} is always a
+; folder of its own: an empty one, an earlier installation, or a Scratch2Arduino sub-folder added
+; to a folder of other files (NextButtonClick, PrepareToInstall, audit #282).
+Type: filesandordirs; Name: "{app}\bin"
+Type: filesandordirs; Name: "{app}\share"
+Type: filesandordirs; Name: "{app}\lib"
+Type: filesandordirs; Name: "{app}\libexec"
+Type: filesandordirs; Name: "{app}\src"
+Type: filesandordirs; Name: "{app}\build"
+Type: filesandordirs; Name: "{app}\tools"
+Type: filesandordirs; Name: "{app}\staging"
+Type: files; Name: "{app}\install-log.txt"
+Type: files; Name: "{app}\build-output.txt"
+Type: files; Name: "{app}\build.exit"
+Type: files; Name: "{app}\build.pid"
+Type: dirifempty; Name: "{app}"
+Type: dirifempty; Name: "{commonappdata}\Scratch2Arduino\setup"
+Type: dirifempty; Name: "{commonappdata}\Scratch2Arduino"
 
 [Code]
 const
@@ -232,7 +258,7 @@ var
   FollowedLine: Integer;     // first visible line the last time the output followed the new lines
   BuildCancelled: Boolean;
   SavedCancelClick: TNotifyEvent;
-  BoardInstalled: array of Boolean; // by package, found when the wizard starts
+  BoardInstalled: array of Boolean; // by package, set by FindInstalledBoards
   BoardsCancelled: Boolean;
   ModePage: TInputOptionWizardPage;  // simple (0) or advanced (1) installation
   BoardSummary: TNewStaticText;      // above the tasks list: sizes of the ticked boards
@@ -334,16 +360,121 @@ begin
   end;
 end;
 
+// True when the folder does not exist or holds nothing.
+function IsEmptyFolder(const Dir: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := True;
+  if FindFirst(AddBackslash(Dir) + '*', Found) then
+  try
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') then
+      begin
+        Result := False;
+        Exit;
+      end;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// A folder of an earlier Scratch2Arduino installation (the program or its uninstaller is there).
+function IsScratch2ArduinoFolder(const Dir: String): Boolean;
+begin
+  Result := FileExists(AddBackslash(Dir) + 'bin\scratch2arduino.exe') or
+            FileExists(AddBackslash(Dir) + 'unins000.exe');
+end;
+
+// The installer and the uninstaller delete folders with common names (bin, src, tools...) in
+// {app}: they may only do it in a folder of their own (audit #282).
+function IsDedicatedFolder(const Dir: String): Boolean;
+begin
+  Result := IsEmptyFolder(Dir) or IsScratch2ArduinoFolder(Dir);
+end;
+
+// Text inside single quotes of a PowerShell command: a quote is doubled. PowerShell also reads the
+// typographic quotes (U+2018 to U+201B, as in a user name) as single quotes: they are doubled too.
+function PsQuoted(const S: String): String;
+begin
+  Result := S;
+  StringChangeEx(Result, '''', '''''', True);
+  StringChangeEx(Result, #$2018, #$2018#$2018, True);
+  StringChangeEx(Result, #$2019, #$2019#$2019, True);
+  StringChangeEx(Result, #$201A, #$201A#$201A, True);
+  StringChangeEx(Result, #$201B, #$201B#$201B, True);
+  Result := '''' + Result + '''';
+end;
+
+// A name no other account can guess, for the files shared with a process of the user: the name of
+// Setup's own temporary folder ("is-XXXXX.tmp"), random and in the administrator's profile.
+function RandomTag(): String;
+begin
+  Result := ChangeFileExt(ExtractFileName(RemoveBackslash(ExpandConstant('{tmp}'))), '');
+end;
+
+// A folder as Windows writes it: "C:\..." with a drive letter.
+// Not a folder of Windows, of the programs or shared by every account.
+function LooksLikeLocalFolder(const Dir: String): Boolean;
+begin
+  Result := (Length(Dir) >= 3) and (Dir[2] = ':') and (Dir[3] = '\') and (Pos('%', Dir) = 0) and DirExists(Dir) and
+            (Pos(Lowercase(AddBackslash(ExpandConstant('{win}'))), Lowercase(AddBackslash(Dir))) <> 1) and
+            (Pos(Lowercase(AddBackslash(ExpandConstant('{commonpf}'))), Lowercase(AddBackslash(Dir))) <> 1) and
+            (Pos(Lowercase(AddBackslash(ExpandConstant('{commonappdata}'))), Lowercase(AddBackslash(Dir))) <> 1);
+end;
+
+// LOCALAPPDATA of the user who started the installer. When another administrator typed the
+// password, {localappdata} is the administrator's folder, while the boards are downloaded by (and
+// for) the user (audit #205). Inno Setup cannot read the output of a program run as that user:
+// the program writes the folder to a file with a random name in ProgramData, written by the user.
+var
+  OriginalLocalAppData: String;
+  OriginalUserFound: Boolean; // False: OriginalLocalAppData is {localappdata}, maybe not the user's
+
+function UserLocalAppData(): String;
+var
+  QueryFile: String;
+  Lines: TArrayOfString;
+  ResultCode: Integer;
+begin
+  if OriginalLocalAppData = '' then
+  begin
+    OriginalLocalAppData := ExpandConstant('{localappdata}');
+    QueryFile := ExpandConstant('{commonappdata}\Scratch2Arduino\setup\user-') + RandomTag() + '.txt';
+    ForceDirectories(ExtractFileDir(QueryFile));
+    if ExecAsOriginalUser('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' +
+         'Set-Content -LiteralPath ' + PsQuoted(QueryFile) + ' -Value $env:LOCALAPPDATA -Encoding UTF8"',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) and
+       LoadStringsFromLockedFile(QueryFile, Lines) and (GetArrayLength(Lines) > 0) and
+       LooksLikeLocalFolder(Trim(Lines[0])) then
+    begin
+      OriginalLocalAppData := RemoveBackslashUnlessRoot(Trim(Lines[0]));
+      OriginalUserFound := True;
+    end
+    else
+      // Also a redirected (\\server\...) LOCALAPPDATA: the old behaviour, the administrator's folder.
+      Log('LOCALAPPDATA of the user who started setup not found or refused: using ' + OriginalLocalAppData);
+    DeleteFile(QueryFile);
+    Log('Boards folder of: ' + OriginalLocalAppData);
+  end;
+  Result := OriginalLocalAppData;
+end;
+
 // Where Scratch2Arduino's arduino-cli keeps the boards (toolchain::Directories::defaults()).
 function BoardPackagesFolder(): String;
 begin
-  Result := ExpandConstant('{localappdata}\Scratch2Arduino\arduino\data\packages\');
+  Result := UserLocalAppData() + '\Scratch2Arduino\arduino\data\packages\';
 end;
 
+// Run when the boards are first needed (tasks page, or the end of a silent install), not when the
+// wizard opens: it asks the user's folder to a PowerShell (UserLocalAppData).
 procedure FindInstalledBoards();
 var
   I: Integer;
 begin
+  if GetArrayLength(BoardInstalled) = BoardTaskCount() then
+    Exit;
   SetArrayLength(BoardInstalled, BoardTaskCount());
   for I := 0 to BoardTaskCount() - 1 do
     BoardInstalled[I] := HasSubfolder(BoardPackagesFolder() + BoardPackageDir(I));
@@ -372,6 +503,7 @@ var
 begin
   if BoardSummary = nil then
     Exit;
+  FindInstalledBoards();
   DownloadMB := 0;
   DiskMB := 0;
   for I := 0 to BoardTaskCount() - 1 do
@@ -389,7 +521,7 @@ begin
   else
   begin
     // The boards go into the user's folder (BoardPackagesFolder), usually on C:.
-    if not GetSpaceOnDisk64(ExpandConstant('{localappdata}'), FreeBytes, TotalBytes) then
+    if not GetSpaceOnDisk64(UserLocalAppData(), FreeBytes, TotalBytes) then
       FreeBytes := -1;
     if FreeBytes < 0 then
       Text := FmtMessage(CustomMessage('BoardsChosen'), [FormatMB(DownloadMB), FormatMB(DiskMB), '?'])
@@ -418,6 +550,7 @@ var
 begin
   if BoardTaskCount() = 0 then
     Exit;
+  FindInstalledBoards();
   Item := TaskItem(CustomMessage('BoardPackages'));
   if Item >= 0 then
     WizardForm.TasksList.ItemSubItem[Item] := CustomMessage('BoardSizesHeader');
@@ -446,6 +579,12 @@ begin
 #else
   Result := True;
 #endif
+end;
+
+// [InstallDelete] check: only over an earlier installation, never in a folder of other files.
+function OverPreviousInstall(): Boolean;
+begin
+  Result := (not BuildFromSource()) and IsScratch2ArduinoFolder(ExpandConstant('{app}'));
 end;
 
 // True while scratch2arduino.exe runs (any version, even those without AppMutex).
@@ -479,13 +618,59 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if not WaitUntilAppClosed() then
+  // A silent installation with /DIR= skips the folder page: refuse a folder of other files there.
+  if not IsDedicatedFolder(ExpandConstant('{app}')) then
+    Result := FmtMessage(CustomMessage('FolderNotDedicated'), [ExpandConstant('{app}')])
+  else if not WaitUntilAppClosed() then
     Result := CustomMessage('AppRunningCancelled');
+end;
+
+// Advanced mode: a chosen folder that already holds other files gets a Scratch2Arduino
+// sub-folder, so that the installer and the uninstaller never touch those files (audit #282).
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  if CurPageID <> wpSelectDir then
+    Exit;
+  Dir := RemoveBackslashUnlessRoot(WizardForm.DirEdit.Text);
+  if IsDedicatedFolder(Dir) then
+    Exit;
+  Result := False; // the page shows the new folder (or the error); Next again goes on
+  // Already the Scratch2Arduino sub-folder: no deeper one at each click.
+  if CompareText(ExtractFileName(Dir), '{#AppName}') <> 0 then
+  begin
+    Dir := AddBackslash(Dir) + '{#AppName}';
+    WizardForm.DirEdit.Text := Dir;
+    if IsDedicatedFolder(Dir) then
+    begin
+      MsgBox(FmtMessage(CustomMessage('FolderNotEmpty'), [Dir]), mbInformation, MB_OK);
+      Exit;
+    end;
+  end;
+  MsgBox(FmtMessage(CustomMessage('FolderNotDedicated'), [Dir]), mbError, MB_OK);
 end;
 
 function InitializeUninstall(): Boolean;
 begin
   Result := WaitUntilAppClosed();
+end;
+
+// The boards and libraries the app downloaded (audit #313). Ask first, default "no": silent
+// uninstalls keep them. The folder of the account running the uninstaller (another administrator's profile when
+// that one typed the UAC password: the question shows the folder, and answering no is safe).
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Boards: String;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    Exit;
+  Boards := ExpandConstant('{localappdata}\Scratch2Arduino\arduino');
+  if UninstallSilent() or not DirExists(Boards) then
+    Exit;
+  if MsgBox(FmtMessage(CustomMessage('UninstallBoards'), [Boards]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    DelTree(Boards, True, True, True);
 end;
 
 function UninstallKey(): String;
@@ -586,7 +771,6 @@ begin
   BuildOutput.WordWrap := False;
   BuildOutput.Font.Name := 'Consolas';
   BuildOutput.Font.Size := 8;
-  FindInstalledBoards();
   CreateBoardSummary();
   // Right after the language: simple or advanced installation.
   ModePage := CreateInputOptionPage(wpWelcome, CustomMessage('ModeTitle'), CustomMessage('ModeSubtitle'),
@@ -669,6 +853,22 @@ begin
     Shown := Count;
 end;
 
+// Copies the lines of FileName to the setup log (/LOG, and the log kept by the CI), each after
+// Prefix: what a program printed stays readable once its temporary file is deleted.
+procedure LogFileLines(const Prefix, FileName: String);
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  if not LoadStringsFromLockedFile(FileName, Lines) then
+  begin
+    Log(Prefix + '(no output)');
+    Exit;
+  end;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    Log(Prefix + Lines[I]);
+end;
+
 // Number written in a small text file (PID, exit code), or -1.
 function ReadNumberFile(const FileName: String): Integer;
 var
@@ -745,9 +945,11 @@ begin
   Result := True;
 end;
 
+// In Setup's own temporary folder: the advanced mode may install into a folder other accounts can
+// write to, and a PID planted there would be stopped by taskkill as administrator (audit #205).
 function BuildPidFile(): String;
 begin
-  Result := ExpandConstant('{app}\build.pid');
+  Result := ExpandConstant('{tmp}\build.pid');
 end;
 
 // Cancel while the build runs: Inno Setup only checks its own Cancel between two copied files,
@@ -776,8 +978,8 @@ var
   Succeeded: Boolean;
 begin
   LogFile := ExpandConstant('{app}\install-log.txt');
-  DisplayFile := ExpandConstant('{app}\build-output.txt');
-  ExitFile := ExpandConstant('{app}\build.exit');
+  DisplayFile := ExpandConstant('{tmp}\build-output.txt');
+  ExitFile := ExpandConstant('{tmp}\build.exit');
   if PreviousDir <> '' then
     WizardForm.StatusLabel.Caption := CustomMessage('Updating')
   else
@@ -809,7 +1011,9 @@ begin
     // Stops the installation: Inno Setup rolls back what it installed.
     RaiseException(CustomMessage('BuildCancelled'));
   if not Succeeded then
-    SuppressibleMsgBox(FmtMessage(CustomMessage('BuildFailed'), [LogFile]), mbError, MB_OK, IDOK);
+    // Stops the installation like a cancel: a message box only let setup register a version that
+    // was never built, and silent installs exit with 0 (audit #205).
+    RaiseException(FmtMessage(CustomMessage('BuildFailed'), [LogFile]));
 end;
 
 // Same check as Test-WebView2 in build-and-install.ps1.
@@ -821,6 +1025,17 @@ begin
     (RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
     (RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
     (RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
+end;
+
+// True when the file has a valid Authenticode signature of Microsoft Corporation.
+function SignedByMicrosoft(FileName: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' +
+    '$s = Get-AuthenticodeSignature -LiteralPath ' + PsQuoted(FileName) + '; ' +
+    'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.GetNameInfo(''SimpleName'', $false) -eq ''Microsoft Corporation'') { exit 0 } else { exit 1 }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
 end;
 
 // Prebuilt installation: WebView2 is part of Windows 11 and of an up-to-date Windows 10. When it
@@ -837,12 +1052,19 @@ begin
   try
     try
       DownloadTemporaryFile('https://go.microsoft.com/fwlink/p/?LinkId=2124703', 'MicrosoftEdgeWebview2Setup.exe', '', nil);
+      // The link serves a file that changes, so no hash: the signature is checked before it runs
+      // as administrator (audit #313).
+      if not SignedByMicrosoft(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe')) then
+      begin
+        SuppressibleMsgBox(CustomMessage('WebView2Unsigned'), mbError, MB_OK, IDOK);
+        Exit;
+      end;
       // Through PowerShell, so that the window keeps working while it runs (see RunWatched).
       Params := '-NoProfile -ExecutionPolicy Bypass -Command "' +
-        'Set-Content -LiteralPath ''' + ExpandConstant('{tmp}\webview2.pid') + ''' -Value $PID; ' +
+        'Set-Content -LiteralPath ' + PsQuoted(ExpandConstant('{tmp}\webview2.pid')) + ' -Value $PID; ' +
         '$p = Start-Process -FilePath ''' + ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe') + ''' ' +
         '-ArgumentList ''/silent'',''/install'' -Wait -PassThru; ' +
-        'Set-Content -LiteralPath ''' + ExpandConstant('{tmp}\webview2.exit') + ''' -Value $p.ExitCode; ' +
+        'Set-Content -LiteralPath ' + PsQuoted(ExpandConstant('{tmp}\webview2.exit')) + ' -Value $p.ExitCode; ' +
         'exit $p.ExitCode"';
       if not RunWatched(Params, ExpandConstant('{tmp}\webview2.pid'), '', ExpandConstant('{tmp}\webview2.exit'),
                         False, ResultCode) or not WebView2Installed() then
@@ -855,10 +1077,25 @@ begin
   end;
 end;
 
-// Files of the board download: written by a process of the user (not elevated), read here.
+// Files of the board download: written by a process of the user (not elevated), read here. In the
+// user's own folder, with a random part in their names: another account cannot write a PID there
+// for the Cancel button to stop (audit #205).
+var
+  BoardsTag: String;
+
+function BoardsFolder(): String;
+begin
+  Result := UserLocalAppData() + '\Scratch2Arduino\setup\';
+  if not OriginalUserFound then
+    // Folder unknown: a folder every account can write to, so the user's download can still report.
+    Result := ExpandConstant('{commonappdata}\Scratch2Arduino\setup\');
+end;
+
 function BoardsFile(const Name: String): String;
 begin
-  Result := ExpandConstant('{commonappdata}\Scratch2Arduino\setup\') + Name;
+  if BoardsTag = '' then
+    BoardsTag := RandomTag();
+  Result := BoardsFolder() + BoardsTag + '-' + Name;
 end;
 
 // Cancel while the boards download: only the download stops, Scratch2Arduino stays installed.
@@ -873,8 +1110,9 @@ begin
   BoardsCancelled := True;
   WizardForm.CancelButton.Enabled := False;
   Pid := ReadNumberFile(BoardsFile('boards.pid'));
+  // As the user, like the download: whatever the file says, it stops nothing that user could not.
   if Pid > 0 then
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/PID ' + IntToStr(Pid) + ' /T /F', '', SW_HIDE,
+    ExecAsOriginalUser(ExpandConstant('{sys}\taskkill.exe'), '/PID ' + IntToStr(Pid) + ' /T /F', '', SW_HIDE,
          ewNoWait, ResultCode);
 end;
 
@@ -886,6 +1124,7 @@ var
   Succeeded: Boolean;
 begin
   Ids := '';
+  FindInstalledBoards();
   for I := 0 to BoardTaskCount() - 1 do
     if BoardInstalled[I] then
       Log('Board package already installed: ' + BoardPackageId(I))
@@ -894,7 +1133,6 @@ begin
   if (Ids = '') or not BinaryExists('s2a-cli.exe') then
     Exit;
   Log('Board packages to install:' + Ids);
-  ForceDirectories(ExpandConstant('{commonappdata}\Scratch2Arduino\setup'));
   WizardForm.StatusLabel.Caption := CustomMessage('InstallingBoards');
   WizardForm.FilenameLabel.Caption := '';
   BuildCaption.Visible := True;
@@ -903,11 +1141,13 @@ begin
   // UTF-8 both ways: the French messages of s2a-cli keep their accents.
   Params := '-NoProfile -ExecutionPolicy Bypass -Command "' +
     '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ' +
-    'Set-Content -LiteralPath ''' + BoardsFile('boards.pid') + ''' -Value $PID; ' +
-    '& ''' + ExpandConstant('{app}\bin\s2a-cli.exe') + ''' board install' + Ids + ' --lang ' + Copy(ActiveLanguage(), 1, 2) + ' 2>&1 | ' +
-    'ForEach-Object { Add-Content -LiteralPath ''' + BoardsFile('boards-output.txt') + ''' -Value ([string]$_) -Encoding UTF8 }; ' +
+    // Created by the user: Setup, elevated, creates nothing in a folder named by that user's process.
+    'New-Item -ItemType Directory -Force -Path ' + PsQuoted(RemoveBackslash(BoardsFolder())) + ' | Out-Null; ' +
+    'Set-Content -LiteralPath ' + PsQuoted(BoardsFile('boards.pid')) + ' -Value $PID; ' +
+    '& ' + PsQuoted(ExpandConstant('{app}\bin\s2a-cli.exe')) + ' board install' + Ids + ' --lang ' + Copy(ActiveLanguage(), 1, 2) + ' 2>&1 | ' +
+    'ForEach-Object { Add-Content -LiteralPath ' + PsQuoted(BoardsFile('boards-output.txt')) + ' -Value ([string]$_) -Encoding UTF8 }; ' +
     '$code = $LASTEXITCODE; ' +
-    'Set-Content -LiteralPath ''' + BoardsFile('boards.exit') + ''' -Value $code; exit $code"';
+    'Set-Content -LiteralPath ' + PsQuoted(BoardsFile('boards.exit')) + ' -Value $code; exit $code"';
   BoardsCancelled := False;
   FollowedLine := 0;
   SavedCancelClick := WizardForm.CancelButton.OnClick;
@@ -919,6 +1159,9 @@ begin
   finally
     WizardForm.CancelButton.OnClick := SavedCancelClick;
     WizardForm.ProgressGauge.Style := npbstNormal;
+    // s2a-cli's messages (downloads, errors) in the setup log: a failure can be understood from
+    // the log alone (an ESP8266 install ended with code 259 in the CI on 2026-11-27, no output kept).
+    LogFileLines('s2a-cli: ', BoardsFile('boards-output.txt'));
     DeleteFile(BoardsFile('boards-output.txt'));
   end;
   Log('Board packages: exit code ' + IntToStr(ExitCode));

@@ -10,7 +10,8 @@ For a very first try, without hardware, the same panel offers the **interactive 
 box guides you step by step (blocks, wiring diagram, virtual board, a little C++ code translated into
 Python) and sees by itself when each step is done. Once you click *Next*, the blocks of the finished step
 are locked: they cannot be moved, thrown away or changed by mistake, so the next steps stay possible. *Back*
-unlocks them, and they are all unlocked when the tutorial is closed.
+unlocks them, and they are all unlocked when the tutorial is closed. *Escape* folds the box (a screen reader
+reads each new step out).
 
 ![The interactive tutorial "My doorbell": a box at the top right shows step 2 of 16, circles the Events category in the palette and says the step is done](../images/en/interactive-tutorial.png)
 
@@ -46,7 +47,11 @@ page, in the *Assets* part of the latest version.
    signed yet).
 3. Choose the language of the installer (French or English), then the kind of installation: **simple**
    (advised: the usual folder, nothing else to choose) or **advanced** (choose the folder, and the expert
-   option to build Scratch2Arduino on the computer). An update suggests the kind chosen last time.
+   option to build Scratch2Arduino on the computer). An update suggests the kind chosen last time. If the
+   chosen folder already holds other files, Scratch2Arduino goes into a `Scratch2Arduino` sub-folder of it,
+   so that those files are never touched.
+
+   ![The first window of the installer: choice of the language, English selected (this small window stays in the language of Windows)](../images/en/installer-language.png)
 
    ![The Kind of installation page: simple installation (advised) or advanced](../images/en/installer-type.png)
 
@@ -68,7 +73,12 @@ page, in the *Assets* part of the latest version.
 
 6. The last page has a ticked **Launch Scratch2Arduino** box: click *Finish* and Scratch2Arduino opens.
 
-To uninstall: *Settings > Apps*, Scratch2Arduino, *Uninstall*.
+   ![The last page of the installer: the Launch Scratch2Arduino box is ticked, before clicking Finish](../images/en/installer-finish.png)
+
+To uninstall: *Settings > Apps*, Scratch2Arduino, *Uninstall*. Only the files of Scratch2Arduino are
+removed: if you installed it in a folder holding other files, they stay. The uninstaller then asks whether to
+also remove the boards and libraries downloaded for you (they can take several GB, ESP32 about 8 GB): the
+default is no, and a silent uninstall keeps them.
 
 ### macOS
 
@@ -105,7 +115,7 @@ sudo apt install ./scratch2arduino_*_amd64.deb
 
 (Double-clicking the file also opens the Software centre, which can install it.)
 
-**Fedora 40 or newer, openSUSE Tumbleweed**: download `scratch2arduino-<version>-1.x86_64.rpm`, then:
+**Fedora 44 or newer, openSUSE Tumbleweed**: download `scratch2arduino-<version>-1.x86_64.rpm`, then:
 
 ```bash
 sudo dnf install ./scratch2arduino-*.x86_64.rpm        # Fedora
@@ -122,8 +132,14 @@ To uninstall: `sudo apt remove scratch2arduino` (or `sudo dnf remove scratch2ard
 sources. Download *Source code* (zip or tar.gz), unpack it, then in that folder, in a terminal:
 `./Scratch2Arduino_installer.sh` (or `./Scratch2Arduino_installer.sh --user` to install it for yourself only).
 The script installs what is missing (apt, dnf, pacman or brew), builds and installs Scratch2Arduino.
+To uninstall it: `./Scratch2Arduino_installer.sh --uninstall` (add `--user` if you installed it with `--user`),
+even if you deleted the build folder.
+The script needs `make` (or `ninja`), and the administrator rights (root or `sudo`) only to install the
+missing packages or to install outside your own folders: without them, it stops and suggests `--user`.
 In that case, on Linux, to be allowed to send programs to the board, type once
 `sudo usermod -aG dialout $USER`, then log out and back in.
+With `--no-deps` the script does not touch the system packages (install them yourself first);
+`--deps-only` only installs them, then stops. `./Scratch2Arduino_installer.sh --help` lists every option.
 
 ### Updates
 
@@ -134,7 +150,11 @@ version found, without checking again; you can also check there, or switch this 
 - Windows: *Download and install* starts the installer of the new version and closes Scratch2Arduino; if
   your project is not saved, a question first offers to save it, ignore the changes or cancel. The button
   turns into a spinner while the installer downloads. If the download fails (proxy, antivirus, filtered
-  network), your browser downloads the installer instead: run it once downloaded.
+  network), your browser downloads the installer instead: run it once downloaded. Before running it,
+  Scratch2Arduino checks that the downloaded installer is the one published (SHA-256 hash from the
+  `SHA256SUMS.txt` list of the release); if not, the browser is used too. Only a newer version is installed.
+  If you refuse Windows' administrator question, the update is simply cancelled. If you change your project
+  while the installer downloads, Scratch2Arduino asks again before closing.
 - macOS: *Download* gets the `.dmg` for your Mac in the browser; open it and drag Scratch2Arduino to
   Applications like the first time.
 - Linux: *Download* opens the release page: download the new `.deb` or `.rpm` and install it like the
@@ -143,7 +163,8 @@ version found, without checking again; you can also check there, or switch this 
 
 ### The boards' tools
 
-The tools for the Arduino Uno, Nano, Mega, Leonardo and Micro come with Scratch2Arduino. The other boards are **optional
+The Windows installer ships the tools for the Arduino Uno, Nano, Mega, Leonardo and Micro. On macOS and Linux, they are
+downloaded at the first Check, Upload or Live (Internet needed once). The other boards are **optional
 packages**, downloaded only if you want them (Internet needed that time, then never again):
 
 | Package | Boards | To download | On the disk |
@@ -159,6 +180,15 @@ packages**, downloaded only if you want them (Internet needed that time, then ne
 - In the **Board** list, a board whose package is missing shows "(to install)". Choosing it, opening a project
   made for it, or clicking Check, Upload or Live offers to download its package, with its size. You can say
   *Later*: the board stays chosen, and the **virtual board** already works with it.
+- While a package installs, **Cancel the installation** (in *More boards*, or in the dialog that offers the package)
+  stops it at once. A first install is then removed, so no half-installed tools stay; cancelling an update keeps
+  the version already installed.
+- While a package installs, the number of bytes written to the disk goes up under the button: a slow download is
+  not stuck as long as it does. An install that writes nothing for ten minutes is stopped with a message saying
+  so (there is no time limit on one that keeps going).
+- Closing Scratch2Arduino while it refreshes the list of boards stops that at once, and no package is installed
+  then (try again later). Once a package is being installed, closing waits for the end of the installation, so
+  that the board's tools are never left half installed.
 
 Scratch2Arduino keeps its own copy of those tools: it does not change an Arduino IDE installed on the same
 computer.
@@ -174,7 +204,8 @@ computer.
    drive), then click Upload; later uploads work without the button. On a Pico the pins are named GP0 to
    GP28 (as printed on the board) and the on-board LED is the pin "LED".
 3. Choose the **Port**: the list shows the plugged-in boards. If it is empty, click
-   **Look for plugged-in boards** (the circular arrow next to it).
+   **Look for plugged-in boards** (the circular arrow next to it). When a recognised board replaces the
+   one you had chosen, or when the chosen board is unplugged, a message says so. If the boards cannot be looked for (board tools missing), nothing is shown at start-up: clicking the circular arrow tells why, and the chosen port stays. While Live mode starts or runs, the Board and Port lists are greyed out. During Live mode, and during a Check or an Upload, the chosen port does not change.
 
 > Always unplug the board before changing wires, and check the circuit before plugging it back in.
 
@@ -188,7 +219,7 @@ computer.
 - **Workspace** (centre): where you put the blocks together. The wheel scrolls; the **+**, **−** and
   **=** buttons (bottom right) zoom; the **trash can** throws away the blocks dropped on it.
 - **Panels** (right, when open): the live values of Live mode, the serial monitor.
-- **Status bar** (bottom): what is going on ("Checking the program...") and the problems to fix.
+- **Status message** (bottom): what is going on ("Checking the program...") and the problems to fix. Each message starts with its state in words and an icon: "Problem", "Done" or "Info". It stays clear of the panels and the tutorials, and its cross button closes it.
 
 ![The Scratch2Arduino window with the Blink example: the top bar, the palette of block categories on the left and the program in the workspace](../images/en/editor-blink.png)
 
@@ -237,6 +268,7 @@ While you build, the editor never interrupts you: errors are only looked for whe
 | Functions | Reuse a group of blocks | *Make a function*, define ..., call ... |
 | Serial monitor | Write to the computer | write ... to the serial monitor |
 | Phone (ESP32, or Arduino with an HC-05 / HC-06 module) | Talk to a phone over Bluetooth | HC-05 / HC-06 Bluetooth module, the phone sent ..., number received from the phone, send ... to the phone |
+| My code | The functions and variables of your code | a block per function or variable of the **My code** tab, see [Write code: "My code"](#11-write-code-my-code) |
 | My blocks | Your saved block groups | see [My blocks](#my-blocks) |
 
 Hover a block of the palette: a tooltip explains what it does and **how to wire the part**. The full
@@ -253,15 +285,18 @@ list is in the [block catalog](../block-catalog.md).
 
 ![The Code view: the Arduino code (C++) made from the blocks of the Blink example, with setup() and loop()](../images/en/code-view.png)
 
-When something is wrong, the status bar explains **what is wrong** and **how to fix it**, and the block
-concerned is highlighted in the workspace. For example:
+When something is wrong, the status message explains **what is wrong** and **how to fix it**, and the block
+concerned is highlighted in the workspace. The **Show the block** button of the message selects that block,
+also with the keyboard (Tab to the button, then Enter). For example:
 
 - "Your program does not start anywhere." -> add *when the program starts* and attach your blocks below it;
 - "A condition is missing in the "if ... then" block." -> drag a hexagonal block into the empty slot;
 - "Pin 7 of the Arduino Uno board cannot do "PWM output"." -> choose one of the pins offered (those marked with
   a `~` on the board).
 
-![An error after Check: the condition was pulled out of the "if ... then ... else" block, which is framed in red, and the status bar explains that a condition is missing and how to put one back](../images/en/check-error.png)
+Its title gives the state in words, **Problem**, **Done** or **Info**, and a screen reader announces a problem at once.
+
+![An error after Check: the condition was pulled out of the "if ... then ... else" block, which is framed in red, and the status message explains that a condition is missing and how to put one back](../images/en/check-error.png)
 
 ## 7. Live mode
 
@@ -271,7 +306,9 @@ see the effect of a change at once, without uploading:
 - the running scripts **glow**;
 - the right panel shows the **variables** and the **sensors** read by the blocks, with a graph of the
   last 30 seconds;
-- change a block (a number, a pin, an added block...): the board follows immediately.
+- change a block (a number, a pin, an added block...): the board follows immediately. While a block is
+  incomplete (an empty slot, a pin the board does not have), the board keeps the previous blocks and a
+  message says why; as soon as the blocks are complete, they are sent.
 
 **Program output**: what your program writes (the *write ... to the serial monitor* block, `print()` in
 Python or JavaScript) shows in the serial monitor panel, which opens by itself at the first line. To debug,
@@ -283,6 +320,8 @@ buttons and sensors they use. When a value looks wrong, a *Check the wiring* car
 a button always pressed, a pin that "floats" (values changing by themselves: a loose wire or a missing
 resistor), a distance sensor without echo, a DHT sensor that does not answer. *Show the blocks* shows the
 blocks concerned. These are hints: the program runs anyway. Once fixed, start Live again to check again.
+The same hints appear while your blocks run: a DHT sensor that stops answering (3 failed readings in a row)
+or a distance sensor that gets no echo for a long run of readings is told once.
 
 **Step by step**: to understand what your program does, click **Pause** (next to *Stop*, key F9). The
 blocks stop and the block about to run is lit. Each click on **Next block** (F10) runs that block only:
@@ -291,9 +330,15 @@ step-by-step mode. With several scripts, they take turns. **Resume** (F9) runs t
 again. Step by step works for blocks (also with "My code"), not for a whole program written in Python or
 JavaScript.
 
-The first time, Scratch2Arduino installs a small program on the board, *S2A live*, which listens to the
-computer's orders (a few seconds). Click **Stop** to leave Live mode: the board's outputs are switched
-off. For the board to work on its own, without the computer, use **Upload**.
+While Live runs, a change in "My code" (Python or JavaScript) is applied too: the code is loaded again and
+the blocks start over with it (variables go back to their start values; the board keeps its pins as they are until the blocks change them). A whole program typed in Python or JavaScript runs once from its start, so
+a change in it asks you to stop Live and start it again.
+
+The first time, Scratch2Arduino offers to install a small program on the board, *S2A live*, which listens
+to the computer's orders (a few seconds): it asks first, because the program already uploaded to the board
+is replaced (you can send it again with **Upload**). **Stop** during this install stops it: the board keeps its
+program if the sending had not started yet. Click **Stop** to leave Live mode: the board's outputs are switched
+off. Opening another project (New, Open, an example, Recent projects, or the recovery of an autosaved copy) also leaves Live mode the same way. For the board to work on its own, without the computer, use **Upload**.
 
 **Without a board: the virtual board**. No board at hand? Choose the **Virtual board (no hardware)**
 port, then click **Live** (it is chosen by itself when no board is plugged in). Your blocks run on a
@@ -320,9 +365,12 @@ program: to **Upload**, plug in a real board and choose its port.
 ## 8. Serial monitor
 
 The **Serial monitor** button opens a panel showing what the board writes with the block
-*write ... to the serial monitor*. Upload your program, then click **Connect** (speed 9600). A line typed at
+*write ... to the serial monitor*. Upload your program, then click **Connect** (speed 9600; for a program written in C++, choose the speed of its
+`Serial.begin`: 9600, 19200, 57600 or 115200). A line typed at
 the bottom is sent to the board. During an upload the monitor pauses, then reconnects. In Live mode the
-panel shows what the blocks write.
+panel shows what the blocks write. While Scratch2Arduino uses the board's port, other programs that try to
+open it afterwards (Arduino IDE, another serial monitor, a second Scratch2Arduino window) are refused. On Linux
+and macOS, a program that opened the port before Scratch2Arduino may not be refused: close it before connecting.
 
 ## 9. Wiring diagram
 
@@ -330,7 +378,8 @@ The **Wiring diagram** button (in the Blocks view as in the Code view) shows how
 by your blocks**:
 
 - **Wiring diagram**: the board, a breadboard and the parts, with one coloured wire per connection
-  (wheel or double-click to zoom, drag to move around, *Save the image* to print it);
+  (wheel or double-click to zoom, drag to move around; with the keyboard + and - zoom, the arrows move;
+  *Save the image* to print it);
 - **Components to wire**: the same wiring as a table - each leg of each part, the board pin it goes to
   and what to put in between (for example the 220 Ω resistor of an LED); *Show the blocks* highlights the
   blocks concerned;
@@ -366,6 +415,8 @@ A function gives a name to a group of blocks to reuse it (like Scratch's "My Blo
 *Functions* category, click **Make a function**, attach blocks under **define ...**, then use **call ...** as
 many times as you like. A function does not run on its own at start-up, and it cannot call itself.
 Right-click *define* to rename or delete it. Example: the [traffic light](tutorials/02-traffic-light.md).
+When several scripts run side by side, each *call* writes the function's blocks out again: functions
+that call other functions many times can become too big, and *Check* then says which call to change.
 
 A function can also have **inputs** (up to 4): numbers that each *call* gives it. For instance a
 *beep* function with the inputs *times* and *length* can beep 3 times quickly or once for a long time.
@@ -380,6 +431,12 @@ To keep a group of blocks **for all your projects**: right-click its first block
 blocks** (the blocks attached below are kept too). The group appears in the *My blocks* category: click
 it to add it to your project. **Manage my blocks** renames, deletes, **exports** (a `.s2ablocks` file)
 and **imports** them on another computer.
+
+If your saved groups cannot be read (a damaged file, or groups saved by a newer version of
+Scratch2Arduino), a message says so when the editor starts. Nothing is lost: groups from a newer version
+are left as they are (update Scratch2Arduino to see them), and before a damaged file is replaced, a copy
+named `library.damaged-....json` is kept in your data folder (the message tells where). If the file is
+only busy (another program is using it), nothing is changed: start Scratch2Arduino again a moment later.
 
 ![The My blocks category: the Manage my blocks button and the group "Button that lights an LED" that was just saved](../images/en/my-blocks.png)
 
@@ -398,21 +455,22 @@ blocks: they become new blocks.
 3. Go back to the **Blocks** view: the **My code** category holds a block per function (with slots for its
    numbers), a block for a function's result, and blocks to read or change each variable (numbers, and
    `String` texts in C++). A constant, or a variable your code changes itself in one of its functions (its
-   state, like `lampe` of a switch), only has a block to read it: a block changing it would disturb your
+   state, like `lamp` of a switch), only has a block to read it: a block changing it would disturb your
    code.
 
 - In **C++**, your code is compiled with the blocks: *Check* and *Upload* work as usual.
 - In **Python** or **JavaScript**, your code runs on the computer, with the **Live** button (with the
   Arduino functions `digitalWrite`, `analogRead`, `delay`...). *Upload* works too: your code is then
   translated to C++ and compiled with the blocks. If a line cannot be translated, the message gives its
-  number.
+  number. Numbers give the same results as in Live: `x * 100` does not wrap and `7 / 2` is 3.5.
 - Errors in your code show on their line, only when you click *Check*, *Upload* or *Live*. *Delete my
   code* (in the tab) removes it from the project.
 - **Change language**: choose another language for "My code" (or for the program in expert mode) and
   your code is **converted**: C++, Python and JavaScript in every direction, even the C++ made from the
   blocks that you did not change (only an empty example is replaced by the one of the new language). Variables, functions,
   if / else, loops and the Arduino functions are translated; what the conversion cannot translate stays as
-  comments, and the message tells which lines to finish by hand.
+  comments, and the message tells which lines to finish by hand (a line with very many brackets or
+  operations in a row too).
 - **Expert mode**: the whole program can also be written as text (*Whole program in C++, Python or
   JavaScript*); *Language help* lists the available functions. In C++, the program starts with "My code",
   then the code of your blocks; in Python or JavaScript, that same code is translated straight into the
@@ -449,13 +507,26 @@ libraries that may contain it.
   copy: save it to keep your changes.
 - **Save** (Ctrl+S) writes a **`.s2a`** file, stored by default in `Documents/Scratch2Arduino`. That file
   holds the whole project: it is what you send to someone, copy to a USB stick or hand in to your teacher.
+  If you type a name without `.s2a` and a project already has that name, Scratch2Arduino asks before
+  replacing it.
+  The new file is written beside the old one and replaces it only once it is complete: if the computer
+  stops during a save, the previous version stays.
   It is a zip archive: renamed to `.zip`, it shows `project.json` (the blocks) and the code you typed
   ("My code" in `my_code.cpp`, `.py` or `.js`; a program written as text in `program.cpp`, `.py` or `.js`).
 - **Open** reads a `.s2a` back. On Windows, double-clicking a `.s2a` opens it too, and a project can be
-  dropped on the Scratch2Arduino icon.
+  dropped on the Scratch2Arduino icon. If your project has unsaved changes, Scratch2Arduino first asks
+  whether you really want to replace it (as for **New** and **Recent projects**).
+  A project made with a newer Scratch2Arduino may hold blocks or settings your version does not know: it
+  warns you that part or all of the project may be lost, and opens it only if you accept. To lose
+  nothing, update Scratch2Arduino instead.
 - **Recent projects** (the clock) reopens the latest projects, each with a picture of its blocks or code.
 - **Autosave**: every 15 seconds a backup copy is kept. If the application or the computer stops,
-  Scratch2Arduino offers to **recover** the project at the next start.
+  Scratch2Arduino offers to **recover** the project at the next start. Each window keeps its own copy:
+  at start-up, a copy is offered only when the window that made it is closed, so another window still
+  open does not see your work. If the copy cannot be written
+  (a full disk, for instance), it is tried again, and after several failures a message asks you to
+  save your project. A project opened by double-clicking its file replaces the backup copy, which is
+  then no longer offered.
 
 ## 13. Wireless: Wi-Fi and Bluetooth (ESP32, ESP8266)
 
@@ -463,8 +534,16 @@ An ESP32 or ESP8266 board can be driven in Live mode **without a cable**:
 
 - **Wi-Fi** (ESP32, ESP8266): start Live mode once over the USB cable. The board then creates its own
   **S2A-xxxx** network (password `scratch2arduino`): connect the computer to it and choose the port
-  **Wi-Fi - the board's network**. The **Wi-Fi** button can also make it join the home or school network
-  (the computer then keeps its Internet).
+  **Wi-Fi - the board's network**. To choose another password (so that nobody nearby can drive your
+  robot), put the **board's Wi-Fi password** block (Phone family) under "when the program starts", with
+  8 to 63 letters, digits or signs (no accents), and start Live once over USB: Scratch2Arduino first asks
+  you to confirm, then the board takes it (a project without this block never changes the board's
+  password). Then
+  connect the computer to "S2A-..." with that password. In Python or JavaScript, write
+  `boardWifiPassword("...")`. The Live mode over Bluetooth uses it too. The password is saved in the
+  project: someone you give the project to can read it. The **Wi-Fi** button can also make it join the home or school network
+  (the computer then keeps its Internet). If the board does not run the Live program yet, Scratch2Arduino first asks
+  whether it may send it (the program already on the board is replaced); **Cancel** sends nothing.
 - **Bluetooth** (ESP32): start Live mode once over the USB cable, then **Bluetooth** button -> **Look for
   boards** -> choose your "S2A-..." board. On a Mac, first connect "S2A-..." in *System Settings > Bluetooth*.
 - **HC-05 / HC-06 Bluetooth module** (Uno, Nano, Mega): an Arduino board has no Bluetooth, but an HC-05
@@ -472,8 +551,9 @@ An ESP32 or ESP8266 board can be driven in Live mode **without a cable**:
   1. Wire the module: VCC to 5V, GND to GND, **TXD** of the module to the pin that receives (10 by
      default), **RXD** of the module to the pin that sends (11 by default) through a voltage divider
      (1 kΩ between the pin and RXD, 2 kΩ between RXD and GND), as RXD only takes 3.3 V.
-  2. With the board plugged in over USB, choose the pins and click **Save on the board**: the Live
-     program is installed if needed and the board remembers the pins.
+  2. With the board plugged in over USB, choose the pins and click **Save on the board**: the board
+     remembers the pins. If it does not run the Live program yet, Scratch2Arduino first asks whether it
+     may send it (the program already on the board is replaced); **Cancel** leaves the board as it is.
   3. In the computer's Bluetooth settings, pair "HC-05" (or "HC-06") with the code **1234** (or 0000),
      then **Look for boards** -> choose your module. On a Mac, then choose the port "Bluetooth - HC-05"
      in the port list.
@@ -506,18 +586,51 @@ Programs are always uploaded with the USB cable.
 
 While typing in a slot (a number, a text, the project name), these keys act on the text instead.
 
+### Building a program without a mouse
+
+The blocks can also be read, placed and edited with the keyboard. Press Tab until the block area (or
+click in it), then:
+
+| Key | Action |
+|---|---|
+| Arrows | Go from one block or field to the next |
+| N / B | Go to the next or previous group of blocks |
+| Enter | Edit the chosen field, or place the block chosen in the palette |
+| T | Open the palette to choose a block |
+| M | Move the block with the arrows, Enter to place it |
+| X | Detach the block from the ones above |
+| Esc | Leave the palette or a move |
+| / | Show these keys in the application |
+
+
 ## 15. Troubleshooting
 
 | What happens | What to do |
 |---|---|
-| The port list is empty | Click *Look for plugged-in boards*. Try another cable (some carry no data) or another USB port. On Linux, check the `dialout` group ([install](#1-install-scratch2arduino)). "Compatible" boards with a CH340 chip sometimes need a driver on Windows and macOS. |
+| The port list is empty | Click *Look for plugged-in boards*: if the boards cannot be looked for, a message tells why (nothing is shown at start-up). Try another cable (some carry no data) or another USB port. On Linux, check the `dialout` group ([install](#1-install-scratch2arduino)). "Compatible" boards with a CH340 chip sometimes need a driver on Windows and macOS. |
 | "This board's tools need Rosetta" (Mac with an Apple chip) | Click *Install Rosetta* in the notice (or type `softwareupdate --install-rosetta --agree-to-license` in the Terminal), then try again. |
 | macOS: the port list shows `/dev/cu.debug-console` or `Bluetooth-Incoming-Port` | These ports belong to macOS, not to a board: update to 1.3.2 or newer, which hides them. With no board plugged in, choose *Virtual board*. |
 | "The board's port cannot be used" | Another program uses the board: close the Arduino IDE or another serial monitor, then try again. |
+| "The board's port is already used by another program or another Scratch2Arduino window" | Close the Arduino IDE, the other serial monitor or the other Scratch2Arduino window (or stop its Live mode and its serial monitor), then try again. If it appears when opening the serial monitor, stop the Live mode of this window first. |
+| "A Python program is already running in Live mode" (Check) | Stop the Live mode (Stop button), then check again. |
+| "This program uses too much memory" (Python) | A list or a text grows without end in a loop: empty it, or keep only its last values. |
+| "This line is nested too deeply" (Python) | Split the line into several lines, with variables for the inner parts. |
+| "This module is not available in Scratch2Arduino" (Python) | `json` and `pickle` cannot be used: keep your values in lists and variables. |
+| "Scratch2Arduino cannot open its window" at start-up | On Windows, install Microsoft Edge WebView2 (the link is in the message), then start again. On Linux, install the WebKitGTK package (`libwebkit2gtk-4.1`). |
 | "The board does not answer" | Unplug the board, plug it back in, choose its port again, then try again. Check that the right board is chosen (Uno, Nano...). |
+| "The computer's Bluetooth is off or missing" | Switch Bluetooth on in the computer's settings (or plug in a Bluetooth adapter), then click *Look for boards* again. |
+| "Bluetooth needs the bluez package" (Linux) | Install it (`sudo apt install bluez`), then try again. |
+| "The board cannot be reached over Bluetooth" | The board must be on, close to the computer and running the Live program (name S2A-...); an HC-05 / HC-06 module must first be paired with the computer. |
+| "The board's address cannot be found on the network" (Wi-Fi) | The message comes within 5 seconds at most. Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network "S2A-..."). |
+| "The connection with the board was lost" (Wi-Fi, Bluetooth) | The board went off or too far away: check it, then start the Live mode again. |
+| "The board refused a command (D 13)..." (Live) | The blocks keep running, but the board does not do what the block says: the pin of that block does not exist on this board, or it is reserved. Change the pin of the block. |
+| "Your changes are not sent to the board yet: ..." (Live) | The blocks you just changed cannot run yet (for example an empty slot or a pin the board does not have). They are shown in the editor, and the board keeps running the previous blocks until you fix them. |
 | The first upload is slow | Normal: the board's tools are downloaded once (Internet needed). |
 | The program is sent but nothing happens | Open the *Wiring diagram* and compare it with your circuit: an LED the wrong way round (long leg = +), a wire in the wrong breadboard column, a missing GND... |
 | An LED does not light | It may be the wrong way round, or without a resistor (it may have burnt out). Try it with the block *set pin ... to HIGH* alone. |
 | The buzzer plays only one sound | Use a **passive** buzzer to play notes; an active buzzer only makes one sound. |
 | The LCD screen stays blank | Turn the small contrast potentiometer (on the back of the I2C module, or the one wired to V0 for a 16-pin screen). |
+| Saving the project fails | Check that the folder exists and that the disk has room, then save again, in the same folder or another one. The file saved before is not changed by a failed save. To see the exact reason (full disk, protected folder, file open elsewhere), start Scratch2Arduino from a terminal: it is written there. |
+| The browser does not open ("Download", "Report a problem") | A message says so. Open your browser yourself and go to github.com/Zargith/Scratch2Arduino. On Linux, install `xdg-utils` so that links open. |
+| A message says your settings could not be saved | Your personal folder is write-protected: the settings work until you close the app, then come back as before. Ask an adult to check the folder rights. |
 | "Oops, the editor stopped" | Click *Start again*: your saved projects are not touched. If it happens again, send the details shown to the developers (see [contributing](../../CONTRIBUTING.md)). |

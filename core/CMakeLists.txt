@@ -15,7 +15,9 @@ add_library(s2a_core STATIC
     src/boards.cpp
     src/diagnostics.cpp
     src/archive.cpp
+    src/atomic_file.cpp
     src/i18n.cpp
+    src/integrity.cpp
     src/process.cpp
     src/project.cpp
     src/script.cpp
@@ -46,13 +48,14 @@ if(WIN32)
 endif()
 s2a_set_warnings(s2a_core)
 
-# Data compiled into the library: translations, board descriptions, block catalog.
+# Data compiled into the library: translations, board descriptions, block catalog, Arduino helpers of the sketches.
 file(GLOB S2A_CORE_RESOURCES CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/resources/i18n/*.json"
     "${PROJECT_SOURCE_DIR}/resources/boards/*.json"
     "${PROJECT_SOURCE_DIR}/resources/components.json"
     "${PROJECT_SOURCE_DIR}/resources/board-packages.json"
     "${PROJECT_SOURCE_DIR}/blocks/catalog/*.json"
+    "${PROJECT_SOURCE_DIR}/resources/sketch-helpers/*.inc"
     "${PROJECT_SOURCE_DIR}/firmware/s2a_live/s2a_live.ino"
 )
 s2a_embed_resources(s2a_core BASE_DIR "${PROJECT_SOURCE_DIR}" FILES ${S2A_CORE_RESOURCES})

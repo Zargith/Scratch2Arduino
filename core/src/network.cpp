@@ -5,7 +5,14 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <condition_variable>
 #include <cstdint>
+#include <functional>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <system_error>
+#include <thread>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -26,6 +33,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -71,14 +79,16 @@ bool startNetworking() { return true; }
 
 bool setNonBlocking(Native socket) {
     const int flags = fcntl(socket, F_GETFL, 0);
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): the POSIX flags are ints
     return flags >= 0 && fcntl(socket, F_SETFL, flags | O_NONBLOCK) == 0;
 }
 
 std::string describe(int error) { return std::strerror(error); } // NOLINT(concurrency-mt-unsafe)
 #endif
 
-Error networkError(const std::string& host, const std::string& detail) {
-    return Error{ErrorCode::NetworkFailed, host + ": " + detail};
+/// `code` gives the user a translated message and what to do (#210); `detail` stays technical.
+Error networkError(ErrorCode code, const std::string& host, const std::string& detail) {
+    return Error{code, host + ": " + detail};
 }
 
 #if defined(__linux__)
@@ -94,30 +104,104 @@ struct RfcommAddress {             // struct sockaddr_rc
 
 /// Waits until `socket` can be read (or written); false when `timeout` passed first.
 bool wait(Native socket, bool forWriting, std::chrono::milliseconds timeout) {
+#ifndef _WIN32
+    // poll(), not select(): FD_SET on a descriptor of 1024 or more writes out of bounds, and a
+    // signal (EINTR) is not "no answer" (audit #302).
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    pollfd entry{};
+    entry.fd = socket;
+    entry.events = forWriting ? POLLOUT : POLLIN;
+    for (;;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        const int status = ::poll(&entry, 1, static_cast<int>(std::clamp<std::int64_t>(left.count(), 0, std::numeric_limits<int>::max())));
+        if (status > 0) {
+            return true; // ready, or failed (POLLERR / POLLHUP): the read or connect check tells which
+        }
+        if (status == 0 || errno != EINTR) {
+            return false;
+        }
+    }
+#else
     fd_set set;
     FD_ZERO(&set);
     FD_SET(socket, &set);
     timeval limit{};
     limit.tv_sec = static_cast<long>(timeout.count() / 1000);
     limit.tv_usec = static_cast<long>((timeout.count() % 1000) * 1000);
+    fd_set* failed = nullptr;
+#ifdef _WIN32
+    // Winsock reports a failed non-blocking connect() in the except set, not as writable: without
+    // it a refused connection waited for the whole timeout (audit #186).
+    fd_set exceptions;
+    FD_ZERO(&exceptions);
+    if (forWriting) {
+        FD_SET(socket, &exceptions);
+        failed = &exceptions;
+    }
+#endif
     const int status = ::select(static_cast<int>(socket + 1), forWriting ? nullptr : &set,
-                                forWriting ? &set : nullptr, nullptr, &limit);
+                                forWriting ? &set : nullptr, failed, &limit);
     return status > 0;
+#endif
 }
 
-/// Takes the first complete line out of `buffer`.
-std::optional<std::string> takeLine(std::string& buffer) {
-    const auto end = buffer.find('\n');
-    if (end == std::string::npos) {
-        return std::nullopt;
+/// What a name lookup on its helper thread found; shared, so that a lookup given up on can
+/// still finish and free its answer.
+struct Lookup {
+    std::mutex mutex;
+    std::condition_variable done;
+    bool finished = false;
+    int status = 0;
+    addrinfo* found = nullptr;
+    ~Lookup() {
+        if (found != nullptr) {
+            freeaddrinfo(found);
+        }
     }
-    std::string line = buffer.substr(0, end);
-    buffer.erase(0, end + 1);
-    if (!line.empty() && line.back() == '\r') {
-        line.pop_back();
-    }
-    return line;
+};
+
+/// Starts getaddrinfo() on a helper thread that fills `lookup`. Throws std::system_error when no
+/// thread can be started. A lookup given up on keeps its thread until getaddrinfo returns (at most
+/// the system's resolver timeout, about 30 s); the thread is left running when the app exits.
+void startLookup(const std::shared_ptr<Lookup>& lookup, const std::string& host, int port) {
+    std::thread([lookup, host, service = std::to_string(port)] {
+        addrinfo hints{};
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_STREAM;
+        addrinfo* found = nullptr;
+        const int status = getaddrinfo(host.c_str(), service.c_str(), &hints, &found);
+        const std::lock_guard<std::mutex> lock(lookup->mutex);
+        lookup->status = status;
+        lookup->found = found;
+        lookup->finished = true;
+        lookup->done.notify_all();
+    }).detach();
 }
+
+/// getaddrinfo() before `deadline`: a name such as s2a-1234.local (mDNS) can block 5 to 30 s with
+/// no way to cancel it, so it runs on a helper thread that is left behind when time is up
+/// (audit #302). Null with `failure` set when nothing was found in time.
+std::shared_ptr<Lookup> resolveBefore(const std::string& host, int port, Clock::time_point deadline,
+                                      std::string& failure) {
+    auto lookup = std::make_shared<Lookup>();
+    try {
+        startLookup(lookup, host, port);
+    } catch (const std::system_error& error) {
+        failure = std::string("the address cannot be looked for (") + error.what() + ")";
+        return nullptr;
+    }
+    std::unique_lock<std::mutex> lock(lookup->mutex);
+    if (!lookup->done.wait_until(lock, deadline, [&] { return lookup->finished; })) {
+        failure = "address not found in time";
+        return nullptr;
+    }
+    if (lookup->status != 0 || lookup->found == nullptr) {
+        failure = "address not found (" + std::string(gai_strerror(lookup->status)) + ")";
+        return nullptr;
+    }
+    return lookup;
+}
+
 
 /// Connects `native` to `address` before `deadline`; on failure, closes it and explains why.
 bool connectBefore(Native native, const sockaddr* address, int size, Clock::time_point deadline, std::string& failure) {
@@ -280,7 +364,9 @@ std::vector<BluetoothDevice> parseBluetoothctlDevices(std::string_view output) {
 }
 
 Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds duration) {
-    const auto unavailable = [](const std::string& detail) { return networkError("Bluetooth", detail); };
+    const auto unavailable = [](ErrorCode code, const std::string& detail) {
+        return networkError(code, "Bluetooth", detail);
+    };
 #if defined(_WIN32)
     BLUETOOTH_DEVICE_SEARCH_PARAMS search{};
     search.dwSize = sizeof(search);
@@ -300,7 +386,8 @@ Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds du
         if (error == ERROR_NO_MORE_ITEMS) {
             return devices;
         }
-        return unavailable("Bluetooth is off or missing (error " + std::to_string(error) + ")");
+        return unavailable(ErrorCode::BluetoothOff,
+                           "Bluetooth is off or missing (error " + std::to_string(error) + ")");
     }
     do {
         BluetoothDevice device{toUtf8(info.szName), formatAddress(info.Address.ullLong)};
@@ -315,7 +402,7 @@ Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds du
 #elif defined(__linux__)
     const auto bluetoothctl = process::findInPath("bluetoothctl");
     if (bluetoothctl.empty()) {
-        return unavailable("bluetoothctl is missing (install the bluez package)");
+        return unavailable(ErrorCode::BluetoothToolMissing, "bluetoothctl is missing");
     }
     const auto scanned = process::run({bluetoothctl,
                                        {"--timeout", std::to_string(duration.count()), "scan", "on"},
@@ -323,46 +410,94 @@ Result<std::vector<BluetoothDevice>> findBluetoothBoards(std::chrono::seconds du
                                        {},
                                        duration + std::chrono::seconds(10)});
     if (!scanned.ok()) {
-        return unavailable(scanned.error().detail);
+        return unavailable(ErrorCode::BluetoothFailed, scanned.error().detail);
     }
     const std::string scan = scanned.value().out + scanned.value().err;
     for (const char* off : {"No default controller", "NotReady", "org.bluez.Error.Failed"}) {
         if (scan.find(off) != std::string::npos) {
-            return unavailable("Bluetooth is off or missing: " + scan.substr(0, 200));
+            return unavailable(ErrorCode::BluetoothOff, "Bluetooth is off or missing: " + scan.substr(0, 200));
         }
     }
     const auto listed = process::run({bluetoothctl, {"devices"}, {}, {}, std::chrono::seconds(10)});
     if (!listed.ok()) {
-        return unavailable(listed.error().detail);
+        return unavailable(ErrorCode::BluetoothFailed, listed.error().detail);
     }
     return parseBluetoothctlDevices(listed.value().out);
 #else
+    // Not "no board found": this computer cannot search (issue #306).
     (void)duration;
-    (void)unavailable;
-    return std::vector<BluetoothDevice>{};
+    return unavailable(ErrorCode::BluetoothUnsupported, "Bluetooth search is not supported on this computer");
 #endif
 }
+
+namespace detail {
+
+std::optional<int> finishBefore(const std::function<int()>& attempt,
+                                const std::function<void(int)>& abandoned,
+                                std::chrono::steady_clock::time_point deadline) {
+    struct Shared {
+        std::mutex mutex;
+        std::condition_variable finished;
+        std::optional<int> result;
+        bool abandoned = false;
+    };
+    std::shared_ptr<Shared> shared;
+    std::thread helper;
+    try {
+        shared = std::make_shared<Shared>();
+        helper = std::thread([shared, attempt, abandoned] {
+            const int result = attempt();
+            std::unique_lock lock(shared->mutex);
+            shared->result = result;
+            if (shared->abandoned) {
+                lock.unlock();
+                abandoned(result);
+                return;
+            }
+            shared->finished.notify_all();
+        });
+    } catch (const std::exception&) {
+        // No thread (out of memory or threads): wait for the attempt here, as before (audit #186 review).
+        return attempt();
+    }
+    helper.detach();
+    std::unique_lock lock(shared->mutex);
+    if (shared->finished.wait_until(lock, deadline, [&shared] { return shared->result.has_value(); })) {
+        return shared->result;
+    }
+    shared->abandoned = true;
+    return std::nullopt;
+}
+
+} // namespace detail
 
 Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const std::string& address,
                                                                           std::chrono::milliseconds timeout) {
     const auto checked = bluetoothAddress(std::string(kBluetoothPrefix) + address);
     if (!checked) {
-        return networkError(address, "not a Bluetooth address");
+        return networkError(ErrorCode::BluetoothFailed, address, "not a Bluetooth address");
     }
     if (!startNetworking()) {
-        return networkError(address, "Bluetooth cannot be used");
+        return networkError(ErrorCode::BluetoothUnsupported, address, "Bluetooth cannot be used");
     }
     const auto bytes = addressBytes(*checked);
-    std::string failure = "Bluetooth connections are not supported on this computer";
 #if defined(__linux__)
+    // No time left for a first try: nobody answered.
+    ErrorCode failed = ErrorCode::BluetoothFailed;
+    std::string failure = "no answer";
     // The serial service of the ESP32 is on channel 1, or the next ones when that one is taken.
     const auto deadline = Clock::now() + timeout;
     for (std::uint8_t channel = 1; channel <= 3 && Clock::now() < deadline; ++channel) {
         const Native native = ::socket(kAfBluetooth, SOCK_STREAM, kBtProtoRfcomm);
         if (native == kInvalid) {
-            failure = "Bluetooth is off or missing (" + describe(lastError()) + ")";
+            const int error = lastError();
+            // No Bluetooth in the system (kernel, container): only the cable works here.
+            const bool unsupported = error == EAFNOSUPPORT || error == EPROTONOSUPPORT;
+            failed = unsupported ? ErrorCode::BluetoothUnsupported : ErrorCode::BluetoothOff;
+            failure = "Bluetooth is off or missing (" + describe(error) + ")";
             break;
         }
+        failed = ErrorCode::BluetoothFailed;
         RfcommAddress target{};
         target.family = kAfBluetooth;
         for (std::size_t i = 0; i < bytes.size(); ++i) {
@@ -377,10 +512,14 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
         }
     }
 #elif defined(_WIN32)
-    (void)timeout; // Windows looks the serial service up itself and has its own time limit
+    const ErrorCode failed = ErrorCode::BluetoothFailed;
+    // connect() blocks: whether the Microsoft stack supports a non-blocking RFCOMM connect is not
+    // verified on hardware, so it runs on a helper thread and the caller (Live start, which Stop and
+    // closing the window wait for) stops waiting at the timeout; the socket is closed when it returns.
     const Native native = ::socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
     if (native == kInvalid) {
-        return networkError(*checked, "Bluetooth is off or missing (" + describe(lastError()) + ")");
+        return networkError(ErrorCode::BluetoothOff, *checked,
+                            "Bluetooth is off or missing (" + describe(lastError()) + ")");
     }
     SOCKADDR_BTH target{};
     target.addressFamily = AF_BTH;
@@ -390,43 +529,61 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openBluetooth(const 
     // Serial Port Profile: 00001101-0000-1000-8000-00805F9B34FB.
     target.serviceClassId = GUID{0x00001101, 0x0000, 0x1000, {0x80, 0x00, 0x00, 0x80, 0x5F, 0x9B, 0x34, 0xFB}};
     target.port = 0;
-    if (::connect(native, reinterpret_cast<const sockaddr*>(&target), sizeof(target)) == 0 && setNonBlocking(native)) {
+    const auto connected = detail::finishBefore(
+        [native, target] {
+            const bool done = ::connect(native, reinterpret_cast<const sockaddr*>(&target), sizeof(target)) == 0;
+            return done ? 0 : std::max(1, lastError());
+        },
+        [native](int) { closeNative(native); }, Clock::now() + timeout);
+    if (!connected) {
+        return networkError(ErrorCode::BluetoothFailed, *checked, "no answer");
+    }
+    if (*connected == 0 && setNonBlocking(native)) {
         auto socket = std::make_unique<Socket>();
         socket->native = native;
         socket->host = *checked;
         return std::unique_ptr<SocketConnection>(new SocketConnection(std::move(socket)));
     }
-    failure = describe(lastError());
+    const std::string failure = describe(*connected == 0 ? lastError() : *connected);
     closeNative(native);
 #else
     (void)timeout;
     (void)bytes;
+    const ErrorCode failed = ErrorCode::BluetoothUnsupported;
+    const std::string failure = "Bluetooth connections are not supported on this computer";
 #endif
-    return networkError(*checked, failure);
+    return networkError(failed, *checked, failure);
 }
 
 Result<std::unique_ptr<SocketConnection>> SocketConnection::openTcp(const std::string& host, int port,
                                                                     std::chrono::milliseconds timeout) {
     if (!startNetworking()) {
-        return networkError(host, "the network cannot be used");
+        return networkError(ErrorCode::NetworkFailed, host, "the network cannot be used");
     }
-    addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    addrinfo* found = nullptr;
-    if (const int status = getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &found);
-        status != 0 || found == nullptr) {
-        return networkError(host, "address not found (" + std::string(gai_strerror(status)) + ")");
-    }
+    // The time limit counts from here: finding the name is part of it.
     const auto deadline = Clock::now() + timeout;
     std::string failure = "no answer";
+    const auto lookup = resolveBefore(host, port, deadline, failure);
+    if (!lookup) {
+        return networkError(ErrorCode::AddressNotFound, host, failure);
+    }
+    const addrinfo* found = lookup->found;
+    int candidatesLeft = 0;
     for (const addrinfo* candidate = found; candidate != nullptr; candidate = candidate->ai_next) {
+        ++candidatesLeft;
+    }
+    for (const addrinfo* candidate = found; candidate != nullptr; candidate = candidate->ai_next, --candidatesLeft) {
         const Native native = ::socket(candidate->ai_family, candidate->ai_socktype, candidate->ai_protocol);
         if (native == kInvalid) {
             failure = describe(lastError());
             continue;
         }
-        if (!connectBefore(native, candidate->ai_addr, static_cast<int>(candidate->ai_addrlen), deadline, failure)) {
+        // Each address gets its share of the time: an unreachable IPv6 address no longer leaves
+        // nothing for the IPv4 one after it (audit #186).
+        const auto share = (deadline - Clock::now()) / std::max(candidatesLeft, 1);
+        const auto candidateDeadline = Clock::now() + std::max<Clock::duration>(share, std::chrono::milliseconds(500));
+        if (!connectBefore(native, candidate->ai_addr, static_cast<int>(candidate->ai_addrlen),
+                           std::min(candidateDeadline, deadline), failure)) {
             continue;
         }
         int enabled = 1; // short command lines: send them at once
@@ -434,14 +591,12 @@ Result<std::unique_ptr<SocketConnection>> SocketConnection::openTcp(const std::s
 #ifdef SO_NOSIGPIPE
         setsockopt(native, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled));
 #endif
-        freeaddrinfo(found);
         auto socket = std::make_unique<Socket>();
         socket->native = native;
         socket->host = host;
         return std::unique_ptr<SocketConnection>(new SocketConnection(std::move(socket)));
     }
-    freeaddrinfo(found);
-    return networkError(host, failure);
+    return networkError(ErrorCode::NetworkFailed, host, failure);
 }
 
 SocketConnection::SocketConnection(std::unique_ptr<Socket> socket) : socket_(std::move(socket)) {}
@@ -471,7 +626,8 @@ Status SocketConnection::writeLine(std::string_view line) {
         const int error = lastError();
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
         if (!inProgress(error) || left.count() <= 0 || !wait(socket_->native, true, left)) {
-            return networkError(socket_->host, "the connection was lost (" + describe(error) + ")");
+            return networkError(ErrorCode::ConnectionLost, socket_->host,
+                                "the connection was lost (" + describe(error) + ")");
         }
     }
     return success();
@@ -480,7 +636,7 @@ Status SocketConnection::writeLine(std::string_view line) {
 Result<std::optional<std::string>> SocketConnection::readLine(std::chrono::milliseconds timeout) {
     const auto deadline = Clock::now() + timeout;
     for (;;) {
-        if (auto line = takeLine(buffer_)) {
+        if (auto line = buffer_.take()) {
             return line;
         }
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
@@ -490,11 +646,12 @@ Result<std::optional<std::string>> SocketConnection::readLine(std::chrono::milli
         std::array<char, 256> chunk{};
         const auto received = ::recv(socket_->native, chunk.data(), static_cast<int>(chunk.size()), 0);
         if (received > 0) {
-            buffer_.append(chunk.data(), static_cast<std::size_t>(received));
+            buffer_.append(std::string_view(chunk.data(), static_cast<std::size_t>(received)));
         } else if (received == 0) {
-            return networkError(socket_->host, "the board closed the connection");
+            return networkError(ErrorCode::ConnectionLost, socket_->host, "the board closed the connection");
         } else if (!inProgress(lastError())) {
-            return networkError(socket_->host, "the connection was lost (" + describe(lastError()) + ")");
+            return networkError(ErrorCode::ConnectionLost, socket_->host,
+                                "the connection was lost (" + describe(lastError()) + ")");
         }
     }
 }

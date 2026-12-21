@@ -29,19 +29,12 @@ set(WEBVIEW_BUILD_STATIC_LIBRARY OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(webview
     URL https://github.com/webview/webview/archive/refs/tags/0.12.0.tar.gz
+    URL_HASH SHA256=e2c8d0bed3fcd13e624074448b7d3b1d0b0d03546a15839f17ee0013f2cba1db
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SYSTEM
 )
 FetchContent_MakeAvailable(webview)
 
-# portable-file-dialogs - native open/save dialogs (WTFPL, header only). Linux uses zenity or kdialog.
-FetchContent_Declare(portable_file_dialogs
-    URL https://github.com/samhocevar/portable-file-dialogs/archive/c12ea8c9a727f5320a2b4570aee863bbede2a204.zip
-    URL_HASH SHA256=49271b213d08588646e34b8020019d43167fb98ee66e00d41aa2365e926d4320
-    SOURCE_SUBDIR no-cmake  # header only: do not run its CMakeLists (examples)
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-)
-FetchContent_MakeAvailable(portable_file_dialogs)
 
 include(S2AFrontend)
 find_package(Threads REQUIRED)
@@ -58,19 +51,27 @@ elseif(APPLE)
     list(APPEND _s2a_icon_sources "${_s2a_icns}")
 endif()
 
+set(_s2a_platform_sources)
+if(APPLE)
+    # Finder gives a double-clicked .s2a as an Apple Event: a few lines of Objective-C++, built by
+    # the C++ compiler (the project does not enable the OBJCXX language).
+    set(_s2a_open_files "${CMAKE_CURRENT_SOURCE_DIR}/src/macos_open_files.mm")
+    set_source_files_properties("${_s2a_open_files}" PROPERTIES LANGUAGE CXX COMPILE_FLAGS "-x objective-c++ -fobjc-arc")
+    list(APPEND _s2a_platform_sources "${_s2a_open_files}")
+endif()
+
 add_executable(scratch2arduino WIN32 MACOSX_BUNDLE
-    src/bridge.cpp
     src/main.cpp
     src/welcome_page.cpp
+    ${_s2a_platform_sources}
     ${_s2a_icon_sources}
 )
 target_include_directories(scratch2arduino PRIVATE src)
-target_include_directories(scratch2arduino SYSTEM PRIVATE "${portable_file_dialogs_SOURCE_DIR}")
-target_link_libraries(scratch2arduino PRIVATE s2a::core webview::core nlohmann_json::nlohmann_json Threads::Threads)
+target_link_libraries(scratch2arduino PRIVATE s2a_bridge webview::core)
 if(WIN32)
     target_compile_definitions(scratch2arduino PRIVATE NOMINMAX)
-    # CommandLineToArgvW: the project dropped on the icon; URLDownloadToFileW, COM: the update.
-    target_link_libraries(scratch2arduino PRIVATE shell32 urlmon ole32)
+    # CommandLineToArgvW: the project dropped on the icon.
+    target_link_libraries(scratch2arduino PRIVATE shell32)
 endif()
 s2a_set_warnings(scratch2arduino)
 
@@ -78,6 +79,11 @@ if(APPLE)
     # Scratch2Arduino.app in the Applications folder (the file systems of macOS ignore the case: an
     # older scratch2arduino.app is the same folder and is updated in place).
     set_target_properties(scratch2arduino PROPERTIES OUTPUT_NAME "Scratch2Arduino")
+endif()
+if(APPLE)
+    # Cocoa for the Apple Event; the Info.plist adds the .s2a document type to the default one.
+    target_link_libraries(scratch2arduino PRIVATE "-framework Cocoa")
+    set_target_properties(scratch2arduino PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in")
 endif()
 set_target_properties(scratch2arduino PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME "Scratch2Arduino"

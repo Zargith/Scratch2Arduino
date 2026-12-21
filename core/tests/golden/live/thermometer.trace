@@ -1,0 +1,3 @@
+0: lcd 1 Température (C); dht 3 11; lcd 2 21.50
+2000: lcd 1 Humidité (%); dht 3 11; lcd 2 40
+4001: lcd 1 Température (C); dht 3 11; lcd 2 25.50

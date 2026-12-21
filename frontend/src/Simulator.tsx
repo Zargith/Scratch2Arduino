@@ -26,6 +26,56 @@ interface SimulatorProps {
 	controlsOnly?: boolean;
 }
 
+/** A part whose on/off state is announced. */
+interface AnnouncedPart {
+	key: string;
+	on: boolean;
+	name: string;
+}
+
+/** Hides an element from the eye and keeps it for screen readers. */
+const VISUALLY_HIDDEN = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;
+/** Least time between two announcements: a blinking LED must not make a screen reader talk all the time. */
+const ANNOUNCE_INTERVAL_MS = 1500;
+
+/**
+ * The text to announce for the parts whose state changed since the last announcement,
+ * at most one announcement per ANNOUNCE_INTERVAL_MS.
+ */
+function useAnnouncement(t: SimulatorProps["t"], items: ReadonlyArray<AnnouncedPart>): string {
+	const [text, setText] = useState("");
+	// The raw state is kept, not its translation: a language change is not news.
+	const announced = useRef(new Map<string, boolean>());
+	const lastAt = useRef(0);
+	const signature = JSON.stringify(items);
+	useEffect(() => {
+		const changed = items.filter(({ key, on }) => announced.current.get(key) !== on);
+		if (changed.length === 0) return;
+		const announce = () => {
+			for (const { key, on } of changed) announced.current.set(key, on);
+			lastAt.current = Date.now();
+			setText(changed.map(({ name, on }) => `${name}, ${t(on ? "sim.led_on" : "sim.led_off")}`).join(". "));
+		};
+		const wait = Math.max(0, lastAt.current + ANNOUNCE_INTERVAL_MS - Date.now());
+		if (wait === 0 && announced.current.size === 0) {
+			// The first state is the starting point, not news.
+			for (const { key, on } of items) announced.current.set(key, on);
+			return;
+		}
+		const timer = window.setTimeout(announce, wait);
+		return () => window.clearTimeout(timer);
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- `signature` stands for `items`
+	}, [signature]);
+	return text;
+}
+
+/** Number of bits set in a matrix row. */
+const bitCount = (row: number): number => {
+	let count = 0;
+	for (let rest = row & 0xff; rest > 0; rest >>= 1) count += rest & 1;
+	return count;
+};
+
 /** Inputs set with a control (the others are used on the diagram of the virtual board). */
 export const isControl = (part: SimPart): boolean => part.kind === "slider" || part.kind === "distance" || part.kind === "climate";
 
@@ -41,6 +91,8 @@ function Led({ level, size = 22, label }: { level: number; size?: number; label:
 				width: size,
 				height: size,
 				background: ledColor(level),
+				// Off: an outline, so that it can be told from the background without the colour.
+				outline: level > 0 ? undefined : "1px solid rgba(255, 64, 64, 0.7)",
 				boxShadow: level > 0 ? `0 0 ${4 + (10 * level) / 255}px ${ledColor(level)}` : undefined,
 			}}
 		/>
@@ -206,6 +258,16 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 	const sounding = parts.find((part) => part.kind === "buzzer" && part.frequency > 0);
 	useBuzzer(sounding?.kind === "buzzer" ? sounding.frequency : (Object.values(state?.tones ?? {})[0] ?? 0), muted);
 
+	const announcement = useAnnouncement(
+		t,
+		parts.flatMap((part) =>
+			part.kind === "led"
+				? [{ key: part.key, on: part.level > 0, name: part.name }]
+				: part.kind === "rgb"
+					? [{ key: part.key, on: Math.max(...part.color) > 0, name: part.name }]
+					: []
+		)
+	);
 	const pinLabel = (pin: string) => t("sim.pin", { pin });
 	/** What a board pin does now, in a few characters: "PWM 128", "440 Hz", "HAUT", "512". */
 	const pinValue = (pin: BoardPin): string => {
@@ -229,14 +291,14 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 	const widget = (part: SimPart): ReactNode => {
 		switch (part.kind) {
 			case "led":
-				return <Led level={part.level} label={`${part.name}, ${pinLabel(part.pin)}`} />;
+				return <Led level={part.level} label={`${part.name}, ${pinLabel(part.pin)}, ${t(part.level > 0 ? "sim.led_on" : "sim.led_off")}`} />;
 			case "rgb": {
 				const [red, green, blue] = part.color;
 				const lit = Math.max(red, green, blue);
 				return (
 					<div
 						role="img"
-						aria-label={part.name}
+						aria-label={`${part.name}, ${t(lit > 0 ? "sim.led_on" : "sim.led_off")}`}
 						className="s2a-sim-led"
 						style={{
 							background: lit > 0 ? `rgb(${red}, ${green}, ${blue})` : "var(--mantine-color-gray-3)",
@@ -355,7 +417,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 				);
 			case "matrix":
 				return (
-					<div className="s2a-sim-matrix" role="img" aria-label={part.name}>
+					<div className="s2a-sim-matrix" role="img" aria-label={`${part.name}, ${t("sim.matrix_lit", { count: String(part.rows.reduce((total, row) => total + bitCount(row), 0)) })}`}>
 						{part.rows.flatMap((row, y) =>
 							Array.from({ length: 8 }, (_, x) => (
 								<div key={`${y}-${x}`} className={(row >> (7 - x)) & 1 ? "on" : undefined} />
@@ -399,6 +461,10 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 				</Tooltip>
 				{!controlsOnly && <FoldButton folded={folded} onToggle={() => setFolded(!folded)} t={t} />}
 			</Group>
+			{/* One polite message for the LEDs that changed, for a screen reader (audit #325). */}
+			<div role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
+				{announcement}
+			</div>
 			<div style={{ display: folded ? "none" : "block" }}>
 			{!controlsOnly && (
 				<Text size="xs" c="dimmed" mb="xs">

@@ -74,6 +74,12 @@ enum class HostSystem { WindowsX64, LinuxX64, LinuxArm64, MacArm64, MacX64 };
 [[nodiscard]] std::uint64_t diskUsage(const Directories& directories, std::string_view platform,
                                       std::string_view version);
 
+/// True when every tool `platform` installed at `version` needs is on disk. arduino-cli lists a core whose
+/// install was cut short (killed, power cut) as installed (audit #299): this tells the difference. A platform
+/// or tool the downloaded indexes do not describe cannot be judged: true.
+[[nodiscard]] bool toolsInstalled(const Directories& directories, std::string_view platform, std::string_view version,
+                                  HostSystem host = currentHost());
+
 /// Archives of the downloads folder that only `platform` used (any of its versions): those of the
 /// platforms in `kept` are left out. Paths inside directories.downloads.
 [[nodiscard]] std::vector<std::filesystem::path> archivesOnlyUsedBy(const Directories& directories,
@@ -95,8 +101,15 @@ struct PackageState {
 [[nodiscard]] Result<std::vector<PackageState>> packageStates(const ArduinoCli& cli,
                                                               const BoardPackages& packages = BoardPackages::builtin());
 
+/// Whether `platform` is installed with all its tools (the shipped package is trusted as arduino-cli lists it).
+[[nodiscard]] Result<bool> isPlatformReady(const ArduinoCli& cli, std::string_view platform,
+                                           const BoardPackages& packages = BoardPackages::builtin());
+
 /// Installs `package` (its pinned version, or the shipped one).
-[[nodiscard]] Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package);
+/// A platform listed without all its tools is removed first, so that the install starts clean.
+[[nodiscard]] Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package,
+                                                         const process::Canceller* canceller = nullptr,
+                                                         InstallProgress* progress = nullptr);
 
 /// Installs the package providing `board` (its platform at the latest version for a board of no package).
 [[nodiscard]] Result<CommandOutcome> installPackageOf(const ArduinoCli& cli, const Board& board,

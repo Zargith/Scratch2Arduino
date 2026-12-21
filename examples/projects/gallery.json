@@ -1,5 +1,5 @@
 {
-  "$comment": "Example gallery of the editor (frontend/src/gallery.ts), in the learner progression order. Each id is a folder holding project.json and wiring.png. An example with \"variants\" (other parts, or another level of the same project such as \"advanced\" with My code) is one card with a choice: each variant id is a folder, its parts and description replace those of the example, and a variant without wiring.png shows the example's.",
+  "$comment": "Example gallery of the editor (frontend/src/examples.ts, shown by Gallery.tsx), in the learner progression order. Each id is a folder holding project.json and wiring.png. An example with \"variants\" (other parts, or another level of the same project such as \"advanced\" with My code) is one card with a choice: each variant id is a folder, its parts and description replace those of the example, and a variant without wiring.png shows the example's.",
   "examples": [
     {
       "id": "blink",
@@ -36,7 +36,7 @@
           "label": {"fr": "Avancé : C++", "en": "Advanced: C++"},
           "description": {
             "fr": "Avancé : une fonction C++ feux(rouge, orange, vert) dans \"Mon code\" allume les feux demandés, et l'orange clignote avant le rouge.",
-            "en": "Advanced: a C++ function feux(rouge, orange, vert) in \"My code\" switches the lights given, and the orange blinks before the red."
+            "en": "Advanced: a C++ function lights(red, orange, green) in \"My code\" switches the lights given, and the orange blinks before the red."
           }
         }
       ]
@@ -88,7 +88,7 @@
           "label": {"fr": "Avancé : C++", "en": "Advanced: C++"},
           "description": {
             "fr": "Avancé : la fonction C++ angleLisse() de \"Mon code\" lisse la mesure du potentiomètre : le bras ne tremble plus.",
-            "en": "Advanced: the C++ function angleLisse() of \"My code\" smooths the knob reading: the arm no longer jitters."
+            "en": "Advanced: the C++ function smoothAngle() of \"My code\" smooths the knob reading: the arm no longer jitters."
           }
         }
       ]
@@ -276,7 +276,7 @@
           "label": {"fr": "Avancé : C++", "en": "Advanced: C++"},
           "description": {
             "fr": "Avancé : une seule fonction C++, rouler(gauche, droite), règle la vitesse de chaque roue de -100 à 100 et remplace les cinq fonctions.",
-            "en": "Advanced: one C++ function, rouler(gauche, droite), sets the speed of each wheel from -100 to 100 and replaces the five functions."
+            "en": "Advanced: one C++ function, drive(left, right), sets the speed of each wheel from -100 to 100 and replaces the five functions."
           }
         },
         {

@@ -1,0 +1,7 @@
+forever 24
+if_near 24
+light_off 28
+light_on 25
+sound_off 29
+sound_on 26
+start 21

@@ -1,0 +1,2 @@
+0: mode 25 2; mode 26 2; mode 27 2; digital 26 0; digital 27 0; analog 25 0; mode 33 2; mode 18 2; mode 19 2; digital 18 0; digital 19 0; analog 33 0
+5250-5251 x2: digital 26 1; digital 27 0; analog 25 204; digital 18 1; digital 19 0; analog 33 204; phone ok : avance

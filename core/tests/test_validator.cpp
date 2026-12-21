@@ -1,4 +1,5 @@
 #include "s2a/validator.hpp"
+#include "s2a/live.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -195,6 +196,100 @@ TEST(Validator, RecursiveFunction) {
     EXPECT_EQ(issues[1].blockId, "cf");
 }
 
+// Audit 2026-11-24 (#189): a function with more than 4 inputs (an old or hand-edited file) passed
+// the checks, and its 5th input compiled to 0.
+TEST(Validator, TooManyInputs) {
+    Project project = withFunctions({hat(), call("c", "f")}, {{define("d", "f"), led()}});
+    project.functions[0].parameters = {"a", "b", "c", "d", "e"};
+    const Issue issue = single(check(project));
+    EXPECT_EQ(issue.rule, Rule::TooManyInputs);
+    EXPECT_EQ(issue.blockId, "d");
+    EXPECT_NE(s2a::validation::describe(issue, Language::English).find('4'), std::string::npos);
+}
+
+TEST(Validator, FourInputsAreFine) {
+    Project project = withFunctions({hat(), call("c", "f")}, {{define("d", "f"), led()}});
+    project.functions[0].parameters = {"a", "b", "c", "d"};
+    EXPECT_TRUE(check(project).empty());
+}
+
+/// Functions f0 ... f<count-1>, each calling the next one twice: written out, the last call
+/// holds 2^count blocks.
+std::vector<Stack> doublingFunctions(Project& project, int count) {
+    std::vector<Stack> definitions;
+    project.functions.clear();
+    for (int i = 0; i < count; ++i) {
+        const std::string id = "f" + std::to_string(i);
+        project.functions.push_back({id, "step" + std::to_string(i), {}});
+        Stack stack{define("d" + id, id)};
+        if (i + 1 < count) {
+            const std::string next = "f" + std::to_string(i + 1);
+            stack.push_back(call("a" + id, next));
+            stack.push_back(call("b" + id, next));
+        } else {
+            stack.push_back(led("led" + id));
+        }
+        definitions.push_back(std::move(stack));
+    }
+    return definitions;
+}
+
+// Audit 2026-11-24 (#189): with several scripts side by side, each call writes the function's
+// blocks out again: nested calls grew the sketch exponentially, up to a raw compiler failure.
+TEST(Validator, FunctionTooBigSideBySide) {
+    Project project = program({hat(), call("c", "f0")});
+    for (Stack& stack : doublingFunctions(project, 14)) {
+        project.scripts.push_back({300, 0, std::move(stack)});
+    }
+    project.scripts.push_back({0, 300, {block("hat2", "events_when_program_starts"), led("other")}});
+    const Issue issue = single(check(project));
+    EXPECT_EQ(issue.rule, Rule::FunctionTooBig);
+    EXPECT_EQ(issue.severity, Severity::Error);
+    EXPECT_EQ(issue.blockId, "c"); // the call in the script, not the calls inside the functions
+}
+
+/// A program of two scripts side by side; the first calls f0 `calls` times inside "forever".
+Project sideBySideCalls(int calls) {
+    Block forever = block("loop", "control_forever");
+    for (int i = 1; i <= calls; ++i) {
+        forever.statements["SUBSTACK"].push_back(call("c" + std::to_string(i), "f0"));
+    }
+    Project project = program({hat(), forever});
+    // 8 functions: a call of f0 writes out 382 blocks.
+    for (Stack& stack : doublingFunctions(project, 8)) {
+        project.scripts.push_back({300, 0, std::move(stack)});
+    }
+    project.scripts.push_back({0, 300, {block("hat2", "events_when_program_starts"), led("other")}});
+    return project;
+}
+
+TEST(Validator, FunctionTooBigCountsEveryCall) {
+    // 5 calls (1910 blocks) fit; the 6th goes past the limit and is the one reported.
+    EXPECT_TRUE(check(sideBySideCalls(5)).empty());
+    const Issue issue = single(check(sideBySideCalls(6)));
+    EXPECT_EQ(issue.rule, Rule::FunctionTooBig);
+    EXPECT_EQ(issue.blockId, "c6");
+}
+
+TEST(Validator, RecursionIsNotCountedAsSize) {
+    // f and g call each other: reported as recursion only, whichever is called first.
+    Project project = withFunctions({hat(), call("c", "f"), call("c2", "g")},
+                                    {{define("d1", "f"), call("cg", "g")}, {define("d2", "g"), call("cf", "f")}});
+    project.scripts.push_back({0, 300, {block("hat2", "events_when_program_starts"), led("other")}});
+    for (const Issue& issue : check(project)) {
+        EXPECT_EQ(issue.rule, Rule::RecursiveFunction) << issue.blockId;
+    }
+}
+
+TEST(Validator, BigFunctionsAreFineInASingleScript) {
+    // One script: functions stay C++ functions, nothing is written out again.
+    Project project = program({hat(), call("c", "f0")});
+    for (Stack& stack : doublingFunctions(project, 14)) {
+        project.scripts.push_back({300, 0, std::move(stack)});
+    }
+    EXPECT_TRUE(check(project).empty());
+}
+
 TEST(Validator, EmptyScript) {
     const Issue issue = single(check(program({hat()})));
     EXPECT_EQ(issue.rule, Rule::EmptyScript);
@@ -289,7 +384,7 @@ TEST(Validator, ChecksReportersAndNestedStacks) {
 }
 
 TEST(Validator, EveryRuleHasMessagesInBothLanguages) {
-    for (int rule = static_cast<int>(Rule::NoStartBlock); rule <= static_cast<int>(Rule::ButtonWithoutPullUp); ++rule) {
+    for (int rule = static_cast<int>(Rule::NoStartBlock); rule < static_cast<int>(Rule::Count); ++rule) {
         const std::string key(s2a::validation::ruleKey(static_cast<Rule>(rule)));
         for (const Language language : {Language::French, Language::English}) {
             EXPECT_NE(s2a::tr(key, language), key) << key;
@@ -367,6 +462,44 @@ TEST(Validator, ChecksTheBluetoothModule) {
     EXPECT_EQ(issues[0].rule, Rule::NoBluetooth);
 }
 
+TEST(Validator, ReadsTheBoardsWifiPasswordTypedInTheEditor) {
+    // The editor saves a text argument as an input, not a field (Copilot review of #419, audit #420).
+    Block password = block("pw", "phone_wifi_password");
+    password.inputs["PASSWORD"].value = "robot-de-lea";
+    Project project = program({hat(), password});
+    project.boardId = "esp32";
+    EXPECT_TRUE(check(project).empty());
+    EXPECT_EQ(s2a::live::boardPasswordOf(project.scripts[0].blocks[1]), "robot-de-lea");
+    project.scripts[0].blocks[1].inputs["PASSWORD"].value = "court";
+    ASSERT_EQ(check(project).size(), 1U);
+    EXPECT_EQ(check(project)[0].rule, Rule::BoardPassword);
+}
+
+TEST(Validator, ChecksTheBoardsWifiPassword) {
+    // Audit #175: checked at Check / Live only, never while the child types it.
+    Block password = block("pw", "phone_wifi_password");
+    password.fields["PASSWORD"] = "robot-de-lea";
+    Project project = program({hat(), password});
+    project.boardId = "esp32";
+    EXPECT_TRUE(check(project).empty());
+    project.boardId = "esp8266";
+    EXPECT_TRUE(check(project).empty()); // Wi-Fi without Bluetooth: not a phone block
+    // Too short, or with an accent: the board's network would refuse it.
+    for (const char* wrong : {"", "court", "éléphant-rose"}) {
+        project.scripts[0].blocks[1].fields["PASSWORD"] = wrong;
+        const auto issues = check(project);
+        ASSERT_EQ(issues.size(), 1U) << wrong;
+        EXPECT_EQ(issues[0].rule, Rule::BoardPassword);
+        EXPECT_EQ(issues[0].blockId, "pw");
+    }
+    // A board without Wi-Fi.
+    project.boardId = "uno";
+    const auto issues = check(project);
+    ASSERT_EQ(issues.size(), 1U);
+    EXPECT_EQ(issues[0].rule, Rule::NoWifi);
+    EXPECT_NE(s2a::validation::describe(issues[0], Language::French).find("ESP32"), std::string::npos);
+}
+
 } // namespace
 
 // Reported by the user: "set lampe to 0" was offered for the state of the advanced button example.
@@ -387,6 +520,49 @@ TEST(Validator, RefusesToSetAVariableThatMyCodeChangesItself) {
     EXPECT_EQ(issue.blockId, "set");
     EXPECT_NE(s2a::validation::describe(issue, Language::English).find("\"lampe\" is changed by a function"),
               std::string::npos);
+}
+
+// Audit 2026-11-24 (#172): the three other "My code" rules had no test.
+TEST(Validator, ReportsMyCodeBlocksThatNoLongerMatchTheCode) {
+    Project project = program({block("start", "events_when_program_starts")});
+    project.userCode = UserCode{ProgramLanguage::Cpp,
+                                "const int LIMIT = 3;\nint speed = 2;\nvoid blink() {\n}\nint twice(int x) {\n  return 2 * x;\n}\n"};
+    auto withBlock = [&project](Block added) {
+        Project copy = project;
+        copy.scripts[0].blocks.push_back(std::move(added));
+        return copy;
+    };
+
+    Block missing = block("missing", "mycode_call");
+    missing.fields["NAME"] = "gone";
+    Issue issue = single(check(withBlock(missing)));
+    EXPECT_EQ(issue.rule, Rule::UserCodeMissing);
+    EXPECT_EQ(issue.blockId, "missing");
+
+    Block noValue = block("novalue", "mycode_value");
+    noValue.fields["NAME"] = "blink";
+    Block wait = block("wait", "control_wait");
+    wait.inputs["SECONDS"].block = noValue;
+    issue = single(check(withBlock(wait)));
+    EXPECT_EQ(issue.rule, Rule::UserCodeNoValue);
+    EXPECT_EQ(issue.blockId, "novalue");
+
+    Block readOnly = block("readonly", "mycode_set");
+    readOnly.fields["NAME"] = "LIMIT";
+    readOnly.inputs["VALUE"].value = "5";
+    issue = single(check(withBlock(readOnly)));
+    EXPECT_EQ(issue.rule, Rule::UserCodeReadOnly);
+    EXPECT_EQ(issue.blockId, "readonly");
+
+    // The same blocks are fine when they match the code.
+    Block call = block("call", "mycode_call");
+    call.fields["NAME"] = "blink";
+    Block set = block("set", "mycode_set");
+    set.fields["NAME"] = "speed";
+    set.inputs["VALUE"].value = "5";
+    Project valid = withBlock(call);
+    valid.scripts[0].blocks.push_back(set);
+    EXPECT_TRUE(check(valid).empty());
 }
 
 // No example offers or uses a block that would disturb its own code, and every example is valid.

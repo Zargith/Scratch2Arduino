@@ -73,7 +73,7 @@ std::string blankCommentsAndStrings(const std::string& code) {
     return out;
 }
 
-std::string trim(std::string text) {
+std::string trim(const std::string& text) {
     const auto first = text.find_first_not_of(" \t\r\n");
     if (first == std::string::npos) {
         return {};
@@ -216,7 +216,7 @@ public:
     /// "13", "A0", "D5", or a named pin; nullopt for anything else (a variable, LED_BUILTIN).
     [[nodiscard]] std::optional<std::string> pin(const std::string& text) const {
         static const std::regex literal(R"(^(?:A|D)?\d+$)");
-        const std::string token = trim(text);
+        std::string token = trim(text);
         if (std::regex_match(token, literal)) {
             return token;
         }

@@ -7,6 +7,7 @@
 # Lookup order at runtime: see s2a::toolchain::locateArduinoCli() (core/src/arduino_cli.cpp).
 option(S2A_BUNDLE_ARDUINO_CLI "Download arduino-cli and ship it with the applications" ON)
 
+# Changing it: capture core/tests/data/arduino-cli-<version>/ again (see the README there).
 set(S2A_ARDUINO_CLI_VERSION "1.5.1")
 set(S2A_ARDUINO_CLI_EXECUTABLE "")
 

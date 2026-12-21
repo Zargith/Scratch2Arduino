@@ -77,7 +77,7 @@ std::string VirtualBoard::answer(std::string_view command) {
     std::istringstream words{std::string(command)};
     std::string kind;
     words >> kind;
-    const auto unknown = "! " + std::string(command);
+    auto unknown = "! " + std::string(command);
     if (kind.size() != 1) {
         return unknown;
     }
@@ -278,7 +278,7 @@ std::string VirtualBoard::answer(std::string_view command) {
         if (!(words >> pin >> clk >> cs >> row >> value) || row < 1 || row > 8) {
             return unknown;
         }
-        matrices_[static_cast<int>(pin)].at(static_cast<std::size_t>(row - 1)) = static_cast<int>(value & 0xFF);
+        matrices_[static_cast<int>(pin)].at(static_cast<std::size_t>(row - 1)) = static_cast<int>(static_cast<unsigned long>(value) & 0xFFU);
         return "ok";
     }
     case 'B': {
@@ -294,7 +294,9 @@ std::string VirtualBoard::answer(std::string_view command) {
         return "ok";
     case 'J':
     case 'W':
-        return "ok"; // the phone talks to the virtual board directly: no module, no network
+    case 'V':
+    case 'Z':
+        return "ok"; // the phone talks to the virtual board directly: no module, no network, no password
     case 'K':
         return "k -";
     default:

@@ -1,0 +1,25 @@
+# clang-tidy checks that fail the CI (audit #173): the bug-finding families only. The wider
+# .clang-tidy at the root (style, modernize, core guidelines) stays a guide for editors.
+#
+# Left out on purpose:
+# - bugprone-std-exception-baseclass: UserError, ApiError, ParseError and Stopped are kept outside
+#   std::exception so that a generic `catch (const std::exception&)` cannot swallow them (Stopped
+#   must end a user's program, UserError reaches the bridge's own handler first).
+# - bugprone-throwing-static-initialization: the static tables can only throw std::bad_alloc at
+#   start-up, where the program cannot go on anyway.
+# - performance-enum-size: a few bytes per enum, not worth the noise.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-std-exception-baseclass,
+  -bugprone-throwing-static-initialization,
+  performance-*,
+  -performance-enum-size
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(core|apps|tools)/.*'
+CheckOptions:
+  # 0xFF, 0x80 >> n...: a positive literal is not a sign problem, a signed variable is.
+  bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
+  # optional::value() checks and throws: only `*` and `->` on an unchecked optional are flagged.
+  bugprone-unchecked-optional-access.IgnoreValueCalls: true

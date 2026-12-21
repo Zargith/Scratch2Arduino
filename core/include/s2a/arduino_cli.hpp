@@ -5,6 +5,7 @@
 #include "s2a/project.hpp"
 #include "s2a/result.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -55,9 +56,10 @@ struct DetectedPort {
 struct CommandOutcome {
     bool success = false;
     bool timedOut = false;
+    bool cancelled = false; ///< The user (or the app closing) stopped it: nothing went wrong.
     std::string out;   ///< Tool output for the user (compiler/uploader messages).
     std::string err;   ///< Tool error output.
-    std::string error; ///< arduino-cli's own error message, if any.
+    std::string error; ///< arduino-cli's own error message, if any (a removal that succeeded: what was left behind).
 };
 
 struct MemoryUsage {
@@ -100,6 +102,11 @@ struct InstalledPlatform {
     std::string version; ///< "1.8.6"
 };
 
+/// Progress of a platform install, read from another thread (see ArduinoCli::installPlatform()).
+struct InstallProgress {
+    std::atomic<std::uint64_t> bytes{0};
+};
+
 /// Drives the arduino-cli executable (JSON output).
 class ArduinoCli {
 public:
@@ -122,7 +129,22 @@ public:
     /// when given, else the latest one. When the installer ships the platform (an "arduino-seed"
     /// folder next to arduino-cli, see seedFromBundle()), the shipped version is installed from the
     /// shipped archives, without the internet.
-    [[nodiscard]] Result<CommandOutcome> installPlatform(std::string_view platform, std::string_view version = {}) const;
+    /// `canceller`: lets the user stop the download and the install at any time (the outcome is
+    /// then `cancelled`; what was installed halfway is left for the caller to clean, see
+    /// installBoardPackage()).
+    /// `progress`: filled while it runs with the bytes written on the disk since it started (downloads,
+    /// then files unpacked), so that a slow download is seen as progressing and not as a hang. An
+    /// install that writes nothing for ten minutes is stopped: the outcome is then `timedOut`, whatever
+    /// the total time (a slow connection that keeps downloading is never cut).
+    [[nodiscard]] Result<CommandOutcome> installPlatform(std::string_view platform, std::string_view version = {},
+                                                         const process::Canceller* canceller = nullptr,
+                                                         InstallProgress* progress = nullptr) const;
+
+    /// How often an install is measured, and how long it may write nothing (tests shorten both).
+    void setInstallWatch(std::chrono::milliseconds scanEvery, std::chrono::milliseconds idleLimit) noexcept {
+        installScanEvery_ = scanEvery;
+        installIdleLimit_ = idleLimit;
+    }
 
     /// Removes an installed platform (arduino-cli also removes the tools no other platform needs).
     [[nodiscard]] Result<CommandOutcome> uninstallPlatform(std::string_view platform) const;
@@ -135,14 +157,16 @@ public:
     [[nodiscard]] std::string seededVersion(std::string_view platform) const;
 
     /// Names of the Arduino libraries installed in the private folder ("Servo"...).
-    [[nodiscard]] Result<std::vector<std::string>> installedLibraries() const;
+    [[nodiscard]] Result<std::vector<std::string>> installedLibraries(std::string_view fqbn = {}) const;
 
-    /// Downloads and installs libraries by name (needs the internet, once per library).
+    /// Downloads and installs libraries by name (needs the internet, once per library; with the library
+    /// index already downloaded, an index that cannot be refreshed offline is not an error).
     /// A name may carry a version: "Servo@1.2.0".
     [[nodiscard]] Result<CommandOutcome> installLibraries(const std::vector<std::string>& names) const;
 
-    /// The installed libraries, with their version, those of the board packages included.
-    [[nodiscard]] Result<std::vector<InstalledLibrary>> listLibraries() const;
+    /// The installed libraries, with their version. Those bundled in a board package (Servo and
+    /// LiquidCrystal of arduino:avr) are only listed for a board: pass its `fqbn` (audit #301).
+    [[nodiscard]] Result<std::vector<InstalledLibrary>> listLibraries(std::string_view fqbn = {}) const;
 
     /// Downloads the list of the libraries of the Arduino registry (needs the internet).
     [[nodiscard]] Result<CommandOutcome> updateLibraryIndex() const;
@@ -172,8 +196,15 @@ public:
                                                 std::string_view port) const;
 
 private:
-    [[nodiscard]] Result<process::Output> run(std::vector<std::string> args, std::chrono::milliseconds timeout) const;
+    [[nodiscard]] Result<process::Output> run(std::vector<std::string> args, std::chrono::milliseconds timeout,
+                                              const process::Canceller* canceller = nullptr) const;
+    /// Runs a platform install with its watch: progress, and a stop after ten idle minutes.
+    [[nodiscard]] Result<process::Output> runInstallWatched(std::vector<std::string> args,
+                                                            const process::Canceller* canceller,
+                                                            InstallProgress* progress) const;
 
+    std::chrono::milliseconds installScanEvery_{5000};
+    std::chrono::milliseconds installIdleLimit_{600000};
     std::filesystem::path executable_;
     Directories directories_;
     process::Runner runner_;
@@ -183,8 +214,10 @@ private:
 /// knows how to install ("#include <Servo.h>" -> "Servo"). Sorted, without duplicates.
 [[nodiscard]] std::vector<std::string> requiredLibraries(std::string_view source);
 
-/// The libraries of `required` that are not installed yet.
-[[nodiscard]] Result<std::vector<std::string>> missingLibraries(const ArduinoCli& cli, const std::vector<std::string>& required);
+/// The libraries of `required` that are not installed yet (for the board `fqbn`: the libraries of its
+/// package count as installed).
+[[nodiscard]] Result<std::vector<std::string>> missingLibraries(const ArduinoCli& cli, const std::vector<std::string>& required,
+                                                                std::string_view fqbn = {});
 
 /// What to install for a project: the libraries of `required` (names, any version) and of
 /// `requests` (Project::libraries) that are not installed, or not in the requested version.

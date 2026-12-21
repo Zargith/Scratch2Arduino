@@ -3,7 +3,11 @@
 #include "project_format.hpp"
 #include "s2a/version.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include "json_input.hpp"
+
 #include <nlohmann/json.hpp>
 #include <random>
 #include <stdexcept>
@@ -87,6 +91,9 @@ double numberAt(const Json& object, const char* key, const std::string& path, do
         return fallback;
     }
     const Json& value = object.at(key);
+    if (value.is_null()) {
+        return fallback; // a non-finite number written by an older version (audit #296)
+    }
     if (!value.is_number()) {
         throw FormatError(path + "." + key, "must be a number");
     }
@@ -153,12 +160,12 @@ Block blockFromJson(const Json& json, const std::string& path, int depth) {
     block.type = stringAt(json, "type", path);
     for (const auto& [name, value] : objectAt(json, "fields", path).items()) {
         if (!value.is_string()) {
-            throw FormatError(path + ".fields." + name, "must be a string");
+            throw FormatError(std::string(path).append(".fields.").append(name), "must be a string");
         }
         block.fields[name] = value.get<std::string>();
     }
     for (const auto& [name, value] : objectAt(json, "inputs", path).items()) {
-        const std::string inputPath = path + ".inputs." + name;
+        const std::string inputPath = std::string(path).append(".inputs.").append(name);
         if (!value.is_object()) {
             throw FormatError(inputPath, "must be an object");
         }
@@ -172,7 +179,7 @@ Block blockFromJson(const Json& json, const std::string& path, int depth) {
         block.inputs[name] = std::move(input);
     }
     for (const auto& [name, value] : objectAt(json, "statements", path).items()) {
-        const std::string stackPath = path + ".statements." + name;
+        const std::string stackPath = std::string(path).append(".statements.").append(name);
         if (!value.is_array()) {
             throw FormatError(stackPath, "must be an array");
         }
@@ -203,7 +210,7 @@ Project projectFromJson(Json json, const Files* files) {
         throw FormatError("$.format", "not a Scratch2Arduino project");
     }
     const Json& version = member(json, "formatVersion", root);
-    if (!version.is_number_integer() || version.get<int>() < 1) {
+    if (!version.is_number_integer() || version.get<long long>() < 1 || version.get<long long>() > kFormatVersion) {
         throw FormatError("$.formatVersion", "must be a positive integer");
     }
     migrate(json, version.get<int>());
@@ -219,8 +226,13 @@ Project projectFromJson(Json json, const Files* files) {
         if (!node.is_object()) {
             throw FormatError(path, "a variable must be an object");
         }
-        project.variables.push_back(
-            {stringAt(node, "id", path), stringAt(node, "name", path), numberAt(node, "initialValue", path, 0)});
+        Variable variable{stringAt(node, "id", path), stringAt(node, "name", path), numberAt(node, "initialValue", path, 0)};
+        // A second variable with the same id (a hand-edited file) would become a second
+        // declaration of the same global: the first one is kept (audit #189).
+        if (std::none_of(project.variables.begin(), project.variables.end(),
+                         [&variable](const Variable& kept) { return kept.id == variable.id; })) {
+            project.variables.push_back(std::move(variable));
+        }
     }
 
     if (json.contains("functions")) { // optional: projects without functions do not have it
@@ -241,7 +253,10 @@ Project projectFromJson(Json json, const Files* files) {
                     function.parameters.push_back(parameters.at(i).get<std::string>());
                 }
             }
-            project.functions.push_back(std::move(function));
+            if (std::none_of(project.functions.begin(), project.functions.end(),
+                             [&function](const Function& kept) { return kept.id == function.id; })) {
+                project.functions.push_back(std::move(function));
+            }
         }
     }
 
@@ -361,15 +376,21 @@ Project newProject(Language language) {
 
 namespace {
 
+/// A number JSON can hold: infinity and NaN would be written as null and refused when the
+/// project is opened again (audit #296), so they are saved as 0.
+double finite(double value) {
+    return std::isfinite(value) ? value : 0.0;
+}
+
 /// project.json as a JSON document. With CodeStorage::InArchive, the code goes to `files`.
 Json projectDocument(const Project& project, CodeStorage storage, Files* files) {
     Json variables = Json::array();
     for (const Variable& variable : project.variables) {
-        variables.push_back({{"id", variable.id}, {"name", variable.name}, {"initialValue", variable.initialValue}});
+        variables.push_back({{"id", variable.id}, {"name", variable.name}, {"initialValue", finite(variable.initialValue)}});
     }
     Json scripts = Json::array();
     for (const Script& script : project.scripts) {
-        scripts.push_back({{"x", script.x}, {"y", script.y}, {"blocks", stackToJson(script.blocks)}});
+        scripts.push_back({{"x", finite(script.x)}, {"y", finite(script.y)}, {"blocks", stackToJson(script.blocks)}});
     }
     const bool text = project.language != ProgramLanguage::Blocks;
     const bool userCode = project.userCode.has_value();
@@ -431,17 +452,44 @@ Json projectDocument(const Project& project, CodeStorage storage, Files* files) 
     return json;
 }
 
+/// The top-level keys of project.json this version reads (what projectDocument() writes). Any other
+/// one was added by a newer version: reading the file silently would drop it at the next save
+/// (audit #188). Add a key here when the writer gets one. Only the top level is checked: a field
+/// added inside a block or a function by a newer version needs a new kFormatVersion.
+constexpr std::array<std::string_view, 12> kKnownKeys{"format",    "formatVersion", "name",     "board",
+                                                      "variables", "scripts",       "functions", "libraries",
+                                                      "language",  "code",          "userCode", "savedWith"};
+
+/// The keys of `json` this version does not know, sorted and comma-separated ("" when none).
+std::string unknownKeys(const Json& json) {
+    std::string unknown;
+    for (const auto& item : json.items()) { // nlohmann's object keys come sorted
+        if (std::find(kKnownKeys.begin(), kKnownKeys.end(), item.key()) == kKnownKeys.end()) {
+            unknown.append(unknown.empty() ? "" : ", ").append(item.key());
+        }
+    }
+    return unknown;
+}
+
 /// Parses project.json; `files` are the archive entries (nullptr for a bare project.json).
-Result<Project> parse(std::string_view text, const Files* files) {
-    Json json = Json::parse(text, nullptr, /*allow_exceptions=*/false);
+Result<Project> parse(std::string_view text, const Files* files, ReadOptions options) {
+    Json json = s2a::detail::parseUntrustedJson(text);
     if (json.is_discarded()) {
         return Error{ErrorCode::InvalidJson, "project.json is not valid JSON"};
     }
     if (json.is_object() && json.contains("formatVersion") && json.at("formatVersion").is_number_integer() &&
         json.at("formatVersion").get<long long>() > kFormatVersion) {
-        return Error{ErrorCode::UnsupportedVersion,
-                     "project format " + json.at("formatVersion").dump() + " is newer than " +
-                         std::to_string(kFormatVersion)};
+        if (!options.acceptNewer) {
+            return Error{ErrorCode::UnsupportedVersion,
+                         "project format " + json.at("formatVersion").dump() + " is newer than " +
+                             std::to_string(kFormatVersion)};
+        }
+        json["formatVersion"] = kFormatVersion; // read with the newest rules this version knows
+    }
+    if (json.is_object() && !options.acceptNewer) {
+        if (const std::string unknown = unknownKeys(json); !unknown.empty()) {
+            return Error{ErrorCode::UnsupportedVersion, "parts unknown to this version: " + unknown};
+        }
     }
     try {
         return projectFromJson(std::move(json), files);
@@ -473,23 +521,24 @@ std::string codeFileName(CodeFile file, ProgramLanguage language) {
 }
 
 std::string toJson(const Project& project) {
-    return projectDocument(project, CodeStorage::Inline, nullptr).dump(2) + "\n";
+    return projectDocument(project, CodeStorage::Inline, nullptr).dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
 }
 
 detail::ArchiveDocument detail::toArchiveDocument(const Project& project) {
     ArchiveDocument document;
-    document.json = projectDocument(project, CodeStorage::InArchive, &document.files).dump(2) + "\n";
+    // Text that is not UTF-8 (a Latin-1 name or code file) is replaced, not thrown (audit #187).
+    document.json = projectDocument(project, CodeStorage::InArchive, &document.files).dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
     return document;
 }
 
-Result<Project> detail::fromArchiveDocument(std::string_view json, const Files& files) {
-    return parse(json, &files);
+Result<Project> detail::fromArchiveDocument(std::string_view json, const Files& files, ReadOptions options) {
+    return parse(json, &files, options);
 }
 
 
 
-Result<Project> fromJson(std::string_view text) {
-    return parse(text, nullptr);
+Result<Project> fromJson(std::string_view text, ReadOptions options) {
+    return parse(text, nullptr, options);
 }
 
 } // namespace s2a::project

@@ -15,7 +15,7 @@
 🇫🇷 Télécharge `scratch2arduino_{VERSION}_amd64.deb`, puis dans son dossier lance `sudo apt install ./scratch2arduino_{VERSION}_amd64.deb`.\
 🇬🇧 Download `scratch2arduino_{VERSION}_amd64.deb`, then in its folder run `sudo apt install ./scratch2arduino_{VERSION}_amd64.deb`.
 
-**Linux (Fedora 40+, openSUSE) :**
+**Linux (Fedora 44+, openSUSE Tumbleweed) :**
 
 🇫🇷 Télécharge `scratch2arduino-{VERSION}-1.x86_64.rpm`, puis lance `sudo dnf install ./scratch2arduino-{VERSION}-1.x86_64.rpm`.\
 🇬🇧 Download `scratch2arduino-{VERSION}-1.x86_64.rpm`, then run `sudo dnf install ./scratch2arduino-{VERSION}-1.x86_64.rpm`.

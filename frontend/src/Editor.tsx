@@ -1,5 +1,6 @@
-import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Group, Modal, Stack, TextInput } from "@mantine/core";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { KeyboardNavigation } from "@blockly/keyboard-navigation";
 import * as Blockly from "scratch-blocks";
 
 import {
@@ -13,6 +14,7 @@ import {
 	OPEN_CODE_CALLBACK,
 	setCurrentBoard,
 	setEditFunctionHandler,
+	clearEditFunctionHandler,
 	setUserDeclarations,
 	toolbox,
 	type UserDeclaration,
@@ -26,7 +28,9 @@ import {
 } from "@/blocks/functions";
 import type { Board, Language } from "@/catalog";
 import { FunctionDialog, type FunctionDraft } from "@/FunctionDialog";
-import { translate } from "@/i18n";
+import { KeyboardHelp } from "@/KeyboardHelp";
+import { promptSlot } from "@/promptSlot";
+import { translate, type MessageKey } from "@/i18n";
 import { groupToBlocks, stackToGroup, type SavedGroup, type VariableInfo } from "@/myBlocks";
 import { blocksThumbnail } from "@/thumbnail";
 import type { BlockState, Project, WorkspaceState } from "@/project/convert";
@@ -38,10 +42,15 @@ type WorkspaceLoadState = Parameters<typeof Blockly.serialization.workspaces.loa
 
 export interface EditorHandle {
 	save(): WorkspaceState;
+	/** Ids and names of the variables, read without saving the whole workspace (Live polls, #319). */
+	variables(): { id: string; name: string }[];
 	/** Picture of the blocks for the thumbnail of the saved file (PNG data URL), null when none. */
 	thumbnail(): Promise<string | null>;
 	/** Highlights blocks reported by Check/Upload and scrolls to the first; cleared by the next edit. */
-	highlight(blockIds: string[]): void;
+	/** `center`: move the view to the first block (default). */
+	highlight(blockIds: string[], center?: boolean): void;
+	/** Selects a block and gives it the keyboard focus (the "Show the block" button, audit #324). */
+	focusBlock(blockId: string): void;
 	/** Live mode: the scripts holding these blocks glow, as in Scratch. */
 	showRunning(blockIds: string[]): void;
 	/** Adds a "My blocks" group to the workspace. */
@@ -56,6 +65,8 @@ interface EditorProps {
 	onChange(): void;
 	/** Some scripts could not be shown (the others are). */
 	onLoadError?(lostScripts: number): void;
+	/** A change made from a callback (inserting a group, the function window) failed half way: told to the user. */
+	onError?(error: unknown): void;
 	/** "My blocks" groups, listed in their palette category. */
 	library: SavedGroup[];
 	/** The user saved a stack to "My blocks" under this name. */
@@ -201,8 +212,59 @@ function markLooseBlocks(workspace: Blockly.WorkspaceSvg) {
 	}
 }
 
+let keyboardStyles = false;
+/** The focus rings of the keyboard navigation: once per page, before the first editor. */
+function registerKeyboardStyles(): void {
+	if (keyboardStyles) return;
+	keyboardStyles = true;
+	KeyboardNavigation.registerKeyboardNavigationStyles();
+	// The palette's own arrow keys would answer each key a second time: the plugin moves in it.
+	(Blockly.Toolbox.prototype as unknown as { onKeyDown_: (event: KeyboardEvent) => void }).onKeyDown_ = () => undefined;
+}
+
+/**
+ * Keyboard navigation in the blocks (audit #324): arrows, Enter, T for the palette, M to move...
+ * Its "/" opens our own help (in the user's language) instead of the plugin's English list.
+ */
+function startKeyboardNavigation(
+	workspace: Blockly.WorkspaceSvg,
+	language: Language,
+	showHelp: () => void
+): { dispose: () => void } {
+	// Its menu items read these messages, which the scratch-blocks ones do not have.
+	const say = (key: MessageKey) => translate(language, key);
+	Object.assign(Blockly.Msg, {
+		MOVE_BLOCK: say("kbnav.move_block"),
+		MOVE_COMMENT: say("kbnav.move_comment"),
+		EDIT_BLOCK_CONTENTS: say("kbnav.edit"),
+		CUT_SHORTCUT: say("kbnav.cut"),
+		COPY_SHORTCUT: say("kbnav.copy"),
+		PASTE_SHORTCUT: say("kbnav.paste"),
+		DELETE_BLOCK: say("kbnav.delete"),
+		HELP_PROMPT: say("kbnav.help_prompt"),
+	});
+	const registry = Blockly.ShortcutRegistry.registry;
+	// scratch-blocks maps Ctrl+C (and others) twice to the same shortcut: unregistering removes one
+	// of them only, and the plugin, which replaces copy, cut and paste, then finds them taken.
+	registry.setKeyMap(Object.fromEntries(Object.entries(registry.getKeyMap()).map(([key, names]) => [key, [...new Set(names)]])));
+	const navigation = new KeyboardNavigation(workspace);
+	const helpShortcut = "list_shortcuts";
+	const pluginHelp = registry.getRegistry()[helpShortcut];
+	if (pluginHelp) {
+		registry.unregister(helpShortcut);
+		registry.register({
+			...pluginHelp,
+			callback: () => {
+				showHelp();
+				return true;
+			},
+		});
+	}
+	return { dispose: () => navigation.dispose() };
+}
+
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
-	{ language, board, initialState, onChange, onLoadError, library, onSaveGroup, onManageLibrary, userDeclarations = noDeclarations, onOpenCode, lockedBlocks = noLocks },
+	{ language, board, initialState, onChange, onLoadError, onError, library, onSaveGroup, onManageLibrary, userDeclarations = noDeclarations, onOpenCode, lockedBlocks = noLocks },
 	ref
 ) {
 	const container = useRef<HTMLDivElement>(null);
@@ -211,6 +273,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 	onChangeRef.current = onChange;
 	const onLoadErrorRef = useRef(onLoadError);
 	onLoadErrorRef.current = onLoadError;
+	const onErrorRef = useRef(onError);
+	onErrorRef.current = onError;
 	const onSaveGroupRef = useRef(onSaveGroup);
 	onSaveGroupRef.current = onSaveGroup;
 	const onManageLibraryRef = useRef(onManageLibrary);
@@ -221,15 +285,31 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 	onOpenCodeRef.current = onOpenCode;
 	const refreshToolbox = useRef<(() => void) | null>(null);
 	const [prompt, setPrompt] = useState<PromptRequest | null>(null);
+	/** The question shown, outside React state: a second one cancels it at once (audit #196). */
+	const questions = useRef(promptSlot<PromptRequest>());
+	const ask = (request: PromptRequest) => {
+		questions.current.show(request);
+		setPrompt(request);
+	};
+	const [keysShown, setKeysShown] = useState(false);
 	/** Function window: the function changed (its id), or "" for a new one; null when closed. */
 	const [functionWindow, setFunctionWindow] = useState<{ id: string; draft: FunctionDraft | null } | null>(null);
 	const glowing = useRef<Set<string>>(new Set());
 
 	useImperativeHandle(ref, () => ({
 		save: () => (workspace.current ? (Blockly.serialization.workspaces.save(workspace.current) as WorkspaceState) : {}),
+		variables: () =>
+			(workspace.current?.getVariableMap().getAllVariables() ?? []).map((variable) => ({ id: variable.getId(), name: variable.getName() })),
 		thumbnail: async () => (workspace.current ? blocksThumbnail(workspace.current) : null),
 		insert: (group) => {
-			if (workspace.current) insertGroup(workspace.current, group);
+			if (!workspace.current) return;
+			try {
+				insertGroup(workspace.current, group);
+			} catch (error) {
+				// Variables may be created without their blocks: the palette must show them, and the user is told.
+				refreshToolbox.current?.();
+				onErrorRef.current?.(error);
+			}
 		},
 		showRunning: (blockIds) => {
 			const target = workspace.current;
@@ -243,13 +323,21 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 			for (const id of roots) Blockly.glowStack(id, true);
 			glowing.current = roots;
 		},
-		highlight: (blockIds) => {
+		highlight: (blockIds, center = true) => {
 			const target = workspace.current;
 			if (!target) return;
 			target.highlightBlock(null);
 			const shown = blockIds.filter((id) => target.getBlockById(id));
 			for (const id of shown) target.highlightBlock(id, true);
-			if (shown[0]) target.centerOnBlock(shown[0]);
+			if (center && shown[0]) target.centerOnBlock(shown[0]);
+		},
+		focusBlock: (blockId) => {
+			const target = workspace.current;
+			const block = target?.getBlockById(blockId);
+			if (!target || !block) return;
+			target.centerOnBlock(blockId);
+			// Selected and focused: the keyboard (Delete, copy...) and screen readers reach it.
+			Blockly.getFocusManager().focusNode(block);
 		},
 	}));
 
@@ -274,6 +362,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 		// The palette's variable and function blocks are added once the project is loaded: built
 		// before, they point at variables the workspace does not have yet, and Blockly invents
 		// names for them that can clash with the project's own ("Variable "i" is already in use").
+		registerKeyboardStyles();
 		const created = Blockly.inject(element, {
 			toolbox: toolbox(language, [], labels, [], libraryToolbox(), myCode()),
 			theme: blocksTheme(),
@@ -307,11 +396,11 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 		registerGroupButtons();
 		menuLanguage = language;
 		registerSaveToLibrary();
-		saveToLibrary = (block) => {
+		const saveHere = (block: Blockly.BlockSvg) => {
 			const state = Blockly.serialization.blocks.save(block, { addCoordinates: false, addNextBlocks: true });
 			if (!state) return;
 			const group = stackToGroup(state as unknown as BlockState, variablesOf(created));
-			setPrompt({
+			ask({
 				message: translate(language, "library.prompt"),
 				value: "",
 				resolve: (name) => {
@@ -319,8 +408,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 				},
 			});
 		};
+		saveToLibrary = saveHere;
 		Blockly.ScratchVariables.setPromptHandler((message, defaultValue, callback, _title, type) => {
-			setPrompt({
+			ask({
 				message:
 					type !== FUNCTION_TYPE
 						? message || translate(language, "variables.prompt")
@@ -397,6 +487,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 			}
 		});
 		workspace.current = created;
+		const keyboard = startKeyboardNavigation(created, language, () => setKeysShown(true));
 
 		// Blockly listens to the keyboard on its own area only, for the block that has the
 		// keyboard focus. In the application window that focus is often on the page instead (a
@@ -413,12 +504,22 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 
 		const resize = new ResizeObserver(() => Blockly.svgResize(created));
 		resize.observe(element);
+		const asked = questions.current;
 		return () => {
+			try {
+				keyboard.dispose();
+			} catch (error) {
+				// The rest must still run: a workspace left behind would keep its handlers.
+				console.error("cannot stop the keyboard navigation", error);
+			}
 			document.removeEventListener("keydown", forwardShortcut);
 			resize.disconnect();
-			saveToLibrary = null;
-			openFunctionWindow = null;
-			setEditFunctionHandler(null);
+			// Only this editor's own handlers: a newer editor may have set its own already (audit #196).
+			if (saveToLibrary === saveHere) saveToLibrary = null;
+			if (openFunctionWindow === editFunction) openFunctionWindow = null;
+			clearEditFunctionHandler(editFunction);
+			setPrompt(null);
+			asked.answer(null);
 			refreshToolbox.current = null;
 			created.dispose();
 			workspace.current = null;
@@ -476,6 +577,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 				}
 				changeFunctionParameters(target, opened.id, inputs);
 			}
+		} catch (error) {
+			// Whatever was applied before the failure stays: the palette and the project follow it.
+			onErrorRef.current?.(error);
 		} finally {
 			Blockly.Events.setGroup(false);
 		}
@@ -484,14 +588,14 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 	};
 
 	const close = (value: string | null) => {
-		prompt?.resolve(value);
 		setPrompt(null);
+		questions.current.answer(value);
 	};
 
 	return (
 		<>
 			<div ref={container} style={{ position: "absolute", inset: 0 }} />
-			<Modal opened={prompt !== null} onClose={() => close(null)} withCloseButton={false} centered>
+			<Modal opened={prompt !== null} onClose={() => close(null)} withCloseButton={false} centered title={prompt?.message}>
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
@@ -499,7 +603,6 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 					}}
 				>
 					<Stack>
-						<Text>{prompt?.message}</Text>
 						<TextInput
 							data-autofocus
 							value={prompt?.value ?? ""}
@@ -517,6 +620,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 					</Stack>
 				</form>
 			</Modal>
+			<KeyboardHelp opened={keysShown} t={(key) => translate(language, key)} onClose={() => setKeysShown(false)} />
 			<FunctionDialog
 				opened={functionWindow !== null}
 				language={language}

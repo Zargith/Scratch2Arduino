@@ -7,7 +7,9 @@ import type { Language } from "@/catalog";
 import type { Example } from "@/examples";
 import type { MessageKey } from "@/i18n";
 import type { Project } from "@/project/convert";
+import { loadImage } from "@/thumbnail";
 import { ZoomableImage } from "@/ZoomableImage";
+import { describeError } from "@/describeError";
 
 interface ProjectWiringProps {
 	opened: boolean;
@@ -55,11 +57,12 @@ export function ProjectWiring({ opened, example, language, project, t, onShowBlo
 		bridge
 			.wiring(project(), language)
 			.then((plan) => current && setState({ status: "ready", plan }))
-			.catch((error: unknown) => current && setState({ status: "failed", message: String(error) }));
+			.catch((error: unknown) => current && setState({ status: "failed", message: describeError(error, t) }));
 		return () => {
 			current = false;
 		};
-		// The project is read once, when the window opens: the editor is behind it.
+		// The project is read once, when the window opens: the editor is behind it. t follows language.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [opened, language, example]);
 
 	const svg = state.status === "ready" ? state.plan.svg : undefined;
@@ -69,7 +72,7 @@ export function ProjectWiring({ opened, example, language, project, t, onShowBlo
 			const file = await bridge.saveImage(project().name, await svgToPng(svg), language);
 			if (file) setSaved(t("wiring.saved", { file }));
 		} catch (error) {
-			setSaved(String(error));
+			setSaved(describeError(error, t));
 		}
 	};
 	return (
@@ -91,7 +94,7 @@ export function ProjectWiring({ opened, example, language, project, t, onShowBlo
 				<Tabs.Panel value="diagram">
 					{svg ? (
 						<Stack gap="xs">
-							<ZoomableImage src={svgUrl(svg)} height="65vh" alt={t("wiring.project_title")} t={t} />
+							<ZoomableImage src={svgUrl(svg)} height="65vh" alt={t("wiring.diagram_alt")} t={t} />
 							<Group justify="space-between">
 								<Text size="sm" c="dimmed">
 									{t("wiring.diagram_help")}
@@ -237,12 +240,7 @@ export function svgUrl(svg: string): string {
 
 /** The SVG drawn twice as big on a canvas, as a PNG data URL. */
 async function svgToPng(svg: string): Promise<string> {
-	const image = new Image();
-	await new Promise<void>((done, fail) => {
-		image.onload = () => done();
-		image.onerror = () => fail(new Error("SVG"));
-		image.src = svgUrl(svg);
-	});
+	const image = await loadImage(svgUrl(svg)); // never waits forever (#319)
 	const canvas = document.createElement("canvas");
 	canvas.width = image.naturalWidth * 2;
 	canvas.height = image.naturalHeight * 2;

@@ -1,0 +1,16 @@
+{
+	"names": {
+		"rouler": "drive"
+	},
+	"texts": {
+		"avance": "forward",
+		"recule": "back",
+		"gauche": "left",
+		"droite": "right",
+		"ok : avance": "ok : forward",
+		"ok : recule": "ok : back",
+		"ok : gauche": "ok : left",
+		"ok : droite": "ok : right"
+	},
+	"code": "// My code (C++): a single function drives both wheels.\n// Speed from -100 (backward, full speed) to 100 (forward, full speed); 0 stops the wheel.\n\n// One wheel of the L298N H-bridge: speed pin (EN) and direction pins (IN1, IN2).\nvoid wheel(int en, int in1, int in2, int speed) {\n  pinMode(en, OUTPUT);\n  pinMode(in1, OUTPUT);\n  pinMode(in2, OUTPUT);\n  digitalWrite(in1, speed > 0 ? HIGH : LOW);\n  digitalWrite(in2, speed < 0 ? HIGH : LOW);\n  analogWrite(en, constrain(abs(speed), 0, 100) * 255 / 100);\n}\n\n// Left wheel: ENA 25, IN1 26, IN2 27. Right wheel: ENB 33, IN3 18, IN4 19.\nvoid drive(int left, int right) {\n  wheel(25, 26, 27, left);\n  wheel(33, 18, 19, right);\n}\n"
+}

@@ -6,12 +6,14 @@
 #include "s2a/project.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -57,10 +59,24 @@ struct Host {
     std::function<std::chrono::milliseconds()> now;
     /// Set by another thread to stop the program, even in an endless loop.
     const std::atomic<bool>* stop = nullptr;
+    /// True once the board is lost (unplugged): checked before each call to the board, so a loop
+    /// without delay stops too. Not set: never lost.
+    std::function<bool()> lost;
 };
 
 /// True for the languages run by this module (Python and JavaScript).
 [[nodiscard]] bool isScript(project::ProgramLanguage language) noexcept;
+
+/// A script number as a whole number, within +-1e9: converting NaN or a huge double to an integer
+/// is undefined behaviour (`pinMode(13, 1e30)`, `digitalWrite(float('nan'), 1)`, audit #291).
+/// NaN gives `fallback`, which the callers choose so that it is refused (a pin) or harmless.
+[[nodiscard]] inline long long wholeNumber(double value, long long fallback) noexcept {
+    constexpr double kLimit = 1e9;
+    if (std::isnan(value)) {
+        return fallback;
+    }
+    return static_cast<long long>(value < -kLimit ? -kLimit : (value > kLimit ? kLimit : value));
+}
 
 /// Checks that the program can be read (syntax), without running it.
 [[nodiscard]] std::optional<ScriptError> check(project::ProgramLanguage language, const std::string& code,
@@ -136,6 +152,9 @@ std::unique_ptr<Module> loadPython(const std::string& code, std::unique_ptr<Api>
                                    std::optional<ScriptError>& error);
 std::unique_ptr<Module> loadJavaScript(const std::string& code, std::unique_ptr<Api> api, Language language,
                                        std::optional<ScriptError>& error);
+/// Line of the first statement nested too deeply for the Python compiler (it would overflow the C
+/// stack, audit #178), or 0. Each bracket level and each operator chained without a comma counts.
+[[nodiscard]] int pythonTooNestedLine(std::string_view code);
 std::optional<ScriptError> checkPython(const std::string& code, Language language);
 std::optional<ScriptError> runPython(const std::string& code, Api& api, Language language);
 std::optional<ScriptError> checkJavaScript(const std::string& code, Language language);

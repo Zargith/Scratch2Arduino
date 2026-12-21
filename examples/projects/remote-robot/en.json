@@ -1,0 +1,19 @@
+{
+	"names": {
+		"avancer": "forward",
+		"reculer": "backward",
+		"tourner à gauche": "turn left",
+		"tourner à droite": "turn right",
+		"arrêter": "stop"
+	},
+	"texts": {
+		"avance": "forward",
+		"recule": "back",
+		"gauche": "left",
+		"droite": "right",
+		"ok : avance": "ok : forward",
+		"ok : recule": "ok : back",
+		"ok : gauche": "ok : left",
+		"ok : droite": "ok : right"
+	}
+}

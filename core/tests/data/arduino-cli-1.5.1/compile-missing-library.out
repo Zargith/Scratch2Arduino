@@ -1,0 +1,8 @@
+{
+  "compiler_out": "",
+  "compiler_err": "/home/eleve/Projets/nolib/nolib.ino:1:10: fatal error: NoSuchLibrary.h: No such file or directory\n #include <NoSuchLibrary.h>\n          ^~~~~~~~~~~~~~~~~\ncompilation terminated.\n",
+  "builder_result": {},
+  "upload_result": {},
+  "success": false,
+  "error": "Error during build: exit status 1"
+}

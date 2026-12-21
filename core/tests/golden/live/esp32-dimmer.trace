@@ -1,0 +1,71 @@
+0: mode 2 2; digital 2 1; mode 34 0; mode 25 2; analog 25 81; print 81.76
+101: analog 25 81; print 81.76
+202: analog 25 105; print 105.94
+303: analog 25 105; print 105.94
+404: analog 25 130; print 130.12
+500: digital 2 0
+505: analog 25 130; print 130.12
+606: analog 25 130; print 130.12
+707: analog 25 154; print 154.30
+808: analog 25 154; print 154.30
+909: analog 25 178; print 178.48
+1001: digital 2 1
+1010: analog 25 178; print 178.48
+1111: analog 25 178; print 178.48
+1212: analog 25 202; print 202.65
+1313: analog 25 202; print 202.65
+1414: analog 25 226; print 226.83
+1501: digital 2 0
+1515: analog 25 226; print 226.83
+1616: analog 25 226; print 226.83
+1717: analog 25 251; print 251.01
+1818: analog 25 251; print 251.01
+1919: analog 25 19; print 19.94
+2002: digital 2 1
+2020: analog 25 19; print 19.94
+2121: analog 25 19; print 19.94
+2222: analog 25 44; print 44.12
+2323: analog 25 44; print 44.12
+2424: analog 25 68; print 68.30
+2502: digital 2 0
+2525: analog 25 68; print 68.30
+2626: analog 25 92; print 92.48
+2727: analog 25 92; print 92.48
+2828: analog 25 92; print 92.48
+2929: analog 25 116; print 116.66
+3003: digital 2 1
+3030: analog 25 116; print 116.66
+3131: analog 25 140; print 140.84
+3232: analog 25 140; print 140.84
+3333: analog 25 140; print 140.84
+3434: analog 25 165; print 165.01
+3503: digital 2 0
+3535: analog 25 165; print 165.01
+3636: analog 25 189; print 189.19
+3737: analog 25 189; print 189.19
+3838: analog 25 189; print 189.19
+3939: analog 25 213; print 213.37
+4004: digital 2 1
+4040: analog 25 213; print 213.37
+4141: analog 25 237; print 237.55
+4242: analog 25 237; print 237.55
+4343: analog 25 237; print 237.55
+4444: analog 25 6; print 6.48
+4504: digital 2 0
+4545: analog 25 6; print 6.48
+4646: analog 25 30; print 30.66
+4747: analog 25 30; print 30.66
+4848: analog 25 30; print 30.66
+4949: analog 25 54; print 54.84
+5005: digital 2 1
+5050: analog 25 54; print 54.84
+5151: analog 25 79; print 79.02
+5252: analog 25 79; print 79.02
+5353: analog 25 79; print 79.02
+5454: analog 25 103; print 103.20
+5505: digital 2 0
+5555: analog 25 103; print 103.20
+5656: analog 25 127; print 127.38
+5757: analog 25 127; print 127.38
+5858: analog 25 127; print 127.38
+5959: analog 25 151; print 151.55

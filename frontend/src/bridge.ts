@@ -1,4 +1,4 @@
-// Calls into the native C++ host (apps/webview/src/bridge.cpp). The host binds each
+// Calls into the native C++ host (apps/webview/bridge/bridge.cpp). The host binds each
 // function with webview::bind; every call returns a promise. When the page runs in a
 // plain browser (pnpm dev) the host is missing and calls report it instead of throwing.
 import type { Language } from "@/catalog";
@@ -6,6 +6,18 @@ import type { SavedGroup } from "@/myBlocks";
 import type { UserDeclaration } from "@/blocks/definitions";
 import type { CodeProblem } from "@/program";
 import type { Project } from "@/project/convert";
+import {
+	HostAnswerError,
+	checkAutosaved,
+	checkLibrary,
+	checkLibraryProblem,
+	checkLiveSnapshot,
+	checkOpened,
+	checkPorts,
+	checkSavedGroup,
+	checkSimState,
+	checkWiring,
+} from "@/payloads";
 
 export interface HostInfo {
 	language: Language;
@@ -18,6 +30,8 @@ export interface HostInfo {
 export interface WifiSetup {
 	ok: boolean;
 	message: string;
+	/** The board does not run the Live firmware: the user must agree to send it first (issue #306). */
+	needsFirmware?: boolean;
 	accessPoint: string;
 	accessPointAddress: string;
 	/** On the home network, "" when not joined. */
@@ -96,6 +110,8 @@ export interface BluetoothModule {
 export interface ModuleSetup {
 	ok: boolean;
 	message: string;
+	/** The board does not run the Live firmware: the user must agree to send it first (issue #306). */
+	needsFirmware?: boolean;
 }
 
 /** Result of s2a_bluetooth_search. */
@@ -122,7 +138,16 @@ export interface Outcome {
 	problems?: CodeProblem[];
 }
 
-export type LiveState = "connecting" | "flashing" | "running" | "finished" | "stopped" | "failed";
+/** needs_firmware: the board does not run the Live firmware and the user has not agreed yet to send it. */
+export type LiveState =
+	| "connecting"
+	| "flashing"
+	| "running"
+	| "finished"
+	| "stopped"
+	| "failed"
+	| "needs_firmware"
+	| "needs_password";
 
 export interface LiveSnapshot {
 	state: LiveState;
@@ -163,6 +188,21 @@ export interface OpenedProject {
 	name?: string;
 	project: Project;
 }
+
+/**
+ * A project made with a newer Scratch2Arduino, not opened yet: part of it may be lost here, so the
+ * user is asked first, then bridge.openAnyway() opens it (audit #188).
+ */
+export interface NewerProject {
+	newer: true;
+	/** The file that was chosen. */
+	name: string;
+}
+
+/** What the open calls answer: the project, or a newer one waiting for the user's choice. */
+export type OpenAnswer = OpenedProject | NewerProject;
+
+export const isNewerProject = (answer: OpenAnswer): answer is NewerProject => "newer" in answer;
 
 export interface RecentProject {
 	path: string;
@@ -236,6 +276,11 @@ export interface LibraryChange {
 	details: string;
 }
 
+/** Result of s2a_board_package_install: `cancelled` when the user stopped it (nothing went wrong). */
+export interface BoardPackageChange extends LibraryChange {
+	cancelled?: boolean;
+}
+
 /** An optional family of boards (core toolchain::BoardPackage and its PackageState). */
 export interface BoardPackage {
 	id: string;
@@ -255,29 +300,33 @@ export interface BoardPackage {
 	diskBytes: number;
 }
 
-interface HostFunctions {
+export interface HostFunctions {
 	s2a_hello(): Promise<HostInfo>;
 	s2a_generate(project: Project): Promise<string>;
 	s2a_expert_sketch(project: Project): Promise<string>;
 	s2a_code_declarations(language: string, code: string): Promise<UserDeclaration[]>;
 	s2a_wiring(project: Project, language: Language): Promise<WiringPlan>;
 	s2a_save_image(name: string, png: string, language: Language): Promise<string | null>;
-	s2a_open(language: Language): Promise<OpenedProject | null>;
-	s2a_startup_project?(language: Language): Promise<OpenedProject | null>;
+	s2a_open(language: Language): Promise<OpenAnswer | null>;
+	s2a_startup_project?(language: Language): Promise<OpenAnswer | null>;
+	s2a_open_anyway(language: Language): Promise<OpenedProject>;
 	s2a_save(project: Project, path: string, language: Language, thumbnail: string | null): Promise<string | null>;
 	s2a_recent(): Promise<RecentProject[]>;
 	s2a_settings(): Promise<Settings>;
 	s2a_save_settings(settings: Settings): Promise<boolean>;
 	s2a_open_url(url: string): Promise<boolean>;
-	s2a_install_update(url: string, language: Language): Promise<boolean>;
+	s2a_install_update(url: string, language: Language): Promise<boolean | "cancelled">;
+	s2a_quit(): Promise<boolean>;
 	s2a_rosetta_state?(language: Language): Promise<{ missing: boolean; message: string }>;
 	s2a_rosetta_install?(language: Language): Promise<{ ok: boolean; message: string }>;
 	s2a_convert(code: string, from: string, to: string): Promise<Converted>;
-	s2a_open_recent(path: string, language: Language): Promise<OpenedProject>;
+	s2a_open_recent(path: string, language: Language): Promise<OpenAnswer>;
 	s2a_autosave(project: Project, path: string): Promise<null>;
 	s2a_autosaved(): Promise<AutosavedProject | null>;
 	s2a_autosave_clear(): Promise<null>;
 	s2a_library(): Promise<SavedGroup[]>;
+	/** What went wrong when "My blocks" were read (#305): a message for the user, or null. */
+	s2a_library_problem(language: Language): Promise<{ message: string } | null>;
 	s2a_library_add(name: string, blocks: Project): Promise<SavedGroup>;
 	s2a_library_rename(id: string, name: string): Promise<null>;
 	s2a_library_remove(id: string): Promise<null>;
@@ -289,21 +338,38 @@ interface HostFunctions {
 	s2a_library_install(name: string, version: string, language: Language): Promise<LibraryChange>;
 	s2a_library_uninstall(name: string, language: Language): Promise<LibraryChange>;
 	s2a_board_packages(language: Language): Promise<BoardPackage[]>;
-	s2a_board_package_install(id: string, language: Language): Promise<LibraryChange>;
+	s2a_board_package_install(id: string, language: Language): Promise<BoardPackageChange>;
+	s2a_board_package_cancel(): Promise<void>;
+	s2a_board_package_progress(): Promise<{ bytes: number }>;
 	s2a_board_package_remove(id: string, language: Language): Promise<LibraryChange>;
-	s2a_wifi_setup(port: string, name: string, password: string, boardId: string, language: Language): Promise<WifiSetup>;
+	s2a_wifi_setup(
+		port: string,
+		name: string,
+		password: string,
+		boardId: string,
+		language: Language,
+		mayUploadFirmware: boolean
+	): Promise<WifiSetup>;
 	s2a_bluetooth_search(language: Language): Promise<BluetoothSearch>;
 	s2a_bluetooth_module(
 		port: string,
 		boardId: string,
 		module: BluetoothModule | null,
 		language: Language,
+		mayUploadFirmware: boolean,
 	): Promise<ModuleSetup>;
 	s2a_build(project: Project, language: Language): Promise<Outcome>;
 	s2a_upload(project: Project, port: string, language: Language): Promise<Outcome>;
 	s2a_set_title(title: string): Promise<void>;
-	s2a_live_start(project: Project, port: string, language: Language): Promise<{ ok: boolean; message?: string }>;
-	s2a_live_update(project: Project): Promise<void>;
+	s2a_live_start(
+		project: Project,
+		port: string,
+		language: Language,
+		mayUploadFirmware: boolean,
+		mayChangeBoardPassword: boolean
+	): Promise<{ ok: boolean; message?: string }>;
+	/** ok false: the blocks cannot run yet (half-built); the board keeps the previous ones. */
+	s2a_live_update(project: Project): Promise<{ ok: boolean; message?: string; blockIds?: string[] } | undefined>;
 	s2a_live_stop(): Promise<void>;
 	s2a_live_pause(paused: boolean): Promise<void>;
 	s2a_live_step(): Promise<void>;
@@ -317,6 +383,8 @@ interface HostFunctions {
 }
 
 declare global {
+	// An interface, not a type: it merges the host functions into the global Window.
+	// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 	interface Window extends Partial<HostFunctions> {}
 }
 
@@ -340,8 +408,18 @@ export const bridge = {
 	saveSettings: (settings: Settings) => host("s2a_save_settings")(settings),
 	/** Opens a page of the project's GitHub repository in the browser (the host refuses any other). */
 	openUrl: (url: string) => host("s2a_open_url")(url),
+	/**
+	 * Same, rejected with `notOpened` (a message written for the child, shown like the host's own)
+	 * when the browser could not be started: the host answers false then, and a resolved promise
+	 * looked like success (audit #304).
+	 */
+	openPage: async (url: string, notOpened: string): Promise<void> => {
+		if (!(await bridge.openUrl(url))) return Promise.reject(notOpened);
+	},
 	/** Windows: downloads and starts the installer of a release, then the program closes. False elsewhere. */
 	installUpdate: (url: string, language: Language) => host("s2a_install_update")(url, language),
+	/** Closes the program (after an update started: the installer waits for it). */
+	quit: () => host("s2a_quit")(),
 	/** Mac with an Apple chip: Rosetta, needed by the board compilers, is missing (never true elsewhere, or before 1.3.2). */
 	rosettaState: async (language: Language): Promise<{ missing: boolean; message: string }> => {
 		const state = window.s2a_rosetta_state;
@@ -361,31 +439,46 @@ export const bridge = {
 	/** Functions and variables of a "My code" file, found by the core (never fails). */
 	codeDeclarations: (language: string, code: string) => host("s2a_code_declarations")(language, code),
 	/** Components to wire, computed by the core from the blocks (core/include/s2a/wiring.hpp). */
-	wiring: (project: Project, language: Language) => host("s2a_wiring")(project, language),
+	wiring: async (project: Project, language: Language) => checkWiring(await host("s2a_wiring")(project, language)),
 	/** Saves a PNG (base64 or data URL) where the user chooses; resolves to the file, or null when cancelled. */
 	saveImage: (name: string, png: string, language: Language) => host("s2a_save_image")(name, png, language),
-	open: (language: Language) => host("s2a_open")(language),
+	open: async (language: Language) => checkOpened("s2a_open", await host("s2a_open")(language)),
 	/** Project given to the program (dropped on its icon); null when none or an older host. */
-	startupProject: async (language: Language): Promise<OpenedProject | null> =>
-		typeof window.s2a_startup_project === "function" ? window.s2a_startup_project(language) : null,
+	startupProject: async (language: Language): Promise<OpenAnswer | null> =>
+		typeof window.s2a_startup_project === "function"
+			? checkOpened("s2a_startup_project", await window.s2a_startup_project(language))
+			: null,
+	/** Opens the project the last open call found to come from a newer version (the user accepted). */
+	openAnyway: async (language: Language): Promise<OpenedProject> => {
+		const opened = checkOpened("s2a_open_anyway", await host("s2a_open_anyway")(language));
+		if (!opened || isNewerProject(opened)) throw new HostAnswerError("s2a_open_anyway");
+		return opened;
+	},
 	/** Empty path: ask where to save. Resolves to the saved path, or null when cancelled. */
 	save: (project: Project, path: string, language: Language, thumbnail: string | null = null) =>
 		host("s2a_save")(project, path, language, thumbnail),
 	recent: () => host("s2a_recent")(),
-	openRecent: (path: string, language: Language) => host("s2a_open_recent")(path, language),
+	/** Rejects when the host answers without a project (it rejects itself when the file cannot be read). */
+	openRecent: async (path: string, language: Language): Promise<OpenAnswer> => {
+		const opened = checkOpened("s2a_open_recent", await host("s2a_open_recent")(path, language));
+		if (!opened) throw new HostAnswerError("s2a_open_recent");
+		return opened;
+	},
 	/** Keeps a copy of the project until it is saved (path: where it was saved, or empty). */
 	autosave: (project: Project, path: string) => host("s2a_autosave")(project, path),
-	autosaved: () => host("s2a_autosaved")(),
+	autosaved: async () => checkAutosaved(await host("s2a_autosaved")()),
 	autosaveClear: () => host("s2a_autosave_clear")(),
-	library: () => host("s2a_library")(),
-	libraryAdd: (name: string, blocks: Project) => host("s2a_library_add")(name, blocks),
+	library: async () => checkLibrary(await host("s2a_library")()),
+	/** Async: a missing host function then rejects instead of throwing at the call. */
+	libraryProblem: async (language: Language) => checkLibraryProblem(await host("s2a_library_problem")(language)),
+	libraryAdd: async (name: string, blocks: Project) => checkSavedGroup(await host("s2a_library_add")(name, blocks)),
 	libraryRename: (id: string, name: string) => host("s2a_library_rename")(id, name),
 	libraryRemove: (id: string) => host("s2a_library_remove")(id),
 	/** Resolves to the written file, or null when cancelled. */
 	libraryExport: (language: Language) => host("s2a_library_export")(language),
 	/** Resolves to the number of groups added, or null when cancelled. */
 	libraryImport: (language: Language) => host("s2a_library_import")(language),
-	ports: () => host("s2a_ports")(),
+	ports: async () => checkPorts(await host("s2a_ports")()),
 	/** Arduino libraries installed on this computer (library manager). */
 	librariesInstalled: (language: Language) => host("s2a_libraries_installed")(language),
 	/** Libraries of the Arduino registry (downloads the list at the first search). */
@@ -397,29 +490,60 @@ export const bridge = {
 	boardPackages: (language: Language) => host("s2a_board_packages")(language),
 	/** Downloads and installs a board package (can take long: about 2 GB for the ESP32). */
 	boardPackageInstall: (id: string, language: Language) => host("s2a_board_package_install")(id, language),
+	/** Stops the install under way, whatever it is doing (the install then answers `cancelled`). */
+	boardPackageCancel: () => host("s2a_board_package_cancel")(),
+	/** Bytes written to the disk so far by the install under way (downloads, then files unpacked). */
+	boardPackageProgress: () => host("s2a_board_package_progress")(),
 	/** Removes a board package and the archives only it used. */
 	boardPackageRemove: (id: string, language: Language) => host("s2a_board_package_remove")(id, language),
-	/** Saves the home Wi-Fi on the board over its USB port (empty name: forget it). */
-	wifiSetup: (port: string, name: string, password: string, boardId: string, language: Language) =>
-		host("s2a_wifi_setup")(port, name, password, boardId, language),
+	/**
+	 * Saves the home Wi-Fi on the board over its USB port (empty name: forget it). `mayUploadFirmware`:
+	 * the user agreed to replace the board's program with the Live firmware (issue #306).
+	 */
+	wifiSetup: (
+		port: string,
+		name: string,
+		password: string,
+		boardId: string,
+		language: Language,
+		mayUploadFirmware = false
+	) => host("s2a_wifi_setup")(port, name, password, boardId, language, mayUploadFirmware),
 	/** Bluetooth boards around the computer (about 8 seconds). */
 	bluetoothSearch: (language: Language) => host("s2a_bluetooth_search")(language),
-	/** Saves the pins of an HC-05 / HC-06 module on the board over its USB port (null: forget it). */
-	bluetoothModule: (port: string, boardId: string, module: BluetoothModule | null, language: Language) =>
-		host("s2a_bluetooth_module")(port, boardId, module, language),
+	/**
+	 * Saves the pins of an HC-05 / HC-06 module on the board over its USB port (null: forget it).
+	 * `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware (issue #306).
+	 */
+	bluetoothModule: (
+		port: string,
+		boardId: string,
+		module: BluetoothModule | null,
+		language: Language,
+		mayUploadFirmware = false
+	) => host("s2a_bluetooth_module")(port, boardId, module, language, mayUploadFirmware),
 	build: (project: Project, language: Language) => host("s2a_build")(project, language),
 	upload: (project: Project, port: string, language: Language) => host("s2a_upload")(project, port, language),
 	setTitle: (title: string) => host("s2a_set_title")(title),
-	liveStart: (project: Project, port: string, language: Language) => host("s2a_live_start")(project, port, language),
+	/**
+	 * `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware.
+	 * `mayChangeBoardPassword`: the user agreed that the project's Wi-Fi password is saved on the board.
+	 */
+	liveStart: (
+		project: Project,
+		port: string,
+		language: Language,
+		mayUploadFirmware = false,
+		mayChangeBoardPassword = false
+	) => host("s2a_live_start")(project, port, language, mayUploadFirmware, mayChangeBoardPassword),
 	liveUpdate: (project: Project) => host("s2a_live_update")(project),
 	liveStop: () => host("s2a_live_stop")(),
 	/** Step-by-step mode: pause the blocks (true) or let them run (false). */
 	livePause: (paused: boolean) => host("s2a_live_pause")(paused),
 	/** Paused: runs one more block. */
 	liveStep: () => host("s2a_live_step")(),
-	liveState: () => host("s2a_live_state")(),
+	liveState: async () => checkLiveSnapshot(await host("s2a_live_state")()),
 	/** The virtual board of the simulation (Live mode on the "sim:" port), null before the first start. */
-	simState: () => host("s2a_sim_state")(),
+	simState: async () => checkSimState(await host("s2a_sim_state")()),
 	/** A button pressed, a slider moved, a phone message on the virtual board. */
 	simInput: (...input: SimInput) => host("s2a_sim_input")(...input),
 	monitorOpen: (port: string, baud: number, language: Language) => host("s2a_monitor_open")(port, baud, language),

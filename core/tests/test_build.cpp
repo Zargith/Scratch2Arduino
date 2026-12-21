@@ -1,3 +1,4 @@
+#include "test_directories.hpp"
 #include "s2a/build.hpp"
 
 #include "s2a/codegen.hpp"
@@ -83,7 +84,7 @@ protected:
     }
     void TearDown() override { fs::remove_all(options.workDirectory); }
 
-    ArduinoCli cli() { return {"arduino-cli", {"/data", "/downloads", "/user"}, fake.runner()}; }
+    ArduinoCli cli() { return {"arduino-cli", testDirectories(), fake.runner()}; }
 
     FakeRunner fake;
     BuildOptions options;
@@ -110,7 +111,9 @@ TEST_F(Build, WritesTheSketchAndCompiles) {
 }
 
 TEST_F(Build, InstallsTheBoardToolsFirstWhenMissing) {
-    fake.replies = {reply(R"j({"platforms": []})j"), reply("{}"), reply("{}"), reply(kCompileSuccess)};
+    // Listed twice: by the build, then by the install (which removes a core left without its tools).
+    fake.replies = {reply(R"j({"platforms": []})j"), reply(R"j({"platforms": []})j"), reply("{}"), reply("{}"),
+                    reply(kCompileSuccess)};
     std::vector<BuildStep> steps;
     options.progress = [&steps](BuildStep step) { steps.push_back(step); };
     const auto result = s2a::toolchain::buildProject(cli(), blink(), Language::French, options);
@@ -133,7 +136,11 @@ TEST_F(Build, InstallsTheLibrariesOfTheBlocksFirstWhenMissing) {
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     EXPECT_EQ(steps, (std::vector<BuildStep>{BuildStep::InstallingLibraries, BuildStep::Compiling}));
     ASSERT_EQ(fake.commands.size(), 5U);
-    EXPECT_EQ(fake.commands[3].args, (std::vector<std::string>{"lib", "install", "Servo", "--json", "--no-color"}));
+    // The board is given, so that the libraries of its package count as installed (audit #301).
+    EXPECT_EQ(withoutConfigFile(fake.commands[1].args),
+              (std::vector<std::string>{"lib", "list", "--fqbn", "arduino:avr:uno", "--json", "--no-color"}));
+    EXPECT_EQ(withoutConfigFile(fake.commands[3].args),
+              (std::vector<std::string>{"lib", "install", "Servo", "--json", "--no-color"}));
 }
 
 TEST_F(Build, InstallsTheLibrariesChosenForTheProject) {
@@ -145,7 +152,7 @@ TEST_F(Build, InstallsTheLibrariesChosenForTheProject) {
     const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     ASSERT_EQ(fake.commands.size(), 5U);
-    EXPECT_EQ(fake.commands[3].args,
+    EXPECT_EQ(withoutConfigFile(fake.commands[3].args),
               (std::vector<std::string>{"lib", "install", "ArduinoJson@7.2.0", "--json", "--no-color"}));
 }
 
@@ -161,6 +168,35 @@ TEST_F(Build, PointsCompilerErrorsAtBlocks) {
     EXPECT_FALSE(result.ok);
     EXPECT_FALSE(result.message.empty());
     EXPECT_EQ(result.blockIds, std::vector<std::string>{"wait"});
+}
+
+TEST_F(Build, PointsAnErrorOnALineSharedWithAHatAtTheInnerBlock) {
+    // The hat and "forever" share their line with the first block inside them: the error is
+    // about that block, whatever the ids (audit #302).
+    const auto sketch = s2a::codegen::generate(blink());
+    ASSERT_FALSE(sketch.wrapperBlocks.empty());
+    int checked = 0;
+    for (const std::string& wrapper : sketch.wrapperBlocks) {
+        const int line = sketch.blockLines.at(wrapper);
+        std::string inner;
+        for (const auto& [id, at] : sketch.blockLines) {
+            if (at == line && sketch.wrapperBlocks.count(id) == 0) {
+                inner = id;
+            }
+        }
+        if (inner.empty()) {
+            continue;
+        }
+        const std::string failure = R"j({"compiler_out": "", "compiler_err": "/w/Clignotant_ete/Clignotant_ete.ino:)j" +
+                                    std::to_string(line) +
+                                    R"j(:3: error: 'oops' was not declared in this scope\n",
+      "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";
+        fake.replies = {reply(kInstalled), reply(failure, 1)};
+        const auto result = s2a::toolchain::buildProject(cli(), blink(), Language::French, options);
+        EXPECT_EQ(result.blockIds, std::vector<std::string>{inner}) << wrapper;
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
 }
 
 TEST_F(Build, UploadsWhenAPortIsGiven) {
@@ -204,6 +240,24 @@ TEST_F(Build, ReportsWarningsButStillBuilds) {
     EXPECT_EQ(result.warningBlockIds, std::vector<std::string>{"repeat"});
 }
 
+TEST_F(Build, KeepsTheWarningsWhenTheCompilerFails) {
+    // The empty "repeat" is a warning of the blocks; the compile error must not hide it (audit #302).
+    Project project = blink();
+    Block repeat;
+    repeat.id = "repeat";
+    repeat.type = "control_repeat";
+    auto& blocks = project.scripts.front().blocks;
+    blocks.insert(blocks.begin() + 1, repeat);
+    const std::string failure = R"j({"compiler_out": "", "compiler_err": "/w/Clignotant_ete/Clignotant_ete.ino:3:3: error: 'oops' was not declared in this scope\n",
+      "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";
+    fake.replies = {reply(kInstalled), reply(failure, 1)};
+    const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
+    EXPECT_FALSE(result.ok);
+    ASSERT_EQ(result.warnings.size(), 1U);
+    EXPECT_EQ(result.warningBlockIds, std::vector<std::string>{"repeat"});
+    EXPECT_EQ(result.details.rfind("- ", 0), 0U) << result.details; // listed in the details the child can open
+}
+
 TEST_F(Build, ExplainsAnUnknownBoard) {
     Project project = blink();
     project.boardId = "abacus";
@@ -244,7 +298,8 @@ TEST_F(Build, InstallsTheLibrariesOfTheTypedSketch) {
     const auto result = s2a::toolchain::buildProject(
         cli(), typed(ProgramLanguage::Cpp, "#include <Servo.h>\n" + kCppBlink), Language::English, options);
     ASSERT_TRUE(result.ok) << result.message;
-    EXPECT_EQ(fake.commands[3].args, (std::vector<std::string>{"lib", "install", "Servo", "--json", "--no-color"}));
+    EXPECT_EQ(withoutConfigFile(fake.commands[3].args),
+              (std::vector<std::string>{"lib", "install", "Servo", "--json", "--no-color"}));
 }
 
 TEST_F(Build, RefusesAnEmptySketchOrOneWithoutLoop) {
@@ -255,6 +310,61 @@ TEST_F(Build, RefusesAnEmptySketchOrOneWithoutLoop) {
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("loop()"), std::string::npos) << result.message;
     EXPECT_TRUE(fake.commands.empty());
+}
+
+TEST_F(Build, RefusesAnIncludeOutsideTheSketchBeforeTheCompilerReadsIt) {
+    // Audit #312: a shared project must not show a file of the computer in the compiler's messages.
+    auto result = s2a::toolchain::buildProject(
+        cli(), typed(ProgramLanguage::Cpp, "#include \"/etc/passwd\"\n" + kCppBlink), Language::English, options);
+    EXPECT_FALSE(result.ok);
+    EXPECT_NE(result.message.find("outside the sketch"), std::string::npos) << result.message;
+    ASSERT_EQ(result.problems.size(), 1U);
+    EXPECT_EQ(result.problems[0].line, 1);
+    EXPECT_TRUE(fake.commands.empty()); // arduino-cli is not even started
+}
+
+TEST_F(Build, RefusesAnIncludeOutsideTheSketchInMyCode) {
+    Project project = blink();
+    project.userCode = UserCode{ProgramLanguage::Cpp, "void f() {}\n#include \"../x.h\"\n"};
+    const auto result = s2a::toolchain::buildProject(cli(), project, Language::French, options);
+    EXPECT_FALSE(result.ok);
+    EXPECT_NE(result.message.find("Ligne 2"), std::string::npos) << result.message;
+    ASSERT_EQ(result.problems.size(), 1U);
+    EXPECT_EQ(result.problems[0].file, "user");
+    EXPECT_TRUE(fake.commands.empty());
+}
+
+TEST_F(Build, FindsSetupAndLoopOutsideCommentsAndStrings) {
+    // Audit #297: a "void setup(" in a comment or a string is not the function.
+    const std::string commented = "// void setup() {}\n/* void setup() {} */\nconst char* s = \"void setup(\";\nvoid loop() {}\n";
+    auto result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, commented), Language::English, options);
+    EXPECT_FALSE(result.ok);
+    EXPECT_NE(result.message.find("setup()"), std::string::npos) << result.message;
+    // A very long single line (a minified sketch) is read without recursing.
+    const std::string minified = "void setup(){}void loop(){" + std::string(200000, ' ') + "}";
+    fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
+    result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, minified), Language::English, options);
+    EXPECT_TRUE(result.ok) << result.message;
+    // Raw strings (also with a prefix), digit separators, escaped quotes, comments continued on
+    // the next line: none of them hides or invents a setup().
+    for (const std::string& hidden : {
+             std::string("const char* s = u8R\"(\nvoid setup() {}\n)\";\nvoid loop() {}\n"),
+             std::string("const char* s = R\"x(\nvoid setup() {}\n)x\";\nvoid loop() {}\n"),
+             std::string("const char* s = \"\\\" void setup(\";\nvoid loop() {}\n"),
+             std::string("// a comment \\\nvoid setup() {}\nvoid loop() {}\n"),
+         }) {
+        result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, hidden), Language::English, options);
+        EXPECT_FALSE(result.ok) << hidden;
+    }
+    fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
+    result = s2a::toolchain::buildProject(
+        cli(), typed(ProgramLanguage::Cpp, "long n = 1'000; char q = '\"'; void  setup\n (){}\nvoid loop(){}\n"),
+        Language::English, options);
+    EXPECT_TRUE(result.ok) << result.message;
+    // Names glued to others are not the function: "voidsetup(" or "void setupLeds(".
+    result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, "void setupLeds(){}\nvoid loop(){}\n"),
+                                          Language::English, options);
+    EXPECT_FALSE(result.ok);
 }
 
 TEST_F(Build, PointsCompilerErrorsAtLinesOfTheTypedSketch) {
@@ -268,7 +378,7 @@ TEST_F(Build, PointsCompilerErrorsAtLinesOfTheTypedSketch) {
     EXPECT_EQ(result.problems[0].line, 6);
     EXPECT_EQ(result.problems[0].column, 3);
     EXPECT_NE(result.problems[0].message.find("\"digitalWrit\" is unknown"), std::string::npos) << result.problems[0].message;
-    EXPECT_NE(result.problems[1].message.find(";"), std::string::npos);
+    EXPECT_NE(result.problems[1].message.find(';'), std::string::npos);
     EXPECT_NE(result.message.find("2 error(s). Line 6"), std::string::npos) << result.message;
 }
 

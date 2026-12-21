@@ -27,8 +27,8 @@ Une semaine avant :
    à côté de l'application ; sous Windows :
    `& "$env:ProgramFiles\Scratch2Arduino\bin\s2a-cli.exe" setup` dans PowerShell). Ou téléverse une fois
    l'exemple *Clignotant* sur chaque type de carte utilisé. Les outils sont rangés dans le dossier de
-   l'utilisateur : refais-le pour chaque compte. Les outils des Uno, Nano et Mega sont fournis avec
-   Scratch2Arduino ; pour les cartes ESP32 (tutoriel 8), lance aussi `s2a-cli board install esp32` (environ
+   l'utilisateur : refais-le pour chaque compte. L'installeur Windows fournit les outils des Uno, Nano et
+   Mega (sur macOS et Linux, `s2a-cli setup` les télécharge) ; pour les cartes ESP32 (tutoriel 8), lance aussi `s2a-cli board install esp32` (environ
    2 Go à télécharger, 8 Go sur le disque), ou coche *Cartes ESP32* dans l'installeur Windows, ou installe-les
    dans les *Paramètres* de Scratch2Arduino.
 3. **Teste chaque kit** : branche la carte, `s2a-cli ports` (ou le menu *Port*) doit la montrer ; ouvre

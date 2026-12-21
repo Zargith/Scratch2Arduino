@@ -46,12 +46,14 @@ Every block shown by the editors is described in JSON, one file per toolbox cate
 1. Add it to the right `blocks/catalog/<category>.json` (or create a category file with a new `order`).
 2. Run the tests: `cmake --preset core-only && cmake --build --preset core-only && ctest --preset core-only`.
 3. Generate its Arduino code in `core/src/codegen.cpp` and run it in Live mode in `core/src/live.cpp`
-   (`Interpreter`); when Live mode needs a new board command, add it to the firmware
+   (`Interpreter`): one handler method in each, listed in their `statementHandlers()` or `valueHandlers()`
+   table (the `BlockHandlers` tests fail while a block is missing from one of them); when Live mode needs a new board command, add it to the firmware
    (`firmware/s2a_live`) and to `LiveLink`, and change `kHello` so that older firmware is uploaded again.
 4. When the generated code includes an Arduino library, add its header to `requiredLibraries`
    (`core/src/arduino_cli.cpp`): it is then installed automatically before compiling.
 5. Use it in `examples/projects/all-blocks` (compiled for every board in CI, and round-tripped by the
-   editor tests).
+   editor tests); `core/tests/test_examples.cpp` fails while a catalog block is missing from it.
 6. For a new component, add an example project with its wiring diagram: draw it in
-   [`tools/wiring/wiring.py`](../tools/wiring/wiring.py) (`python3 tools/wiring/wiring.py <example>`) and
+   [`tools/wiring/wiring.py`](../tools/wiring/wiring.py) (`python3 tools/wiring/wiring.py <example>`; or let
+   the core draw it, see "Add an example project" in the [developer guide](developer-guide.md)) and
    describe it in [`examples/README.md`](../examples/README.md).

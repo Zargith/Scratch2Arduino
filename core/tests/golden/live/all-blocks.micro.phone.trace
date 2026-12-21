@@ -1,0 +1,16 @@
+0: phone-module 10 11; digits 4 5 off; mode 19 0; mode 2 1; phone bouton; mode 3 0; mode 7 1
+1-374 x374: phone bouton
+375: mode 18 0; digits 4 5 95; phone bouton
+376-624 x249: digits 4 5 95; phone bouton
+625-699 x75: digits 4 5 4; phone bouton
+700-874 x175: digits 4 5 4
+875-1124 x250: digits 4 5 14
+1400-2099 x700: phone bouton
+2800-3124 x325: phone bouton
+3125-3374 x250: digits 4 5 99; phone bouton
+3375-3499 x125: digits 4 5 8; phone bouton
+3500-3624 x125: digits 4 5 8
+4200-4899 x700: phone bouton
+5600-5624 x25: phone bouton
+5625-5874 x250: digits 4 5 94; phone bouton
+5875-6000 x126: digits 4 5 3; phone bouton

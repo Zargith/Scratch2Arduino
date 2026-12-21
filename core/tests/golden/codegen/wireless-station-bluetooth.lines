@@ -1,0 +1,12 @@
+alert-off 54
+alert-on 52
+blink-off 58
+blink-on 56
+forever 48
+print 50
+set-humidity 49
+set-temperature 48
+start 45
+too-hot 51
+wait-off 59
+wait-on 57

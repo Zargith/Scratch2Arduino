@@ -1,6 +1,12 @@
+#include "test_directories.hpp"
 #include "s2a/arduino_cli.hpp"
 
+#include <functional>
+#include <thread>
+#include <chrono>
 #include <gtest/gtest.h>
+#include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -38,7 +44,7 @@ Output reply(std::string out, int exitCode = 0) {
     return output;
 }
 
-const Directories kDirectories{"/data", "/downloads", "/user"};
+const Directories kDirectories = testDirectories();
 
 const s2a::Board& uno() {
     return *s2a::BoardDatabase::builtin().find("uno");
@@ -88,11 +94,13 @@ TEST(ArduinoCli, PassesPrivateDirectoriesAndJsonFlags) {
     ASSERT_EQ(fake.commands.size(), 1U);
     const Command& command = fake.commands[0];
     EXPECT_EQ(command.program, fs::path("/opt/arduino-cli"));
-    EXPECT_EQ(command.args, (std::vector<std::string>{"version", "--json", "--no-color"}));
-    EXPECT_EQ(command.env.at("ARDUINO_DIRECTORIES_DATA"), fs::path("/data").u8string());
-    EXPECT_EQ(command.env.at("ARDUINO_DIRECTORIES_USER"), fs::path("/user").u8string());
+    EXPECT_EQ(command.args, (std::vector<std::string>{"version", "--json", "--no-color", "--config-file",
+                                                      (kDirectories.data / "arduino-cli.yaml").u8string()}));
+    EXPECT_EQ(command.env.at("ARDUINO_DIRECTORIES_DATA"), kDirectories.data.u8string());
+    EXPECT_EQ(command.env.at("ARDUINO_DIRECTORIES_USER"), kDirectories.user.u8string());
     EXPECT_EQ(command.env.at("ARDUINO_UPDATER_ENABLE_NOTIFICATION"), "false");
     EXPECT_GT(command.timeout.count(), 0);
+    EXPECT_FALSE(command.mustFinish); // closing the app may stop it (audit #167)
 }
 
 TEST(ArduinoCli, ReportsWhenArduinoCliCannotRun) {
@@ -122,6 +130,11 @@ TEST(ArduinoCli, InstallsPlatformsAfterUpdatingTheIndex) {
     ASSERT_EQ(fake.commands.size(), 2U);
     EXPECT_EQ(fake.commands[0].args.at(1), "update-index");
     EXPECT_EQ(fake.commands[1].args.at(2), "arduino:avr");
+    // A half-installed package would be broken: closing the app lets the install finish (audit
+    // #167). The index update can be stopped (it is done again next time), within minutes (#302).
+    EXPECT_FALSE(fake.commands[0].mustFinish);
+    EXPECT_LE(fake.commands[0].timeout, std::chrono::minutes(5));
+    EXPECT_TRUE(fake.commands[1].mustFinish);
 }
 
 TEST(ArduinoCli, StopsInstallingWhenTheIndexCannotBeDownloaded) {
@@ -223,6 +236,111 @@ TEST(ArduinoCli, InstallsOfflineWhenAnIndexIsAlreadyThere) {
     EXPECT_EQ(fake.commands[1].args.at(1), "install");
 }
 
+TEST(ArduinoCli, DoesNotInstallWhenTheIndexUpdateWasStopped) {
+    // Closing the app stops the index update: the install, which cannot be stopped, must not
+    // start after it (audit #302).
+    const SeededInstall install("s2a-seed-stopped-test");
+    FakeRunner fake;
+    Output stopped = reply("", 1);
+    stopped.cancelled = true;
+    fake.replies = {stopped, reply("{}")};
+    const ArduinoCli cli(install.cli(), install.directories, fake.runner());
+    const auto outcome = cli.installPlatform("esp32:esp32");
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_FALSE(outcome.value().success);
+    EXPECT_EQ(fake.commands.size(), 1U);
+}
+
+namespace {
+/// An arduino-cli whose `core install` runs `during` (the index update answers at once).
+s2a::process::Runner installRunner(std::function<Output(const Command&)> during) {
+    return [during = std::move(during)](const Command& command) -> s2a::Result<Output> {
+        if (command.args.size() > 1 && command.args[1] == "install") {
+            return during(command);
+        }
+        return reply("{}");
+    };
+}
+
+Output waitUntilStopped(const Command& command) {
+    for (int i = 0; i < 1000 && !(command.canceller != nullptr && command.canceller->cancelled()); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    Output stopped = reply("", 1);
+    stopped.cancelled = command.canceller != nullptr && command.canceller->cancelled();
+    return stopped;
+}
+} // namespace
+
+TEST(ArduinoCli, ReportsTheBytesAnInstallWrites) {
+    const SeededInstall install("s2a-install-progress-test");
+    ArduinoCli cli(install.cli(), install.directories, installRunner([&](const Command&) {
+                       fs::create_directories(install.directories.downloads / "packages");
+                       std::ofstream(install.directories.downloads / "packages" / "esp32.tar.xz", std::ios::binary)
+                           << std::string(4096, 'x');
+                       std::this_thread::sleep_for(std::chrono::milliseconds(400));
+                       return reply("{}");
+                   }));
+    cli.setInstallWatch(std::chrono::milliseconds(40), std::chrono::minutes(10));
+    s2a::toolchain::InstallProgress progress;
+    const auto outcome = cli.installPlatform("esp32:esp32", {}, nullptr, &progress);
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().success);
+    EXPECT_GE(progress.bytes.load(), 4096U);
+}
+
+TEST(ArduinoCli, StopsAnInstallThatWritesNothingAnyMore) {
+    const SeededInstall install("s2a-install-idle-test");
+    ArduinoCli cli(install.cli(), install.directories, installRunner(waitUntilStopped));
+    cli.setInstallWatch(std::chrono::milliseconds(20), std::chrono::milliseconds(400));
+    const auto outcome = cli.installPlatform("esp32:esp32");
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().timedOut); // told as a time limit, not as the user's Cancel
+    EXPECT_FALSE(outcome.value().cancelled);
+    EXPECT_FALSE(outcome.value().success);
+}
+
+// The point of the watch: a slow download that keeps writing runs longer than the idle limit
+// without being cut.
+TEST(ArduinoCli, NeverCutsASlowInstallThatKeepsWriting) {
+    const SeededInstall install("s2a-install-slow-test");
+    ArduinoCli cli(install.cli(), install.directories, installRunner([&](const Command& command) {
+                       fs::create_directories(install.directories.downloads);
+                       std::ofstream file(install.directories.downloads / "slow.tar.xz", std::ios::binary);
+                       for (int i = 0; i < 40; ++i) { // 40 x 25 ms = 1 s, the idle limit is 300 ms
+                           file << std::string(512, 'x') << std::flush;
+                           std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                           if (command.canceller != nullptr && command.canceller->cancelled()) {
+                               Output stopped = reply("", 1);
+                               stopped.cancelled = true;
+                               return stopped;
+                           }
+                       }
+                       return reply("{}");
+                   }));
+    cli.setInstallWatch(std::chrono::milliseconds(40), std::chrono::milliseconds(300));
+    const auto outcome = cli.installPlatform("esp32:esp32");
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().success);
+    EXPECT_FALSE(outcome.value().timedOut);
+}
+
+TEST(ArduinoCli, StillStopsAnInstallWhenTheUserCancels) {
+    const SeededInstall install("s2a-install-cancel-test");
+    ArduinoCli cli(install.cli(), install.directories, installRunner(waitUntilStopped));
+    cli.setInstallWatch(std::chrono::milliseconds(20), std::chrono::minutes(10));
+    s2a::process::Canceller user;
+    std::thread cancelLater([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        user.cancel();
+    });
+    const auto outcome = cli.installPlatform("esp32:esp32", {}, &user);
+    cancelLater.join();
+    ASSERT_TRUE(outcome.ok());
+    EXPECT_TRUE(outcome.value().cancelled);
+    EXPECT_FALSE(outcome.value().timedOut);
+}
+
 TEST(ArduinoCli, DetectsPortsAndBoards) {
     FakeRunner fake;
     fake.replies = {reply(std::string(kBoardList))};
@@ -287,7 +405,21 @@ TEST(ArduinoCli, CompilesWithTheBoardFqbn) {
     const auto& args = fake.commands.at(0).args;
     EXPECT_EQ(args.at(0), "compile");
     EXPECT_EQ(args.at(2), "arduino:avr:uno");
-    EXPECT_EQ(args.at(4), fs::path("/build/blink").u8string());
+    EXPECT_EQ(args.at(4), fs::absolute("/build/blink").u8string());
+    EXPECT_FALSE(fake.commands.at(0).mustFinish);
+}
+
+// Audit 2026-11-24: json::value() threw out of compile() when a size was not a number.
+TEST(ArduinoCli, IgnoresOddMemorySizes) {
+    FakeRunner fake;
+    fake.replies = {reply(R"({"success": true, "builder_result": {"executable_sections_size": [
+        {"name": "text", "size": "924", "max_size": null}, 3, {"name": "data", "size": 10, "max_size": 2048}]}})")};
+    const ArduinoCli cli("arduino-cli", kDirectories, fake.runner());
+    const auto outcome = cli.compile("/sketches/blink", uno(), "/build/blink");
+    ASSERT_TRUE(outcome.ok());
+    ASSERT_EQ(outcome.value().memory.size(), 2U);
+    EXPECT_EQ(outcome.value().memory[0].size, 0U);
+    EXPECT_EQ(outcome.value().memory[1].max, 2048U);
 }
 
 TEST(ArduinoCli, ReportsCompilationFailures) {
@@ -312,6 +444,7 @@ TEST(ArduinoCli, UploadsToThePort) {
     const auto& args = fake.commands.at(0).args;
     EXPECT_EQ(args.at(0), "upload");
     EXPECT_EQ(args.at(4), "/dev/ttyNOPE");
+    EXPECT_TRUE(fake.commands.at(0).mustFinish); // a half-flashed board: never stopped on exit
 }
 
 TEST(ArduinoCli, ReadsFatalErrorsWrittenToStderr) {
@@ -387,6 +520,59 @@ TEST(ArduinoCli, ListsAndInstallsLibraries) {
     EXPECT_EQ(fake.commands[3].args.at(2), "Servo");
 }
 
+// Audit #301: the libraries of a board package are only listed for a board.
+TEST(ArduinoCli, ListsTheLibrariesOfTheBoardPackageForABoard) {
+    FakeRunner fake;
+    fake.replies = {reply(R"({"installed_libraries":[{"library":{"name":"Servo","location":"platform"}}]})"),
+                    reply(R"({"installed_libraries":[]})")};
+    const ArduinoCli cli("arduino-cli", kDirectories, fake.runner());
+    const auto missing = s2a::toolchain::missingLibraries(cli, {"Servo"}, "arduino:avr:uno");
+    ASSERT_TRUE(missing.ok());
+    EXPECT_TRUE(missing.value().empty()); // Servo comes with the AVR core: nothing to download
+    ASSERT_EQ(fake.commands.size(), 1U);
+    const auto& args = fake.commands[0].args;
+    const auto fqbn = std::find(args.begin(), args.end(), "--fqbn");
+    ASSERT_NE(fqbn, args.end());
+    EXPECT_EQ(*(fqbn + 1), "arduino:avr:uno");
+    EXPECT_FALSE(cli.listLibraries("--bad").ok()); // never read as an option
+}
+
+TEST(ArduinoCli, InstallsLibrariesOfflineWhenTheLibraryIndexIsThere) {
+    FakeRunner offline;
+    offline.replies = {reply("", 1), reply("{}")}; // update-index fails (no network), install runs
+    const fs::path data = fs::temp_directory_path() / "s2a-lib-index-test";
+    fs::remove_all(data);
+    fs::create_directories(data);
+    const Directories directories{data, kDirectories.downloads, kDirectories.user};
+
+    const ArduinoCli without("arduino-cli", directories, offline.runner());
+    const auto refused = without.installLibraries({"Servo"});
+    ASSERT_TRUE(refused.ok());
+    EXPECT_FALSE(refused.value().success); // no index yet: the failure is reported
+    EXPECT_EQ(offline.commands.size(), 1U);
+
+    std::ofstream(data / "library_index.json") << "{}";
+    offline.replies = {reply("", 1), reply("{}")};
+    offline.commands.clear();
+    const ArduinoCli with("arduino-cli", directories, offline.runner());
+    const auto installed = with.installLibraries({"Servo"});
+    ASSERT_TRUE(installed.ok());
+    EXPECT_TRUE(installed.value().success);
+    ASSERT_EQ(offline.commands.size(), 2U); // the install was tried
+    EXPECT_EQ(offline.commands[1].args.at(1), "install");
+
+    // The install fails too: the index error goes with it, so that "no network" can still be said.
+    FakeRunner failing;
+    failing.replies = {reply(R"({"error":"dial tcp: lookup downloads.arduino.cc: no such host"})", 1),
+                       reply(R"({"error":"library not found"})", 1)};
+    const ArduinoCli stale("arduino-cli", directories, failing.runner());
+    const auto failed = stale.installLibraries({"Servo"});
+    ASSERT_TRUE(failed.ok());
+    EXPECT_FALSE(failed.value().success);
+    EXPECT_NE(failed.value().err.find("no such host"), std::string::npos);
+    fs::remove_all(data);
+}
+
 TEST(ArduinoCli, ListsInstalledLibrariesWithTheirVersion) {
     FakeRunner fake;
     fake.replies = {reply(R"j({"installed_libraries": [
@@ -423,8 +609,9 @@ TEST(ArduinoCli, SearchesTheRegistry) {
     EXPECT_EQ(found.value()[0].category, "Device Control");
     EXPECT_EQ(found.value()[1].name, "ServoEasing");
     // Every word is an argument; none can be read as an option.
-    EXPECT_EQ(fake.commands[0].args, (std::vector<std::string>{"lib", "search", "--omit-releases-details", "servo",
-                                                               "motor", "--json", "--no-color"}));
+    EXPECT_EQ(withoutConfigFile(fake.commands[0].args),
+              (std::vector<std::string>{"lib", "search", "--omit-releases-details", "servo", "motor", "--json",
+                                        "--no-color"}));
 }
 
 TEST(ArduinoCli, InstallsAndRemovesOneLibrary) {
@@ -443,6 +630,68 @@ TEST(ArduinoCli, InstallsAndRemovesOneLibrary) {
     EXPECT_FALSE(cli.installLibrary("Servo", "1.0 --no-deps").ok());
     EXPECT_FALSE(cli.uninstallLibrary("").ok());
     EXPECT_EQ(fake.commands.size(), 3U);
+}
+
+TEST(ArduinoCli, RefusesLibraryNamesThatAreOptions) {
+    FakeRunner fake;
+    const ArduinoCli cli("arduino-cli", kDirectories, fake.runner());
+    EXPECT_FALSE(cli.installLibraries({"Servo", "--git-url"}).ok());
+    EXPECT_FALSE(cli.installLibraries({"--log-file=/tmp/x"}).ok());
+    EXPECT_FALSE(cli.installLibraries({"Servo@--zip-path"}).ok());
+    EXPECT_FALSE(cli.installLibraries({""}).ok());
+    EXPECT_FALSE(cli.installLibraries({"@1.0"}).ok());
+    EXPECT_FALSE(cli.installLibraries({"Servo@"}).ok());
+    EXPECT_FALSE(cli.installLibraries({"A@1@2"}).ok());
+    EXPECT_FALSE(cli.installLibraries({" Servo\n--git-url"}).ok());
+    EXPECT_FALSE(cli.installLibraries({std::string(201, 'a')}).ok());
+    EXPECT_TRUE(fake.commands.empty());
+
+    // Registry names with spaces and versions still install.
+    fake.replies = {reply("{}"), reply("{}")};
+    ASSERT_TRUE(cli.installLibraries({"DHT sensor library", "Servo@1.2.3", "Adafruit GFX Library@1.11.9"}).ok());
+    ASSERT_EQ(fake.commands.size(), 2U);
+    EXPECT_EQ(fake.commands[0].args.at(1), "update-index");
+    EXPECT_EQ(fake.commands[1].args.at(2), "DHT sensor library");
+    EXPECT_EQ(fake.commands[1].args.at(3), "Servo@1.2.3");
+    EXPECT_EQ(fake.commands[1].args.at(4), "Adafruit GFX Library@1.11.9");
+    fake.commands.clear();
+
+    // Unsafe requests of a project are dropped before anything is installed.
+    EXPECT_EQ(s2a::toolchain::librariesToInstall({}, {{"--git-url", ""}, {"Servo", "-1"}, {"Bounce2", ""}}, {}),
+              (std::vector<std::string>{"Bounce2"}));
+}
+
+TEST(ArduinoCli, RunsInItsOwnFolderWithItsOwnConfiguration) {
+    // Never in the current directory, and no arduino-cli.yaml searched in it or above it.
+    const auto root = std::filesystem::temp_directory_path() / "s2a-cli-cwd-test";
+    std::filesystem::remove_all(root);
+    const s2a::toolchain::Directories directories{root / "data", root / "downloads", root / "user"};
+    FakeRunner fake;
+    fake.replies = {reply(R"j({"Application": "arduino-cli", "VersionString": "1.5.1"})j")};
+    const ArduinoCli cli("arduino-cli", directories, fake.runner());
+    ASSERT_TRUE(cli.version().ok());
+    ASSERT_EQ(fake.commands.size(), 1U);
+    const Command& command = fake.commands[0];
+    EXPECT_EQ(command.workingDirectory, directories.data);
+    EXPECT_EQ(command.env.at("ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL"), "false");
+    const auto flag = std::find(command.args.begin(), command.args.end(), "--config-file");
+    ASSERT_NE(flag, command.args.end());
+    EXPECT_EQ(*(flag + 1), (directories.data / "arduino-cli.yaml").u8string());
+    EXPECT_TRUE(std::filesystem::is_regular_file(directories.data / "arduino-cli.yaml"));
+    std::filesystem::remove_all(root);
+}
+
+TEST(ArduinoCli, DoesNotRunWhenItsFolderCannotBePrepared) {
+    const auto root = std::filesystem::temp_directory_path() / "s2a-cli-blocked-test";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    std::ofstream(root / "data").put('x'); // a file where the folder should be
+    const s2a::toolchain::Directories directories{root / "data", root / "downloads", root / "user"};
+    FakeRunner fake;
+    const ArduinoCli cli("arduino-cli", directories, fake.runner());
+    EXPECT_FALSE(cli.version().ok());
+    EXPECT_TRUE(fake.commands.empty());
+    std::filesystem::remove_all(root);
 }
 
 TEST(ArduinoCli, ChoosesTheLibrariesToInstallForAProject) {

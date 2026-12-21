@@ -25,6 +25,7 @@ TEST(BuiltinCatalog, IsValid) {
 TEST(BuiltinCatalog, CategoriesAreSortedByToolboxOrder) {
     const auto& categories = BlockCatalog::builtin().categories();
     std::vector<std::string> ids;
+    ids.reserve(categories.size());
     for (const auto& category : categories) {
         ids.push_back(category.id);
     }

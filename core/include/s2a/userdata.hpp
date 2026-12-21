@@ -20,8 +20,9 @@ namespace s2a::userdata {
 /// Not created here: the Store creates it on the first write.
 [[nodiscard]] std::filesystem::path defaultDirectory();
 
-/// Writes `bytes` to `path` through a temporary file, so the old content is never left
-/// half-written. Creates the parent folders.
+/// Writes `bytes` to `path` through a temporary file flushed to the disk, so the old content is
+/// never left half-written or empty, even after a power cut. Creates the parent folders; keeps
+/// a symbolic link and the old file's permissions (POSIX).
 [[nodiscard]] Status writeFileAtomically(const std::filesystem::path& path, std::string_view bytes);
 
 /// Identifies "My blocks" files (library.json, exported .s2ablocks) and their version.
@@ -41,6 +42,28 @@ struct SavedBlocks {
 /// Parses the library format. Groups that are not valid are skipped; a document that is not
 /// a library at all is an error.
 [[nodiscard]] Result<std::vector<SavedBlocks>> libraryFromJson(std::string_view json);
+
+/// What went wrong when the user's library was read (issue #305). The editor tells the user,
+/// instead of showing an empty or partial library without a word.
+enum class LibraryProblem {
+    None,
+    Unreadable,    ///< library.json is damaged or too big: shown empty.
+    CannotOpen,    ///< library.json cannot be opened now (locked, read error): shown empty, never written over.
+    NewerVersion,  ///< Saved by a newer Scratch2Arduino: shown empty and never written over.
+    DamagedGroups, ///< Some groups could not be read: the others are shown.
+};
+
+/// Translation key of the message telling the user about `problem` ("" for None). The message
+/// takes a {folder} parameter (where the copies of a damaged library are kept) and, for
+/// DamagedGroups, a {count} one.
+[[nodiscard]] std::string_view libraryProblemKey(LibraryProblem problem) noexcept;
+
+/// The user's library as read from the disk.
+struct LibraryContents {
+    std::vector<SavedBlocks> groups;
+    LibraryProblem problem = LibraryProblem::None;
+    std::size_t skippedGroups = 0; ///< Groups left out (DamagedGroups).
+};
 
 /// The user's preferences (the Settings window of the editor).
 struct Settings {
@@ -63,7 +86,12 @@ public:
     /// Recent projects kept in the list.
     static constexpr std::size_t kMaxRecent = 10;
 
-    explicit Store(std::filesystem::path directory);
+    /// `owner` names this window's autosave files (the process id): two windows never write the
+    /// same autosave, and one is restored only once its owner is gone (audit #295).
+    explicit Store(std::filesystem::path directory, long owner = currentProcessId());
+
+    /// The id of this process, as the Store names its own files.
+    [[nodiscard]] static long currentProcessId() noexcept;
 
     [[nodiscard]] const std::filesystem::path& directory() const noexcept { return directory_; }
 
@@ -91,11 +119,13 @@ public:
     /// Keeps a copy of the project being edited, restored after a crash or a close without saving.
     [[nodiscard]] Status autosave(const project::Project& project, const std::filesystem::path& originalPath);
 
-    /// The last autosave, if one is there and readable.
+    /// The last autosave that is not another running window's, if one is there and readable.
     [[nodiscard]] std::optional<Autosaved> autosaved() const;
 
-    /// Forgets the autosave (the project was saved, or the user dropped it).
-    void clearAutosave() const;
+    /// Forgets the autosaves of this window and of the windows that are gone (the project was
+    /// saved, or the user dropped it); a running window's own are left alone. An error when a
+    /// file could not be removed: the work would be offered again.
+    [[nodiscard]] Status clearAutosave() const;
 
     // --- "My blocks" -----------------------------------------------------------------
     // Groups of blocks saved by the user to reuse them in any project. They are made of
@@ -103,6 +133,13 @@ public:
 
     /// The library, in the order the groups were saved.
     [[nodiscard]] std::vector<SavedBlocks> library() const;
+
+    /// The library and what went wrong while reading it. Before a change is written, a damaged
+    /// library.json (unreadable, or with groups that were left out) is copied aside as
+    /// library.damaged-<seconds>[-<n>].json in directory(). A library from a newer version, or
+    /// one that cannot be opened now, is never written over: every change gives
+    /// ErrorCode::LibraryTooNew or ErrorCode::ReadFailed.
+    [[nodiscard]] LibraryContents readLibrary() const;
 
     /// Saves a group (`blocks`: a project holding its script(s) and the variables and
     /// functions it uses). The name is trimmed; an empty one becomes "?". Returns the
@@ -116,6 +153,8 @@ public:
     [[nodiscard]] Status removeFromLibrary(std::string_view id);
 
     /// Writes the whole library to a .s2ablocks file, to share it or take it to another computer.
+    /// Refused (LibraryTooNew, ReadFailed) when the library cannot be read: an empty export would
+    /// look like a backup. With damaged groups, the readable ones are exported.
     [[nodiscard]] Status exportLibrary(const std::filesystem::path& file) const;
 
     /// Adds the groups of a .s2ablocks file to the library (new ids, a name already used gets
@@ -131,11 +170,13 @@ public:
     [[nodiscard]] Status saveSettings(const Settings& settings) const;
 
 private:
-    [[nodiscard]] Status writeLibrary(const std::vector<SavedBlocks>& groups) const;
+    /// Writes `groups` over the library read as `before` (see readLibrary()).
+    [[nodiscard]] Status writeLibrary(const std::vector<SavedBlocks>& groups, const LibraryContents& before) const;
 
     [[nodiscard]] std::vector<std::filesystem::path> readRecent() const;
 
     std::filesystem::path directory_;
+    long owner_ = 0;
 };
 
 } // namespace s2a::userdata

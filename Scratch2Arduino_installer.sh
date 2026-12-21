@@ -6,6 +6,7 @@
 #   ./Scratch2Arduino_installer.sh --user             install for the current user only (~/.local on Linux)
 #   ./Scratch2Arduino_installer.sh --boards esp32     also download optional boards (esp32, esp8266...)
 #   ./Scratch2Arduino_installer.sh --uninstall        remove a previous installation
+#   ./Scratch2Arduino_installer.sh --deps-only        only install the system dependencies (no build)
 #   ./Scratch2Arduino_installer.sh --help             all options
 set -euo pipefail
 
@@ -13,6 +14,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OS="$(uname -s)"
 PREFIX=""
 INSTALL_DEPS=1
+DEPS_ONLY=0
 ASSUME_YES=0
 UNINSTALL=0
 BOARDS=""
@@ -34,11 +36,13 @@ usage() {
   --prefix DIR      installation prefix (macOS: folder receiving the .app bundle)
   --user            per-user install (Linux: ~/.local, macOS: ~/Applications)
   --no-deps         do not install system dependencies
+  --deps-only       only install the system dependencies, then stop (no build)
   --build-dir DIR   build directory (default: build/install-release)
   -y, --yes         do not ask for confirmation when installing packages
   --boards LIST     also download these optional board packages, comma-separated
-                    (esp32, esp8266...: see "s2a-cli board list"); the Arduino AVR boards come
-                    with Scratch2Arduino, the others can also be installed in its Settings
+                    (esp32, esp8266...: see "s2a-cli board list"); the Arduino AVR boards are
+                    downloaded at the first Check, Upload or Live (Internet needed once), the
+                    others can also be installed in its Settings
   --uninstall       remove a previous installation
   -h, --help        show this help
 USAGE
@@ -50,6 +54,7 @@ while [ $# -gt 0 ]; do
         --prefix=*) PREFIX="${1#*=}" ;;
         --user) if [ "$OS" = Darwin ]; then PREFIX="$HOME/Applications"; else PREFIX="$HOME/.local"; fi ;;
         --no-deps) INSTALL_DEPS=0 ;;
+        --deps-only) DEPS_ONLY=1 ;;
         --build-dir) BUILD_DIR="${2:?--build-dir needs a directory}"; shift ;;
         -y|--yes) ASSUME_YES=1 ;;
         --boards) BOARDS="${2:?--boards needs a list such as esp32,esp8266}"; shift ;;
@@ -61,26 +66,64 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+if [ "$DEPS_ONLY" -eq 1 ] && [ "$INSTALL_DEPS" -eq 0 ]; then
+    fail "--deps-only et --no-deps ne vont pas ensemble." "--deps-only and --no-deps cannot be used together."
+fi
+if [ "$DEPS_ONLY" -eq 1 ] && [ "$UNINSTALL" -eq 1 ]; then
+    fail "--deps-only et --uninstall ne vont pas ensemble." "--deps-only and --uninstall cannot be used together."
+fi
+
 if [ -z "$PREFIX" ]; then
     if [ "$OS" = Darwin ]; then PREFIX="$HOME/Applications"; else PREFIX="/usr/local"; fi
 fi
+# A relative --prefix is made absolute from the current folder (#315): CMake would read it from the
+# build folder, and the uninstall script refuses a prefix that is not absolute.
+case "$PREFIX" in
+    /*) ;;
+    *) PREFIX="$PWD/$PREFIX" ;;
+esac
+if [ -d "$PREFIX" ]; then PREFIX="$(cd "$PREFIX" && pwd)"; fi
+while [ "${PREFIX%/}" != "$PREFIX" ]; do PREFIX="${PREFIX%/}"; done
+[ -n "$PREFIX" ] || fail "Le préfixe d'installation ne peut pas être la racine /." "The installation prefix cannot be the root folder /."
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then SUDO="sudo"; fi
+
+# Stops with a clear message when a step needs root but the script is neither root nor able to use
+# sudo (#315), instead of a raw "permission denied" from the command. $1/$2: what needs root (fr/en).
+need_root() {
+    if [ "$(id -u)" -eq 0 ] || [ -n "$SUDO" ]; then return 0; fi
+    fail "$1 demande les droits administrateur, mais tu n'es pas root et sudo est introuvable. Lance ce script en root, ou installe pour toi seul avec --user (ou --prefix vers un dossier à toi), ou installe les dépendances toi-même puis relance avec --no-deps." \
+         "$2 needs administrator rights, but you are not root and sudo was not found. Run this script as root, or install for yourself only with --user (or --prefix to a folder of yours), or install the dependencies yourself and run again with --no-deps."
+}
 
 # Runs a command as root only when the prefix is not writable by the current user.
 as_prefix_owner() {
     local probe="$PREFIX"
     while [ ! -e "$probe" ]; do probe="$(dirname "$probe")"; done
-    if [ -w "$probe" ]; then "$@"; else ${SUDO} "$@"; fi
+    if [ -w "$probe" ]; then
+        "$@"
+    else
+        need_root "Écrire dans $PREFIX" "Writing to $PREFIX"
+        ${SUDO} "$@"
+    fi
 }
 
 # --- Uninstall -------------------------------------------------------------------
 if [ "$UNINSTALL" -eq 1 ]; then
     step "Désinstallation de Scratch2Arduino" "Uninstalling Scratch2Arduino"
-    [ -f "$BUILD_DIR/cmake_uninstall.cmake" ] ||
-        fail "Aucune installation trouvée dans $BUILD_DIR." "No installation found in $BUILD_DIR."
-    as_prefix_owner cmake -P "$BUILD_DIR/cmake_uninstall.cmake"
+    # The copy installed with the program works without the build folder (audit #207).
+    UNINSTALLER=""
+    for candidate in "$PREFIX/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake" \
+        "$PREFIX/share/scratch2arduino/uninstall.cmake"; do
+        if [ -f "$candidate" ]; then UNINSTALLER="$candidate"; break; fi
+    done
+    if [ -z "$UNINSTALLER" ] && [ -f "$BUILD_DIR/install_manifest.txt" ]; then
+        UNINSTALLER="$BUILD_DIR/cmake_uninstall.cmake"
+    fi
+    [ -n "$UNINSTALLER" ] ||
+        fail "Aucune installation trouvée dans $PREFIX ni dans $BUILD_DIR." "No installation found in $PREFIX or in $BUILD_DIR."
+    as_prefix_owner cmake -P "$UNINSTALLER"
     say "Scratch2Arduino a été désinstallé." "Scratch2Arduino has been uninstalled."
     exit 0
 fi
@@ -88,6 +131,7 @@ fi
 # --- Dependencies ----------------------------------------------------------------
 install_linux_deps() {
     local yes_flag=() packages=()
+    need_root "L'installation des paquets" "Installing packages"
     if command -v apt-get >/dev/null 2>&1; then
         if [ "$ASSUME_YES" -eq 1 ]; then yes_flag=(-y); fi
         packages=(build-essential cmake git pkg-config libwebkit2gtk-4.1-dev zenity)
@@ -122,6 +166,8 @@ install_macos_deps() {
 deps_present() {
     command -v cmake >/dev/null 2>&1 || return 1
     command -v c++ >/dev/null 2>&1 || command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1 || return 1
+    # A build tool for CMake: make (its default generator) or ninja (#315).
+    command -v make >/dev/null 2>&1 || command -v ninja >/dev/null 2>&1 || return 1
     if [ "$OS" = Linux ]; then
         command -v pkg-config >/dev/null 2>&1 || return 1
         pkg-config --exists webkit2gtk-4.1 || pkg-config --exists webkitgtk-6.0 || return 1
@@ -149,9 +195,34 @@ if [ "$(printf '%s\n%s\n' "$CMAKE_MIN" "$cmake_version" | sort -V | head -n1)" !
          "CMake $cmake_version is too old (>= $CMAKE_MIN required)."
 fi
 
+# --deps-only (run by the CI in Fedora and Arch Linux containers, #316): what was just installed must
+# be enough to build (CMake recent enough included), so a wrong name in a package list above fails.
+if [ "$DEPS_ONLY" -eq 1 ]; then
+    if ! deps_present; then
+        if [ "$OS" = Linux ]; then
+            fail "Des dépendances manquent encore après leur installation (compilateur C++, make ou ninja, CMake, pkg-config, WebKitGTK 4.1, zenity ou kdialog)." \
+                 "Some dependencies are still missing after installing them (C++ compiler, make or ninja, CMake, pkg-config, WebKitGTK 4.1, zenity or kdialog)."
+        fi
+        fail "Des dépendances manquent encore après leur installation (outils de ligne de commande Xcode avec make et le compilateur C++, CMake)." \
+             "Some dependencies are still missing after installing them (Xcode command line tools with make and the C++ compiler, CMake)."
+    fi
+    step "Dépendances installées (CMake $cmake_version)" "Dependencies installed (CMake $cmake_version)"
+    exit 0
+fi
+
+# A build tool for CMake: make, else ninja (used for a new build folder when make is missing).
+generator=()
+if ! command -v make >/dev/null 2>&1; then
+    command -v ninja >/dev/null 2>&1 ||
+        fail "Ni make ni ninja n'est installé : installe l'un des deux (paquet make ou ninja-build), puis relance." \
+             "Neither make nor ninja is installed: install one of them (package make or ninja-build), then run again."
+    if [ ! -f "$BUILD_DIR/CMakeCache.txt" ] && [ -z "${CMAKE_GENERATOR:-}" ]; then generator=(-G Ninja); fi
+fi
+
 # --- Build -----------------------------------------------------------------------
 cmake_args=(
     -S "$ROOT_DIR" -B "$BUILD_DIR"
+    ${generator[@]+"${generator[@]}"}
     -DCMAKE_BUILD_TYPE=Release
     "-DCMAKE_INSTALL_PREFIX=$PREFIX"
     -DS2A_BUILD_WEBVIEW=ON
@@ -174,7 +245,7 @@ cmake --build "$BUILD_DIR" --parallel "$jobs"
 step "Installation dans $PREFIX" "Installing into $PREFIX"
 as_prefix_owner cmake --install "$BUILD_DIR"
 # Keep the build tree owned by the user even after a sudo install.
-if [ -f "$BUILD_DIR/install_manifest.txt" ] && [ ! -O "$BUILD_DIR/install_manifest.txt" ]; then
+if [ -f "$BUILD_DIR/install_manifest.txt" ] && [ ! -O "$BUILD_DIR/install_manifest.txt" ] && [ -n "$SUDO" ]; then
     ${SUDO} chown "$(id -u):$(id -g)" "$BUILD_DIR/install_manifest.txt"
 fi
 

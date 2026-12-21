@@ -1,5 +1,6 @@
 #include "s2a/codegen.hpp"
 #include "s2a/convert.hpp"
+#include "s2a/resources.hpp"
 
 #include "s2a/usercode.hpp"
 
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <iomanip>
 #include <locale>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string_view>
@@ -26,7 +28,32 @@ using project::Stack;
 
 constexpr std::string_view kIndent = "  ";
 
+/// Arduino helpers written into the sketch when its blocks need them, in this order
+/// (resources/sketch-helpers/<name>.inc; "tasks" is written apart, before the scripts).
+constexpr std::array<const char*, 20> kHelperOrder = {
+    "print", "wait",  "tone", "quiet", "distance", "motor", "digits", "stepper", "text", "phone_esp32",
+    "phone", "dht",   "lcd",  "lcd16", "oled",     "pixel", "matrix", "random",  "map",  "div"};
+
 enum class PinMode { Input, InputPullup, Output };
+
+/// The line of an OLED screen (1 to 8) a "LINE" field means. The same rule as the live mode (a number,
+/// cut to a whole one, kept between 1 and 8; 1 when it is not a number), so that both do the same.
+int oledLineNumber(const std::string& text) {
+    std::string trimmed;
+    for (const char c : text) {
+        if (std::isspace(static_cast<unsigned char>(c)) == 0) {
+            trimmed += c == ',' ? '.' : c;
+        }
+    }
+    std::istringstream stream(trimmed);
+    stream.imbue(std::locale::classic());
+    double value = 0;
+    stream >> value;
+    if (trimmed.empty() || stream.fail() || !stream.eof() || !std::isfinite(value)) {
+        return 1;
+    }
+    return static_cast<int>(std::clamp(value, 1.0, 8.0));
+}
 
 std::string formatNumber(double value) {
     std::ostringstream stream;
@@ -45,6 +72,7 @@ std::string oneLine(std::string text) {
 struct Body {
     std::vector<std::string> lines;
     std::map<std::string, int> blockLines;
+    std::set<std::string> wrappers; ///< Hats and "forever": they share the line of their first block.
 
     void add(int depth, const std::string& text) {
         std::string line;
@@ -57,6 +85,13 @@ struct Body {
     void mark(const std::string& blockId) {
         if (!blockId.empty()) {
             blockLines.emplace(blockId, static_cast<int>(lines.size()));
+        }
+    }
+
+    void markWrapper(const std::string& blockId) {
+        mark(blockId);
+        if (!blockId.empty()) {
+            wrappers.insert(blockId);
         }
     }
 };
@@ -124,19 +159,19 @@ public:
             }
             if (tasks_) {
                 Body task;
-                task.mark(script.blocks.front().id);
+                task.markWrapper(script.blocks.front().id);
                 for (std::size_t i = 1; i < script.blocks.size(); ++i) {
                     statement(task, script.blocks[i], 1);
                 }
                 tasks_bodies_.push_back(std::move(task));
                 continue;
             }
-            setup_.mark(script.blocks.front().id);
+            setup_.markWrapper(script.blocks.front().id);
             const std::size_t last = script.blocks.size() - 1;
             for (std::size_t i = 1; i < script.blocks.size(); ++i) {
                 const Block& block = script.blocks[i];
                 if (i == last && block.type == "control_forever") {
-                    loop_.mark(block.id);
+                    loop_.markWrapper(block.id);
                     statements(loop_, block, "SUBSTACK", 1);
                 } else {
                     statement(setup_, block, 1);
@@ -144,6 +179,17 @@ public:
             }
         }
         return assemble();
+    }
+
+    static HandledBlocks handledBlocks() {
+        HandledBlocks handled;
+        for (const auto& [type, handler] : statementHandlers()) {
+            handled.statements.emplace(type);
+        }
+        for (const auto& [type, handler] : valueHandlers()) {
+            handled.values.emplace(type);
+        }
+        return handled;
     }
 
 private:
@@ -169,10 +215,10 @@ private:
             signature += (scope.empty() ? "double " : ", double ") + parameter;
             scope.emplace(input, parameter);
         }
-        signature += ")";
+        signature += ')';
         scopes_.push_back(std::move(scope));
         Body body;
-        body.mark(script.blocks.front().id);
+        body.markWrapper(script.blocks.front().id);
         for (std::size_t i = 1; i < script.blocks.size(); ++i) {
             statement(body, script.blocks[i], 1);
         }
@@ -267,127 +313,220 @@ private:
         return "(" + number(block, "NUM1") + " " + op + " " + number(block, "NUM2") + ")";
     }
 
+    /// Add, subtract, multiply: in double, as in Scratch. An int is 16 bits on AVR boards, so
+    /// "analog value * 100" would wrap to a negative number on an Uno.
+    std::string arithmetic(const Block& block, const char* op) {
+        return "((double)" + number(block, "NUM1") + " " + op + " " + number(block, "NUM2") + ")";
+    }
+
     std::string logic(const Block& block, const char* op) {
         return "(" + condition(block, "OPERAND1") + " " + op + " " + condition(block, "OPERAND2") + ")";
     }
 
-    std::string expression(const Block& block) {
-        static const std::map<std::string, const char*, std::less<>> kBinary = {
-            {"operators_add", "+"}, {"operators_subtract", "-"}, {"operators_multiply", "*"},
-            {"operators_lt", "<"},     {"operators_gt", ">"},
-            {"operators_equals", "=="},
+    using ValueHandler = std::string (Generator::*)(const Block&);
+
+    /// The handler of each reporter and boolean block type.
+    static const std::map<std::string_view, ValueHandler, std::less<>>& valueHandlers() {
+        static const std::map<std::string_view, ValueHandler, std::less<>> kHandlers = {
+            {"operators_add", &Generator::valueOperatorsAdd},
+            {"operators_subtract", &Generator::valueOperatorsSubtract},
+            {"operators_multiply", &Generator::valueOperatorsMultiply},
+            {"operators_divide", &Generator::valueOperatorsDivide},
+            {"operators_lt", &Generator::valueOperatorsLt},
+            {"operators_gt", &Generator::valueOperatorsGt},
+            {"operators_equals", &Generator::valueOperatorsEquals},
+            {"operators_and", &Generator::valueOperatorsAnd},
+            {"operators_or", &Generator::valueOperatorsOr},
+            {"operators_not", &Generator::valueOperatorsNot},
+            {"operators_random", &Generator::valueOperatorsRandom},
+            {"operators_map", &Generator::valueOperatorsMap},
+            {"pins_digital_read", &Generator::valuePinsDigitalRead},
+            {"pins_analog_read", &Generator::valuePinsAnalogRead},
+            {"sensors_button_pressed", &Generator::valueSensorsButtonPressed},
+            {"sensors_potentiometer", &Generator::valuePercentSensor},
+            {"sensors_light", &Generator::valuePercentSensor},
+            {"sensors_joystick", &Generator::valueSensorsJoystick},
+            {"sensors_joystick_direction", &Generator::valueSensorsJoystickDirection},
+            {"sensors_joystick_pressed", &Generator::valueSensorsJoystickPressed},
+            {"sensors_motion", &Generator::valueSensorsMotion},
+            {"sensors_obstacle", &Generator::valueSensorsObstacle},
+            {"sensors_distance", &Generator::valueSensorsDistance},
+            {"sound_note", &Generator::valueSoundNote},
+            {"phone_received", &Generator::valuePhoneReceived},
+            {"phone_number", &Generator::valuePhoneNumber},
+            {"sensors_temperature", &Generator::valueDht},
+            {"sensors_humidity", &Generator::valueDht},
+            {"variables_get", &Generator::valueVariablesGet},
+            {"functions_parameter", &Generator::valueFunctionsParameter},
+            {usercode::kValueBlock, &Generator::valueMyCodeCall},
+            {usercode::kGetBlock, &Generator::valueMyCodeGet},
         };
-        const std::string& type = block.type;
-        if (auto op = kBinary.find(type); op != kBinary.end()) {
-            return binary(block, op->second);
+        return kHandlers;
+    }
+
+    /// The C++ expression of a reporter or boolean block.
+    std::string expression(const Block& block) {
+        const auto& handlers = valueHandlers();
+        if (const auto found = handlers.find(block.type); found != handlers.end()) {
+            return (this->*found->second)(block);
         }
-        if (type == "operators_divide") { // 1 / 2 is 0.5, as in Scratch, not 0
-            return "((double)" + number(block, "NUM1") + " / " + number(block, "NUM2") + ")";
-        }
-        if (type == "operators_and") {
-            return logic(block, "&&");
-        }
-        if (type == "operators_or") {
-            return logic(block, "||");
-        }
-        if (type == "operators_not") {
-            return "(!" + condition(block, "OPERAND") + ")";
-        }
-        if (type == "operators_random") {
-            helpers_.insert("random");
-            return "s2a_random(" + number(block, "FROM") + ", " + number(block, "TO") + ")";
-        }
-        if (type == "operators_map") {
-            helpers_.insert("map");
-            return "s2a_map(" + number(block, "VALUE") + ", " + number(block, "FROM_LOW") + ", " +
-                   number(block, "FROM_HIGH") + ", " + number(block, "TO_LOW") + ", " +
-                   number(block, "TO_HIGH") + ")";
-        }
-        if (type == "pins_digital_read") {
-            return "(digitalRead(" + pin(block, "PIN", PinMode::Input) + ") == " +
-                   (field(block, "STATE") == "LOW" ? "LOW" : "HIGH") + ")";
-        }
-        if (type == "pins_analog_read") {
-            return "analogRead(" + pin(block, "PIN", PinMode::Input) + ")";
-        }
-        if (type == "sensors_button_pressed") {
-            return "(digitalRead(" + pin(block, "PIN", PinMode::InputPullup) + ") == LOW)";
-        }
-        if (type == "sensors_potentiometer" || type == "sensors_light") {
-            return "(analogRead(" + pin(block, "PIN", PinMode::Input) + ") * 100.0 / 1023.0)";
-        }
-        if (type == "sensors_joystick") {
-            const std::string axis = field(block, "AXIS") == "Y" ? "Y_PIN" : "X_PIN";
-            return "(analogRead(" + pin(block, axis, PinMode::Input) + ") * 100.0 / 1023.0)";
-        }
-        if (type == "sensors_joystick_direction") {
-            // Pushed far: below a quarter or above three quarters of the way.
-            const std::string direction = field(block, "DIRECTION");
-            const bool horizontal = direction == "LEFT" || direction == "RIGHT";
-            const std::string read = "analogRead(" + pin(block, horizontal ? "X_PIN" : "Y_PIN", PinMode::Input) + ")";
-            return "(" + read + (direction == "LEFT" || direction == "UP" ? " < 256)" : " > 767)");
-        }
-        if (type == "sensors_joystick_pressed") {
-            return "(digitalRead(" + pin(block, "SW_PIN", PinMode::InputPullup) + ") == LOW)";
-        }
-        if (type == "sensors_motion") {
-            return "(digitalRead(" + pin(block, "PIN", PinMode::Input) + ") == HIGH)";
-        }
-        if (type == "sensors_obstacle") {
-            // The sensor pulls its output LOW when something is in front of it.
-            return "(digitalRead(" + pin(block, "PIN", PinMode::InputPullup) + ") == LOW)";
-        }
-        if (type == "sensors_distance") {
-            helpers_.insert("distance");
-            const std::string trig = pin(block, "TRIG_PIN", PinMode::Output);
-            return "s2a_distance(" + trig + ", " + pin(block, "ECHO_PIN", PinMode::Input) + ")";
-        }
-        if (type == "sound_note") {
-            return numberLiteral(field(block, "NOTE"));
-        }
-        if (type == "phone_received") {
-            phone();
-            return "s2a_phone_received(" + phoneText(block, "MESSAGE") + ")";
-        }
-        if (type == "phone_number") {
-            phone();
-            return "s2a_phone_number()";
-        }
-        if (type == "sensors_temperature" || type == "sensors_humidity") {
-            const std::string label = pinLabel(block, "PIN");
-            const std::string sensor = "s2a_dht_" + label;
-            const std::string model = field(block, "MODEL") == "DHT22" ? "DHT22" : "DHT11";
-            if (dhtSensors_.insert(label).second) { // the first block gives the model of a pin
-                use("DHT.h", "DHT " + sensor + "(" + label + ", " + model + ");", sensor + ".begin();", label);
-                globals_.push_back("double " + sensor + "_last[2]; // last good temperature and humidity");
-            }
-            helpers_.insert("dht");
-            return "s2a_dht_read(" + sensor + ", " + sensor + "_last, " +
-                   (type == "sensors_humidity" ? "true" : "false") + ")";
-        }
-        if (type == "variables_get") {
-            const std::string name = variable(block);
-            return name.empty() ? "0" : name;
-        }
-        if (type == "functions_parameter") {
-            // The number given by "call"; outside its function (reported by the validator): 0.
-            if (!scopes_.empty()) {
-                if (const auto found = scopes_.back().find(field(block, "NAME")); found != scopes_.back().end()) {
-                    return found->second;
-                }
-            }
-            return "0";
-        }
-        if (type == usercode::kValueBlock) {
-            const std::string call = userCall(block, true);
-            return call.empty() ? "0" : call;
-        }
-        if (type == usercode::kGetBlock) {
-            const auto* found = userDeclaration(block, usercode::Declaration::Kind::Variable);
-            return found != nullptr ? found->name : "0";
-        }
-        const BlockDefinition* definition = catalog_.find(type);
+        const BlockDefinition* definition = catalog_.find(block.type);
         return definition != nullptr && definition->shape == BlockShape::Boolean ? "false" : "0";
+    }
+
+    std::string valueOperatorsAdd(const Block& block) {
+        return arithmetic(block, "+");
+    }
+
+    std::string valueOperatorsSubtract(const Block& block) {
+        return arithmetic(block, "-");
+    }
+
+    std::string valueOperatorsMultiply(const Block& block) {
+        return arithmetic(block, "*");
+    }
+
+    std::string valueOperatorsDivide(const Block& block) { // 1 / 2 is 0.5, as in Scratch, not 0
+        helpers_.insert("div"); // a division by zero gives 0, as in Live (not inf or NaN)
+        return "s2a_div(" + number(block, "NUM1") + ", " + number(block, "NUM2") + ")";
+    }
+
+    std::string valueOperatorsLt(const Block& block) {
+        return binary(block, "<");
+    }
+
+    std::string valueOperatorsGt(const Block& block) {
+        return binary(block, ">");
+    }
+
+    std::string valueOperatorsEquals(const Block& block) {
+        return binary(block, "==");
+    }
+
+    std::string valueOperatorsAnd(const Block& block) {
+        return logic(block, "&&");
+    }
+
+    std::string valueOperatorsOr(const Block& block) {
+        return logic(block, "||");
+    }
+
+    std::string valueOperatorsNot(const Block& block) {
+        return "(!" + condition(block, "OPERAND") + ")";
+    }
+
+    std::string valueOperatorsRandom(const Block& block) {
+        helpers_.insert("random");
+        return "s2a_random(" + number(block, "FROM") + ", " + number(block, "TO") + ")";
+    }
+
+    std::string valueOperatorsMap(const Block& block) {
+        helpers_.insert("map");
+        return "s2a_map(" + number(block, "VALUE") + ", " + number(block, "FROM_LOW") + ", " +
+               number(block, "FROM_HIGH") + ", " + number(block, "TO_LOW") + ", " +
+               number(block, "TO_HIGH") + ")";
+    }
+
+    std::string valuePinsDigitalRead(const Block& block) {
+        return "(digitalRead(" + pin(block, "PIN", PinMode::Input) + ") == " +
+               (field(block, "STATE") == "LOW" ? "LOW" : "HIGH") + ")";
+    }
+
+    std::string valuePinsAnalogRead(const Block& block) {
+        return "analogRead(" + pin(block, "PIN", PinMode::Input) + ")";
+    }
+
+    std::string valueSensorsButtonPressed(const Block& block) {
+        return "(digitalRead(" + pin(block, "PIN", PinMode::InputPullup) + ") == LOW)";
+    }
+
+    std::string valuePercentSensor(const Block& block) {
+        return "(analogRead(" + pin(block, "PIN", PinMode::Input) + ") * 100.0 / 1023.0)";
+    }
+
+    std::string valueSensorsJoystick(const Block& block) {
+        const std::string axis = field(block, "AXIS") == "Y" ? "Y_PIN" : "X_PIN";
+        return "(analogRead(" + pin(block, axis, PinMode::Input) + ") * 100.0 / 1023.0)";
+    }
+
+    std::string valueSensorsJoystickDirection(const Block& block) {
+        // Pushed far: below a quarter or above three quarters of the way.
+        const std::string direction = field(block, "DIRECTION");
+        const bool horizontal = direction == "LEFT" || direction == "RIGHT";
+        const std::string read = "analogRead(" + pin(block, horizontal ? "X_PIN" : "Y_PIN", PinMode::Input) + ")";
+        return "(" + read + (direction == "LEFT" || direction == "UP" ? " < 256)" : " > 767)");
+    }
+
+    std::string valueSensorsJoystickPressed(const Block& block) {
+        return "(digitalRead(" + pin(block, "SW_PIN", PinMode::InputPullup) + ") == LOW)";
+    }
+
+    std::string valueSensorsMotion(const Block& block) {
+        return "(digitalRead(" + pin(block, "PIN", PinMode::Input) + ") == HIGH)";
+    }
+
+    std::string valueSensorsObstacle(const Block& block) {
+        // The sensor pulls its output LOW when something is in front of it.
+        return "(digitalRead(" + pin(block, "PIN", PinMode::InputPullup) + ") == LOW)";
+    }
+
+    std::string valueSensorsDistance(const Block& block) {
+        helpers_.insert("distance");
+        const std::string trig = pin(block, "TRIG_PIN", PinMode::Output);
+        return "s2a_distance(" + trig + ", " + pin(block, "ECHO_PIN", PinMode::Input) + ")";
+    }
+
+    std::string valueSoundNote(const Block& block) {
+        return numberLiteral(field(block, "NOTE"));
+    }
+
+    std::string valuePhoneReceived(const Block& block) {
+        phone();
+        return "s2a_phone_received(" + phoneText(block, "MESSAGE") + ")";
+    }
+
+    std::string valuePhoneNumber(const Block& /*block*/) {
+        phone();
+        return "s2a_phone_number()";
+    }
+
+    std::string valueDht(const Block& block) {
+        const std::string& type = block.type;
+        const std::string label = pinLabel(block, "PIN");
+        const std::string sensor = "s2a_dht_" + label;
+        const std::string model = field(block, "MODEL") == "DHT22" ? "DHT22" : "DHT11";
+        if (dhtSensors_.insert(label).second) { // the first block gives the model of a pin
+            use("DHT.h", "DHT " + sensor + "(" + label + ", " + model + ");", sensor + ".begin();", label);
+            globals_.push_back("double " + sensor + "_last[2]; // last good temperature and humidity");
+        }
+        helpers_.insert("dht");
+        return "s2a_dht_read(" + sensor + ", " + sensor + "_last, " +
+               (type == "sensors_humidity" ? "true" : "false") + ")";
+    }
+
+    std::string valueVariablesGet(const Block& block) {
+        const std::string name = variable(block);
+        return name.empty() ? "0" : name;
+    }
+
+    std::string valueFunctionsParameter(const Block& block) {
+        // The number given by "call"; outside its function (reported by the validator): 0.
+        if (!scopes_.empty()) {
+            if (const auto found = scopes_.back().find(field(block, "NAME")); found != scopes_.back().end()) {
+                return found->second;
+            }
+        }
+        return "0";
+    }
+
+    std::string valueMyCodeCall(const Block& block) {
+        const std::string call = userCall(block, true);
+        return call.empty() ? "0" : call;
+    }
+
+    std::string valueMyCodeGet(const Block& block) {
+        const auto* found = userDeclaration(block, usercode::Declaration::Kind::Variable);
+        return found != nullptr ? found->name : "0";
     }
 
     // --- "My code" (C++ only: Python and JavaScript run in Live mode) ---------------
@@ -645,269 +784,403 @@ private:
         return "(" + condition + ")";
     }
 
+    using StatementHandler = void (Generator::*)(Body&, const Block&, int);
+
+    /// The handler of each statement block type.
+    static const std::map<std::string_view, StatementHandler, std::less<>>& statementHandlers() {
+        static const std::map<std::string_view, StatementHandler, std::less<>> kHandlers = {
+            {"pins_builtin_led", &Generator::writePinsBuiltinLed},
+            {"pins_digital_write", &Generator::writePinsDigitalWrite},
+            {"pins_set_mode", &Generator::writePinsSetMode},
+            {"serial_print", &Generator::writeSerialPrint},
+            {"phone_send", &Generator::writePhoneSend},
+            {"phone_module", &Generator::writePhoneModule},
+            {"phone_wifi_password", &Generator::writePhoneWifiPassword},
+            {"pins_analog_write", &Generator::writePinsAnalogWrite},
+            {"control_wait", &Generator::writeControlWait},
+            {"lights_rgb_color", &Generator::writeRgbLed},
+            {"lights_rgb_mix", &Generator::writeRgbLed},
+            {"sound_play_tone", &Generator::writeTone},
+            {"sound_start_tone", &Generator::writeTone},
+            {"sound_stop", &Generator::writeSoundStop},
+            {"display_lcd_print", &Generator::writeLcd},
+            {"display_lcd_clear", &Generator::writeLcd},
+            {"display_lcd16_print", &Generator::writeLcd16},
+            {"display_lcd16_clear", &Generator::writeLcd16},
+            {"display_oled_print", &Generator::writeOled},
+            {"display_oled_clear", &Generator::writeOled},
+            {"lights_neopixel_fill", &Generator::writeNeopixel},
+            {"lights_neopixel_set", &Generator::writeNeopixel},
+            {"lights_matrix_show", &Generator::writeLightsMatrixShow},
+            {"lights_matrix_dot", &Generator::writeLightsMatrixDot},
+            {"motors_servo_write", &Generator::writeMotorsServoWrite},
+            {"motors_dc_run", &Generator::writeDcMotor},
+            {"motors_dc_stop", &Generator::writeDcMotor},
+            {"display_digits_show", &Generator::writeDigits},
+            {"display_digits_clear", &Generator::writeDigits},
+            {"motors_stepper_turn", &Generator::writeMotorsStepperTurn},
+            {"control_wait_until", &Generator::writeControlWaitUntil},
+            {"control_repeat", &Generator::writeControlRepeat},
+            {"control_forever", &Generator::writeControlForever},
+            {"control_if", &Generator::writeControlIf},
+            {"control_if_else", &Generator::writeControlIf},
+            {"functions_call", &Generator::writeFunctionsCall},
+            {usercode::kCallBlock, &Generator::writeMyCodeCall},
+            {usercode::kSetBlock, &Generator::writeMyCodeSet},
+            {"variables_set", &Generator::writeVariable},
+            {"variables_change", &Generator::writeVariable},
+        };
+        return kHandlers;
+    }
+
     void statement(Body& body, const Block& block, int depth) {
         body.mark(block.id);
-        const std::string& type = block.type;
-        if (type == "pins_builtin_led") {
-            const std::string led = builtinLed();
-            pinModes_[led] = PinMode::Output;
-            // On some boards (ESP8266) the LED lights when its pin is LOW.
-            const bool lit = field(block, "STATE") != "OFF";
-            const bool high = board_ != nullptr && board_->builtinLedActiveLow ? !lit : lit;
-            body.add(depth, "digitalWrite(" + led + ", " + (high ? "HIGH" : "LOW") + ");");
-        } else if (type == "pins_digital_write") {
-            const std::string target = pin(block, "PIN", PinMode::Output);
-            body.add(depth, "digitalWrite(" + target + ", " +
-                                (field(block, "STATE") == "LOW" ? "LOW" : "HIGH") + ");");
-        } else if (type == "pins_set_mode") {
-            const PinMode mode = field(block, "MODE") == "INPUT" ? PinMode::Input : PinMode::InputPullup;
-            const std::string target = pin(block, "PIN", mode);
-            if (PinMode& declared = pinModes_[target]; declared != PinMode::Output) {
-                declared = mode; // also in setup(), so that the pin is ready before it is read
-            }
-            body.add(depth, "pinMode(" + target + ", " + modeName(mode) + ");");
-        } else if (type == "serial_print") {
-            helpers_.insert("serial");
-            const auto input = block.inputs.find("VALUE");
-            if (input != block.inputs.end() && input->second.block) {
-                helpers_.insert("print");
-                body.add(depth, "s2a_print(" + expression(*input->second.block) + ");");
-            } else {
-                const std::string text = input != block.inputs.end() ? input->second.value : defaultValue(block, "VALUE");
-                body.add(depth, text.empty() ? std::string("Serial.println();")
-                                             : "Serial.println(F(" + stringLiteral(text) + "));");
-            }
-        } else if (type == "phone_send") {
-            phone();
-            body.add(depth, "s2a_phone.println(" + phoneText(block, "VALUE") + ");");
-        } else if (type == "phone_module") {
-            phone(); // the link starts in setup()
-            body.add(depth, "// Bluetooth module: TXD to pin " + pinLabel(block, "RX_PIN") + ", RXD to pin " +
-                                pinLabel(block, "TX_PIN"));
-        } else if (type == "pins_analog_write") {
-            const std::string target = pin(block, "PIN", PinMode::Output);
-            body.add(depth, "analogWrite(" + target + ", constrain((int)(" + number(block, "VALUE") +
-                                "), 0, 255));");
-        } else if (type == "control_wait") {
-            wait(body, number(block, "SECONDS"), depth);
-        } else if (type == "lights_rgb_color" || type == "lights_rgb_mix") {
-            std::array<std::string, 3> levels;
-            if (type == "lights_rgb_mix") {
-                levels = {"constrain((int)(" + number(block, "RED") + "), 0, 255)",
-                          "constrain((int)(" + number(block, "GREEN") + "), 0, 255)",
-                          "constrain((int)(" + number(block, "BLUE") + "), 0, 255)"};
-            } else {
-                const auto rgb = colourLevels(field(block, "COLOR"));
-                levels = {std::to_string(rgb[0]), std::to_string(rgb[1]), std::to_string(rgb[2])};
-            }
-            const char* const pins[] = {"RED_PIN", "GREEN_PIN", "BLUE_PIN"};
-            for (std::size_t i = 0; i < levels.size(); ++i) {
-                body.add(depth, "analogWrite(" + pin(block, pins[i], PinMode::Output) + ", " + levels[i] + ");");
-            }
-        } else if (type == "sound_play_tone" || type == "sound_start_tone") {
-            helpers_.insert("tone");
-            const std::string target = buzzerPin(block);
-            body.add(depth, "s2a_tone(" + target + ", " + number(block, "FREQUENCY") + ");");
-            if (type == "sound_play_tone") {
-                wait(body, number(block, "SECONDS"), depth);
-                body.add(depth, silence(target));
-            }
-        } else if (type == "sound_stop") {
-            body.add(depth, silence(buzzerPin(block)));
-        } else if (type == "display_lcd_print" || type == "display_lcd_clear") {
-            helpers_.insert("lcd");
-            use("LiquidCrystal_I2C.h", "LiquidCrystal_I2C* s2a_lcd = nullptr;", "s2a_lcd_begin();");
-            includes_.insert("Wire.h");
-            if (type == "display_lcd_clear") {
-                body.add(depth, "s2a_lcd->clear();");
-            } else {
-                body.add(depth, "s2a_lcd_line(" + std::string(field(block, "LINE") == "2" ? "2" : "1") + ", " +
-                                    displayText(block, "TEXT") + ");");
-            }
-        } else if (type == "display_lcd16_print" || type == "display_lcd16_clear") {
-            const std::string screen = parallelLcd(block);
-            if (type == "display_lcd16_clear") {
-                body.add(depth, screen + ".clear();");
-            } else {
-                helpers_.insert("lcd16");
-                body.add(depth, "s2a_lcd16_line(" + screen + ", " + (field(block, "LINE") == "2" ? "2" : "1") + ", " +
-                                    displayText(block, "TEXT") + ");");
-            }
-        } else if (type == "display_oled_print" || type == "display_oled_clear") {
-            helpers_.insert("oled");
-            use("U8x8lib.h", "U8X8_SSD1306_128X64_NONAME_HW_I2C s2a_oled(U8X8_PIN_NONE);",
-                "s2a_oled.begin();\n  s2a_oled.setFont(u8x8_font_chroma48medium8_r);");
-            if (type == "display_oled_clear") {
-                body.add(depth, "s2a_oled.clear();");
-            } else {
-                const std::string line = field(block, "LINE");
-                const bool valid = line.size() == 1 && line[0] >= '1' && line[0] <= '8';
-                body.add(depth, "s2a_oled_line(" + (valid ? line : std::string("1")) + ", " +
-                                    displayText(block, "TEXT") + ");");
-            }
-        } else if (type == "lights_neopixel_fill" || type == "lights_neopixel_set") {
-            const std::string name = strip(block);
-            const auto rgb = colourLevels(field(block, "COLOR"));
-            const std::string colour = name + ".Color(" + std::to_string(rgb[0]) + ", " + std::to_string(rgb[1]) +
-                                       ", " + std::to_string(rgb[2]) + ")";
-            if (type == "lights_neopixel_fill") {
-                body.add(depth, name + ".fill(" + colour + ");");
-            } else {
-                helpers_.insert("pixel");
-                body.add(depth, "s2a_pixel(" + name + ", " + number(block, "INDEX") + ", " + colour + ");");
-            }
-            body.add(depth, name + ".show();");
-        } else if (type == "lights_matrix_show") {
-            const std::string target = matrix(block);
-            const auto image = matrixImage(field(block, "IMAGE"));
-            std::string bytes;
-            for (const int row : image) {
-                char hex[8];
-                std::snprintf(hex, sizeof(hex), "0x%02X", row);
-                bytes += (bytes.empty() ? "" : ", ") + std::string(hex);
-            }
-            body.add(depth, "{");
-            body.add(depth + 1, "static const byte image[8] = {" + bytes + "};");
-            body.add(depth + 1, "s2a_matrix_image(" + target + ", image);");
-            body.add(depth, "}");
-        } else if (type == "lights_matrix_dot") {
-            const std::string target = matrix(block);
-            body.add(depth, "s2a_matrix_dot(" + target + ", " + number(block, "X") + ", " + number(block, "Y") + ", " +
-                                (field(block, "STATE") == "OFF" ? "false" : "true") + ");");
-        } else if (type == "motors_servo_write") {
-            const std::string label = pinLabel(block, "PIN");
-            const std::string servo = "s2a_servo_" + label;
-            use(esp32() ? "ESP32Servo.h" : "Servo.h", "Servo " + servo + ";", servo + ".attach(" + label + ");", label);
-            body.add(depth, servo + ".write(constrain((int)(" + number(block, "ANGLE") + "), 0, 180));");
-        } else if (type == "motors_dc_run" || type == "motors_dc_stop") {
-            helpers_.insert("motor");
-            const std::string en = pin(block, "EN_PIN", PinMode::Output);
-            const std::string in1 = pin(block, "IN1_PIN", PinMode::Output);
-            const std::string in2 = pin(block, "IN2_PIN", PinMode::Output);
-            const bool run = type == "motors_dc_run";
-            const char* direction = !run ? "0" : (field(block, "DIRECTION") == "BACKWARD" ? "-1" : "1");
-            body.add(depth, "s2a_motor(" + en + ", " + in1 + ", " + in2 + ", " + direction + ", " +
-                                (run ? number(block, "SPEED") : std::string("0")) + ");");
-        } else if (type == "display_digits_show" || type == "display_digits_clear") {
-            helpers_.insert("digits");
-            const std::string clk = pinLabel(block, "CLK_PIN");
-            const std::string dio = pinLabel(block, "DIO_PIN");
-            ownedPins_.insert(clk); // set by s2a_tm_show at each use
-            ownedPins_.insert(dio);
-            body.add(depth, type == "display_digits_clear"
-                                ? "s2a_tm_show(" + clk + ", " + dio + ", false, 0);"
-                                : "s2a_tm_show(" + clk + ", " + dio + ", true, lround(" + number(block, "VALUE") + "));");
-        } else if (type == "motors_stepper_turn") {
-            helpers_.insert("stepper");
-            std::string pins;
-            for (const char* coil : {"IN1_PIN", "IN2_PIN", "IN3_PIN", "IN4_PIN"}) {
-                pins += pin(block, coil, PinMode::Output) + ", ";
-            }
-            body.add(depth, "s2a_stepper(" + pins + number(block, "DEGREES") + ", " + number(block, "RPM") + ");");
-        } else if (type == "control_wait_until") {
-            if (tasks_) {
-                body.add(depth, "S2A_WAIT_UNTIL(task, " + condition(block, "CONDITION") + ");");
-            } else {
-                body.add(depth, "while (!" + parenthesized(condition(block, "CONDITION")) + ") {");
-                body.add(depth + 1, "delay(1);");
-                body.add(depth, "}");
-            }
-        } else if (type == "control_repeat") {
-            // In a task the counter must outlive the function, which returns at each wait.
-            const std::string counter = (tasks_ ? "s2a_i" : "i") + std::to_string(++counters_);
-            body.add(depth, std::string("for (") + (tasks_ ? "" : "long ") + counter + " = 0; " + counter +
-                                " < (long)(" + number(block, "TIMES") + "); ++" + counter + ") {");
-            statements(body, block, "SUBSTACK", depth + 1);
-            if (tasks_) {
-                body.add(depth + 1, "S2A_YIELD(task);");
-            }
-            body.add(depth, "}");
-        } else if (type == "control_forever") {
-            body.add(depth, "for (;;) {");
-            statements(body, block, "SUBSTACK", depth + 1);
-            body.add(depth + 1, tasks_ ? "S2A_YIELD(task);" : "yield();");
-            body.add(depth, "}");
-        } else if (type == "control_if" || type == "control_if_else") {
-            body.add(depth, "if " + parenthesized(condition(block, "CONDITION")) + " {");
-            statements(body, block, "SUBSTACK", depth + 1);
-            if (type == "control_if_else") {
-                body.add(depth, "} else {");
-                statements(body, block, "SUBSTACK2", depth + 1);
-            }
-            body.add(depth, "}");
-        } else if (type == "functions_call") {
-            const std::string id = field(block, "FUNCTION");
-            const auto name = functions_.find(id);
-            const auto definition = definitions_.find(id);
-            if (name == functions_.end() || definition == definitions_.end()) {
-                return; // reported by the validator
-            }
-            // The numbers given to its inputs, worked out where the call is.
-            const auto& parameters = parameters_[id];
-            std::vector<std::string> arguments;
-            for (std::size_t i = 0; i < parameters.size(); ++i) {
-                arguments.push_back(number(block, "ARG" + std::to_string(i + 1)));
-            }
-            if (!tasks_) {
-                std::string call = name->second + "(";
-                for (std::size_t i = 0; i < arguments.size(); ++i) {
-                    call += (i == 0 ? "" : ", ") + arguments[i];
-                }
-                body.add(depth, call + ");");
-            } else if (inlining_.insert(id).second) {
-                // Side by side, a wait inside the function must let the other scripts run:
-                // its blocks are written here, inside the script. A local variable would not
-                // survive a wait (the task returns), so each input of each call is a global.
-                body.add(depth, "{ // " + oneLine(functionName(id)));
-                Scope scope;
-                for (std::size_t i = 0; i < parameters.size(); ++i) {
-                    const std::string global = "s2a_" + parameters[i].second + "_" + std::to_string(++argumentGlobals_);
-                    argumentDeclarations_.push_back("double " + global + " = 0; // input \"" +
-                                                    oneLine(parameters[i].first) + "\" of " + oneLine(functionName(id)));
-                    body.add(depth + 1, global + " = " + arguments[i] + ";");
-                    scope.emplace(parameters[i].first, global);
-                }
-                scopes_.push_back(std::move(scope));
-                const project::Stack& stack = definition->second->blocks;
-                for (std::size_t i = 1; i < stack.size(); ++i) {
-                    statement(body, stack[i], depth + 1);
-                }
-                scopes_.pop_back();
-                body.add(depth, "}");
-                inlining_.erase(id);
-            }
-        } else if (type == usercode::kCallBlock) {
-            if (const std::string call = userCall(block, false); !call.empty()) {
-                body.add(depth, call + ";");
-            }
-        } else if (type == usercode::kSetBlock) {
-            const auto* found = userDeclaration(block, usercode::Declaration::Kind::Variable);
-            if (found != nullptr && !found->readOnly) {
-                if (found->text) { // a String: the number written as text, like the serial monitor does
-                    helpers_.insert("text");
-                    body.add(depth, found->name + " = s2a_text(" + number(block, "VALUE") + ");");
-                } else {
-                    body.add(depth, found->name + " = " + number(block, "VALUE") + ";");
-                }
-            }
-        } else if (type == "variables_set" || type == "variables_change") {
-            const std::string name = variable(block);
-            if (!name.empty()) {
-                body.add(depth, name + (type == "variables_set" ? " = " : " += ") +
-                                    number(block, "VALUE") + ";");
-            }
+        const auto& handlers = statementHandlers();
+        if (const auto found = handlers.find(block.type); found != handlers.end()) {
+            (this->*found->second)(body, block, depth);
         }
         // Unknown blocks generate nothing: the validator reports them.
     }
 
+    void writePinsBuiltinLed(Body& body, const Block& block, int depth) {
+        const std::string led = builtinLed();
+        pinModes_[led] = PinMode::Output;
+        // On some boards (ESP8266) the LED lights when its pin is LOW.
+        const bool lit = field(block, "STATE") != "OFF";
+        const bool high = board_ != nullptr && board_->builtinLedActiveLow ? !lit : lit;
+        body.add(depth, "digitalWrite(" + led + ", " + (high ? "HIGH" : "LOW") + ");");
+    }
+
+    void writePinsDigitalWrite(Body& body, const Block& block, int depth) {
+        const std::string target = pin(block, "PIN", PinMode::Output);
+        body.add(depth, "digitalWrite(" + target + ", " +
+                            (field(block, "STATE") == "LOW" ? "LOW" : "HIGH") + ");");
+    }
+
+    void writePinsSetMode(Body& body, const Block& block, int depth) {
+        const PinMode mode = field(block, "MODE") == "INPUT" ? PinMode::Input : PinMode::InputPullup;
+        const std::string target = pin(block, "PIN", mode);
+        if (PinMode& declared = pinModes_[target]; declared != PinMode::Output) {
+            declared = mode; // also in setup(), so that the pin is ready before it is read
+        }
+        body.add(depth, "pinMode(" + target + ", " + modeName(mode) + ");");
+    }
+
+    void writeSerialPrint(Body& body, const Block& block, int depth) {
+        helpers_.insert("serial");
+        const auto input = block.inputs.find("VALUE");
+        if (input != block.inputs.end() && input->second.block) {
+            helpers_.insert("print");
+            body.add(depth, "s2a_print(" + expression(*input->second.block) + ");");
+        } else {
+            const std::string text = input != block.inputs.end() ? input->second.value : defaultValue(block, "VALUE");
+            body.add(depth, text.empty() ? std::string("Serial.println();")
+                                         : "Serial.println(F(" + stringLiteral(text) + "));");
+        }
+    }
+
+    void writePhoneSend(Body& body, const Block& block, int depth) {
+        phone();
+        body.add(depth, "s2a_phone.println(" + phoneText(block, "VALUE") + ");");
+    }
+
+    void writePhoneModule(Body& body, const Block& block, int depth) {
+        phone(); // the link starts in setup()
+        body.add(depth, "// Bluetooth module: TXD to pin " + pinLabel(block, "RX_PIN") + ", RXD to pin " +
+                            pinLabel(block, "TX_PIN"));
+    }
+
+    void writePhoneWifiPassword(Body& body, const Block& /*block*/, int depth) {
+        // Used by the Live mode only (the board's own network of the S2A live firmware): an
+        // uploaded program makes no network, and its password stays out of the sketch.
+        body.add(depth, "// Board's Wi-Fi password: used by the Live mode only");
+    }
+
+    void writePinsAnalogWrite(Body& body, const Block& block, int depth) {
+        const std::string target = pin(block, "PIN", PinMode::Output);
+        body.add(depth, "analogWrite(" + target + ", constrain((int)(" + number(block, "VALUE") +
+                            "), 0, 255));");
+    }
+
+    void writeControlWait(Body& body, const Block& block, int depth) {
+        wait(body, number(block, "SECONDS"), depth);
+    }
+
+    void writeRgbLed(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        std::array<std::string, 3> levels;
+        if (type == "lights_rgb_mix") {
+            levels = {"constrain((int)(" + number(block, "RED") + "), 0, 255)",
+                      "constrain((int)(" + number(block, "GREEN") + "), 0, 255)",
+                      "constrain((int)(" + number(block, "BLUE") + "), 0, 255)"};
+        } else {
+            const auto rgb = colourLevels(field(block, "COLOR"));
+            levels = {std::to_string(rgb[0]), std::to_string(rgb[1]), std::to_string(rgb[2])};
+        }
+        const char* const pins[] = {"RED_PIN", "GREEN_PIN", "BLUE_PIN"};
+        for (std::size_t i = 0; i < levels.size(); ++i) {
+            body.add(depth, "analogWrite(" + pin(block, pins[i], PinMode::Output) + ", " + levels[i] + ");");
+        }
+    }
+
+    void writeTone(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        helpers_.insert("tone");
+        const std::string target = buzzerPin(block);
+        body.add(depth, "s2a_tone(" + target + ", " + number(block, "FREQUENCY") + ");");
+        if (type == "sound_play_tone") {
+            wait(body, number(block, "SECONDS"), depth);
+            body.add(depth, silence(target));
+        }
+    }
+
+    void writeSoundStop(Body& body, const Block& block, int depth) {
+        body.add(depth, silence(buzzerPin(block)));
+    }
+
+    void writeLcd(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        helpers_.insert("lcd");
+        use("LiquidCrystal_I2C.h", "LiquidCrystal_I2C* s2a_lcd = nullptr;", "s2a_lcd_begin();");
+        includes_.insert("Wire.h");
+        if (type == "display_lcd_clear") {
+            body.add(depth, "s2a_lcd->clear();");
+        } else {
+            body.add(depth, "s2a_lcd_line(" + std::string(field(block, "LINE") == "2" ? "2" : "1") + ", " +
+                                displayText(block, "TEXT") + ");");
+        }
+    }
+
+    void writeLcd16(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        const std::string screen = parallelLcd(block);
+        if (type == "display_lcd16_clear") {
+            body.add(depth, screen + ".clear();");
+        } else {
+            helpers_.insert("lcd16");
+            body.add(depth, "s2a_lcd16_line(" + screen + ", " + (field(block, "LINE") == "2" ? "2" : "1") + ", " +
+                                displayText(block, "TEXT") + ");");
+        }
+    }
+
+    void writeOled(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        helpers_.insert("oled");
+        use("U8x8lib.h", "U8X8_SSD1306_128X64_NONAME_HW_I2C s2a_oled(U8X8_PIN_NONE);",
+            "s2a_oled.begin();\n  s2a_oled.setFont(u8x8_font_chroma48medium8_r);");
+        if (type == "display_oled_clear") {
+            body.add(depth, "s2a_oled.clear();");
+        } else {
+            body.add(depth, "s2a_oled_line(" + std::to_string(oledLineNumber(field(block, "LINE"))) + ", " +
+                                displayText(block, "TEXT") + ");");
+        }
+    }
+
+    void writeNeopixel(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        const std::string name = strip(block);
+        const auto rgb = colourLevels(field(block, "COLOR"));
+        const std::string colour = name + ".Color(" + std::to_string(rgb[0]) + ", " + std::to_string(rgb[1]) +
+                                   ", " + std::to_string(rgb[2]) + ")";
+        if (type == "lights_neopixel_fill") {
+            body.add(depth, name + ".fill(" + colour + ");");
+        } else {
+            helpers_.insert("pixel");
+            body.add(depth, "s2a_pixel(" + name + ", " + number(block, "INDEX") + ", " + colour + ");");
+        }
+        body.add(depth, name + ".show();");
+    }
+
+    void writeLightsMatrixShow(Body& body, const Block& block, int depth) {
+        const std::string target = matrix(block);
+        const auto image = matrixImage(field(block, "IMAGE"));
+        std::string bytes;
+        for (const int row : image) {
+            char hex[8];
+            std::snprintf(hex, sizeof(hex), "0x%02X", row);
+            bytes += (bytes.empty() ? "" : ", ") + std::string(hex);
+        }
+        body.add(depth, "{");
+        body.add(depth + 1, "static const byte image[8] = {" + bytes + "};");
+        body.add(depth + 1, "s2a_matrix_image(" + target + ", image);");
+        body.add(depth, "}");
+    }
+
+    void writeLightsMatrixDot(Body& body, const Block& block, int depth) {
+        const std::string target = matrix(block);
+        body.add(depth, "s2a_matrix_dot(" + target + ", " + number(block, "X") + ", " + number(block, "Y") + ", " +
+                            (field(block, "STATE") == "OFF" ? "false" : "true") + ");");
+    }
+
+    void writeMotorsServoWrite(Body& body, const Block& block, int depth) {
+        const std::string label = pinLabel(block, "PIN");
+        const std::string servo = "s2a_servo_" + label;
+        use(esp32() ? "ESP32Servo.h" : "Servo.h", "Servo " + servo + ";", servo + ".attach(" + label + ");", label);
+        body.add(depth, servo + ".write(constrain((int)(" + number(block, "ANGLE") + "), 0, 180));");
+    }
+
+    void writeDcMotor(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        helpers_.insert("motor");
+        const std::string en = pin(block, "EN_PIN", PinMode::Output);
+        const std::string in1 = pin(block, "IN1_PIN", PinMode::Output);
+        const std::string in2 = pin(block, "IN2_PIN", PinMode::Output);
+        const bool run = type == "motors_dc_run";
+        const char* direction = !run ? "0" : (field(block, "DIRECTION") == "BACKWARD" ? "-1" : "1");
+        body.add(depth, "s2a_motor(" + en + ", " + in1 + ", " + in2 + ", " + direction + ", " +
+                            (run ? number(block, "SPEED") : std::string("0")) + ");");
+    }
+
+    void writeDigits(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        helpers_.insert("digits");
+        const std::string clk = pinLabel(block, "CLK_PIN");
+        const std::string dio = pinLabel(block, "DIO_PIN");
+        ownedPins_.insert(clk); // set by s2a_tm_show at each use
+        ownedPins_.insert(dio);
+        body.add(depth, type == "display_digits_clear"
+                            ? "s2a_tm_show(" + clk + ", " + dio + ", false, 0);"
+                            : "s2a_tm_show(" + clk + ", " + dio + ", true, lround(" + number(block, "VALUE") + "));");
+    }
+
+    void writeMotorsStepperTurn(Body& body, const Block& block, int depth) {
+        helpers_.insert("stepper");
+        std::string pins;
+        for (const char* coil : {"IN1_PIN", "IN2_PIN", "IN3_PIN", "IN4_PIN"}) {
+            pins += pin(block, coil, PinMode::Output) + ", ";
+        }
+        body.add(depth, "s2a_stepper(" + pins + number(block, "DEGREES") + ", " + number(block, "RPM") + ");");
+    }
+
+    void writeControlWaitUntil(Body& body, const Block& block, int depth) {
+        if (tasks_) {
+            body.add(depth, "S2A_WAIT_UNTIL(task, " + condition(block, "CONDITION") + ");");
+        } else {
+            body.add(depth, "while (!" + parenthesized(condition(block, "CONDITION")) + ") {");
+            body.add(depth + 1, "delay(1);");
+            body.add(depth, "}");
+        }
+    }
+
+    void writeControlRepeat(Body& body, const Block& block, int depth) {
+        // In a task the counter must outlive the function, which returns at each wait.
+        const std::string counter = (tasks_ ? "s2a_i" : "i") + std::to_string(++counters_);
+        body.add(depth, std::string("for (") + (tasks_ ? "" : "long ") + counter + " = 0; " + counter +
+                            " < (long)(" + number(block, "TIMES") + "); ++" + counter + ") {");
+        statements(body, block, "SUBSTACK", depth + 1);
+        if (tasks_) {
+            body.add(depth + 1, "S2A_YIELD(task);");
+        }
+        body.add(depth, "}");
+    }
+
+    void writeControlForever(Body& body, const Block& block, int depth) {
+        body.add(depth, "for (;;) {");
+        statements(body, block, "SUBSTACK", depth + 1);
+        body.add(depth + 1, tasks_ ? "S2A_YIELD(task);" : "yield();");
+        body.add(depth, "}");
+    }
+
+    void writeControlIf(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        body.add(depth, "if " + parenthesized(condition(block, "CONDITION")) + " {");
+        statements(body, block, "SUBSTACK", depth + 1);
+        if (type == "control_if_else") {
+            body.add(depth, "} else {");
+            statements(body, block, "SUBSTACK2", depth + 1);
+        }
+        body.add(depth, "}");
+    }
+
+    void writeFunctionsCall(Body& body, const Block& block, int depth) {
+        const std::string id = field(block, "FUNCTION");
+        const auto name = functions_.find(id);
+        const auto definition = definitions_.find(id);
+        if (name == functions_.end() || definition == definitions_.end()) {
+            return; // reported by the validator
+        }
+        // The numbers given to its inputs, worked out where the call is.
+        const auto& parameters = parameters_[id];
+        std::vector<std::string> arguments;
+        arguments.reserve(parameters.size());
+        for (std::size_t i = 0; i < parameters.size(); ++i) {
+            arguments.push_back(number(block, "ARG" + std::to_string(i + 1)));
+        }
+        if (!tasks_) {
+            std::string call = name->second + "(";
+            for (std::size_t i = 0; i < arguments.size(); ++i) {
+                call += (i == 0 ? "" : ", ") + arguments[i];
+            }
+            body.add(depth, call + ");");
+        } else if (inlining_.insert(id).second) {
+            // Side by side, a wait inside the function must let the other scripts run:
+            // its blocks are written here, inside the script. A local variable would not
+            // survive a wait (the task returns), so each input of each call is a global.
+            body.add(depth, "{ // " + oneLine(functionName(id)));
+            Scope scope;
+            for (std::size_t i = 0; i < parameters.size(); ++i) {
+                const std::string global = "s2a_" + parameters[i].second + "_" + std::to_string(++argumentGlobals_);
+                argumentDeclarations_.push_back("double " + global + " = 0; // input \"" +
+                                                oneLine(parameters[i].first) + "\" of " + oneLine(functionName(id)));
+                body.add(depth + 1, global + " = " + arguments[i] + ";");
+                scope.emplace(parameters[i].first, global);
+            }
+            scopes_.push_back(std::move(scope));
+            const project::Stack& stack = definition->second->blocks;
+            for (std::size_t i = 1; i < stack.size(); ++i) {
+                statement(body, stack[i], depth + 1);
+            }
+            scopes_.pop_back();
+            body.add(depth, "}");
+            inlining_.erase(id);
+        }
+    }
+
+    void writeMyCodeCall(Body& body, const Block& block, int depth) {
+        if (const std::string call = userCall(block, false); !call.empty()) {
+            body.add(depth, call + ";");
+        }
+    }
+
+    void writeMyCodeSet(Body& body, const Block& block, int depth) {
+        const auto* found = userDeclaration(block, usercode::Declaration::Kind::Variable);
+        if (found != nullptr && !found->readOnly) {
+            if (found->text) { // a String: the number written as text, like the serial monitor does
+                helpers_.insert("text");
+                body.add(depth, found->name + " = s2a_text(" + number(block, "VALUE") + ");");
+            } else {
+                body.add(depth, found->name + " = " + number(block, "VALUE") + ";");
+            }
+        }
+    }
+
+    void writeVariable(Body& body, const Block& block, int depth) {
+        const std::string& type = block.type;
+        const std::string name = variable(block);
+        if (!name.empty()) {
+            body.add(depth, name + (type == "variables_set" ? " = " : " += ") +
+                                number(block, "VALUE") + ";");
+        }
+    }
+
     // --- assembly --------------------------------------------------------------------
 
-    void helper(std::vector<std::string>& out, const char* name,
-                std::initializer_list<const char*> lines) const {
-        if (helpers_.count(name) != 0) {
-            out.insert(out.end(), lines.begin(), lines.end());
+    /// Appends resources/sketch-helpers/<name>.inc, the Arduino code of one helper, then a blank line.
+    static void appendHelper(std::vector<std::string>& out, const std::string& name) {
+        const auto text = resources::find("resources/sketch-helpers/" + name + ".inc");
+        if (!text) { // only when a file is missing from the build: the compiler says which one
+            out.push_back("#error \"Scratch2Arduino: helper " + name + " missing\"");
             out.emplace_back("");
+            return;
         }
+        std::size_t start = 0;
+        while (start < text->size()) {
+            const std::size_t end = text->find('\n', start);
+            const std::size_t stop = end == std::string_view::npos ? text->size() : end;
+            out.emplace_back(text->substr(start, stop - start));
+            start = stop + 1;
+        }
+        out.emplace_back("");
     }
 
     Sketch assemble() const {
@@ -925,12 +1198,18 @@ private:
         }
         // The user's C++ file, beside the sketch: its functions and variables are known below.
         if (project_.userCode && project_.userCode->language == project::ProgramLanguage::Cpp) {
+            const std::string& code = project_.userCode->code;
+            if (code.find("boardWifiPassword") != std::string::npos &&
+                code.find("void boardWifiPassword") == std::string::npos) {
+                // Read by the Live mode only (the board's own network, audit #175): nothing to do here.
+                out.emplace_back("inline void boardWifiPassword(const char*) {}");
+            }
             out.push_back("#include \"" + std::string(kUserCodeFile) + "\" // My code");
             out.emplace_back("");
         }
         std::vector<std::string> globals = globals_;
         for (const auto& [label, pixels] : stripLengths_) {
-            globals.push_back("Adafruit_NeoPixel s2a_strip_" + label + "(" + std::to_string(pixels) + ", " + label +
+            globals.push_back(std::string("Adafruit_NeoPixel s2a_strip_").append(label).append("(") + std::to_string(pixels) + ", " + label +
                               ", NEO_GRB + NEO_KHZ800);");
         }
         for (const std::string& rows : matrices_) {
@@ -954,253 +1233,11 @@ private:
             out.emplace_back("");
         }
 
-        helper(out, "print",
-               {"void s2a_print(double value) {",
-                "  if (value == floor(value) && fabs(value) < 2000000000.0) {",
-                "    Serial.println((long)value);", "  } else {", "    Serial.println(value, 2);", "  }", "}", "",
-                "void s2a_print(const String& value) {", "  Serial.println(value);", "}"});
-        helper(out, "wait",
-               {"void s2a_wait(double seconds) {", "  if (seconds > 0) {",
-                "    delay((unsigned long)(seconds * 1000.0));", "  }", "}"});
-        helper(out, "tone",
-               {"void s2a_tone(int pin, double frequency) {", "  if (frequency < 31) {", "    noTone(pin);",
-                "  } else {", "    tone(pin, (unsigned int)min(frequency, 65535.0));", "  }", "}"});
-        helper(out, "quiet",
-               {"// A silent buzzer is let go: otherwise the flicker of LEDs on the same GND hums through it.",
-                "void s2a_quiet(int pin) {", "  noTone(pin);", "  pinMode(pin, INPUT);", "}"});
-        helper(out, "distance",
-               {"// HC-SR04: the echo lasts 58 microseconds per centimetre; 400 cm when nothing answers.",
-                "double s2a_distance(int trig, int echo) {", "  digitalWrite(trig, LOW);",
-                "  delayMicroseconds(2);", "  digitalWrite(trig, HIGH);", "  delayMicroseconds(10);",
-                "  digitalWrite(trig, LOW);", "  unsigned long duration = pulseIn(echo, HIGH, 25000UL);",
-                "  if (duration == 0) {", "    return 400;", "  }", "  return min(duration / 58.0, 400.0);", "}"});
-        helper(out, "motor",
-               {"void s2a_motor(int en, int in1, int in2, int direction, double speed) {",
-                "  digitalWrite(in1, direction > 0 ? HIGH : LOW);", "  digitalWrite(in2, direction < 0 ? HIGH : LOW);",
-                "  analogWrite(en, direction == 0 ? 0 : constrain((int)(speed * 2.55), 0, 255));", "}"});
-        // TM1637 4-digit display: the same code as the Live firmware (s2a_tm_show in firmware/s2a_live).
-        helper(out, "digits",
-               {"void s2a_tm_bit(int pin, bool high) {",
-                "  if (high) {",
-                "    pinMode(pin, INPUT);",
-                "  } else {",
-                "    pinMode(pin, OUTPUT);",
-                "    digitalWrite(pin, LOW);",
-                "  }",
-                "  delayMicroseconds(5);",
-                "}",
-                "",
-                "void s2a_tm_start(int clk, int dio) {",
-                "  s2a_tm_bit(clk, true);",
-                "  s2a_tm_bit(dio, true);",
-                "  s2a_tm_bit(dio, false);",
-                "}",
-                "",
-                "void s2a_tm_stop(int clk, int dio) {",
-                "  s2a_tm_bit(clk, false);",
-                "  s2a_tm_bit(dio, false);",
-                "  s2a_tm_bit(clk, true);",
-                "  s2a_tm_bit(dio, true);",
-                "}",
-                "",
-                "void s2a_tm_byte(int clk, int dio, byte value) {",
-                "  for (int i = 0; i < 8; i++) {",
-                "    s2a_tm_bit(clk, false);",
-                "    s2a_tm_bit(dio, value & 1);",
-                "    value >>= 1;",
-                "    s2a_tm_bit(clk, true);",
-                "  }",
-                "  s2a_tm_bit(clk, false); // the display acknowledges",
-                "  s2a_tm_bit(dio, true);",
-                "  s2a_tm_bit(clk, true);",
-                "  s2a_tm_bit(clk, false);",
-                "}",
-                "",
-                "void s2a_tm_show(int clk, int dio, bool show, long value) {",
-                "  static const byte digits[10] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};",
-                "  byte segments[4] = {0, 0, 0, 0};",
-                "  if (show && (value > 9999 || value < -999)) {",
-                "    for (int i = 0; i < 4; i++) {",
-                "      segments[i] = 0x40;",
-                "    }",
-                "  } else if (show) {",
-                "    const bool negative = value < 0;",
-                "    unsigned long rest = labs(value);",
-                "    int i = 3;",
-                "    do {",
-                "      segments[i--] = digits[rest % 10];",
-                "      rest /= 10;",
-                "    } while (rest > 0 && i >= 0);",
-                "    if (negative && i >= 0) {",
-                "      segments[i] = 0x40;",
-                "    }",
-                "  }",
-                "  s2a_tm_start(clk, dio);",
-                "  s2a_tm_byte(clk, dio, 0x40); // the digits follow one another",
-                "  s2a_tm_stop(clk, dio);",
-                "  s2a_tm_start(clk, dio);",
-                "  s2a_tm_byte(clk, dio, 0xC0); // from the first digit",
-                "  for (int i = 0; i < 4; i++) {",
-                "    s2a_tm_byte(clk, dio, segments[i]);",
-                "  }",
-                "  s2a_tm_stop(clk, dio);",
-                "  s2a_tm_start(clk, dio);",
-                "  s2a_tm_byte(clk, dio, show ? 0x8F : 0x80); // on at full brightness, or off",
-                "  s2a_tm_stop(clk, dio);",
-                "}"});
-        // Same steps as the Live firmware (stepMotor in firmware/s2a_live): two coils on at a time.
-        helper(out, "stepper",
-               {"void s2a_stepper(int in1, int in2, int in3, int in4, double degrees, double rpm) {",
-                "  static const byte phases[4] = {0b1100, 0b0110, 0b0011, 0b1001};",
-                "  const int pins[4] = {in1, in2, in3, in4};",
-                "  const long steps = lround(degrees * 2048.0 / 360.0);",
-                "  const unsigned long pause = 60000000UL / ((unsigned long)constrain(rpm, 1.0, 15.0) * 2048UL);",
-                "  int phase = 0;",
-                "  for (long done = 0; done < labs(steps); done++) {",
-                "    phase = (phase + (steps > 0 ? 1 : 3)) % 4;",
-                "    for (int i = 0; i < 4; i++) {",
-                "      digitalWrite(pins[i], (phases[phase] >> (3 - i)) & 1 ? HIGH : LOW);",
-                "    }",
-                "    delay(pause / 1000);",
-                "    delayMicroseconds(pause % 1000);",
-                "  }",
-                "  for (int i = 0; i < 4; i++) {",
-                "    digitalWrite(pins[i], LOW); // coils off",
-                "  }",
-                "}"});
-        helper(out, "text",
-               {"String s2a_text(double value) {",
-                "  if (value == floor(value) && fabs(value) < 2000000000.0) {", "    return String((long)value);",
-                "  }", "  return String(value, 2);", "}", "", "String s2a_text(const String& value) {",
-                "  return value;", "}"});
-        helper(out, "phone_esp32",
-               {"// Phone over Bluetooth: named \"S2A-xxxx\" like the Live program, pairing without a code.",
-                "void s2a_phone_begin() {",
-                "  uint8_t mac[6];",
-                "  esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);",
-                "  char name[16];",
-                "  snprintf(name, sizeof(name), \"S2A-%02X%02X\", mac[4], mac[5]);",
-                "  s2a_phone.enableSSP(false, false);",
-                "  s2a_phone.begin(name);",
-                "}"});
-        helper(out, "phone",
-               {"// Messages of the phone (a Bluetooth terminal app).",
-                "String s2a_phone_line;   // last message, until a block recognises it",
-                "String s2a_phone_buffer; // message being received",
-                "double s2a_phone_value = 0;",
-                "",
-                "// Lower case, accents and spaces around removed: \" Éteins\" is \"eteins\".",
-                "String s2a_simple(const String& text) {",
-                "  static const char* const kPlain = \"aaaaaaaceeeeiiiidnooooo/ouuuuypy\"; // U+00E0 to U+00FF",
-                "  String result;",
-                "  for (unsigned int i = 0; i < text.length(); i++) {",
-                "    unsigned char c = text[i];",
-                "    if (c == 0xC3 && i + 1 < text.length()) {",
-                "      unsigned char next = text[++i];",
-                "      if (next >= 0x80 && next <= 0x9F) {",
-                "        next += 0x20; // capital letter",
-                "      }",
-                "      result += next >= 0xA0 && next <= 0xBF ? kPlain[next - 0xA0] : '?';",
-                "    } else {",
-                "      result += (char)tolower(c);",
-                "    }",
-                "  }",
-                "  result.trim();",
-                "  return result;",
-                "}",
-                "",
-                "void s2a_phone_poll() {",
-                "  while (s2a_phone.available() > 0) {",
-                "    const char c = s2a_phone.read();",
-                "    if (c == '\\r') {",
-                "      continue;",
-                "    }",
-                "    if (c != '\\n') {",
-                "      if (s2a_phone_buffer.length() < 60) {",
-                "        s2a_phone_buffer += c;",
-                "      }",
-                "      continue;",
-                "    }",
-                "    s2a_phone_buffer.trim();",
-                "    if (s2a_phone_buffer.length() > 0) {",
-                "      s2a_phone_line = s2a_phone_buffer;",
-                "      char* end = nullptr;",
-                "      const double number = strtod(s2a_phone_line.c_str(), &end);",
-                "      if (end != s2a_phone_line.c_str() && *end == '\\0') {",
-                "        s2a_phone_value = number;",
-                "      }",
-                "    }",
-                "    s2a_phone_buffer = \"\";",
-                "  }",
-                "}",
-                "",
-                "bool s2a_phone_received(const String& message) {",
-                "  s2a_phone_poll();",
-                "  if (s2a_phone_line.length() == 0 || s2a_simple(s2a_phone_line) != s2a_simple(message)) {",
-                "    return false;",
-                "  }",
-                "  s2a_phone_line = \"\"; // true only once for each message",
-                "  return true;",
-                "}",
-                "",
-                "double s2a_phone_number() {",
-                "  s2a_phone_poll();",
-                "  return s2a_phone_value;",
-                "}"});
-        helper(out, "dht",
-               {"// A DHT sensor does not always answer: keep its last good value.",
-                "double s2a_dht_read(DHT& sensor, double* last, bool humidity) {",
-                "  const float value = humidity ? sensor.readHumidity() : sensor.readTemperature();",
-                "  if (!isnan(value)) {", "    last[humidity ? 1 : 0] = value;", "  }", "  return last[humidity ? 1 : 0];",
-                "}"});
-        helper(out, "lcd",
-               {"// I2C LCD modules use the address 0x27 or 0x3F.", "void s2a_lcd_begin() {", "  Wire.begin();",
-                "  Wire.beginTransmission(0x27);", "  const bool first = Wire.endTransmission() == 0;",
-                "  s2a_lcd = new LiquidCrystal_I2C(first ? 0x27 : 0x3F, 16, 2);", "  s2a_lcd->init();",
-                "  s2a_lcd->backlight();", "}", "", "void s2a_lcd_line(int row, const String& text) {",
-                "  s2a_lcd->setCursor(0, row - 1);", "  for (unsigned int i = 0; i < 16; i++) {",
-                "    s2a_lcd->print(i < text.length() ? text[i] : ' ');", "  }", "}"});
-        helper(out, "lcd16",
-               {"void s2a_lcd16_line(LiquidCrystal& lcd, int row, const String& text) {",
-                "  lcd.setCursor(0, row - 1);", "  for (unsigned int i = 0; i < 16; i++) {",
-                "    lcd.print(i < text.length() ? text[i] : ' ');", "  }", "}"});
-        helper(out, "oled",
-               {"void s2a_oled_line(int row, const String& text) {", "  char line[17];",
-                "  for (unsigned int i = 0; i < 16; i++) {", "    line[i] = i < text.length() ? text[i] : ' ';", "  }",
-                "  line[16] = '\\0';", "  s2a_oled.drawString(0, row - 1, line);", "}"});
-        helper(out, "pixel",
-               {"void s2a_pixel(Adafruit_NeoPixel& strip, double number, uint32_t colour) {",
-                "  if (number >= 1 && number <= strip.numPixels()) {", "    strip.setPixelColor((int)number - 1, colour);",
-                "  }", "}"});
-        helper(out, "matrix",
-               {"// MAX7219 8x8 LED matrix: one byte per row, the left column is the high bit.",
-                "void s2a_matrix_send(int din, int clk, int cs, byte reg, byte data) {", "  digitalWrite(cs, LOW);",
-                "  shiftOut(din, clk, MSBFIRST, reg);", "  shiftOut(din, clk, MSBFIRST, data);", "  digitalWrite(cs, HIGH);",
-                "}", "", "// Settings sent again with each picture: a voltage dip (buzzer, motor) can reset the chip.",
-                "void s2a_matrix_settings(int din, int clk, int cs) {", "  s2a_matrix_send(din, clk, cs, 0x0F, 0);",
-                "  s2a_matrix_send(din, clk, cs, 0x09, 0);", "  s2a_matrix_send(din, clk, cs, 0x0A, 4);",
-                "  s2a_matrix_send(din, clk, cs, 0x0B, 7);", "  s2a_matrix_send(din, clk, cs, 0x0C, 1);", "}", "",
-                "void s2a_matrix_init(int din, int clk, int cs) {", "  digitalWrite(cs, HIGH);",
-                "  s2a_matrix_settings(din, clk, cs);", "  for (byte row = 1; row <= 8; row++) {",
-                "    s2a_matrix_send(din, clk, cs, row, 0);", "  }", "}", "",
-                "void s2a_matrix_image(int din, int clk, int cs, byte* rows, const byte* image) {",
-                "  s2a_matrix_settings(din, clk, cs);",
-                "  for (byte row = 0; row < 8; row++) {", "    rows[row] = image[row];",
-                "    s2a_matrix_send(din, clk, cs, row + 1, rows[row]);", "  }", "}", "",
-                "void s2a_matrix_dot(int din, int clk, int cs, byte* rows, double x, double y, bool on) {",
-                "  const int column = (int)x;", "  const int row = (int)y;",
-                "  if (column < 1 || column > 8 || row < 1 || row > 8) {", "    return;", "  }",
-                "  const byte bit = 0x80 >> (column - 1);",
-                "  rows[row - 1] = on ? (rows[row - 1] | bit) : (rows[row - 1] & ~bit);",
-                "  s2a_matrix_send(din, clk, cs, row, rows[row - 1]);", "}"});
-        helper(out, "random",
-               {"long s2a_random(double from, double to) {", "  long low = (long)min(from, to);",
-                "  long high = (long)max(from, to);", "  return random(low, high + 1);", "}"});
-        helper(out, "map",
-               {"double s2a_map(double value, double fromLow, double fromHigh, double toLow, "
-                "double toHigh) {",
-                "  if (fromHigh == fromLow) {", "    return toLow;", "  }",
-                "  return toLow + (value - fromLow) * (toHigh - toLow) / (fromHigh - fromLow);", "}"});
+        for (const char* name : kHelperOrder) {
+            if (helpers_.count(name) != 0) {
+                appendHelper(out, name);
+            }
+        }
 
         Sketch sketch;
         if (!functionBodies_.empty()) {
@@ -1217,19 +1254,7 @@ private:
             }
         }
         if (tasks_) {
-            out.insert(out.end(),
-                       {"// Every script runs a little, then lets the others run (as in Scratch):",
-                        "// a wait gives way to the other scripts instead of stopping the board.",
-                        "struct S2ATask {", "  unsigned int line;", "  unsigned long wake;", "};",
-                        "#define S2A_START(t) if ((t)->line == 0xFFFF) return; switch ((t)->line) { case 0:",
-                        "#define S2A_END(t) } (t)->line = 0xFFFF",
-                        "#define S2A_YIELD(t) do { (t)->line = __LINE__; return; case __LINE__:; } while (0)",
-                        "#define S2A_WAIT(t, seconds) do { (t)->wake = millis() + s2a_ms(seconds); "
-                        "(t)->line = __LINE__; case __LINE__: if ((long)(millis() - (t)->wake) < 0) return; } while (0)",
-                        "#define S2A_WAIT_UNTIL(t, condition) do { (t)->line = __LINE__; case __LINE__: "
-                        "if (!(condition)) return; } while (0)",
-                        "", "unsigned long s2a_ms(double seconds) {",
-                        "  return seconds > 0 ? (unsigned long)(seconds * 1000.0) : 0;", "}", ""});
+            appendHelper(out, "tasks");
             if (counters_ > 0) {
                 std::string declaration = "long";
                 for (int i = 1; i <= counters_; ++i) {
@@ -1298,6 +1323,7 @@ private:
         for (const auto& [id, index] : body.blockLines) {
             sketch.blockLines.emplace(id, firstLine + index);
         }
+        sketch.wrapperBlocks.insert(body.wrappers.begin(), body.wrappers.end());
         out.insert(out.end(), body.lines.begin(), body.lines.end());
     }
 
@@ -1466,6 +1492,10 @@ std::string identifier(const std::string& name) {
         result.insert(0, "_");
     }
     return result;
+}
+
+HandledBlocks handledBlocks() {
+    return Generator::handledBlocks();
 }
 
 Sketch generate(const project::Project& project, const BlockCatalog& catalog, const Board* board) {

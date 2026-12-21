@@ -108,7 +108,7 @@ export function Tutorials({ language, t, page, height, onNavigate, onOpenExample
 				onClick={followLink}
 				className="s2a-doc"
 				style={{ flex: 1, overflowY: "auto", fontSize: "var(--mantine-font-size-sm)", paddingRight: 4 }}
-				// The documentation is bundled with the editor (docs/<language>), never typed by the user.
+				// The documentation is bundled with the editor (docs/<language>) and sanitized by renderDoc.
 				dangerouslySetInnerHTML={{ __html: html }}
 			/>
 		</Card>

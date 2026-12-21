@@ -1,0 +1,16 @@
+beep 56
+forever 35
+if_down 40
+if_left 45
+if_pressed 55
+if_right 50
+if_up 35
+off_down 43
+off_left 48
+off_right 53
+off_up 38
+on_down 41
+on_left 46
+on_right 51
+on_up 36
+start 32

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(Scratch2Arduino
-    VERSION 1.3.4
+    VERSION 1.4.0
     DESCRIPTION "Program Arduino boards with Scratch-style blocks"
     HOMEPAGE_URL "https://github.com/Zargith/Scratch2Arduino"
     LANGUAGES C CXX)
@@ -33,12 +33,34 @@ add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 
 if(S2A_BUILD_TESTS)
     enable_testing()
+    # Here, not in core/tests: an installed GoogleTest gives imported targets that only this
+    # directory and the ones below it see (core and bridge tests both need them).
+    find_package(GTest 1.12 CONFIG QUIET)
+    if(NOT GTest_FOUND)
+        include(FetchContent)
+        set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+        set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+        set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+        FetchContent_Declare(googletest
+            URL https://github.com/google/googletest/archive/refs/tags/v1.17.0.tar.gz
+            URL_HASH SHA256=65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+            SYSTEM
+            EXCLUDE_FROM_ALL
+        )
+        FetchContent_MakeAvailable(googletest)
+    endif()
 endif()
 
 add_subdirectory(core)
 
 if(S2A_BUILD_CLI)
     add_subdirectory(tools/s2a-cli)
+endif()
+
+# The bridge is tested without the webview (core-only builds with tests included).
+if(S2A_BUILD_WEBVIEW OR S2A_BUILD_TESTS)
+    add_subdirectory(apps/webview/bridge)
 endif()
 
 if(S2A_BUILD_WEBVIEW)
@@ -68,8 +90,22 @@ if(MSVC AND (S2A_BUILD_WEBVIEW OR S2A_BUILD_CLI))
 endif()
 
 # `cmake -P <build>/cmake_uninstall.cmake` (used by `make uninstall` and `Scratch2Arduino_installer.sh --uninstall`).
+# The same script, installed with a copy of the manifest: it works without the build folder. Inside
+# the app on macOS (removed with it), share/scratch2arduino elsewhere. Both scripts
+# remove that copy too (the build's manifest does not list it). The last install rule.
+if(APPLE AND S2A_BUILD_WEBVIEW)
+    set(S2A_UNINSTALLER_DIR "Scratch2Arduino.app/Contents/Resources/uninstall")
+else()
+    set(S2A_UNINSTALLER_DIR "${CMAKE_INSTALL_DATADIR}/scratch2arduino")
+endif()
+set(S2A_UNINSTALL_MANIFEST "${CMAKE_BINARY_DIR}/install_manifest.txt")
+set(S2A_UNINSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
 configure_file(cmake/S2AUninstall.cmake.in "${CMAKE_BINARY_DIR}/cmake_uninstall.cmake" @ONLY)
 add_custom_target(uninstall COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_BINARY_DIR}/cmake_uninstall.cmake")
+# The template is copied now: installing must not need the source folder.
+configure_file(cmake/S2AUninstall.cmake.in "${CMAKE_BINARY_DIR}/S2AUninstall.cmake.in" COPYONLY)
+configure_file(cmake/S2AInstallUninstaller.cmake.in "${CMAKE_BINARY_DIR}/install_uninstaller.cmake" @ONLY)
+install(SCRIPT "${CMAKE_BINARY_DIR}/install_uninstaller.cmake")
 
 # .deb / .rpm (Linux) and .dmg (macOS): `cpack` in the build folder.
 include(S2APackaging)

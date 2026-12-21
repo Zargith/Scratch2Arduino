@@ -58,29 +58,30 @@ To turn on the spot, one wheel goes forward while the other goes backward.
 
 ## 4. The remote control
 
-The blocks of the **Phone** category talk to a phone over Bluetooth: **the phone sent avance** is true
-**once** when the message "avance" arrives (capital letters and accents do not matter). The example uses
-French words (`avance`, `recule`, `gauche`, `droite`, `stop`): use any words you like.
+The blocks of the **Phone** category talk to a phone over Bluetooth: **the phone sent forward** is true
+**once** when the message "forward" arrives (capital letters and accents do not matter). The example uses
+the words `forward`, `back`, `left`, `right` and `stop` (in French: `avance`, `recule`, `gauche`, `droite`,
+`stop`): use any words you like.
 
 ```
 when the program starts
 call stop
 forever
-    if the phone sent avance then
+    if the phone sent forward then
         call forward
-        send ok : avance to the phone
-    if the phone sent recule then
+        send ok : forward to the phone
+    if the phone sent back then
         call backward
-        send ok : recule to the phone
-    (the same for gauche, droite and stop)
+        send ok : back to the phone
+    (the same for left, right and stop)
 ```
 
-Or open the complete example: **New -> Remote robot** (its functions have French names: *avancer*, *reculer*, *tourner à gauche*, *tourner à droite*, *arrêter*).
+Or open the complete example: **New -> Remote robot** (its functions: *forward*, *backward*, *turn left*, *turn right*, *stop*).
 
 1. **Upload** (with the USB cable), then unplug the cable and plug in the USB power bank.
 2. On the phone: switch Bluetooth on, open **Serial Bluetooth Terminal**, menu **Devices -> Bluetooth
    Classic**, choose **S2A-...** (no code), then connect.
-3. Type `avance` and send it: the robot moves forward and answers "ok : avance". Tip: a long press on the
+3. Type `forward` and send it: the robot moves forward and answers "ok : forward". Tip: a long press on the
    app's **M1** to **M5** buttons stores the 5 words, to drive with one finger.
 
 > Live mode over Bluetooth is not possible with the Phone blocks: the board has a single Bluetooth
@@ -108,7 +109,7 @@ instead of "S2A-...".
 
 ## Advanced version: with code
 
-Choose **Advanced: C++** in the gallery: one function, `rouler(gauche, droite)`, sets the speed of each wheel from -100 (backward) to 100 (forward). It replaces the five functions: `rouler(80, 80)` goes forward, `rouler(-60, 60)` turns left. Invent gentler turns, like `rouler(80, 40)`.
+Choose **Advanced: C++** in the gallery: one function, `drive(left, right)`, sets the speed of each wheel from -100 (backward) to 100 (forward). It replaces the five functions: `drive(80, 80)` goes forward, `drive(-60, 60)` turns left. Invent gentler turns, like `drive(80, 40)`.
 
 ## Challenges
 

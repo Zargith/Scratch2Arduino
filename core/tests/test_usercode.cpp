@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -17,15 +18,15 @@ std::vector<std::string> summary(ProgramLanguage language, const std::string& co
     for (const Declaration& declaration : declarations(language, code)) {
         std::string text = declaration.name;
         if (declaration.kind == Kind::Function) {
-            text += "(";
+            text += '(';
             for (std::size_t i = 0; i < declaration.parameters.size(); ++i) {
                 text += (i > 0 ? "," : "") + declaration.parameters[i];
             }
             text += declaration.returnsValue ? ")=" : ")";
         } else if (declaration.readOnly) {
-            text += "!";
+            text += '!';
         } else if (declaration.changedByCode) {
-            text += "~"; // the code's own state: read only from blocks
+            text += '~'; // the code's own state: read only from blocks
         }
         result.push_back(text + "@" + std::to_string(declaration.line));
     }
@@ -130,6 +131,9 @@ TEST(UserCode, NeverFailsOnHalfTypedCode) {
         for (const std::string code : {"", "void f(", "int x = ", "def f(a,\n", "function f(a) { return", "\"unterminated",
                                        "/* open comment", "}}}{{{", "''' open"}) {
             EXPECT_NO_THROW((void)declarations(language, code)) << code;
+            if (code.empty()) {
+                EXPECT_TRUE(declarations(language, code).empty());
+            }
         }
     }
     EXPECT_TRUE(declarations(ProgramLanguage::Blocks, "int x;").empty());
@@ -155,6 +159,34 @@ TEST(UserCode, FindsDeclarationsOfAProjectAndItsBlocks) {
 
 // The code's own state (changed by its functions) is read-only for blocks, in every language;
 // comparisons do not count as changes.
+// Audit #312: an include outside the sketch could show a file of the computer in the compiler's messages.
+TEST(UserCode, FindsAnIncludeOutsideTheSketch) {
+    using s2a::usercode::unsafeIncludeLine;
+    EXPECT_EQ(unsafeIncludeLine("#include <Servo.h>\n#include \"mine.h\"\nvoid setup() {}\n"), 0);
+    EXPECT_EQ(unsafeIncludeLine("void setup() {}\n#include \"/etc/passwd\"\n"), 2);
+    EXPECT_EQ(unsafeIncludeLine("#include \"../secret.h\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#  include <..\\x.h>\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#include \"C:\\Users\\x.h\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#if __has_include(\"/etc/hosts\")\n#endif\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#include \"a..b.h\"\n"), 0); // two dots in a name are not a parent folder
+    EXPECT_EQ(unsafeIncludeLine(""), 0);
+    // What a line scan would miss.
+    EXPECT_EQ(unsafeIncludeLine("#define P \"/etc/passwd\"\n#include P\n"), 2);              // built by a macro
+    EXPECT_EQ(unsafeIncludeLine("#include \\\n\"/etc/passwd\"\n"), 1);                          // continued line
+    EXPECT_EQ(unsafeIncludeLine("int a;\n#inc\\\nlude \"/etc/passwd\"\n"), 2);                // split keyword
+    EXPECT_EQ(unsafeIncludeLine("#include /*\n*/ \"/etc/passwd\"\n"), 1);                       // comment across lines
+    EXPECT_EQ(unsafeIncludeLine("#if __has_include(<a.h>) && __has_include(\"/etc/passwd\")\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#embed \"/etc/passwd\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#pragma GCC dependency \"/etc/passwd\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("asm(\".incbin \\\"/etc/passwd\\\"\");\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#include_next \"/etc/passwd\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#include <..//x.h>\n"), 1); // the // is not a comment inside the path
+    EXPECT_EQ(unsafeIncludeLine("#include \"\\\\host\\x.h\"\n"), 1);                              // UNC path
+    // What is not an include is left alone.
+    EXPECT_EQ(unsafeIncludeLine("// include \"/dev/ttyUSB0\"\nString include = \"/tmp/x\";\n"), 0);
+    EXPECT_EQ(unsafeIncludeLine("/* #include \"/etc/passwd\" */\n#include <Servo.h> // ../ is fine here\n"), 0);
+}
+
 TEST(UserCode, MarksTheVariablesTheCodeChangesItself) {
     EXPECT_EQ(summary(ProgramLanguage::Cpp, "int lampe = 0;\nint avant = 1;\nint seuil = 3;\nint compte;\n"
                                             "void f() {\n  if (seuil == 2 || seuil <= 1 || seuil != 0) { lampe = 1 - lampe; }\n"
@@ -167,3 +199,67 @@ TEST(UserCode, MarksTheVariablesTheCodeChangesItself) {
                                                    "  if (vitesse === 2) { lampe = 1 - lampe; }\n}\n"),
               (std::vector<std::string>{"lampe~@1", "vitesse@2", "basculer()@3"}));
 }
+
+namespace {
+
+/// `count` numbers separated by commas: the contents of a picture for an OLED screen.
+std::string pictureBytes(int count) {
+    std::string bytes;
+    for (int i = 0; i < count; ++i) {
+        bytes += (i == 0 ? "0x1F" : ", 0x1F");
+    }
+    return bytes;
+}
+
+// Audit 2026-11-24 (#178): the declarations were read with regexes on the whole statement, which
+// recurse once per character: a big picture array in "My code" overflowed the stack.
+TEST(UserCode, ReadsDeclarationsWithBigValues) {
+    const std::vector<std::pair<ProgramLanguage, std::string>> programs{
+        {ProgramLanguage::Cpp, "const byte picture[] = {@};\nint speed = 2, list[] = {@}, size = 3;\nvoid go() {}\n"},
+        {ProgramLanguage::Python, "picture = [@]\nspeed = 2\ndef go():\n    pass\n"},
+        {ProgramLanguage::JavaScript, "const picture = [@];\nlet a = 1, f = (x) => x, b = [@];\nfunction go() {}\n"},
+    };
+    for (const auto& entry : programs) {
+        const ProgramLanguage language = entry.first;
+        const std::string& program = entry.second;
+        const auto with = [&program](const std::string& bytes) {
+            std::string code = program;
+            for (auto at = code.find('@'); at != std::string::npos; at = code.find('@', at + bytes.size())) {
+                code.replace(at, 1, bytes);
+            }
+            return code;
+        };
+        const auto expected = summary(language, with(pictureBytes(3)));
+        EXPECT_FALSE(expected.empty());
+        EXPECT_EQ(summary(language, with(pictureBytes(20000))), expected) << with(pictureBytes(3)); // 120 KB values
+    }
+}
+
+// The function bodies were read with regexes too: a very long name or run of spaces in a body
+// crashed them the same way (review of #178).
+TEST(UserCode, ReadsFunctionBodiesWithLongNamesAndSpaces) {
+    const std::string name(20000, 'a');
+    const std::string spaces(20000, ' ');
+    const std::vector<std::pair<ProgramLanguage, std::string>> programs{
+        {ProgramLanguage::Cpp, "int x = 0;\nvoid f() { " + name + " = 1; g" + spaces + "= 1; x" + spaces + "++; }\n"},
+        {ProgramLanguage::JavaScript, "let x = 0;\nfunction f() { " + name + " = 1; x" + spaces + "+= 1; }\n"},
+        {ProgramLanguage::Python, "x = 0\ndef f():\n" + spaces + "y = 1\n    " + spaces + "\n    return" + spaces + "x\n"},
+    };
+    for (const auto& [language, code] : programs) {
+        const auto found = summary(language, code);
+        ASSERT_EQ(found.size(), 2U);
+        EXPECT_EQ(found[0].substr(0, 1), "x");
+    }
+    // Still read as before: the changed variable, and the value returned.
+    EXPECT_EQ(summary(ProgramLanguage::Cpp, "int x = 0;\nvoid f() { x" + spaces + "<<= 1; }\n")[0], "x~@1");
+    // A function kept as one after spaces, and a long text cut after a backslash.
+    EXPECT_EQ(summary(ProgramLanguage::Python, "f =" + std::string(100, ' ') + "lambda: 1\nx = 2\n"),
+              (std::vector<std::string>{"x@2"}));
+    EXPECT_EQ(summary(ProgramLanguage::Cpp, "String s = \"" + std::string(63, 'a') + "\\n" + std::string(100, 'b') +
+                                                "\", t = \"x\";\n"),
+              (std::vector<std::string>{"s@1", "t@1"}));
+    EXPECT_EQ(summary(ProgramLanguage::Cpp, "int x = 0;\nint y = 0;\nvoid f() { y = x--; }\n"),
+              (std::vector<std::string>{"x~@1", "y~@2", "f()@3"}));
+}
+
+} // namespace

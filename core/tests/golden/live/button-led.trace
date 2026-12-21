@@ -1,0 +1,10 @@
+0: mode 2 1; mode 8 2; digital 8 1
+1-699 x699: digital 8 1
+700-1399 x700: digital 8 0
+1400-2099 x700: digital 8 1
+2100-2799 x700: digital 8 0
+2800-3499 x700: digital 8 1
+3500-4199 x700: digital 8 0
+4200-4899 x700: digital 8 1
+4900-5599 x700: digital 8 0
+5600-6000 x401: digital 8 1

@@ -24,7 +24,7 @@ A week before:
    with the account used during the workshop, run `s2a-cli setup` (installed next to the application; on
    Windows: `& "$env:ProgramFiles\Scratch2Arduino\bin\s2a-cli.exe" setup` in PowerShell). Or upload the
    *Blink* example once to each type of board used. The tools are stored in the user's folder: repeat it
-   for each account. The Uno, Nano and Mega tools come with Scratch2Arduino; for ESP32 boards (tutorial 8),
+   for each account. The Windows installer ships the Uno, Nano and Mega tools (on macOS and Linux, `s2a-cli setup` downloads them); for ESP32 boards (tutorial 8),
    also run `s2a-cli board install esp32` (about 2 GB to download, 8 GB on the disk), or tick *ESP32
    boards* in the Windows installer, or install them in the *Settings* of Scratch2Arduino.
 3. **Test every kit**: plug the board in, `s2a-cli ports` (or the *Port* menu) must show it; open

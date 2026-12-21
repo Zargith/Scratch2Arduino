@@ -70,7 +70,7 @@ would change hundreds of times a second. The **=** and **not** blocks are in the
 
 ## Advanced version: with code
 
-Choose **Advanced: C++** in the gallery: the `surveillerBouton()` function of **My code** turns the button into a real switch, without waiting for the release: it compares the button with its state the time before, and ignores the contact's "bounces". The code's `lampe` variable is read by a **lampe** block of the **My code** category.
+Choose **Advanced: C++** in the gallery: the `watchButton()` function of **My code** turns the button into a real switch, without waiting for the release: it compares the button with its state the time before, and ignores the contact's "bounces". The code's `lamp` variable is read by a **lamp** block of the **My code** category.
 
 ## Challenges
 

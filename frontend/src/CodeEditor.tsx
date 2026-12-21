@@ -236,7 +236,6 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
 	useEffect(() => {
 		// An empty list clears the marks of an earlier Check (the code was fixed).
 		show(problems ?? [], false);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [problems]);
 
 	useImperativeHandle(ref, () => ({
