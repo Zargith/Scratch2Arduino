@@ -153,6 +153,9 @@ version found, without checking again; you can also check there, or switch this 
   network), your browser downloads the installer instead: run it once downloaded. Before running it,
   Scratch2Arduino checks that the downloaded installer is the one published (SHA-256 hash from the
   `SHA256SUMS.txt` list of the release); if not, the browser is used too. Only a newer version is installed.
+  To check a file yourself, run `gh attestation verify <file> -R Zargith/Scratch2Arduino`: every file of a
+  release carries a proof that the project's CI built it (see the
+  [code signing policy](../code-signing-policy.md)).
   If you refuse Windows' administrator question, the update is simply cancelled. If you change your project
   while the installer downloads, Scratch2Arduino asks again before closing.
 - macOS: *Download* gets the `.dmg` for your Mac in the browser; open it and drag Scratch2Arduino to

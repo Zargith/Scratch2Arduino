@@ -736,6 +736,10 @@ jobs:
     name: Scratch2Arduino_installer.exe (Windows)
     runs-on: windows-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      # SignPath reads the run's artifact to sign it.
+      actions: read
     env:
       # Code signing (Windows SmartScreen): set the secrets WINDOWS_CERTIFICATE (base64 of a .pfx)
       # and WINDOWS_CERTIFICATE_PASSWORD to sign the installer; without them it stays unsigned.
@@ -743,6 +747,11 @@ jobs:
       # of this repository that edits this file: before a certificate is added, put it in an
       # environment limited to main with required reviewers (repository settings, audit #314).
       HAS_CERTIFICATE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.WINDOWS_CERTIFICATE != '' }}
+      # Free signing of open source projects by the SignPath Foundation: the secret SIGNPATH_API_TOKEN and
+      # the variables SIGNPATH_CONNECTOR_URL, SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG and
+      # SIGNPATH_POLICY_SLUG exist once the project is accepted (docs/code-signing-policy.md). Same limits
+      # as above: only on a push to main, and the secret belongs in an environment limited to main.
+      HAS_SIGNPATH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.SIGNPATH_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -856,6 +865,36 @@ jobs:
           $code = $LASTEXITCODE
           Remove-Item $pfx
           if ($code -ne 0) { exit $code }
+
+      # SignPath signs the file uploaded by this very run (it checks where it comes from), then the signed
+      # installer replaces the built one: the tests below and the release use the signed file.
+      - name: Upload the unsigned installer for SignPath
+        id: unsigned
+        if: env.HAS_SIGNPATH == 'true' && env.HAS_CERTIFICATE != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: installer-windows-unsigned
+          path: installer/windows/Output/Scratch2Arduino_installer.exe
+
+      - name: Sign Scratch2Arduino_installer.exe with SignPath
+        if: env.HAS_SIGNPATH == 'true' && env.HAS_CERTIFICATE != 'true'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          connector-url: ${{ vars.SIGNPATH_CONNECTOR_URL }}
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Use the signed installer
+        if: env.HAS_SIGNPATH == 'true' && env.HAS_CERTIFICATE != 'true'
+        run: |
+          $signed = Get-AuthenticodeSignature signed\Scratch2Arduino_installer.exe
+          if ($signed.Status -ne 'Valid') { throw "the signed installer is not valid: $($signed.Status)" }
+          Copy-Item signed\Scratch2Arduino_installer.exe installer\windows\Output\Scratch2Arduino_installer.exe -Force
 
       - name: Run Scratch2Arduino_installer.exe silently (prebuilt)
         run: |
