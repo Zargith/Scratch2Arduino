@@ -83,6 +83,9 @@ int run(const std::filesystem::path& startupFile) {
     try {
         const std::string title = s2a::tr("app.title", language);
 
+#ifdef __APPLE__
+        s2a::webview::watchOpenFiles(); // before the window: its constructor starts the application
+#endif
         webview::webview window(false, nullptr);
         window.set_title(title);
         window.set_size(1280, 800, WEBVIEW_HINT_NONE);

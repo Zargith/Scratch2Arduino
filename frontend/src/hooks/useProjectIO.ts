@@ -92,8 +92,13 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 		autosave.forget();
 	};
 
+	// Set once a project is on screen: the autosave found at start must not be offered over it (audit #170).
+	const projectShown = useRef(false);
+
 	const showOpened = (opened: OpenedProject) => {
 		display(opened.project); // may throw on a malformed file: the path and the dirty flag stay then
+		projectShown.current = true;
+		setRestore(null);
 		setPath(opened.path);
 		setDirty(false);
 		const unknown = unknownBlockTypes(opened.project);
@@ -144,10 +149,12 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	const startupFailed = useEffectEvent((error: unknown) => fail(error));
 	// A project the system hands over while the editor runs (double click in Finder, audit #309).
 	const openGivenProject = useEffectEvent(async () => {
-		if (!mayReplace("open")) return; // as Open: unsaved changes are not replaced without asking
+		if (!hasHost()) return;
 		try {
+			// The host is asked first, so the file is taken out of it whatever the user answers; a refusal
+			// to replace unsaved changes drops it, as a cancelled Open does.
 			const opened = await startupProject();
-			if (opened) await showAnswer(opened);
+			if (opened && mayReplace("open")) await showAnswer(opened);
 		} catch (error) {
 			fail(error);
 		}
@@ -178,7 +185,7 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 				const saved = await found;
 				// The project given at start-up replaced the autosave: offering the old copy over it
 				// would let a save destroy the project just opened (audit #170).
-				if (saved && startup !== "opened") setRestore(saved);
+				if (saved && startup !== "opened" && !projectShown.current) setRestore(saved);
 				else if (!projectGiven && (await bridge.recent().catch(() => null))?.length === 0) firstStart();
 			});
 	}, []);
