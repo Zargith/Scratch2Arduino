@@ -73,6 +73,39 @@ describe("LEDs of the virtual board", () => {
 	}, 30_000); // rendering Mantine is slow on a busy machine
 });
 
+// Audit #325: one polite region tells the LEDs that changed.
+describe("announcement for screen readers", () => {
+	it("tells an LED that changed state, and not the first state", async () => {
+		const ledPlan: WiringPlan = {
+			components: [{ kind: "output", name: "LED rouge", connections: [{ componentPin: "+", boardPin: "13", via: "", role: "PIN" }], note: "", blockIds: [] }],
+			warnings: [],
+		};
+		const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
+		const container = document.createElement("div");
+		document.body.append(container);
+		const root = createRoot(container);
+		// The effects run when the first act ends: the pause that lets the announcement's timer fire is a second one.
+		const show = async (level: number) => {
+			await act(async () =>
+				root.render(
+					<MantineProvider>
+						<Simulator plan={ledPlan} state={{ ...state, outputs: { "13": { level, pwm: false } } }} phone={false} t={t} onInput={vi.fn()} />
+					</MantineProvider>
+				)
+			);
+			await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+		};
+		await show(255);
+		const status = container.querySelector('[role="status"]');
+		expect(status?.getAttribute("aria-live")).toBe("polite");
+		expect(status?.textContent).toBe("");
+		await show(0);
+		expect(container.querySelector('[role="status"]')?.textContent).toBe(`LED rouge, ${translate("fr", "sim.led_off")}`);
+		await act(async () => root.unmount());
+		container.remove();
+	}, 30_000);
+});
+
 describe("virtual board panel", () => {
 	it("shows the outputs and sends the inputs", async () => {
 		const onInput = vi.fn();

@@ -1098,7 +1098,7 @@ export function App() {
 	return (
 		<AppShell header={{ height: 64 }} padding={0}>
 			<AppShell.Header px="md">
-				<Group h="100%" gap="sm" wrap="nowrap">
+				<Group h="100%" gap="sm" wrap="nowrap" role="toolbar" aria-label={t("toolbar.label")}>
 					{/* The name of the tool is in the window title: the logo is enough here. */}
 					<img src={logo} alt={t("app.title")} width={36} height={36} style={{ borderRadius: 6, flexShrink: 0 }} />
 					<TextInput

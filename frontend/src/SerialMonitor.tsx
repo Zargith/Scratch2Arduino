@@ -186,7 +186,7 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 				</Text>
 				<Group gap={4} wrap="nowrap">
 					<FoldButton folded={folded} onToggle={() => setFolded(!folded)} t={t} />
-					<CloseButton size="sm" aria-label={t("dialog.cancel")} onClick={onClose} />
+					<CloseButton size="sm" aria-label={t("monitor.close")} onClick={onClose} />
 				</Group>
 			</Group>
 			<div style={{ display: folded ? "none" : "flex", flexDirection: "column", gap: 8 }}>

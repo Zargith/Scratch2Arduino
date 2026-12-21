@@ -32,10 +32,11 @@
 [data-mantine-color-scheme="dark"] .blocklyFlyoutButtonBackground,
 [data-mantine-color-scheme="dark"] .blocklyFlyoutButton rect {
 	fill: #373a40 !important;
-	stroke: #5c5f66 !important;
+	/* 3:1 on the flyout background (WCAG 1.4.11, audit #325). */
+	stroke: #8a8d94 !important;
 }
 [data-mantine-color-scheme="dark"] .blocklyScrollbarHandle {
-	fill: #5c5f66 !important;
+	fill: #8a8d94 !important;
 }
 [data-mantine-color-scheme="dark"] .blocklyScrollbarBackground {
 	fill: transparent !important;

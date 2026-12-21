@@ -1,4 +1,4 @@
-import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Group, Modal, Stack, TextInput } from "@mantine/core";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { KeyboardNavigation } from "@blockly/keyboard-navigation";
 import * as Blockly from "scratch-blocks";
@@ -595,7 +595,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 	return (
 		<>
 			<div ref={container} style={{ position: "absolute", inset: 0 }} />
-			<Modal opened={prompt !== null} onClose={() => close(null)} withCloseButton={false} centered>
+			<Modal opened={prompt !== null} onClose={() => close(null)} withCloseButton={false} centered title={prompt?.message}>
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
@@ -603,7 +603,6 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 					}}
 				>
 					<Stack>
-						<Text>{prompt?.message}</Text>
 						<TextInput
 							data-autofocus
 							value={prompt?.value ?? ""}
