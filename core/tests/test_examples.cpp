@@ -1,6 +1,7 @@
 // The example projects and the projects saved by older versions (audit #200): what ships keeps
 // round-tripping, every block of the catalog is in all-blocks, and old files still open.
 #include "s2a/blocks.hpp"
+#include "s2a/codegen.hpp"
 #include "s2a/project.hpp"
 #include "s2a/validator.hpp"
 
@@ -11,6 +12,7 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <map>
+#include <regex>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <sstream>
@@ -73,6 +75,43 @@ TEST(Examples, EveryExampleRoundTripsWithoutLosingAnything) {
         ASSERT_TRUE(reopened.ok()) << file;
         EXPECT_EQ(toJson(reopened.value()), saved) << file;
     }
+}
+
+// A Python or JavaScript "My code" is converted to C++ to be uploaded with the blocks: a variable named
+// like a C++ keyword ("short") compiles in Live mode and fails at Upload (audit #421). Every language
+// variant of every example is converted and its declarations checked.
+TEST(Examples, TheMyCodeOfEveryVariantConvertsToCppWithoutKeywordNames) {
+    static const std::regex declaration(
+        R"(\b(?:long|int|double|float|bool|auto|char|String|unsigned|short)\s+(short|long|int|char|float|double|bool|class|new|delete|this|template|default|register|signed|unsigned|union|switch|case|do|for|while|if|else|struct|enum|typename|namespace|operator|private|public|protected|virtual|const|static|volatile|goto|break|continue|return|void|true|false|nullptr|try|catch|throw|using)\s*[=;,)])");
+    int converted = 0;
+    for (const fs::path& file : exampleProjects()) {
+        const auto loaded = fromJson(readFile(file));
+        ASSERT_TRUE(loaded.ok()) << file;
+        if (!loaded.value().userCode || loaded.value().userCode->language == ProgramLanguage::Cpp) {
+            continue;
+        }
+        std::vector<std::string> codes{loaded.value().userCode->code};
+        for (const auto& entry : fs::directory_iterator(file.parent_path())) {
+            if (entry.path().filename() == "project.json" || entry.path().extension() != ".json") {
+                continue;
+            }
+            const auto variant = nlohmann::json::parse(readFile(entry.path()));
+            if (variant.contains("code") && variant.at("code").is_string()) {
+                codes.push_back(variant.at("code").get<std::string>());
+            }
+        }
+        for (const std::string& code : codes) {
+            Project project = loaded.value();
+            project.userCode->code = code;
+            const Project cpp = s2a::codegen::withCppUserCode(project);
+            ASSERT_TRUE(cpp.userCode.has_value()) << file;
+            std::smatch found;
+            EXPECT_FALSE(std::regex_search(cpp.userCode->code, found, declaration))
+                << file << ": \"" << found.str() << "\" is a C++ keyword";
+            ++converted;
+        }
+    }
+    EXPECT_GT(converted, 0);
 }
 
 TEST(Examples, EveryExampleRoundTripsThroughAnArchive) {

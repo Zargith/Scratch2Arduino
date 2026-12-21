@@ -456,6 +456,13 @@ work". Update both languages in the same pull request.
 - **Failed builds keep the block warnings** (#302): `BuildResult::warnings` and `warningBlockIds` are also filled when
   the compiler fails. Known limit: an error reported in `<name>.ino.cpp` (the prototypes arduino-cli generates)
   has no block, since that file has no `#line` mapping to the blocks; the message still reaches the child.
+- **Findings of the Copilot review of the 1.4.0 release PR** (#420 to #424): a text argument is saved by the editor
+  as an input (`inputs.NAME.value`), never a field, so the board Wi-Fi password is read with
+  `live::boardPasswordOf` (input first, then the old field) by the validator and Live; a test converts the My
+  code of every example variant to C++ and refuses a C++ keyword as a name (`short` in the English advanced Blink);
+  `AutosaveTracker.beginSave/endSave` hold the autosaves while a manual save runs, then the edits made meanwhile
+  are copied; `detectedBoard(current, found, port)` takes the board of the chosen port, not of the first one
+  listed; `run-installer.ps1` ends the whole process tree on a timeout (`taskkill /T`).
 - **Libraries without a network** (#301): `listLibraries(fqbn)` runs `lib list --fqbn <board>`, because without a
   board arduino-cli leaves out the libraries of the board package (Servo, LiquidCrystal of `arduino:avr`), and
   Check, Upload and Live pass the project's board, so a servo project builds in a room without internet.

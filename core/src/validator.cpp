@@ -155,10 +155,9 @@ private:
     /// Phone blocks: built-in Bluetooth (ESP32), or an HC-05 / HC-06 module on an Arduino board.
     void checkPhone(const Block& block) {
         if (block.type == "phone_wifi_password") {
-            const auto field = block.fields.find("PASSWORD");
             if (!board_->wifi) {
                 add(Rule::NoWifi, Severity::Error, block, {{"board", board_->name}});
-            } else if (field == block.fields.end() || !live::isBoardPassword(field->second)) {
+            } else if (!live::isBoardPassword(live::boardPasswordOf(block))) {
                 add(Rule::BoardPassword, Severity::Error, block, {});
             }
             return;

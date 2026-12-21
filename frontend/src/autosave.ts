@@ -10,10 +10,25 @@ export class AutosaveTracker {
 	private held = 0;
 	private inFlight: number | null = null;
 	private failuresInARow = 0;
+	private manualSaves = 0;
 
-	/** Whether the project at `edits` needs a new copy. */
+	/** Whether the project at `edits` needs a new copy. Not while a manual save runs (audit #422). */
 	needs(edits: number): boolean {
-		return edits !== this.held && edits !== this.inFlight;
+		return this.manualSaves === 0 && edits !== this.held && edits !== this.inFlight;
+	}
+
+	/**
+	 * A manual save starts. An autosave of edits made meanwhile could land before the host saves and
+	 * drops its copy, leaving those edits with no copy and no retry: autosaves wait until the save
+	 * ends, then the edits made during it are copied at the next tick.
+	 */
+	beginSave(): void {
+		this.manualSaves += 1;
+	}
+
+	/** The manual save ended (saved, cancelled or failed). */
+	endSave(): void {
+		this.manualSaves = Math.max(0, this.manualSaves - 1);
 	}
 
 	started(edits: number): void {

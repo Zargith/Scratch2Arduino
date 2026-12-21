@@ -421,7 +421,7 @@ export function App() {
 		// Changes the child did not make are told (audit #191): a board plugged in instead of the
 		// chosen one, a cable pulled out.
 		const { port: nextPort, lost } = choosePort(choice.current.port, found);
-		const { boardId: nextBoard, replaced } = detectedBoard(choice.current.boardId, found);
+		const { boardId: nextBoard, replaced } = detectedBoard(choice.current.boardId, found, nextPort);
 		setPort(nextPort);
 		setBoardId(nextBoard);
 		const notices = [

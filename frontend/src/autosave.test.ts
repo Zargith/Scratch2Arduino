@@ -61,4 +61,24 @@ describe("autosave tracker", () => {
 		expect(tracker.needs(5)).toBe(false);
 		expect(tracker.needs(6)).toBe(true);
 	});
+
+	it("waits for a manual save, then copies the edits made during it (audit #422)", () => {
+		const tracker = new AutosaveTracker();
+		tracker.beginSave(); // saving the project at 5 edits
+		tracker.started(5);
+		expect(tracker.needs(6)).toBe(false); // edited during the save: no copy that the save could drop
+		tracker.forget(5); // the host saved 5 and dropped its copy
+		tracker.released(5);
+		tracker.endSave();
+		expect(tracker.needs(6)).toBe(true); // the newer edits still need their copy
+		expect(tracker.needs(5)).toBe(false);
+	});
+
+	it("allows autosaves again when a save is cancelled or fails", () => {
+		const tracker = new AutosaveTracker();
+		tracker.beginSave();
+		tracker.endSave();
+		tracker.endSave(); // never below zero
+		expect(tracker.needs(1)).toBe(true);
+	});
 });
