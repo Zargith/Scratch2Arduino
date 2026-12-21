@@ -446,6 +446,9 @@ work". Update both languages in the same pull request.
   descend from it: on Linux and macOS from one snapshot of `ps`, on Windows through a Job object the program is
   put in (`TerminateJobObject`; no kill-on-close, a program that ends on its own leaves what it started).
   The Windows part is only compiled by the CI; `StopsWhatAStoppedProgramStarted` tests the POSIX one.
+- **Failed builds keep the block warnings** (#302): `BuildResult::warnings` and `warningBlockIds` are also filled when
+  the compiler fails. Known limit: an error reported in `<name>.ino.cpp` (the prototypes arduino-cli generates)
+  has no block, since that file has no `#line` mapping to the blocks; the message still reaches the child.
 - **Libraries without a network** (#301): `listLibraries(fqbn)` runs `lib list --fqbn <board>`, because without a
   board arduino-cli leaves out the libraries of the board package (Servo, LiquidCrystal of `arduino:avr`), and
   Check, Upload and Live pass the project's board, so a servo project builds in a room without internet.
