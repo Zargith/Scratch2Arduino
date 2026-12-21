@@ -9,8 +9,9 @@ programme asks for. It will be completed with the attribution line they require 
 
 Only `Scratch2Arduino_installer.exe`, built by the CI of this repository
 ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml), job `windows-installer`) from the source code of
-this repository, on a push to the `main` branch. Nothing is signed from a pull request, a fork or a
-developer's computer. The installer carries programs published by others (arduino-cli, the Arduino AVR core,
+this repository, on a push to the `main` branch, with the signing secret kept in an environment limited to
+`main` (see the last section). Nothing is signed from a fork or a developer's computer, and a pull request
+never reaches the secret. The installer carries programs published by others (arduino-cli, the Arduino AVR core,
 the Visual C++ runtime): they are not changed, and the WebView2 runtime it downloads is only run when
 Microsoft signed it.
 
@@ -42,7 +43,10 @@ The in-app update also checks the installer against `SHA256SUMS.txt` before runn
 1. Once SignPath accepts the project, add the secret `SIGNPATH_API_TOKEN` and the variables
    `SIGNPATH_CONNECTOR_URL`, `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_POLICY_SLUG`
    (repository settings, *Secrets and variables > Actions*).
-2. Put the secret in an environment limited to `main` with required reviewers: the `HAS_SIGNPATH` condition
-   of `ci.yml` does not stop a pull request of this repository that edits the workflow.
-3. Add the attribution SignPath asks for to the README ("Free code signing provided by SignPath.io,
+2. Before signing is on, put the secret in an environment limited to `main` with required reviewers: the
+   `HAS_SIGNPATH` condition of `ci.yml` does not stop a pull request of this repository that edits the workflow.
+3. The SignPath artifact configuration must unpack `Scratch2Arduino_installer.exe` at the root of the signed
+   archive (the step "Use the signed installer" reads `signed\Scratch2Arduino_installer.exe`). If a
+   certificate (`WINDOWS_CERTIFICATE`) is also set, it is used and SignPath is skipped.
+4. Add the attribution SignPath asks for to the README ("Free code signing provided by SignPath.io,
    certificate by SignPath Foundation"), and replace "not signed yet" in the guides.
