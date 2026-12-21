@@ -217,11 +217,17 @@ TEST_F(BridgeTest, DestructionWaitsForASlowWorkerAndAnswersIt) {
     const fs::path fake = userDir_ / "slow-arduino-cli";
     {
         std::ofstream script(fake);
-        script << "#!/bin/sh\nsleep 1\necho '[]'\n";
+        script << "#!/bin/sh\ntouch '" << (userDir_ / "cli-started").string() << "'\nsleep 2\necho '[]'\n";
     }
     fs::permissions(fake, fs::perms::owner_all);
     setenv("S2A_ARDUINO_CLI", fake.u8string().c_str(), 1); // NOLINT(concurrency-mt-unsafe): no other thread of the test calls getenv now
     const std::string id = window_.start("s2a_ports", Json::array());
+    // The call runs the fake tool (so the variable was honoured) before the app closes.
+    for (int waited = 0; waited < 200 && !fs::exists(userDir_ / "cli-started"); ++waited) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    ASSERT_TRUE(fs::exists(userDir_ / "cli-started")) << "the worker never ran the tool";
+    ASSERT_FALSE(window_.answered(id)) << "answered before the tool ended: not a slow worker";
     const auto begin = std::chrono::steady_clock::now();
     bridge_.reset();
     const auto waited = std::chrono::steady_clock::now() - begin;
@@ -692,6 +698,24 @@ TEST(BridgeUpdate, StartsNothingWhenADownloadFails) {
     noInstaller.installerDownloads = false;
     EXPECT_FALSE(noInstaller.run());
     EXPECT_EQ(noInstaller.started, 0);
+}
+
+TEST(BridgeUpdate, ReportsAnInstallerThatCannotBeStarted) {
+    FakeRelease release;
+    const auto download = [&release](const std::string& url, const fs::path& target, bool (*accept)(const fs::path&)) {
+        const bool isSums = url.size() >= 14 && url.compare(url.size() - 14, 14, "SHA256SUMS.txt") == 0;
+        std::ofstream(target, std::ios::binary) << (isSums ? release.sums : release.installerBytes);
+        return accept(target);
+    };
+    EXPECT_FALSE(s2a::webview::detail::installVerifiedUpdate(kInstallerUrl, release.folder, download,
+                                                             [](const fs::path&) { return false; }));
+}
+
+TEST(BridgeUpdate, RefusesAnAddressWithoutAFileName) {
+    FakeRelease release;
+    const auto never = [](const std::string&, const fs::path&, bool (*)(const fs::path&)) { return true; };
+    EXPECT_FALSE(s2a::webview::detail::installVerifiedUpdate("no-slash", release.folder, never,
+                                                             [](const fs::path&) { return true; }));
 }
 
 TEST(BridgeUpdate, RefusesAnErrorPageInPlaceOfTheInstaller) {
