@@ -157,14 +157,16 @@ public:
     [[nodiscard]] std::string seededVersion(std::string_view platform) const;
 
     /// Names of the Arduino libraries installed in the private folder ("Servo"...).
-    [[nodiscard]] Result<std::vector<std::string>> installedLibraries() const;
+    [[nodiscard]] Result<std::vector<std::string>> installedLibraries(std::string_view fqbn = {}) const;
 
-    /// Downloads and installs libraries by name (needs the internet, once per library).
+    /// Downloads and installs libraries by name (needs the internet, once per library; with the library
+    /// index already downloaded, an index that cannot be refreshed offline is not an error).
     /// A name may carry a version: "Servo@1.2.0".
     [[nodiscard]] Result<CommandOutcome> installLibraries(const std::vector<std::string>& names) const;
 
-    /// The installed libraries, with their version, those of the board packages included.
-    [[nodiscard]] Result<std::vector<InstalledLibrary>> listLibraries() const;
+    /// The installed libraries, with their version. Those bundled in a board package (Servo and
+    /// LiquidCrystal of arduino:avr) are only listed for a board: pass its `fqbn` (audit #301).
+    [[nodiscard]] Result<std::vector<InstalledLibrary>> listLibraries(std::string_view fqbn = {}) const;
 
     /// Downloads the list of the libraries of the Arduino registry (needs the internet).
     [[nodiscard]] Result<CommandOutcome> updateLibraryIndex() const;
@@ -212,8 +214,10 @@ private:
 /// knows how to install ("#include <Servo.h>" -> "Servo"). Sorted, without duplicates.
 [[nodiscard]] std::vector<std::string> requiredLibraries(std::string_view source);
 
-/// The libraries of `required` that are not installed yet.
-[[nodiscard]] Result<std::vector<std::string>> missingLibraries(const ArduinoCli& cli, const std::vector<std::string>& required);
+/// The libraries of `required` that are not installed yet (for the board `fqbn`: the libraries of its
+/// package count as installed).
+[[nodiscard]] Result<std::vector<std::string>> missingLibraries(const ArduinoCli& cli, const std::vector<std::string>& required,
+                                                                std::string_view fqbn = {});
 
 /// What to install for a project: the libraries of `required` (names, any version) and of
 /// `requests` (Project::libraries) that are not installed, or not in the requested version.

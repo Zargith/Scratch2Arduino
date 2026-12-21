@@ -2580,7 +2580,7 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
             return Error{ErrorCode::ProcessFailed, "the board tools of the live firmware cannot be installed"};
         }
     }
-    if (auto missing = toolchain::missingLibraries(cli, toolchain::requiredLibraries(firmwareSource())); !missing.ok()) {
+    if (auto missing = toolchain::missingLibraries(cli, toolchain::requiredLibraries(firmwareSource()), board.fqbn); !missing.ok()) {
         return missing.error();
     } else if (!missing.value().empty()) {
         auto outcome = cli.installLibraries(missing.value());

@@ -440,6 +440,11 @@ work". Update both languages in the same pull request.
   first operand to `double`, divide already did. Python and JavaScript translated to C++ (`convert.cpp`)
   follow the same rule (#289): their whole numbers become `long`, `*` of two `int` is computed in `long`
   and `/` divides exactly (`(float)`), as in Live.
+- **Libraries without a network** (#301): `listLibraries(fqbn)` runs `lib list --fqbn <board>`, because without a
+  board arduino-cli leaves out the libraries of the board package (Servo, LiquidCrystal of `arduino:avr`), and
+  Check, Upload and Live pass the project's board, so a servo project builds in a room without internet.
+  `installLibraries` goes on to `lib install` when `update-index` fails but `library_index.json` is already
+  there, as `installPlatform` does for the board index.
 - **The project given at start-up** (#309): `startupFileFrom` (`apps/webview/bridge`) takes the first argument that is
   not an option (`--help`, the `-psn_...` of old macOS versions) as an absolute path, and `fileUrl` writes a Windows
   network install (`//server/share/...`) as `file://server/share/...`. On macOS the Info.plist
