@@ -40,6 +40,13 @@ function Show-NewLines {
     $script:shown = $lines.Count
 }
 
+# Ends the launcher and everything it started (the wizard, its build: winget, CMake, the compiler).
+# Stop-Process alone ends only the launcher and leaves the rest running on the runner (audit #424).
+function Stop-InstallerTree {
+    & "$env:SystemRoot\System32\taskkill.exe" /PID $process.Id /T /F | Out-Null
+    Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+}
+
 # The wizard runs in a child process (<temp>\is-*.tmp\Scratch2Arduino_installer.tmp) that the
 # installer starts: Process.Responding asks its window (5 s timeout).
 $checks = 0          # times the wizard window was asked
@@ -60,7 +67,7 @@ function Test-Responsive {
         $script:notResponding++
         Write-Host "::warning::the installer window does not respond ($($script:notResponding))"
         if ($script:notResponding -ge 3) {
-            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            Stop-InstallerTree
             Stop-Process -Id $wizard.ProcessId -Force -ErrorAction SilentlyContinue
             Write-Host "::error::the installer window stopped responding during the build"
             exit 1
@@ -72,7 +79,7 @@ function Test-Responsive {
 $limit = [TimeSpan]::FromMinutes(75)
 while (-not $process.WaitForExit(5000)) {
     if ($watch.Elapsed -gt $limit) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        Stop-InstallerTree
         Write-Host "::error::the installer was still running after $($limit.TotalMinutes) minutes"
         exit 1
     }
