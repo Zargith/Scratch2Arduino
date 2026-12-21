@@ -749,7 +749,8 @@ flowchart TB
     subgraph ci["CI only"]
         compile["every example and the firmware compiled for every board"]
         san["ASan and UBSan run of the core tests"]
-        tidy["clang-tidy gate"]
+        coverage["coverage<br/>bridge tests, floor of 50% of the lines"]
+    tidy["clang-tidy gate"]
         schema["catalog JSON schema"]
         lint["ESLint, tsc, ruff, mypy"]
         inst["installers built and smoke-tested"]
@@ -763,7 +764,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    trigger(["push or pull request"]) --> build & data & sanitizers & tidy & frontend & scripts & deps & wininst & version
+    trigger(["push or pull request"]) --> build & data & sanitizers & coverage & tidy & frontend & scripts & deps & wininst & version
     build --> rpm
     build["build<br/>Ubuntu, macOS arm64, macOS Intel, Windows:<br/>configure, build, test, install,<br/>compile examples and firmware, packages"]
     data["data<br/>version only in CMakeLists.txt,<br/>catalog schema, wiring tool tests, ruff, mypy"]
@@ -775,7 +776,7 @@ flowchart LR
     rpm["rpm-install<br/>.rpm installed on Fedora 44<br/>and openSUSE Tumbleweed (advisory)"]
     wininst["windows-installer<br/>Inno Setup installer.exe"]
     version["version<br/>VERSION bumped, PR to main"]
-    build & data & sanitizers & tidy & frontend & scripts & rpm & wininst --> release
+    build & data & sanitizers & coverage & tidy & frontend & scripts & rpm & wininst --> release
     release["release, push to main only<br/>vX.Y.Z: installer.exe, .deb, .rpm, .dmg,<br/>frontend archive, SHA256SUMS.txt,<br/>build provenance attestation"]
 ```
 

@@ -65,7 +65,7 @@ The distribution images of the package and dependency tests (`fedora:44`, `fedor
 purpose, so a package renamed there shows in the CI before it reaches a user. `fedora:44`, the oldest
 Fedora still supported, fails the CI when broken; the rolling images (`opensuse/tumbleweed` in `rpm-install`,
 the `install-deps` job) are advisory. The `release` job waits for none of the install jobs (`rpm-install`,
-`install-scripts`, `install-deps`), only for the build, data, sanitizers, clang-tidy, frontend and Windows
+`install-scripts`, `install-deps`), only for the build, data, sanitizers, coverage, clang-tidy, frontend and Windows
 installer jobs. When that Fedora reaches its end of life, move the job and the docs
 to the next one.
 

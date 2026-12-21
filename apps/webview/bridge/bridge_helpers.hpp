@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -19,6 +20,23 @@ namespace s2a::webview::detail {
 [[nodiscard]] std::string base64Encode(std::string_view bytes);
 /// An installer of a release of the project: the only files the in-app update downloads.
 [[nodiscard]] bool isReleaseInstaller(const std::string& url);
+/// Fetches `url` into `target` and answers whether the file is acceptable (`accept` looks at it).
+using Downloader = std::function<bool(const std::string& url, const std::filesystem::path& target,
+                                      bool (*accept)(const std::filesystem::path&))>;
+/// Starts the downloaded installer; false when it could not be started.
+using InstallerStarter = std::function<bool(const std::filesystem::path& installer)>;
+
+/// True when `file` holds a Windows program (starts with "MZ"), not an HTML error page.
+[[nodiscard]] bool isProgramFile(const std::filesystem::path& file);
+/// A SHA256SUMS.txt: a small file (a few lines), not an error page or something else.
+[[nodiscard]] bool smallFile(const std::filesystem::path& file);
+
+/// Downloads the installer at `url` into `folder` and checks it against the SHA256SUMS.txt of the same
+/// release (audit #174): a truncated, cached or swapped file is deleted and never started. True when the
+/// verified installer was started.
+[[nodiscard]] bool installVerifiedUpdate(const std::string& url, const std::filesystem::path& folder,
+                                         const Downloader& download, const InstallerStarter& start);
+
 /// A page of the project's repository: the only links the editor may open in the browser.
 [[nodiscard]] bool isProjectPage(const std::string& url);
 

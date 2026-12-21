@@ -5,7 +5,6 @@
 #include "s2a/codegen.hpp"
 #include "s2a/convert.hpp"
 #include "s2a/diagnostics.hpp"
-#include "s2a/integrity.hpp"
 #include "s2a/live.hpp"
 #include "s2a/network.hpp"
 #include "s2a/process.hpp"
@@ -200,13 +199,6 @@ struct ComScope {
     }
 };
 
-/// True when `file` holds a Windows program (starts with "MZ"), not an HTML error page.
-bool isProgramFile(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    char magic[2] = {};
-    return in.read(magic, 2) && magic[0] == 'M' && magic[1] == 'Z';
-}
-
 /// Downloads a file of a release to `target`. First with Windows' own downloader (system proxy,
 /// certificate checks as in the browser), then with curl.exe, which fails on many networks when
 /// the certificate revocation server cannot be reached (hence --ssl-revoke-best-effort).
@@ -239,12 +231,6 @@ bool downloadReleaseFile(const std::string& url, const fs::path& target, bool (*
     return accept(target);
 }
 
-/// A SHA256SUMS.txt: a small file (a few lines), not an error page or something else.
-bool smallFile(const fs::path& file) {
-    std::error_code error;
-    return fs::is_regular_file(file, error) && fs::file_size(file, error) <= 64 * 1024 && !error;
-}
-
 /// Removes the folders of earlier updates (the installer they hold is no longer needed).
 void removeOldUpdateFolders(const fs::path& temp) {
     std::error_code error;
@@ -255,28 +241,6 @@ void removeOldUpdateFolders(const fs::path& temp) {
             fs::remove_all(it->path(), ignored);
         }
     }
-}
-
-/// Downloads the installer at `url` into `folder` and checks it against the SHA256SUMS.txt of the
-/// same release (audit #174): a truncated, cached or swapped file is never run as administrator.
-std::optional<fs::path> downloadVerifiedInstaller(const std::string& url, const fs::path& folder) {
-    const std::size_t slash = url.rfind('/');
-    const std::string fileName = url.substr(slash + 1);
-    const fs::path installer = folder / "Scratch2Arduino_installer.exe";
-    const fs::path sumsFile = folder / "SHA256SUMS.txt";
-    if (!downloadReleaseFile(url.substr(0, slash + 1) + "SHA256SUMS.txt", sumsFile, smallFile) ||
-        !downloadReleaseFile(url, installer, isProgramFile)) {
-        return std::nullopt;
-    }
-    std::ifstream in(sumsFile, std::ios::binary);
-    const std::string sums((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (const auto verified = integrity::verifyFile(installer, sums, fileName); !verified.ok()) {
-        std::cerr << "Scratch2Arduino: the downloaded installer is refused: " << verified.error().detail << '\n';
-        std::error_code error;
-        fs::remove(installer, error);
-        return std::nullopt;
-    }
-    return installer;
 }
 
 /// Starts the downloaded installer (Windows asks for the administrator rights).
@@ -1020,8 +984,7 @@ void Bridge::bind() {
                 if (!fs::create_directories(folder, error) || error) {
                     throw UserError{tr("webview.update_failed", language)};
                 }
-                const auto installer = downloadVerifiedInstaller(url, folder);
-                if (!installer || !startInstaller(*installer)) {
+                if (!detail::installVerifiedUpdate(url, folder, downloadReleaseFile, startInstaller)) {
                     fs::remove_all(folder, error); // the browser downloads it instead
                     throw UserError{tr("webview.update_failed", language)};
                 }
