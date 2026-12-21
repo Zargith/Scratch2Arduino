@@ -1,9 +1,51 @@
 #include "bridge_helpers.hpp"
 
+#include "s2a/integrity.hpp"
+
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <iostream>
+#include <iterator>
 
 namespace s2a::webview::detail {
+
+bool isProgramFile(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    char magic[2] = {};
+    return in.read(magic, 2) && magic[0] == 'M' && magic[1] == 'Z';
+}
+
+bool smallFile(const std::filesystem::path& file) {
+    constexpr std::uintmax_t kMaxSumsBytes = 65536U; // 64 KiB
+    std::error_code error;
+    return std::filesystem::is_regular_file(file, error) && std::filesystem::file_size(file, error) <= kMaxSumsBytes &&
+           !error;
+}
+
+bool installVerifiedUpdate(const std::string& url, const std::filesystem::path& folder, const Downloader& download,
+                           const InstallerStarter& start) {
+    const std::size_t slash = url.rfind('/');
+    if (slash == std::string::npos) {
+        return false;
+    }
+    const std::string fileName = url.substr(slash + 1);
+    const std::filesystem::path installer = folder / "Scratch2Arduino_installer.exe";
+    const std::filesystem::path sumsFile = folder / "SHA256SUMS.txt";
+    if (!download(url.substr(0, slash + 1) + "SHA256SUMS.txt", sumsFile, smallFile) ||
+        !download(url, installer, isProgramFile)) {
+        return false;
+    }
+    std::ifstream in(sumsFile, std::ios::binary);
+    const std::string sums((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (const auto verified = integrity::verifyFile(installer, sums, fileName); !verified.ok()) {
+        std::cerr << "Scratch2Arduino: the downloaded installer is refused: " << verified.error().detail << '\n';
+        std::error_code error;
+        std::filesystem::remove(installer, error);
+        return false;
+    }
+    return start(installer);
+}
 
 /// Bytes of a base64 text (a "data:...;base64," prefix is skipped); invalid characters are ignored.
 std::string base64Decode(std::string_view text) {

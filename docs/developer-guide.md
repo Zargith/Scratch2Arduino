@@ -148,6 +148,15 @@ every OS) and checks its exit code (0 done, 1 failed, 2 wrong command line), wha
 stderr: add one `s2a_cli_test(...)` line per case. These tests need neither arduino-cli nor a board, so
 `compile` and `upload` check the project (and write the sketch) before they look for arduino-cli.
 
+`parse()` (the command line reading) lives in `tools/s2a-cli/options.cpp` and has its own unit tests
+(`tools/s2a-cli/tests/test_options.cpp`, what it keeps in `Options`, not only the exit codes).
+
+The CI job `coverage` builds the bridge tests with `--coverage` and fails under 50% of the lines of
+`apps/webview/bridge/` (55% when it was added, 23% before; the Windows only code, such as the update
+download, is not counted on Linux). The in-app update downloads and starts through two functions given to
+`detail::installVerifiedUpdate`, so the tests check with a fake downloader that a wrong hash never starts
+the installer. Raise the floor when the coverage grows.
+
 C++ tests follow the same rule: a test that stops a running program waits until the program has started (a file it creates or a line it prints), not for a fixed delay, so a slow runner does not make it flaky.
 
 Golden tests (`core/tests/test_golden.cpp`) keep the sketch generated for every example (and for

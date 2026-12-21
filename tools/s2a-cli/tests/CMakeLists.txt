@@ -87,3 +87,10 @@ s2a_cli_test(compile_runs_validator CODE 1 ARGS compile "${work}/empty/project.j
 # compile stops when the sketch folder cannot be created (#310).
 s2a_cli_test(compile_unwritable_sketch CODE 1 ARGS compile "${blink}" --lang en
     STDERR_MATCH "cannot be saved" ENV ${blocked_env})
+
+# Unit tests of the command line reading (parse): what it keeps, not only the exit codes.
+add_executable(s2a_cli_options_tests test_options.cpp)
+target_link_libraries(s2a_cli_options_tests PRIVATE s2a_cli_options GTest::gtest_main)
+s2a_set_warnings(s2a_cli_options_tests)
+include(GoogleTest)
+gtest_discover_tests(s2a_cli_options_tests DISCOVERY_TIMEOUT 60)

@@ -3,6 +3,7 @@
 #include "bridge.hpp"
 #include "bridge_helpers.hpp"
 
+#include "s2a/integrity.hpp"
 #include "s2a/process.hpp"
 #include "s2a/userdata.hpp"
 #include "s2a/version.hpp"
@@ -103,6 +104,23 @@ public:
     /// Calls `name` with the JSON array `arguments`, as the editor does, and waits for the answer.
     Answer call(const std::string& name, const Json& arguments) { return callRaw(name, arguments.dump()); }
 
+    /// Starts `name` as the editor does and returns at once; `answered(id)` tells when it has been answered.
+    std::string start(const std::string& name, const Json& arguments) {
+        Callback callback;
+        std::string id;
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            callback = bound_.at(name);
+            id = std::to_string(++nextId_);
+        }
+        callback(id, arguments.dump());
+        return id;
+    }
+    [[nodiscard]] bool answered(const std::string& id) const {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        return answers_.count(id) != 0;
+    }
+
     /// Calls `name` with the text `request` as it is (even when it is not JSON), and waits for the answer.
     Answer callRaw(const std::string& name, const std::string& request) {
         Callback callback;
@@ -192,6 +210,32 @@ TEST_F(BridgeTest, OffersEveryFunctionTheEditorCalls) {
         EXPECT_EQ(called.count(name), 1U) << name << " is bound but the editor never calls it";
     }
 }
+
+#ifndef _WIN32
+// Audit #326: closing the app while a call is still running waits for it, answers it, and ends.
+TEST_F(BridgeTest, DestructionWaitsForASlowWorkerAndAnswersIt) {
+    const fs::path fake = userDir_ / "slow-arduino-cli";
+    {
+        std::ofstream script(fake);
+        script << "#!/bin/sh\ntouch '" << (userDir_ / "cli-started").string() << "'\nsleep 2\necho '[]'\n";
+    }
+    fs::permissions(fake, fs::perms::owner_all);
+    setenv("S2A_ARDUINO_CLI", fake.u8string().c_str(), 1); // NOLINT(concurrency-mt-unsafe): no other thread of the test calls getenv now
+    const std::string id = window_.start("s2a_ports", Json::array());
+    // The call runs the fake tool (so the variable was honoured) before the app closes.
+    for (int waited = 0; waited < 200 && !fs::exists(userDir_ / "cli-started"); ++waited) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    ASSERT_TRUE(fs::exists(userDir_ / "cli-started")) << "the worker never ran the tool";
+    ASSERT_FALSE(window_.answered(id)) << "answered before the tool ended: not a slow worker";
+    const auto begin = std::chrono::steady_clock::now();
+    bridge_.reset();
+    const auto waited = std::chrono::steady_clock::now() - begin;
+    unsetenv("S2A_ARDUINO_CLI"); // NOLINT(concurrency-mt-unsafe)
+    EXPECT_TRUE(window_.answered(id)) << "a call left without an answer when the app closed";
+    EXPECT_LT(waited, std::chrono::seconds(20));
+}
+#endif
 
 // Audit #326: a request the program cannot read is answered (never thrown, never left waiting).
 // Only a broken request: an empty argument list would open dialogs or start the board tools.
@@ -578,6 +622,108 @@ TEST(BridgeHelpers, KeepsClosingADialogThatMissedTheFirstKills) {
     const std::atomic<bool> closing{true};
     EXPECT_FALSE(s2a::webview::detail::waitForAnswer(dialog, closing));
     EXPECT_EQ(dialog.kills, 3);
+}
+
+// Audit #326: the update installer is started only when it has the hash published with the release.
+namespace {
+
+namespace fs = std::filesystem;
+constexpr const char* kInstallerUrl = "https://github.com/Zargith/Scratch2Arduino/releases/download/v9.9.9/installer.exe";
+
+struct FakeRelease {
+    std::string installerBytes = "MZ-the-installer";
+    std::string sums;
+    bool sumsDownloads = true;
+    bool installerDownloads = true;
+    int started = 0;
+    fs::path folder = fs::temp_directory_path() / ("s2a-update-test-" + std::to_string(std::random_device{}()));
+
+    FakeRelease() {
+        fs::create_directories(folder);
+        sums = s2a::integrity::sha256Hex(installerBytes) + "  installer.exe\n";
+    }
+    ~FakeRelease() {
+        std::error_code error;
+        fs::remove_all(folder, error);
+    }
+    FakeRelease(const FakeRelease&) = delete;
+    FakeRelease& operator=(const FakeRelease&) = delete;
+
+    bool run() {
+        const auto download = [this](const std::string& url, const fs::path& target, bool (*accept)(const fs::path&)) {
+            const bool isSums = url.size() >= 14 && url.compare(url.size() - 14, 14, "SHA256SUMS.txt") == 0;
+            if (isSums ? !sumsDownloads : !installerDownloads) {
+                return false;
+            }
+            std::ofstream(target, std::ios::binary) << (isSums ? sums : installerBytes);
+            return accept(target);
+        };
+        const auto start = [this](const fs::path&) {
+            ++started;
+            return true;
+        };
+        return s2a::webview::detail::installVerifiedUpdate(kInstallerUrl, folder, download, start);
+    }
+};
+
+} // namespace
+
+TEST(BridgeUpdate, StartsTheInstallerWhenItsHashMatches) {
+    FakeRelease release;
+    EXPECT_TRUE(release.run());
+    EXPECT_EQ(release.started, 1);
+}
+
+TEST(BridgeUpdate, RefusesAndDeletesAnInstallerWithAnotherHash) {
+    FakeRelease release;
+    release.sums = std::string(64, '0') + "  installer.exe\n";
+    EXPECT_FALSE(release.run());
+    EXPECT_EQ(release.started, 0);
+    EXPECT_FALSE(fs::exists(release.folder / "Scratch2Arduino_installer.exe"));
+}
+
+TEST(BridgeUpdate, RefusesAnInstallerThatTheReleaseDoesNotList) {
+    FakeRelease release;
+    release.sums = s2a::integrity::sha256Hex(release.installerBytes) + "  other.exe\n";
+    EXPECT_FALSE(release.run());
+    EXPECT_EQ(release.started, 0);
+}
+
+TEST(BridgeUpdate, StartsNothingWhenADownloadFails) {
+    FakeRelease noSums;
+    noSums.sumsDownloads = false;
+    EXPECT_FALSE(noSums.run());
+    EXPECT_EQ(noSums.started, 0);
+    FakeRelease noInstaller;
+    noInstaller.installerDownloads = false;
+    EXPECT_FALSE(noInstaller.run());
+    EXPECT_EQ(noInstaller.started, 0);
+}
+
+TEST(BridgeUpdate, ReportsAnInstallerThatCannotBeStarted) {
+    FakeRelease release;
+    const auto download = [&release](const std::string& url, const fs::path& target, bool (*accept)(const fs::path&)) {
+        const bool isSums = url.size() >= 14 && url.compare(url.size() - 14, 14, "SHA256SUMS.txt") == 0;
+        std::ofstream(target, std::ios::binary) << (isSums ? release.sums : release.installerBytes);
+        return accept(target);
+    };
+    EXPECT_FALSE(s2a::webview::detail::installVerifiedUpdate(kInstallerUrl, release.folder, download,
+                                                             [](const fs::path&) { return false; }));
+}
+
+TEST(BridgeUpdate, RefusesAnAddressWithoutAFileName) {
+    FakeRelease release;
+    const auto never = [](const std::string&, const fs::path&, bool (*)(const fs::path&)) { return true; };
+    EXPECT_FALSE(s2a::webview::detail::installVerifiedUpdate("no-slash", release.folder, never,
+                                                             [](const fs::path&) { return true; }));
+}
+
+TEST(BridgeUpdate, RefusesAnErrorPageInPlaceOfTheInstaller) {
+    FakeRelease release;
+    release.installerBytes = "<html>404</html>";
+    release.sums = s2a::integrity::sha256Hex(release.installerBytes) + "  installer.exe\n";
+    EXPECT_FALSE(release.run()); // not a program ("MZ"): the download is not accepted
+    EXPECT_EQ(release.started, 0);
 }
 
 } // namespace

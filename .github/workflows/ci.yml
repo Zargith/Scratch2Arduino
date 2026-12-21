@@ -446,6 +446,37 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build-san --output-on-failure --timeout 300
 
+  coverage:
+    name: Bridge coverage floor
+    # The calls between the editor and the program were 23% covered (audit #326): a floor on the
+    # folder, so that new calls come with tests. Raise it when the coverage grows.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install gcovr
+        run: pipx install gcovr==8.9
+      - name: Restore the CMake dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .fetchcontent/*-src
+            .fetchcontent/*-subbuild
+          key: fetchcontent-coverage-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'apps/webview/CMakeLists.txt', 'apps/webview/bridge/CMakeLists.txt') }}
+      - name: Build the bridge tests with coverage
+        run: |
+          cmake -S . -B build-cov -DS2A_BUILD_WEBVIEW=OFF -DS2A_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug "-DFETCHCONTENT_BASE_DIR=$PWD/.fetchcontent" \
+            -DCMAKE_CXX_FLAGS="--coverage" -DCMAKE_EXE_LINKER_FLAGS="--coverage"
+          cmake --build build-cov --parallel --target s2a_bridge_tests
+      - name: Run the tests and check the floor
+        run: |
+          build-cov/apps/webview/bridge/tests/s2a_bridge_tests
+          # --merge-lines: one count per source line, not one per template or lambda instance.
+          gcovr -r . --object-directory build-cov/apps/webview/bridge --merge-lines \
+            --gcov-ignore-errors=no_working_dir_found --gcov-ignore-errors=source_not_found \
+            --filter 'apps/webview/bridge/' --exclude 'apps/webview/bridge/tests/' \
+            --print-summary --fail-under-line 50
+
   clang-tidy:
     name: Core static analysis (clang-tidy)
     # The bug-finding checks of tools/ci/clang-tidy-gate.yml fail the job (#173); the wider
@@ -952,7 +983,7 @@ jobs:
     name: Release (main)
     # Publishes vX.Y.Z (version from CMakeLists.txt) once every other job of a push to main passed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, data, sanitizers, clang-tidy, frontend, windows-installer]
+    needs: [build, data, sanitizers, coverage, clang-tidy, frontend, windows-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
