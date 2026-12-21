@@ -291,6 +291,28 @@ TEST_F(Build, RefusesAnEmptySketchOrOneWithoutLoop) {
     EXPECT_TRUE(fake.commands.empty());
 }
 
+TEST_F(Build, RefusesAnIncludeOutsideTheSketchBeforeTheCompilerReadsIt) {
+    // Audit #312: a shared project must not show a file of the computer in the compiler's messages.
+    auto result = s2a::toolchain::buildProject(
+        cli(), typed(ProgramLanguage::Cpp, "#include \"/etc/passwd\"\n" + kCppBlink), Language::English, options);
+    EXPECT_FALSE(result.ok);
+    EXPECT_NE(result.message.find("outside the sketch"), std::string::npos) << result.message;
+    ASSERT_EQ(result.problems.size(), 1U);
+    EXPECT_EQ(result.problems[0].line, 1);
+    EXPECT_TRUE(fake.commands.empty()); // arduino-cli is not even started
+}
+
+TEST_F(Build, RefusesAnIncludeOutsideTheSketchInMyCode) {
+    Project project = blink();
+    project.userCode = UserCode{ProgramLanguage::Cpp, "void f() {}\n#include \"../x.h\"\n"};
+    const auto result = s2a::toolchain::buildProject(cli(), project, Language::French, options);
+    EXPECT_FALSE(result.ok);
+    EXPECT_NE(result.message.find("Ligne 2"), std::string::npos) << result.message;
+    ASSERT_EQ(result.problems.size(), 1U);
+    EXPECT_EQ(result.problems[0].file, "user");
+    EXPECT_TRUE(fake.commands.empty());
+}
+
 TEST_F(Build, FindsSetupAndLoopOutsideCommentsAndStrings) {
     // Audit #297: a "void setup(" in a comment or a string is not the function.
     const std::string commented = "// void setup() {}\n/* void setup() {} */\nconst char* s = \"void setup(\";\nvoid loop() {}\n";

@@ -241,3 +241,16 @@ describe("libraries", () => {
 		expect(withLibraries(project, [])).not.toHaveProperty("libraries");
 	});
 });
+
+// Audit #312: a project found online can bring code the child never saw.
+describe("hasUserCode", () => {
+	it("is true for a My code file or a text program, false for blocks only", async () => {
+		const { emptyProject, hasUserCode, withProgram, withUserCode } = await import("@/project/convert");
+		const blocks = emptyProject("p", "uno");
+		expect(hasUserCode(blocks)).toBe(false);
+		expect(hasUserCode(withUserCode(blocks, { language: "python", code: "  \n" }))).toBe(false);
+		expect(hasUserCode(withUserCode(blocks, { language: "python", code: "x = 1\n" }))).toBe(true);
+		expect(hasUserCode(withProgram(blocks, "cpp", "void setup() {}"))).toBe(true);
+		expect(hasUserCode(withProgram(blocks, "cpp", ""))).toBe(false);
+	});
+});

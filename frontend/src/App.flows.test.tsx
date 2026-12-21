@@ -283,6 +283,24 @@ describe("App flows", () => {
 		await waitUntil(() => mounted!.workspace()?.getBlockById("other-led") != null, "the other project");
 	}, 60_000);
 
+	it("tells that an opened project brings code (audit #312)", async () => {
+		const shown = recordTitles();
+		const shared = { ...project("Partage"), formatVersion: 2, userCode: { language: "cpp", code: "void f() {}\n" } } as unknown as Project;
+		const open = vi.fn(async () => ({ path: "/projets/partage.s2a", name: "partage.s2a", project: shared }));
+		installHost({
+			...defaultHost(),
+			s2a_set_title: shown.s2a_set_title,
+			s2a_open: open,
+			s2a_startup_project: startupProject(project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+		});
+		mounted = await mountApp();
+		await waitUntil(startupDone(shown.titles), "the project shown");
+
+		await act(async () => button(t("toolbar.open"))!.click());
+		await waitUntil(() => open.mock.calls.length > 0, "the file asked for");
+		await waitUntil(() => (mounted!.text() ?? "").includes(translate("fr", "status.opened_with_code", { path: "partage.s2a" })), "the code notice");
+	}, 60_000);
+
 	it("keeps the blocks of the project when the language of the host arrives as the editor is replaced", async () => {
 		// Audit #320: the language switch saved the editor still on screen (the starter's) over the blocks of the project.
 		const shown = recordTitles();

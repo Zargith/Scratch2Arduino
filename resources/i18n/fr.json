@@ -229,6 +229,8 @@
     "missing_semicolon": "Il manque un \";\" à la fin d'une instruction (souvent sur la ligne d'avant).",
     "missing_closing": "Il manque un \"{symbol}\" : chaque parenthèse, accolade ou crochet ouvert doit être refermé.",
     "unknown_member": "\"{object}\" n'a pas de fonction ou de champ \"{name}\" : vérifie l'orthographe.",
+    "unsafe_include": "Ligne {line} : un #include va chercher un fichier hors du croquis (un chemin qui commence par / ou C:, ou qui contient ..). Inclus seulement des bibliothèques ou des fichiers du croquis.",
+    "unsafe_include_line": "Cet #include lit hors du croquis : utilise <Bibliotheque.h> ou un fichier à côté du code.",
     "cpp_empty": "Le programme est vide : écris au moins les fonctions setup() et loop().",
     "cpp_missing_function": "Il manque la fonction {name}() : un programme Arduino a toujours void setup() { ... } et void loop() { ... }.",
     "cpp_errors": "Le programme a {count} erreur(s). Ligne {line} : {message}",
