@@ -111,6 +111,15 @@ describe("board packages", () => {
 		expect(remove).toHaveBeenCalledWith("esp8266", "fr");
 	});
 
+	it("shows what a removal left behind", async () => {
+		vi.spyOn(bridge, "boardPackageRemove").mockResolvedValue({ ok: true, message: "", details: "removed, but 12 archives stay" });
+		vi.spyOn(window, "confirm").mockReturnValue(true);
+		await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32, esp8266]} onChanged={async () => undefined} />);
+		const card = document.querySelector('[data-testid="package-esp8266"]') as HTMLElement;
+		await act(async () => button("Supprimer", card)?.click());
+		expect(document.body.textContent).toContain("removed, but 12 archives stay");
+	});
+
 	it("offers the package of a chosen board, and goes on once installed", async () => {
 		const install = vi.spyOn(bridge, "boardPackageInstall").mockResolvedValue({ ok: true, message: "", details: "" });
 		const onInstalled = vi.fn(async () => undefined);

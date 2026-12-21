@@ -93,6 +93,18 @@ TEST(DiagnoseCompile, ToolForAnotherProcessor) {
               Problem::ToolWrongProcessor);
 }
 
+// Audit #299: Windows paths of the board tools can pass 260 characters with a long user name.
+TEST(DiagnoseInstall, AFileNameThatIsTooLongForWindows) {
+    const auto windows = diagnoseInstall(failedUpload("Error during install: extracting archive: open C:\\Users\\x\\"
+                                                      "AppData\\Local\\Scratch2Arduino\\arduino\\data\\staging\\a\\b: "
+                                                      "The filename or extension is too long."));
+    EXPECT_EQ(windows.problem, Problem::PathTooLong);
+    EXPECT_FALSE(describe(windows, Language::French).empty());
+    // Linux and macOS say it differently, and the advice about Windows would not fit.
+    EXPECT_NE(diagnoseInstall(failedUpload("open /x/y: file name too long")).problem, Problem::PathTooLong);
+    EXPECT_FALSE(describe(windows, Language::English).empty());
+}
+
 TEST(DiagnoseCompile, MemoryProblems) {
     EXPECT_EQ(diagnoseCompile(failedCompile("", "Sketch too big; see https://support.arduino.cc/... for tips")).problem,
               Problem::SketchTooBig);

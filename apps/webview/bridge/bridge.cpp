@@ -1362,7 +1362,9 @@ void Bridge::bind() {
             }
             return Json{{"ok", outcome.value().success},
                         {"message", outcome.value().success ? std::string{} : outcome.value().error},
-                        {"details", outcome.value().out + outcome.value().err}}
+                        // A removal that left archives behind says so (audit #299); other successes have nothing to add.
+                        {"details", outcome.value().success ? outcome.value().error
+                                                            : outcome.value().out + outcome.value().err}}
                 .dump(-1, ' ', false, Json::error_handler_t::replace);
         });
     };

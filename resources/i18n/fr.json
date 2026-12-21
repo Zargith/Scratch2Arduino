@@ -51,7 +51,8 @@
     "timeout": "L'opération a pris trop de temps et a été arrêtée. Réessaie.",
     "unknown": "Une erreur inattendue s'est produite. Les détails techniques peuvent aider à trouver le problème.",
     "rosetta_missing": "Les outils de cette carte ont besoin de Rosetta, un composant d'Apple pour les Mac à puce Apple (M1, M2, M3, M4). Clique sur \"Installer Rosetta\" (macOS demande ton mot de passe), puis réessaie.",
-    "tool_wrong_cpu": "Les outils de cette carte n'existent pas pour le processeur de cet ordinateur. Essaie avec une autre carte ou un autre ordinateur."
+    "tool_wrong_cpu": "Les outils de cette carte n'existent pas pour le processeur de cet ordinateur. Essaie avec une autre carte ou un autre ordinateur.",
+    "path_too_long": "Un nom de fichier des outils de la carte est trop long pour Windows (le dossier du programme est trop profond). Demande à un adulte d'activer les noms de fichiers longs dans Windows (réglage LongPathsEnabled), ou d'utiliser un compte Windows au nom plus court, puis réessaie."
   },
   "cli": {
     "done": "Terminé.",

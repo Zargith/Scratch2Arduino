@@ -351,7 +351,7 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
     }
 
     // Board tools, downloaded once per board family.
-    const auto installed = cli.isPlatformInstalled(board->platform);
+    const auto installed = toolchain::isPlatformReady(cli, board->platform);
     if (!installed.ok()) {
         return failure(tr(errorMessageKey(installed.error().code), language), installed.error().detail);
     }

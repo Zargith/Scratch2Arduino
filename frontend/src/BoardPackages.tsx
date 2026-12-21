@@ -70,7 +70,12 @@ async function change(found: BoardPackage, install: boolean, language: Language,
 			? await bridge.boardPackageInstall(found.id, language)
 			: await bridge.boardPackageRemove(found.id, language);
 		if (outcome.ok) {
-			return { ok: true, text: t(install ? "packages.installed_done" : "packages.removed_done", { name: found.name }) };
+			// details: what a removal left behind (archives that could not be cleaned), empty otherwise.
+			return {
+				ok: true,
+				text: t(install ? "packages.installed_done" : "packages.removed_done", { name: found.name }),
+				details: outcome.details || undefined,
+			};
 		}
 		if ("cancelled" in outcome && outcome.cancelled) {
 			return { ok: false, cancelled: true, text: t("packages.cancelled", { name: found.name }) };

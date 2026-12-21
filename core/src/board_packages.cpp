@@ -387,9 +387,10 @@ std::string formatSize(std::uint64_t bytes, Language language) {
     return std::to_string((bytes + 999) / 1000) + (french ? " ko" : " kB");
 }
 
-std::optional<std::uint64_t> downloadSize(const Directories& directories, std::string_view platform,
-                                          std::string_view version, HostSystem host) {
-    const Indexes indexes(directories.data);
+namespace {
+
+std::optional<std::uint64_t> downloadSizeWith(const Indexes& indexes, const Directories& directories,
+                                              std::string_view platform, std::string_view version, HostSystem host) {
     const Json* entry = indexes.platform(platform, version);
     if (entry == nullptr) {
         return std::nullopt;
@@ -411,11 +412,11 @@ std::optional<std::uint64_t> downloadSize(const Directories& directories, std::s
     return total;
 }
 
-std::uint64_t diskUsage(const Directories& directories, std::string_view platform, std::string_view version) {
+std::uint64_t diskUsageWith(const Indexes& indexes, const Directories& directories, std::string_view platform,
+                            std::string_view version) {
     const auto [vendor, arch] = splitPlatform(platform);
     std::uint64_t total = directorySize(directories.data / "packages" / fs::u8path(vendor) / "hardware" /
                                         fs::u8path(arch) / fs::u8path(std::string(version)));
-    const Indexes indexes(directories.data);
     if (const Json* entry = indexes.platform(platform, version); entry != nullptr) {
         total += directorySize(archivePath(directories, stringAt(*entry, "archiveFileName")));
         for (const auto& tool : indexes.dependencies(*entry)) {
@@ -430,9 +431,9 @@ std::uint64_t diskUsage(const Directories& directories, std::string_view platfor
     return total;
 }
 
-std::vector<fs::path> archivesOnlyUsedBy(const Directories& directories, std::string_view platform,
-                                         const std::vector<InstalledPlatform>& kept) {
-    const Indexes indexes(directories.data);
+std::vector<fs::path> archivesOnlyUsedByWith(const Indexes& indexes, const Directories& directories,
+                                             std::string_view platform,
+                                             const std::vector<InstalledPlatform>& kept) {
     std::set<std::string> candidates;
     for (const Json* entry : indexes.platformVersions(platform)) {
         addPlatformArchives(indexes, *entry, candidates);
@@ -456,57 +457,116 @@ std::vector<fs::path> archivesOnlyUsedBy(const Directories& directories, std::st
     return found;
 }
 
+/// True when every tool `platform` needs at `version` is on disk (a folder with something in it).
+/// A platform the indexes do not list, and a tool without a build for `host`, cannot be judged: true.
+bool toolsInstalledWith(const Indexes& indexes, const Directories& directories, std::string_view platform,
+                        std::string_view version, HostSystem host) {
+    const Json* entry = indexes.platform(platform, version);
+    if (entry == nullptr) {
+        return true;
+    }
+    for (const auto& tool : indexes.dependencies(*entry)) {
+        if (tool.entry == nullptr || systemFor(*tool.entry, host) == nullptr) {
+            continue;
+        }
+        std::error_code error;
+        const fs::path folder = toolDirectory(directories, tool);
+        if (!fs::is_directory(folder, error) || fs::is_empty(folder, error)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+std::optional<std::uint64_t> downloadSize(const Directories& directories, std::string_view platform,
+                                          std::string_view version, HostSystem host) {
+    return downloadSizeWith(Indexes(directories.data), directories, platform, version, host);
+}
+
+std::uint64_t diskUsage(const Directories& directories, std::string_view platform, std::string_view version) {
+    return diskUsageWith(Indexes(directories.data), directories, platform, version);
+}
+
+std::vector<fs::path> archivesOnlyUsedBy(const Directories& directories, std::string_view platform,
+                                         const std::vector<InstalledPlatform>& kept) {
+    return archivesOnlyUsedByWith(Indexes(directories.data), directories, platform, kept);
+}
+
+bool toolsInstalled(const Directories& directories, std::string_view platform, std::string_view version,
+                    HostSystem host) {
+    return toolsInstalledWith(Indexes(directories.data), directories, platform, version, host);
+}
+
 Result<std::vector<PackageState>> packageStates(const ArduinoCli& cli, const BoardPackages& packages) {
     auto installed = cli.installedPlatforms();
     if (!installed.ok()) {
         return installed.error();
     }
+    // The indexes are several MB: read once for the eight packages, not once per question (audit #299).
+    const Indexes indexes(cli.directories().data);
     std::vector<PackageState> states;
     for (const BoardPackage& package : packages.packages()) {
         PackageState state;
         state.package = &package;
         const auto it = std::find_if(installed.value().begin(), installed.value().end(),
                                      [&](const InstalledPlatform& platform) { return platform.id == package.platform; });
-        if (it != installed.value().end()) {
+        // A platform listed by arduino-cli whose tools are not all there (an install that was cut short)
+        // is not an installed package: installing it again repairs it.
+        if (it != installed.value().end() &&
+            (package.shipped ||
+             toolsInstalledWith(indexes, cli.directories(), package.platform, it->version, currentHost()))) {
             state.installedVersion = it->version;
-            state.diskBytes = diskUsage(cli.directories(), package.platform, it->version);
+            state.diskBytes = diskUsageWith(indexes, cli.directories(), package.platform, it->version);
         } else {
             state.diskBytes = package.diskBytes;
         }
         const bool wanted = !package.shipped && (state.installedVersion.empty() ||
                                                  (!package.version.empty() && state.installedVersion != package.version));
         if (wanted) {
-            state.downloadBytes =
-                downloadSize(cli.directories(), package.platform, package.version).value_or(package.downloadBytes);
+            state.downloadBytes = downloadSizeWith(indexes, cli.directories(), package.platform, package.version,
+                                                   currentHost())
+                                      .value_or(package.downloadBytes);
         }
         states.push_back(state);
     }
     return states;
 }
 
-namespace {
-
-/// Whether `platform` is installed; nothing when arduino-cli cannot tell.
-std::optional<bool> isInstalled(const ArduinoCli& cli, const std::string& platform) {
+Result<bool> isPlatformReady(const ArduinoCli& cli, std::string_view platform, const BoardPackages& packages) {
     const auto installed = cli.installedPlatforms();
     if (!installed.ok()) {
-        return std::nullopt;
+        return installed.error();
     }
-    return std::any_of(installed.value().begin(), installed.value().end(),
-                       [&platform](const InstalledPlatform& found) { return found.id == platform; });
+    const auto it = std::find_if(installed.value().begin(), installed.value().end(),
+                                 [&](const InstalledPlatform& found) { return found.id == platform; });
+    if (it == installed.value().end()) {
+        return false;
+    }
+    const BoardPackage* package = packages.forPlatform(platform);
+    return package == nullptr || package->shipped || toolsInstalled(cli.directories(), platform, it->version);
 }
-
-} // namespace
 
 Result<CommandOutcome> installBoardPackage(const ArduinoCli& cli, const BoardPackage& package,
                                            const process::Canceller* canceller, InstallProgress* progress) {
     // A platform that is already there (an update) stays as it was when the install is stopped,
-    // and so does one that arduino-cli could not tell about. The shipped archives are copied
-    // first, as installPlatform() would: they are not an install.
+    // and so does one that arduino-cli could not tell about.
     std::optional<bool> wasInstalled;
+    if (const auto listed = cli.installedPlatforms(); listed.ok()) {
+        const auto it = std::find_if(listed.value().begin(), listed.value().end(),
+                                     [&](const InstalledPlatform& found) { return found.id == package.platform; });
+        wasInstalled = it != listed.value().end();
+        // Listed but without all its tools (an install killed halfway, audit #299): arduino-cli would call it
+        // done, so it is removed first and installed again from the start.
+        if (*wasInstalled && !package.shipped &&
+            !toolsInstalled(cli.directories(), package.platform, it->version)) {
+            (void)cli.uninstallPlatform(package.platform);
+            wasInstalled = false;
+        }
+    }
     if (canceller != nullptr) {
-        cli.seedFromBundle();
-        wasInstalled = isInstalled(cli, package.platform);
+        cli.seedFromBundle(); // the shipped archives are copied first, as installPlatform() would: not an install
     }
     auto outcome = cli.installPlatform(package.platform, package.version, canceller, progress);
     const bool stoppedHalfway =
@@ -530,16 +590,30 @@ Result<CommandOutcome> removeBoardPackage(const ArduinoCli& cli, const BoardPack
     if (package.shipped) {
         return Error{ErrorCode::ProcessFailed, "the " + package.nameEn + " come with Scratch2Arduino"};
     }
+    // The platforms to keep are listed before the removal: asking arduino-cli once more afterwards is
+    // one more call that can fail, and the archives (up to 1.9 GB for the ESP32) would stay (audit #299).
+    auto platforms = cli.installedPlatforms();
     auto outcome = cli.uninstallPlatform(package.platform);
     if (!outcome.ok() || !outcome.value().success) {
         return outcome;
     }
     // The archives stay in the downloads folder after an uninstall, and they are a large part
-    // of the space (1.9 GB for the ESP32).
-    if (auto remaining = cli.installedPlatforms(); remaining.ok()) {
-        std::error_code error;
-        for (const fs::path& archive : archivesOnlyUsedBy(cli.directories(), package.platform, remaining.value())) {
-            fs::remove(archive, error);
+    // of the space.
+    if (!platforms.ok()) {
+        platforms = cli.installedPlatforms();
+    }
+    if (!platforms.ok()) {
+        outcome.value().error = "removed, but the downloaded archives could not be cleaned (platform list unavailable): " +
+                                cli.directories().downloads.u8string();
+        return outcome;
+    }
+    std::error_code error;
+    for (const fs::path& archive : archivesOnlyUsedBy(cli.directories(), package.platform, platforms.value())) {
+        if (!fs::remove(archive, error) && error) {
+            outcome.value().error += (outcome.value().error.empty() ? "removed, but " : "; ") +
+                                     std::string("an archive could not be deleted: ") + archive.u8string() + " (" +
+                                     error.message() + ")";
+            error.clear();
         }
     }
     return outcome;

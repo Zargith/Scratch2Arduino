@@ -59,7 +59,7 @@ struct CommandOutcome {
     bool cancelled = false; ///< The user (or the app closing) stopped it: nothing went wrong.
     std::string out;   ///< Tool output for the user (compiler/uploader messages).
     std::string err;   ///< Tool error output.
-    std::string error; ///< arduino-cli's own error message, if any.
+    std::string error; ///< arduino-cli's own error message, if any (a removal that succeeded: what was left behind).
 };
 
 struct MemoryUsage {

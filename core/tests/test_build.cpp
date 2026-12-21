@@ -111,7 +111,9 @@ TEST_F(Build, WritesTheSketchAndCompiles) {
 }
 
 TEST_F(Build, InstallsTheBoardToolsFirstWhenMissing) {
-    fake.replies = {reply(R"j({"platforms": []})j"), reply("{}"), reply("{}"), reply(kCompileSuccess)};
+    // Listed twice: by the build, then by the install (which removes a core left without its tools).
+    fake.replies = {reply(R"j({"platforms": []})j"), reply(R"j({"platforms": []})j"), reply("{}"), reply("{}"),
+                    reply(kCompileSuccess)};
     std::vector<BuildStep> steps;
     options.progress = [&steps](BuildStep step) { steps.push_back(step); };
     const auto result = s2a::toolchain::buildProject(cli(), blink(), Language::French, options);
