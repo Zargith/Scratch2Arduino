@@ -102,7 +102,7 @@ TEST(DiagnoseInstall, AFileNameThatIsTooLongForWindows) {
     EXPECT_FALSE(describe(windows, Language::French).empty());
     // Linux and macOS say it differently, and the advice about Windows would not fit.
     EXPECT_NE(diagnoseInstall(failedUpload("open /x/y: file name too long")).problem, Problem::PathTooLong);
-    EXPECT_EQ(describe(windows, Language::English).empty(), false);
+    EXPECT_FALSE(describe(windows, Language::English).empty());
 }
 
 TEST(DiagnoseCompile, MemoryProblems) {

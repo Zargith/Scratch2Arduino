@@ -993,6 +993,9 @@ int Cli::boardCommand() const {
             std::cerr << result.value().error << '\n';
             return kFailure;
         }
+        if (!result.value().error.empty()) {
+            std::cerr << result.value().error << '\n'; // a removal that left something behind
+        }
         return kSuccess;
     };
     const auto states = s2a::toolchain::packageStates(*cli, packages);

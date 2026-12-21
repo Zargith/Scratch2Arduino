@@ -460,7 +460,11 @@ TEST(BoardPackages, ReadinessOfPlatformsWithoutAnIncompleteInstall) {
     const Folders folders("s2a-packages-ready-other-test");
     writeEsp32Index(folders);
     FakeRunner fake;
-    fake.replies = {reply(std::string(kCoreList)), reply(std::string(kCoreList)), reply(std::string(kCoreList))};
+    const std::string withRocket = R"j({"platforms": [
+  {"id": "arduino:avr", "installed_version": "1.8.6"},
+  {"id": "acme:rocket", "installed_version": "1.0.0"}
+]})j";
+    fake.replies = {reply(std::string(kCoreList)), reply(std::string(kCoreList)), reply(withRocket)};
     const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
     const auto shipped = isPlatformReady(cli, "arduino:avr"); // shipped: trusted as arduino-cli lists it
     ASSERT_TRUE(shipped.ok());
@@ -468,9 +472,9 @@ TEST(BoardPackages, ReadinessOfPlatformsWithoutAnIncompleteInstall) {
     const auto absent = isPlatformReady(cli, "esp8266:esp8266"); // not listed
     ASSERT_TRUE(absent.ok());
     EXPECT_FALSE(absent.value());
-    const auto unknown = isPlatformReady(cli, "acme:rocket"); // listed without an installed version: not installed
+    const auto unknown = isPlatformReady(cli, "acme:rocket"); // installed, no package describes it: trusted
     ASSERT_TRUE(unknown.ok());
-    EXPECT_FALSE(unknown.value());
+    EXPECT_TRUE(unknown.value());
 }
 
 TEST(BoardPackages, InstallingOverAnInterruptedInstallStartsClean) {
