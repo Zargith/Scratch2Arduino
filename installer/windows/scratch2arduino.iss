@@ -658,7 +658,8 @@ begin
 end;
 
 // The boards and libraries the app downloaded (audit #313). Ask first, default "no": silent
-// uninstalls keep them. The folder of the account running the uninstaller, shown in the question.
+// uninstalls keep them. The folder of the account running the uninstaller (another administrator's profile when
+// that one typed the UAC password: the question shows the folder, and answering no is safe).
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Boards: String;
@@ -1033,7 +1034,7 @@ var
 begin
   Result := Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' +
     '$s = Get-AuthenticodeSignature -LiteralPath ' + PsQuoted(FileName) + '; ' +
-    'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.Subject -match ''(^|, )O=Microsoft Corporation(,|$)'') { exit 0 } else { exit 1 }"',
+    'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.GetNameInfo(''SimpleName'', $false) -eq ''Microsoft Corporation'') { exit 0 } else { exit 1 }"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
 end;
 

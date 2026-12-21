@@ -82,7 +82,7 @@ installed programs or to the update check (#317).
    (double-click, or a file dropped on the icon), and an uninstaller. The uninstaller removes only what
    Scratch2Arduino creates (`bin`, `src`, `build`, `tools`, logs...) and the folder itself when it is then
    empty (`[UninstallDelete]`); then it asks, default no, whether to remove the downloaded boards
-   (`%LOCALAPPDATA%\Scratch2Arduino\arduino`, `CurUninstallStepChanged`; a silent uninstall keeps them, audit #313). The installation folder never holds other files (see the
+   (`%LOCALAPPDATA%\Scratch2Arduino\arduino`, `CurUninstallStepChanged`; a silent uninstall keeps them, audit #313; the folder is the one of the account that runs the uninstaller, shown in the question). The installation folder never holds other files (see the
    advanced mode above); `[InstallDelete]` only cleans an earlier installation (`OverPreviousInstall`).
 
 Silent installation (a classroom deployment, for example): `Scratch2Arduino_installer.exe /VERYSILENT /SUPPRESSMSGBOXES`;
