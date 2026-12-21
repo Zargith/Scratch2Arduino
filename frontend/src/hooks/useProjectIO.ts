@@ -98,12 +98,14 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 		setDirty(false);
 		const unknown = unknownBlockTypes(opened.project);
 		autosave.forget();
+		// A project found online can bring code the child never saw, run on the board at Upload (audit #312).
+		const codeNotice = hasUserCode(opened.project) ? t("status.opened_with_code", { path: opened.name ?? opened.path }) : "";
 		setStatus(
 			unknown.length > 0
-				? { kind: "error", message: t("status.unknown_blocks"), details: unknown.join("\n") }
-				: hasUserCode(opened.project)
-					? // A project found online can bring code the child never saw, run on the board at Upload (audit #312).
-						{ kind: "info", message: t("status.opened_with_code", { path: opened.name ?? opened.path }) }
+				? // Unknown blocks must not hide the code notice: it goes in the details.
+					{ kind: "error", message: t("status.unknown_blocks"), details: [...unknown, ...(codeNotice ? ["", codeNotice] : [])].join("\n") }
+				: codeNotice
+					? { kind: "info", message: codeNotice }
 					: { kind: "success", message: t("status.opened", { path: opened.name ?? opened.path }) }
 		);
 	};

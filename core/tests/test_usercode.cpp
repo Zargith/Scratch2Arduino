@@ -170,6 +170,21 @@ TEST(UserCode, FindsAnIncludeOutsideTheSketch) {
     EXPECT_EQ(unsafeIncludeLine("#if __has_include(\"/etc/hosts\")\n#endif\n"), 1);
     EXPECT_EQ(unsafeIncludeLine("#include \"a..b.h\"\n"), 0); // two dots in a name are not a parent folder
     EXPECT_EQ(unsafeIncludeLine(""), 0);
+    // What a line scan would miss.
+    EXPECT_EQ(unsafeIncludeLine("#define P \"/etc/passwd\"\n#include P\n"), 2);              // built by a macro
+    EXPECT_EQ(unsafeIncludeLine("#include \\\n\"/etc/passwd\"\n"), 1);                          // continued line
+    EXPECT_EQ(unsafeIncludeLine("int a;\n#inc\\\nlude \"/etc/passwd\"\n"), 2);                // split keyword
+    EXPECT_EQ(unsafeIncludeLine("#include /*\n*/ \"/etc/passwd\"\n"), 1);                       // comment across lines
+    EXPECT_EQ(unsafeIncludeLine("#if __has_include(<a.h>) && __has_include(\"/etc/passwd\")\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#embed \"/etc/passwd\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#pragma GCC dependency \"/etc/passwd\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("asm(\".incbin \\\"/etc/passwd\\\"\");\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#include_next \"/etc/passwd\"\n"), 1);
+    EXPECT_EQ(unsafeIncludeLine("#include <..//x.h>\n"), 1); // the // is not a comment inside the path
+    EXPECT_EQ(unsafeIncludeLine("#include \"\\\\host\\x.h\"\n"), 1);                              // UNC path
+    // What is not an include is left alone.
+    EXPECT_EQ(unsafeIncludeLine("// include \"/dev/ttyUSB0\"\nString include = \"/tmp/x\";\n"), 0);
+    EXPECT_EQ(unsafeIncludeLine("/* #include \"/etc/passwd\" */\n#include <Servo.h> // ../ is fine here\n"), 0);
 }
 
 TEST(UserCode, MarksTheVariablesTheCodeChangesItself) {

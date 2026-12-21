@@ -751,37 +751,161 @@ bool leavesTheSketch(std::string_view path) {
     return false;
 }
 
-/// The path written after `keyword` on `line` between quotes or angle brackets, or empty.
-std::string_view includedPath(std::string_view line, std::string_view keyword) {
-    const std::size_t found = line.find(keyword);
-    if (found == std::string_view::npos) {
-        return {};
+bool isBlank(char c) {
+    return c == ' ' || c == '\t';
+}
+
+/// What follows a directive keyword (`rest`) names a file outside the sketch, or cannot be read
+/// as a plain "file" or <file>: a macro could hide any path behind it.
+bool operandLeaves(std::string_view rest) {
+    std::size_t at = 0;
+    while (at < rest.size() && (isBlank(rest[at]) || rest[at] == '(')) {
+        ++at;
     }
-    const std::size_t open = line.find_first_of("\"<", found + keyword.size());
-    if (open == std::string_view::npos) {
-        return {};
+    if (at == rest.size()) {
+        return false; // nothing to read: the compiler reports it
     }
-    const std::size_t close = line.find(line[open] == '"' ? '"' : '>', open + 1);
-    return close == std::string_view::npos ? std::string_view{} : line.substr(open + 1, close - open - 1);
+    const char open = rest[at];
+    if (open != '"' && open != '<') {
+        return true;
+    }
+    const std::size_t close = rest.find(open == '"' ? '"' : '>', at + 1);
+    return close == std::string_view::npos || leavesTheSketch(rest.substr(at + 1, close - at - 1));
+}
+
+/// A logical line of the code: backslash continuations joined, comments blanked out.
+struct LogicalLine {
+    int number = 0; ///< 1-based physical line where it starts.
+    std::string text;
+};
+
+std::vector<LogicalLine> logicalLines(std::string_view code) {
+    std::vector<LogicalLine> lines;
+    LogicalLine current;
+    current.number = 1;
+    int physical = 1;
+    enum class State { Code, String, Character, LineComment, BlockComment } state = State::Code;
+    const auto endLine = [&]() {
+        lines.push_back(std::move(current));
+        current = LogicalLine{};
+        current.number = physical;
+    };
+    for (std::size_t i = 0; i < code.size(); ++i) {
+        const char c = code[i];
+        if (c == '\r') {
+            continue;
+        }
+        if (c == '\\' && i + 1 < code.size() && (code[i + 1] == '\n' || (code[i + 1] == '\r' && i + 2 < code.size() && code[i + 2] == '\n'))) {
+            i += code[i + 1] == '\r' ? 2 : 1; // continuation: the next line is part of this one
+            ++physical;
+            continue;
+        }
+        if (c == '\n') {
+            ++physical;
+            if (state == State::BlockComment) {
+                continue; // a comment replaced by a space: the directive goes on after it
+            }
+            state = State::Code; // a string or a line comment ends with its line
+            endLine();
+            continue;
+        }
+        const char next = i + 1 < code.size() ? code[i + 1] : '\0';
+        switch (state) {
+        case State::Code:
+            if (c == '/' && next == '/') {
+                state = State::LineComment;
+                ++i;
+            } else if (c == '/' && next == '*') {
+                state = State::BlockComment;
+                current.text += ' ';
+                ++i;
+            } else {
+                state = c == '"' ? State::String : c == '\'' ? State::Character : State::Code;
+                current.text += c;
+            }
+            break;
+        case State::String:
+        case State::Character:
+            current.text += c;
+            if (c == '\\' && next != '\n' && next != '\0') {
+                current.text += next;
+                ++i;
+            } else if ((state == State::String && c == '"') || (state == State::Character && c == '\'')) {
+                state = State::Code;
+            }
+            break;
+        case State::LineComment:
+            break;
+        case State::BlockComment:
+            if (c == '*' && next == '/') {
+                state = State::Code;
+                ++i;
+            }
+            break;
+        }
+    }
+    lines.push_back(std::move(current));
+    return lines;
+}
+
+/// The directive of a line ("include", "embed", "pragma"...) and what follows it, if the line is one.
+bool directiveOf(std::string_view text, std::string_view& name, std::string_view& rest) {
+    std::size_t at = 0;
+    while (at < text.size() && isBlank(text[at])) {
+        ++at;
+    }
+    if (at < text.size() && text[at] == '#') {
+        ++at;
+    } else if (text.substr(at, 2) == "%:") { // the digraph of #
+        at += 2;
+    } else {
+        return false;
+    }
+    while (at < text.size() && isBlank(text[at])) {
+        ++at;
+    }
+    const std::size_t start = at;
+    while (at < text.size() && (std::isalnum(static_cast<unsigned char>(text[at])) != 0 || text[at] == '_')) {
+        ++at;
+    }
+    name = text.substr(start, at - start);
+    rest = text.substr(at);
+    return true;
+}
+
+/// Does this line read a file through a directive or a __has_include style test?
+bool linePointsOutside(std::string_view text) {
+    std::string_view name;
+    std::string_view rest;
+    if (directiveOf(text, name, rest)) {
+        if ((name == "include" || name == "include_next" || name == "import" || name == "embed") && operandLeaves(rest)) {
+            return true;
+        }
+        if (name == "pragma" && rest.find("dependency") != std::string_view::npos) {
+            return true; // #pragma GCC dependency "file"
+        }
+    }
+    for (const std::string_view test : {"__has_include", "__has_embed"}) { // also matches the _next forms
+        for (std::size_t at = text.find(test); at != std::string_view::npos; at = text.find(test, at + 1)) {
+            std::size_t after = at + test.size();
+            while (after < text.size() && (std::isalnum(static_cast<unsigned char>(text[after])) != 0 || text[after] == '_')) {
+                ++after; // __has_include_next
+            }
+            if (operandLeaves(text.substr(after))) {
+                return true;
+            }
+        }
+    }
+    return text.find("incbin") != std::string_view::npos; // asm(".incbin \"file\"")
 }
 
 } // namespace
 
 int unsafeIncludeLine(std::string_view code) {
-    int number = 0;
-    std::size_t start = 0;
-    while (start <= code.size()) {
-        ++number;
-        std::size_t end = code.find('\n', start);
-        if (end == std::string_view::npos) {
-            end = code.size();
+    for (const LogicalLine& line : logicalLines(code)) {
+        if (linePointsOutside(line.text)) {
+            return line.number;
         }
-        const std::string_view line = code.substr(start, end - start);
-        // "include" is also found inside __has_include.
-        if (leavesTheSketch(includedPath(line, "include"))) {
-            return number;
-        }
-        start = end + 1;
     }
     return 0;
 }

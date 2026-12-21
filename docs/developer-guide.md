@@ -437,7 +437,7 @@ work". Update both languages in the same pull request.
 - **A shared project can bring code** (#312): opening a project that has "My code" or a text program shows an
   info notice (`status.opened_with_code`, `hasUserCode` in `frontend/src/project/convert.ts`), and Check and Upload
   refuse a C++ file whose `#include` (or `__has_include`) reaches outside the sketch, with an absolute
-  path or `..` (`usercode::unsafeIncludeLine`, `text.unsafe_include`), so that the compiler's messages cannot
+  path or `..` (`usercode::unsafeIncludeLine`: it also reads `#embed`, `__has_include`, `.incbin`, continued lines and comments, and refuses an operand built by a macro; a careful guard, not a sandbox; `text.unsafe_include`), so that the compiler's messages cannot
   show a file of the computer.
 - **Files the user opens are untrusted**: read JSON with `s2a::detail::parseUntrustedJson`
   (`core/src/json_input.hpp`, refuses text nested too deep), and read each field with `find` plus a type
