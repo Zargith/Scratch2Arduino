@@ -3,11 +3,15 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <miniz.h>
 #include <optional>
 #include <string>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -743,6 +747,64 @@ TEST(ProjectFile, SavedNonFiniteNumbersReopenFromTheFile) {
     const auto reopened = load(path);
     ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
     EXPECT_EQ(reopened.value().variables[0].initialValue, 0.0);
+}
+
+// --- Audit #328: a failed save keeps the original and leaves nothing behind -----------------
+
+namespace {
+
+std::size_t entriesIn(const fs::path& folder) {
+    return static_cast<std::size_t>(std::distance(fs::directory_iterator(folder), fs::directory_iterator()));
+}
+
+std::string contentsOf(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+} // namespace
+
+TEST(ProjectFile, SavingOntoAFolderFailsAndLeavesNoTemporaryFile) {
+    TempDir directory;
+    const fs::path target = directory.path() / "p.s2a";
+    fs::create_directory(target);
+    EXPECT_EQ(save(blink(), target).error().code, ErrorCode::WriteFailed);
+    EXPECT_TRUE(fs::is_directory(target));
+    EXPECT_EQ(entriesIn(directory.path()), 1U); // only the folder itself, no ".tmp"
+    EXPECT_EQ(entriesIn(target), 0U);
+}
+
+#ifndef _WIN32
+TEST(ProjectFile, SavingIntoAReadOnlyFolderKeepsTheOriginal) {
+    if (geteuid() == 0) {
+        GTEST_SKIP() << "root writes anywhere";
+    }
+    TempDir directory;
+    const fs::path path = directory.path() / "p.s2a";
+    ASSERT_TRUE(save(blink(), path).ok());
+    const std::string before = contentsOf(path);
+    fs::permissions(directory.path(), fs::perms::owner_read | fs::perms::owner_exec);
+
+    Project changed = blink();
+    changed.name = "Another name";
+    const auto result = save(changed, path);
+
+    fs::permissions(directory.path(), fs::perms::owner_all); // so that the folder can be removed
+    EXPECT_EQ(result.error().code, ErrorCode::WriteFailed);
+    EXPECT_EQ(contentsOf(path), before);
+    EXPECT_EQ(entriesIn(directory.path()), 1U);
+}
+#endif
+
+TEST(ProjectFile, EveryTruncatedArchiveIsRejectedWithoutCrashing) {
+    const auto bytes = toArchive(blink());
+    ASSERT_TRUE(bytes.ok());
+    const std::string& whole = bytes.value();
+    for (std::size_t length = 0; length < whole.size(); length += 7) {
+        const auto result = fromArchive(std::string_view(whole).substr(0, length));
+        ASSERT_FALSE(result.ok()) << "a prefix of " << length << " bytes opened";
+        EXPECT_EQ(result.error().code, ErrorCode::InvalidArchive) << length;
+    }
 }
 
 } // namespace

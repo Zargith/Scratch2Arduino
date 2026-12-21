@@ -67,11 +67,15 @@ private:
     std::string port_;
 };
 
-// A sandbox without /dev/ptmx cannot run these tests: skipped, not failed.
+// A sandbox without /dev/ptmx cannot run these tests: skipped, not failed, unless S2A_REQUIRE_PTY is
+// set (the Linux CI sets it, so that the serial layer is never skipped silently).
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): GTEST_SKIP must run in the test body
 #define S2A_NEED_PTY(board)                                                                                            \
     do {                                                                                                               \
         if ((board).port().empty()) {                                                                                  \
+            if (const char* required = std::getenv("S2A_REQUIRE_PTY"); required != nullptr && *required != 0) {            \
+                FAIL() << "no pseudo-terminal, and S2A_REQUIRE_PTY is set";                                            \
+            }                                                                                                          \
             GTEST_SKIP() << "no pseudo-terminal on this machine";                                                     \
         }                                                                                                              \
     } while (false)
