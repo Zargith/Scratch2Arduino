@@ -5,7 +5,11 @@
 	flex: 0 0 auto;
 	border-radius: 50%;
 	border: 1px solid var(--mantine-color-default-border);
-	transition: background 80ms linear, box-shadow 80ms linear;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.s2a-sim-led {
+		transition: background 80ms linear, box-shadow 80ms linear;
+	}
 }
 .s2a-sim-pixel {
 	width: 12px;

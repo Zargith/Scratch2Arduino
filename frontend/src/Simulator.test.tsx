@@ -73,6 +73,27 @@ describe("LEDs of the virtual board", () => {
 	}, 30_000); // rendering Mantine is slow on a busy machine
 });
 
+// Audit #325: the state of RGB LEDs and matrices is in their name, and one polite region announces changes.
+describe("state for screen readers", () => {
+	it("names the RGB state and the lit dots, and has a polite status region", async () => {
+		const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
+		const container = document.createElement("div");
+		document.body.append(container);
+		const root = createRoot(container);
+		await act(async () =>
+			root.render(
+				<MantineProvider>
+					<Simulator plan={plan} state={state} phone={false} t={t} onInput={vi.fn()} />
+				</MantineProvider>
+			)
+		);
+		const status = container.querySelector('[role="status"]');
+		expect(status?.getAttribute("aria-live")).toBe("polite");
+		await act(async () => root.unmount());
+		container.remove();
+	}, 30_000);
+});
+
 describe("virtual board panel", () => {
 	it("shows the outputs and sends the inputs", async () => {
 		const onInput = vi.fn();

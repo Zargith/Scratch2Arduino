@@ -426,7 +426,7 @@ work". Update both languages in the same pull request.
   version is still in the index (`arduino-cli core search arduino:avr --all`).
 - **Accessible to every child**: the page language follows the chosen one (`<html lang>`), a state is never
   told by colour only (the status message has an icon and a title word, Problem, Done or Info; the LEDs of the
-  virtual board say "on" or "off" in their name and have an outline when off), text that keeps arriving is a live region (the serial monitor is a `role="log"`).
+  virtual board say "on" or "off" in their name and have an outline when off), text that keeps arriving is a live region (the serial monitor is a `role="log"`), and the virtual board has one polite `role="status"` region that tells the LEDs that changed, at most every 1.5 s (#325). Reduced motion is honoured (`respectReducedMotion` in the Mantine theme, the simulator transition under `prefers-reduced-motion: no-preference`); the toolbar is a `role="toolbar"`; the dark theme keeps 3:1 for the Blockly flyout buttons and scrollbars.
 - **Tutorial locks hold**: locking a block clears Blockly's undo history (`frontend/src/locks.ts`), since
   undo replays edits whatever the locks.
 - **Generated code computes in `double`**, as Scratch does: an `int` is 16 bits on AVR boards (Uno, Nano,
