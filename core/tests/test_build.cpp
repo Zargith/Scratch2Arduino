@@ -240,6 +240,24 @@ TEST_F(Build, ReportsWarningsButStillBuilds) {
     EXPECT_EQ(result.warningBlockIds, std::vector<std::string>{"repeat"});
 }
 
+TEST_F(Build, KeepsTheWarningsWhenTheCompilerFails) {
+    // The empty "repeat" is a warning of the blocks; the compile error must not hide it (audit #302).
+    Project project = blink();
+    Block repeat;
+    repeat.id = "repeat";
+    repeat.type = "control_repeat";
+    auto& blocks = project.scripts.front().blocks;
+    blocks.insert(blocks.begin() + 1, repeat);
+    const std::string failure = R"j({"compiler_out": "", "compiler_err": "/w/Clignotant_ete/Clignotant_ete.ino:3:3: error: 'oops' was not declared in this scope\n",
+      "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";
+    fake.replies = {reply(kInstalled), reply(failure, 1)};
+    const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
+    EXPECT_FALSE(result.ok);
+    ASSERT_EQ(result.warnings.size(), 1U);
+    EXPECT_EQ(result.warningBlockIds, std::vector<std::string>{"repeat"});
+    EXPECT_EQ(result.details.rfind("- ", 0), 0U) << result.details; // listed in the details the child can open
+}
+
 TEST_F(Build, ExplainsAnUnknownBoard) {
     Project project = blink();
     project.boardId = "abacus";

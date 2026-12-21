@@ -412,6 +412,12 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
     if (const Diagnosis diagnosis = diagnoseCompile(compiled.value()); diagnosis.problem != Problem::None) {
         BuildResult result = explain(diagnosis, language);
         result.sketch = sketch;
+        // The warnings of the blocks are still worth reading when the compiler fails (audit #302).
+        result.warnings = warnings;
+        result.warningBlockIds = warningBlockIds;
+        for (const std::string& warning : warnings) {
+            result.details = "- " + warning + "\n" + result.details; // same as a build that succeeds
+        }
         if (text && diagnosis.problem == Problem::LibraryMissing) {
             // Typed code can include any library: point to the library manager.
             result.message = libraryMissingMessage(cli, diagnosis, language);
