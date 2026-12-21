@@ -82,7 +82,7 @@ TEST(Examples, EveryExampleRoundTripsWithoutLosingAnything) {
 // variant of every example is converted and its declarations checked.
 TEST(Examples, TheMyCodeOfEveryVariantConvertsToCppWithoutKeywordNames) {
     static const std::regex declaration(
-        R"(\b(?:long|int|double|float|bool|auto|char|String|unsigned|short)\s+(short|long|int|char|float|double|bool|class|new|delete|this|template|default|register|signed|unsigned|union|switch|case|do|for|while|if|else|struct|enum|typename|namespace|operator|private|public|protected|virtual|const|static|volatile|goto|break|continue|return|void|true|false|nullptr|try|catch|throw|using)\b)");
+        R"(\b(?:long|int|double|float|bool|auto|char|String|unsigned|short)\s+(short|long|int|char|float|double|bool|class|new|delete|this|template|default|register|signed|unsigned|union|switch|case|do|for|while|if|else|struct|enum|typename|namespace|operator|private|public|protected|virtual|const|static|volatile|goto|break|continue|return|void|true|false|nullptr|try|catch|throw|using)\s*[=;,)])");
     int converted = 0;
     for (const fs::path& file : exampleProjects()) {
         const auto loaded = fromJson(readFile(file));
