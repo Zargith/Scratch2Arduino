@@ -13,19 +13,19 @@
 	position: fixed;
 	z-index: 299;
 	pointer-events: none;
-	border: 3px solid var(--mantine-color-orange-6);
+	border: 3px solid var(--mantine-color-orange-text);
 	border-radius: 10px;
-	box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-color-orange-6) 30%, transparent);
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-color-orange-text) 30%, transparent);
 	animation: s2a-tour-pulse 1.4s ease-in-out infinite;
 }
 
 @keyframes s2a-tour-pulse {
 	0%,
 	100% {
-		box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-color-orange-6) 30%, transparent);
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-color-orange-text) 30%, transparent);
 	}
 	50% {
-		box-shadow: 0 0 0 10px color-mix(in srgb, var(--mantine-color-orange-6) 10%, transparent);
+		box-shadow: 0 0 0 10px color-mix(in srgb, var(--mantine-color-orange-text) 10%, transparent);
 	}
 }
 

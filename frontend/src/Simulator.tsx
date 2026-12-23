@@ -149,8 +149,8 @@ function Servo({ angle, label }: { angle: number; label: string }) {
 	return (
 		<svg width={60} height={34} role="img" aria-label={label}>
 			<path d="M 4 30 A 26 26 0 0 1 56 30" fill="none" stroke="var(--mantine-color-gray-5)" strokeWidth={2} />
-			<line x1={30} y1={30} x2={x} y2={y} stroke="var(--mantine-color-blue-6)" strokeWidth={4} strokeLinecap="round" />
-			<circle cx={30} cy={30} r={4} fill="var(--mantine-color-blue-8)" />
+			<line x1={30} y1={30} x2={x} y2={y} stroke="var(--mantine-color-blue-text)" strokeWidth={4} strokeLinecap="round" />
+			<circle cx={30} cy={30} r={4} fill="var(--mantine-color-blue-text)" />
 		</svg>
 	);
 }
@@ -166,7 +166,7 @@ function Stepper({ angle, label }: { angle: number; label: string }) {
 				y1={17}
 				x2={17 + 12 * Math.cos(radians)}
 				y2={17 + 12 * Math.sin(radians)}
-				stroke="var(--mantine-color-orange-6)"
+				stroke="var(--mantine-color-orange-text)"
 				strokeWidth={4}
 				strokeLinecap="round"
 			/>
@@ -182,7 +182,7 @@ function PinState({ pin, label }: { pin: BoardPin; label: string }) {
 			return <Led level={pin.level} size={12} label={label} />;
 		case "tone":
 			return pin.frequency > 0 ? (
-				<IconVolume size={14} color="var(--mantine-color-orange-6)" aria-label={label} />
+				<IconVolume size={14} color="var(--mantine-color-orange-text)" aria-label={label} />
 			) : (
 				<IconVolumeOff size={14} color="var(--mantine-color-gray-5)" aria-label={label} />
 			);
@@ -207,7 +207,7 @@ function PinState({ pin, label }: { pin: BoardPin; label: string }) {
 					aria-label={label}
 					style={{ width: 22, height: 6, borderRadius: 3, background: "var(--mantine-color-gray-3)", overflow: "hidden", marginBlock: 3 }}
 				>
-					<span style={{ display: "block", height: "100%", width: `${(pin.value * 100) / 1023}%`, background: "var(--mantine-color-blue-6)" }} />
+					<span style={{ display: "block", height: "100%", width: `${(pin.value * 100) / 1023}%`, background: "var(--mantine-color-blue-text)" }} />
 				</span>
 			);
 	}

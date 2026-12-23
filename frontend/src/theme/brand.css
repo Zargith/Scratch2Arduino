@@ -113,6 +113,17 @@
 	outline: 3px solid var(--mantine-color-blue-text);
 	outline-offset: 2px;
 }
+/* Mantine draws its own rings, some on the element beside (Blocks / Code, switches), in the main colour:
+   too pale here for 3:1 (WCAG 1.4.11). */
+:focus-visible,
+:focus-visible + * {
+	outline-color: var(--mantine-color-blue-text) !important;
+}
+/* Mantine shows the focus of a field by its border only, hidden in the bars. */
+.mantine-Input-input:focus-visible:focus-visible {
+	outline: 3px solid var(--mantine-color-blue-text);
+	outline-offset: 0;
+}
 
 /* Shapes of Emboîte. */
 .shell-stack {
