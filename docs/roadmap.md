@@ -254,7 +254,7 @@ Each phase lists its **goal**, **deliverables** and **done when** criteria.
 ## Resources
 
 - [scratch-blocks](https://github.com/scratchfoundation/scratch-blocks) (Blockly 12, TypeScript) - block editor.
-- `@epitech/tools-react-components` (React + Mantine, fr/en locales) - design system.
+- [Mantine](https://mantine.dev/) with its own theme (`frontend/src/theme/`), [Onest](https://fonts.google.com/specimen/Onest) and Cascadia Mono (OFL), [Phosphor Icons](https://phosphoricons.com/) (MIT) - design.
 - [arduino-cli](https://github.com/arduino/arduino-cli) - compile, upload, board and library management.
 - [Firmata](https://github.com/firmata/protocol) - inspiration for the live protocol.
 - [webview/webview](https://github.com/webview/webview) - native webview for the application (a [CEF](https://bitbucket.org/chromiumembedded/cef) fallback is not planned).

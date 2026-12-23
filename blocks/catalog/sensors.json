@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "sensors",
-    "colour": "#0FBD8C",
+    "colour": "#5CCDA7",
     "name": {
       "fr": "Capteurs",
       "en": "Sensors"

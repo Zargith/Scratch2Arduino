@@ -1,0 +1,354 @@
+/* Emboîte: colours, block area and shapes. */
+:root {
+	--brand-radius-sm: 5px;
+	--brand-radius: 7px;
+	--brand-radius-lg: 9px;
+	--brand-font-display: "Onest", sans-serif;
+}
+[data-mantine-color-scheme="light"] {
+	--brand-page: #f4f9fe;
+	--brand-surface: #ffffff;
+	--brand-sunken: #ebf3fc;
+	--brand-border: #c0d6ec;
+	--brand-text: #24304a;
+	--brand-muted: #56637c;
+	--brand-canvas: #fbfdff;
+	--brand-canvas-dot: #d7e4f1;
+	--brand-bar: #d3e8fc;
+	--brand-bar-text: #24304a;
+	--brand-bar-field: #ffffff;
+	--brand-primary: #99c8f8;
+	--brand-on-primary: #24304a;
+	--brand-live: #f8b2cf;
+	--brand-ok: #9adfb6;
+	--brand-send: #ffb98c;
+	--brand-accent: #ffe08c;
+}
+[data-mantine-color-scheme="dark"] {
+	--brand-page: #252c3a;
+	--brand-surface: #2d3546;
+	--brand-sunken: #374155;
+	--brand-border: #505c74;
+	--brand-text: #eef1f7;
+	--brand-muted: #b4bfd2;
+	--brand-canvas: #212836;
+	--brand-canvas-dot: #3a4559;
+	--brand-bar: #384458;
+	--brand-bar-text: #eef1f7;
+	--brand-bar-field: #374155;
+	--brand-primary: #99c8f8;
+	--brand-on-primary: #24304a;
+	--brand-live: #f8b2cf;
+	--brand-ok: #9adfb6;
+	--brand-send: #ffb98c;
+	--brand-accent: #ffe08c;
+}
+
+/* The block area around the blocks (scratch-blocks draws it with its own light colours). The blocks
+   keep their category colours and shapes. Mantine puts data-mantine-color-scheme on <html>. */
+.blocklySvg {
+	background-color: var(--brand-canvas) !important;
+}
+.blocklyMainBackground {
+	stroke: none !important;
+}
+.blocklySvg pattern line {
+	stroke: var(--brand-canvas-dot) !important;
+}
+.blocklyToolbox,
+.blocklyToolboxDiv,
+.scratchCategoryMenu {
+	background-color: var(--brand-surface) !important;
+	color: var(--brand-text) !important;
+	border-color: var(--brand-border) !important;
+}
+.blocklyToolboxCategory,
+.blocklyToolboxCategoryLabel,
+.scratchCategoryMenuItem,
+.scratchCategoryMenuItemLabel {
+	color: var(--brand-text) !important;
+	font-family: "Onest", sans-serif !important;
+}
+.blocklyToolboxSelected,
+.scratchCategoryMenuItem.categorySelected {
+	background-color: var(--brand-sunken) !important;
+}
+.blocklyFlyoutBackground {
+	fill: var(--brand-sunken) !important;
+	fill-opacity: 1 !important;
+}
+.blocklyFlyoutLabelText {
+	fill: var(--brand-text) !important;
+}
+.blocklyFlyoutButton .blocklyText {
+	fill: var(--brand-text) !important;
+}
+.blocklyFlyoutButtonBackground,
+.blocklyFlyoutButton rect {
+	fill: var(--brand-surface) !important;
+	/* 3:1 on the flyout background (WCAG 1.4.11, audit #325). */
+	stroke: var(--brand-muted) !important;
+}
+.blocklyScrollbarHandle {
+	fill: var(--brand-muted) !important;
+	fill-opacity: 0.45;
+}
+.blocklyScrollbarBackground {
+	fill: transparent !important;
+}
+[data-mantine-color-scheme="dark"] .blocklyZoom > image,
+[data-mantine-color-scheme="dark"] .blocklyTrash > image {
+	filter: invert(0.85);
+}
+
+.mantine-Modal-title {
+	font-family: var(--brand-font-display);
+	font-weight: 800;
+	font-size: 1.35rem;
+}
+.s2a-board-panel.s2a-board-panel {
+	border-top-color: var(--brand-primary);
+}
+:focus-visible {
+	outline: 3px solid var(--mantine-color-blue-text);
+	outline-offset: 2px;
+}
+
+/* Shapes of Emboîte. */
+.shell-stack {
+	border: 0;
+	box-shadow: 0 1px 0 var(--brand-border);
+}
+/* The longest category (Événements) stays inside the column, without squeezing the letters. */
+.blocklyToolboxCategoryLabel {
+	font-size: 10px;
+}
+/* The logo sits directly on the band; its colours are lighter in the dark appearance. */
+[data-mantine-color-scheme="dark"] {
+	--logo-1: #5cc78e;
+	--logo-2: #ffd873;
+	--logo-3: #fba6c9;
+}
+.shell-menu {
+	height: 64px;
+	gap: 12px;
+}
+.shell-menu > svg:first-child {
+	margin-right: 4px;
+}
+.shell-work {
+	--brand-bar: var(--brand-surface);
+	--brand-bar-text: var(--brand-text);
+	--brand-bar-field: var(--brand-surface);
+	height: 58px;
+}
+/* The name of the project: as tall as the buttons beside it. */
+.shell-menu .mantine-TextInput-root {
+	flex: 0 1 300px;
+}
+.shell-menu .mantine-Input-input {
+	height: 46px;
+	min-height: 46px;
+	border: 2px solid transparent;
+	font-size: 20px;
+	font-weight: 700;
+}
+[data-mantine-color-scheme="dark"] .shell-menu .mantine-Input-input {
+	border-color: #dfe6f2;
+	background: var(--brand-page);
+}
+/* The top row has white buttons, straight on the band: the files joined together, the tools apart. */
+.shell-menu .shell-group {
+	--key: #ffffff;
+	gap: 8px;
+	padding: 0;
+	background: none;
+}
+[data-mantine-color-scheme="dark"] .shell-menu .shell-group {
+	--key: var(--brand-page);
+}
+.shell-menu .mantine-ActionIcon-root {
+	width: 43px;
+	height: 43px;
+	margin-bottom: 3px;
+}
+.shell-menu .mantine-ActionIcon-root[data-variant="default"] {
+	border-color: transparent;
+	border-radius: var(--brand-radius);
+	background: var(--key);
+}
+.shell-menu .mantine-ActionIcon-root[data-variant="default"]:not([data-disabled]):hover {
+	background: color-mix(in srgb, var(--brand-primary) 24%, var(--key));
+}
+.shell-menu .shell-file {
+	gap: 0;
+	margin-right: 14px;
+}
+.shell-menu .shell-file .mantine-ActionIcon-root:not(:last-child) {
+	border-right-color: color-mix(in srgb, var(--brand-border) 60%, var(--key));
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+.shell-menu .shell-file .mantine-ActionIcon-root:not(:first-child) {
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+}
+/* The big commands of the second row have no frame, and the height of the buttons above. */
+.shell-work {
+	gap: 14px;
+}
+.shell-work .shell-group {
+	gap: 10px;
+}
+.shell-work.shell-bar .mantine-Input-input {
+	height: 46px;
+	min-height: 46px;
+	border-color: transparent;
+	background: var(--brand-sunken);
+	font-size: 16px;
+}
+.shell-work .mantine-SegmentedControl-root {
+	height: 46px;
+	padding: 4px 4px 7px;
+	overflow: visible;
+	background: color-mix(in srgb, var(--brand-accent) 42%, var(--brand-surface));
+	border-radius: var(--brand-radius);
+}
+[data-mantine-color-scheme="dark"] .shell-work .mantine-SegmentedControl-root {
+	background: color-mix(in srgb, var(--brand-accent) 13%, var(--brand-surface));
+}
+.shell-work .mantine-SegmentedControl-label {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 35px;
+	padding: 0 16px;
+	font-size: 16px;
+	font-weight: 700;
+}
+.shell-work .mantine-SegmentedControl-label[data-active] {
+	color: #24304a;
+}
+.shell-work .mantine-SegmentedControl-indicator {
+	background: var(--brand-accent);
+	box-shadow: 0 3px 0 color-mix(in srgb, var(--brand-accent), #26304a 20%);
+}
+.shell-work .mantine-ActionIcon-root,
+.shell-run .mantine-Button-root {
+	height: 43px;
+	margin-bottom: 3px;
+}
+.shell-work .mantine-ActionIcon-root {
+	width: 43px;
+}
+.shell-run .mantine-Button-root {
+	padding: 0 18px;
+	border-radius: var(--brand-radius);
+	font-size: 16px;
+	font-weight: 700;
+}
+.shell-work .mantine-ActionIcon-root[data-variant="default"] {
+	border-color: transparent;
+	background: var(--brand-sunken);
+}
+/* Icons large enough for their 46px buttons. */
+.shell-bar .mantine-ActionIcon-root svg {
+	width: 24px;
+	height: 24px;
+}
+.shell-run .mantine-Button-root svg {
+	width: 21px;
+	height: 21px;
+}
+/* Every command is a key with a thick lower edge, which goes down when pressed. */
+.shell-bar .mantine-ActionIcon-root:not([data-disabled]),
+.shell-run .mantine-Button-root:not([data-disabled]),
+.mantine-Modal-content .mantine-Button-root:is([data-variant="filled"], :not([data-variant])):not([data-disabled]) {
+	box-shadow: 0 3px 0 color-mix(in srgb, var(--ai-bg, var(--button-bg, var(--mantine-primary-color-filled))), #26304a 20%);
+	transition: transform 80ms ease-out, box-shadow 80ms ease-out;
+}
+.shell-bar .mantine-ActionIcon-root[data-variant="default"]:not([data-disabled]) {
+	box-shadow: 0 3px 0 color-mix(in srgb, var(--key, var(--brand-sunken)), var(--key-shade, #26304a) 20%);
+}
+.shell-bar .mantine-ActionIcon-root:not([data-disabled]):active,
+.shell-run .mantine-Button-root:not([data-disabled]):active,
+.mantine-Modal-content .mantine-Button-root:is([data-variant="filled"], :not([data-variant])):not([data-disabled]):active {
+	/* The whole height of the edge: the bottom of the key does not move. */
+	transform: translateY(3px);
+	box-shadow: none;
+	overflow: visible;
+}
+/* The pointer stays on the key when it was pressed by its top edge: the click still counts. */
+.shell-bar .mantine-ActionIcon-root:active::after,
+.shell-run .mantine-Button-root:active::after,
+.mantine-Modal-content .mantine-Button-root:is([data-variant="filled"], :not([data-variant])):active::after {
+	content: "";
+	position: absolute;
+	inset: -4px 0 0;
+}
+/* Blocks / Code: the key goes down with its text. */
+.shell-work .mantine-SegmentedControl-indicator,
+.shell-work .mantine-SegmentedControl-innerLabel {
+	transition-property: transform, width, height, translate, box-shadow;
+	transition-duration: 200ms, 200ms, 200ms, 80ms, 80ms;
+}
+.shell-work .mantine-SegmentedControl-label:active .mantine-SegmentedControl-innerLabel,
+.shell-work .mantine-SegmentedControl-root:has(.mantine-SegmentedControl-label[data-active]:active) .mantine-SegmentedControl-indicator {
+	translate: 0 3px;
+}
+.shell-work .mantine-SegmentedControl-root:has(.mantine-SegmentedControl-label[data-active]:active) .mantine-SegmentedControl-indicator {
+	box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.shell-bar .mantine-ActionIcon-root,
+	.shell-run .mantine-Button-root,
+	.mantine-Modal-content .mantine-Button-root,
+	.shell-work .mantine-SegmentedControl-indicator,
+	.shell-work .mantine-SegmentedControl-innerLabel {
+		transition: none;
+	}
+}
+/* Live has the main colour of the brand, as strong as its two neighbours. */
+.shell-run .mantine-Button-root[data-variant="light"]:not([data-disabled]) {
+	background: var(--brand-primary);
+	color: var(--brand-on-primary);
+}
+.shell-run .mantine-Button-root[data-variant="light"]:not([data-disabled]):not(:active) {
+	box-shadow: 0 3px 0 color-mix(in srgb, var(--brand-primary), #26304a 20%);
+}
+/* A narrow window: smaller margins, same heights. */
+@media (max-width: 1180px) {
+	.shell-work {
+		gap: 8px;
+	}
+	.shell-work .shell-group {
+		gap: 6px;
+	}
+	.shell-run .mantine-Button-root {
+		padding: 0 12px;
+		font-size: 15px;
+	}
+	.shell-work .mantine-SegmentedControl-label {
+		padding: 0 12px;
+		font-size: 15px;
+	}
+}
+/* Light blocks: black writing instead of white. */
+.scratch-renderer .blocklyDraggable .blocklyText,
+.scratch-renderer .blocklyDraggable .blocklyDropdownField .blocklyText.blocklyDropdownText {
+	fill: #000000 !important;
+}
+.scratch-renderer .blocklyDropdownField image:last-child {
+	filter: brightness(0);
+}
+/* Everything Blockly writes uses the font of the interface; the blocks themselves are measured with it (blocksTheme). */
+.scratch-renderer .blocklyText,
+.blocklyFlyoutLabelText,
+.blocklyHtmlInput,
+.blocklyDropDownDiv,
+.blocklyDropDownDiv .blocklyMenuItem,
+.blocklyWidgetDiv,
+.blocklyWidgetDiv .blocklyMenuItem,
+.blocklyTooltipDiv {
+	font-family: "Onest", sans-serif !important;
+}

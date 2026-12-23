@@ -2,7 +2,7 @@
 // while building its blocks. Links between pages open in the panel; a tutorial can open its
 // example from the gallery.
 import { ActionIcon, Alert, Button, Card, Group, Text, Tooltip, Typography } from "@mantine/core";
-import { IconExternalLink, IconHandClick, IconList, IconX } from "@tabler/icons-react";
+import { IconExternalLink, IconHandClick, IconList, IconX } from "@/theme/icons";
 import { type MouseEvent, useEffect, useMemo, useRef } from "react";
 
 import type { Language } from "@/catalog";

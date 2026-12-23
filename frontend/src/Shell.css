@@ -1,0 +1,104 @@
+/* The bars around the work area (Shell.tsx). Colours and shapes come from theme/brand.css. */
+.shell-contents {
+	display: contents;
+}
+.shell-bar,
+.shell-rail {
+	/* Mantine's own controls follow the colours of the bar they are in. */
+	--mantine-color-default: var(--brand-bar-field);
+	--mantine-color-default-color: var(--brand-bar-text);
+	--mantine-color-text: var(--brand-bar-text);
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	background: var(--brand-bar);
+	color: var(--brand-bar-text);
+}
+.shell-bar {
+	padding: 0 16px;
+}
+.shell-rail {
+	flex-direction: column;
+	padding: 10px 0;
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+.shell-rail hr {
+	width: 28px;
+	margin: 0;
+	border: 0;
+	border-top: 1px solid var(--mantine-color-default-border);
+}
+.shell-bar > svg,
+.shell-island > svg,
+.shell-rail > svg {
+	flex: none;
+}
+.shell-space {
+	flex: 1;
+}
+.shell-group,
+.shell-island,
+.shell-project,
+.shell-target,
+.shell-tools,
+.shell-run {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+.shell-tools,
+.shell-run,
+.shell-file {
+	flex: none;
+}
+.shell-target {
+	flex: 0 1 420px;
+}
+.shell-rail .shell-tools,
+.shell-rail .shell-run {
+	flex-direction: column;
+}
+.shell-rail .shell-run .mantine-ActionIconGroup-group {
+	flex-direction: column;
+}
+.shell-bar .mantine-Input-input {
+	background: var(--brand-bar-field);
+	color: var(--brand-bar-text);
+}
+.shell-bar .mantine-Input-section {
+	color: inherit;
+}
+.shell-bar .mantine-Input-input:disabled {
+	opacity: 0.65;
+}
+.shell-bar .mantine-SegmentedControl-root {
+	flex: none;
+}
+.shell-bar .mantine-TextInput-root {
+	min-width: 140px;
+}
+.shell-islands .shell-target {
+	flex: 0 1 540px;
+}
+/* A command named under its icon. */
+.shell-key .mantine-ActionIcon-root {
+	width: 72px;
+	height: 54px;
+}
+.shell-key .mantine-ActionIcon-icon {
+	flex-direction: column;
+	gap: 5px;
+}
+.shell-key .mantine-ActionIcon-icon::after {
+	content: var(--caption);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1;
+}
+/* A bar never pushes its last commands out of a narrow window: it scrolls instead. */
+.shell-bar {
+	overflow-x: auto;
+	scrollbar-width: none;
+}

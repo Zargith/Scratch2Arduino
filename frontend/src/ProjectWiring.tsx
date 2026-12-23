@@ -1,5 +1,5 @@
 import { Alert, Badge, Button, Group, Loader, Modal, Paper, Stack, Table, Tabs, Text } from "@mantine/core";
-import { IconAlertTriangle, IconDownload, IconListDetails, IconPhoto, IconSchema } from "@tabler/icons-react";
+import { IconAlertTriangle, IconDownload, IconListDetails, IconPhoto, IconSchema } from "@/theme/icons";
 import { useEffect, useState } from "react";
 
 import { bridge, hasHost, type WiringPlan } from "@/bridge";

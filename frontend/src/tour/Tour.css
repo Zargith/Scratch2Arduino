@@ -1,10 +1,10 @@
 /* Interactive tutorial: its card (top right, under the toolbar) and the ring around what to use. */
 .s2a-tour-card {
 	position: fixed;
-	top: 72px;
-	right: 16px;
+	top: calc(var(--shell-top) + 8px);
+	right: calc(var(--shell-right) + 16px);
 	width: min(380px, calc(100vw - 32px));
-	max-height: calc(100dvh - 96px);
+	max-height: calc(100dvh - var(--shell-top) - var(--shell-bottom) - 32px);
 	overflow-y: auto;
 	z-index: 300;
 }

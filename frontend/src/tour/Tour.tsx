@@ -1,7 +1,7 @@
 // Card of the interactive tutorial: the current step, a ring around what to use, and the Next
 // button that turns on once the step sees that it is done.
 import { ActionIcon, Badge, Button, Group, Paper, Progress, Stack, Text, Title, VisuallyHidden, Tooltip } from "@mantine/core";
-import { IconCheck, IconChevronDown, IconChevronUp, IconLock, IconX } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconChevronUp, IconLock, IconX } from "@/theme/icons";
 import { useEffect, useRef, useState } from "react";
 
 import { catalog, type Language } from "@/catalog";

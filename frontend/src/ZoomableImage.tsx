@@ -1,5 +1,5 @@
 import { ActionIcon, Box, Group, Text, Tooltip } from "@mantine/core";
-import { IconZoomIn, IconZoomOut, IconZoomReset } from "@tabler/icons-react";
+import { IconZoomIn, IconZoomOut, IconZoomReset } from "@/theme/icons";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import type { MessageKey } from "@/i18n";

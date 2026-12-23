@@ -1,6 +1,6 @@
 // Wiring check of the Live mode: the inputs that looked badly wired when Live mode started.
 import { ActionIcon, Button, Card, Group, Stack, Text, Tooltip } from "@mantine/core";
-import { IconPlugConnectedX, IconX } from "@tabler/icons-react";
+import { IconPlugConnectedX, IconX } from "@/theme/icons";
 import { useState } from "react";
 
 import { FoldButton } from "@/FoldButton";

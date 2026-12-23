@@ -1,0 +1,21 @@
+/* Colours of the code (CodeEditor.tsx): the ones of Scratch2Arduino 1.4, kept as they were. */
+[data-mantine-color-scheme="light"] {
+	--syntax-keyword: #7950f2;
+	--syntax-number: #12b886;
+	--syntax-string: #ff5f3a;
+	--syntax-comment: #868e96;
+	--syntax-function: #013afb;
+	--syntax-type: #15aabf;
+	--syntax-macro: #ff1ef7;
+	--syntax-invalid: #fa5252;
+}
+[data-mantine-color-scheme="dark"] {
+	--syntax-keyword: #9775fa;
+	--syntax-number: #38d9a9;
+	--syntax-string: #ff9980;
+	--syntax-comment: #828282;
+	--syntax-function: #a4bbff;
+	--syntax-type: #3bc9db;
+	--syntax-macro: #ff86f6;
+	--syntax-invalid: #ff8787;
+}

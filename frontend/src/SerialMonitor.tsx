@@ -3,7 +3,7 @@
 // Live mode already uses the port. Uploading frees the port: the monitor pauses, then
 // reconnects by itself once the upload is over.
 import { ActionIcon, Button, Card, CloseButton, Group, ScrollArea, Select, Text, TextInput, Tooltip } from "@mantine/core";
-import { IconPlugConnected, IconPlugConnectedX, IconSend, IconTrash } from "@tabler/icons-react";
+import { IconPlugConnected, IconPlugConnectedX, IconSend, IconTrash } from "@/theme/icons";
 import { useEffect, useRef, useState } from "react";
 
 import { bridge, type OutputLine, hasHost } from "@/bridge";
@@ -244,7 +244,7 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 					aria-relevant="additions"
 					size="xs"
 					p="xs"
-					style={{ fontFamily: "Space Mono, monospace", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+					style={{ fontFamily: "var(--mantine-font-family-monospace)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
 				>
 					{shown.length === 0 ? (
 						<Text span size="xs" c="dimmed" style={{ fontFamily: "inherit" }}>

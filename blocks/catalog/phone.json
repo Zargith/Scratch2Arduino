@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "phone",
-    "colour": "#3D8BD9",
+    "colour": "#7DA2EA",
     "name": { "fr": "Téléphone", "en": "Phone" },
     "order": 38
   },

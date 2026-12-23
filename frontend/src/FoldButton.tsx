@@ -1,7 +1,7 @@
 // Button of the title bar of the Live panels (live values, serial monitor, wiring check, virtual board):
 // folds a panel to its title bar and unfolds it, so it stays within reach without taking room.
 import { ActionIcon, Tooltip } from "@mantine/core";
-import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp } from "@/theme/icons";
 
 import type { MessageKey } from "@/i18n";
 

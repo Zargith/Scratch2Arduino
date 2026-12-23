@@ -66,9 +66,9 @@
 /* Its panel at the bottom of the work area (App.tsx): the controls on the left, the drawing on the right. */
 .s2a-board-panel {
 	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 0;
+	left: var(--shell-left);
+	right: var(--shell-right);
+	bottom: var(--shell-bottom);
 	display: flex;
 	border-top: 2px solid var(--mantine-color-teal-6);
 	background: var(--mantine-color-body);

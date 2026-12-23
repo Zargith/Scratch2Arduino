@@ -1,7 +1,7 @@
 // Simulation: the virtual board drawn beside the blocks in Live mode on the "sim:" port. Outputs
 // (LEDs, screens, servos, sounds...) follow the blocks; buttons and sliders change its inputs.
 import { ActionIcon, Button, Card, Group, Slider, Stack, Text, TextInput, Tooltip } from "@mantine/core";
-import { IconCpu, IconPropeller, IconSend, IconVolume, IconVolumeOff } from "@tabler/icons-react";
+import { IconCpu, IconPropeller, IconSend, IconVolume, IconVolumeOff } from "@/theme/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { SimInput, SimState, WiringPlan } from "@/bridge";

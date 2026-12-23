@@ -694,7 +694,7 @@ flowchart TB
     bridge --> payloads["payloads.ts<br/>checks the host's answers"]
     bridge -- "window.s2a_*" --> host(["C++ bridge"])
     app --> i18n["i18n.ts (fr / en texts)"]
-    app --> theme["theme/ (Mantine theme from tools-react-components)"]
+    app --> theme["theme/ (Mantine theme, brand colours, fonts, icons, logo)"]
     gallery --> docs["docs.ts: renders docs/fr, docs/en<br/>with marked and DOMPurify"]
 ```
 

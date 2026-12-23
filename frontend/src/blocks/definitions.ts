@@ -13,7 +13,7 @@ export const MANAGE_LIBRARY_CALLBACK = "S2A_MANAGE_LIBRARY";
 export const OPEN_CODE_CALLBACK = "S2A_OPEN_CODE";
 /** Followed by the group id: the button that adds a "My blocks" group to the workspace. */
 export const INSERT_GROUP_CALLBACK_PREFIX = "S2A_INSERT_GROUP:";
-const LIBRARY_COLOUR = "#8D6E63";
+const LIBRARY_COLOUR = "#AD9186";
 /** Functions are Blockly variables of this type: named, renamed and deleted like variables. */
 export const FUNCTION_TYPE = "function";
 
@@ -387,7 +387,7 @@ export function blocksTheme(): Blockly.Theme {
 		blockStyles,
 		categoryStyles,
 		componentStyles: {},
-		fontStyle: {},
+		fontStyle: { family: '"Onest", sans-serif' },
 		startHats: true,
 	});
 }

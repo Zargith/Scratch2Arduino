@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "operators",
-    "colour": "#59C059",
+    "colour": "#84D07A",
     "name": { "fr": "Opérateurs", "en": "Operators" },
     "order": 40
   },

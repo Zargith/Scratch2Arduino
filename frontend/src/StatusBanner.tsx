@@ -2,7 +2,7 @@
 // Audit #211: the state was told by the colour only (WCAG 1.4.1), and fixed offsets made the box
 // overlap or vanish when the page is zoomed in (1.4.10).
 import { Alert, Button, Code, Group, Loader, ScrollArea, Spoiler, Text } from "@mantine/core";
-import { IconAlertTriangle, IconCircleCheck, IconInfoCircle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCircleCheck, IconInfoCircle } from "@/theme/icons";
 import type { CSSProperties } from "react";
 
 import "@/StatusBanner.css";
