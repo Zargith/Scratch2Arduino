@@ -156,8 +156,9 @@ TEST(Codegen, WritesToTheSerialMonitor) {
     value.inputs["VALUE"].block = analog;
     const auto sketch = generate(withScript({block("hat", "events_when_program_starts"), text, value}));
     EXPECT_NE(sketch.source.find("void setup() {\n  Serial.begin(9600);"), std::string::npos) << sketch.source;
-    EXPECT_NE(sketch.source.find(R"(Serial.println(F("Il a dit \"salut\" \\ ok"));)"), std::string::npos)
-        << sketch.source;
+    // Outside the macro: MSVC's traditional preprocessor misreads a raw string with \" in a macro argument.
+    const std::string printed = R"(Serial.println(F("Il a dit \"salut\" \\ ok"));)";
+    EXPECT_NE(sketch.source.find(printed), std::string::npos) << sketch.source;
     EXPECT_NE(sketch.source.find("s2a_print(analogRead(A0));"), std::string::npos) << sketch.source;
     EXPECT_NE(sketch.source.find("void s2a_print(double value) {"), std::string::npos);
 }
@@ -198,7 +199,8 @@ TEST(Codegen, OpensTheSerialPortOnlyWhenUsed) {
 }
 
 TEST(Codegen, EscapesStringLiterals) {
-    EXPECT_EQ(s2a::codegen::stringLiteral("a\"b\\c\nd\te\rf\x01"), R"("a\"b\\c\nd\tef")");
+    const std::string escaped = R"("a\"b\\c\nd\tef")"; // outside the macro, for MSVC (see above)
+    EXPECT_EQ(s2a::codegen::stringLiteral("a\"b\\c\nd\te\rf\x01"), escaped);
     EXPECT_EQ(s2a::codegen::stringLiteral("été"), "\"été\"");
 }
 

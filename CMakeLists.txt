@@ -30,6 +30,11 @@ include(S2AArduinoCli)
 
 # Sources are UTF-8 (French strings).
 add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+# Unoptimised frames are large: reading a project nested to the limit (project.cpp) overflows the 1 MB
+# stack of Windows in Debug. 8 MB, as on Linux.
+if(MSVC)
+    add_link_options($<$<CONFIG:Debug>:/STACK:8388608>)
+endif()
 
 if(S2A_BUILD_TESTS)
     enable_testing()
