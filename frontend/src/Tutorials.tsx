@@ -88,9 +88,11 @@ export function Tutorials({ language, t, page, height, onNavigate, onOpenExample
 							{t("tutorials.open_example")}
 						</Button>
 					)}
-					<ActionIcon variant="subtle" color="gray" aria-label={t("tutorials.close")} onClick={onClose}>
-						<IconX size={16} />
-					</ActionIcon>
+					<Tooltip label={t("tutorials.close")}>
+						<ActionIcon variant="subtle" color="gray" aria-label={t("tutorials.close")} onClick={onClose}>
+							<IconX size={16} />
+						</ActionIcon>
+					</Tooltip>
 				</Group>
 			</Group>
 			{page === docsHome && onStartTour && (

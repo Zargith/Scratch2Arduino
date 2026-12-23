@@ -1,5 +1,5 @@
 // Window to create a function or change it: its name and its inputs (numbers given by "call").
-import { ActionIcon, Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { ActionIcon, Button, Group, Modal, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 
@@ -103,14 +103,16 @@ export function FunctionDialog({ opened, language, initial, nameTaken, onCancel,
 										setRows((current) => current.map((item) => (item.key === row.key ? { ...item, name: value } : item)));
 									}}
 								/>
-								<ActionIcon
-									variant="default"
-									size="lg"
-									aria-label={t("functions.remove_input")}
-									onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}
-								>
-									<IconTrash size={16} />
-								</ActionIcon>
+								<Tooltip label={t("functions.remove_input")}>
+									<ActionIcon
+										variant="default"
+										size="lg"
+										aria-label={t("functions.remove_input")}
+										onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}
+									>
+										<IconTrash size={16} />
+									</ActionIcon>
+								</Tooltip>
 							</Group>
 						))}
 						<Button

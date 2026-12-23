@@ -372,6 +372,17 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 			zoom: { controls: true, wheel: true, startScale: 0.675 },
 			grid: { spacing: 40, length: 2, colour: "#ddd" },
 		});
+		// The zoom buttons and the bin are SVG drawn by Blockly: an SVG <title> names them on hover.
+		for (const [name, key] of [
+			["ZoomIn", "zoom.in"],
+			["ZoomOut", "zoom.out"],
+			["ZoomReset", "zoom.reset"],
+			["Trash", "editor.trash"],
+		] as const) {
+			const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+			title.textContent = translate(language, key);
+			element.querySelector(`.blockly${name}`)?.prepend(title);
+		}
 		created.registerButtonCallback(CREATE_VARIABLE_CALLBACK, () => {
 			Blockly.ScratchVariables.createVariable(created);
 		});
