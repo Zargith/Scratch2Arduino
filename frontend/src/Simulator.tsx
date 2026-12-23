@@ -545,9 +545,11 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 									value={message}
 									onChange={(event) => setMessage(event.currentTarget.value)}
 								/>
-								<ActionIcon type="submit" variant="light" aria-label={t("sim.send")}>
-									<IconSend size={16} />
-								</ActionIcon>
+								<Tooltip label={t("sim.send")}>
+									<ActionIcon type="submit" variant="light" aria-label={t("sim.send")}>
+										<IconSend size={16} />
+									</ActionIcon>
+								</Tooltip>
 							</Group>
 						</form>
 					</Stack>
