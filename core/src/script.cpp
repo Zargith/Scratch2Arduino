@@ -1,10 +1,10 @@
-#include "s2a/script.hpp"
+#include "emboite/script.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <thread>
 
-namespace s2a::script {
+namespace emboite::script {
 
 namespace detail {
 
@@ -244,9 +244,9 @@ std::string describe(const ScriptError& error, Language userLanguage) {
     return tr("text.at_line", userLanguage, {{"line", std::to_string(error.line)}, {"message", error.message}});
 }
 
-} // namespace s2a::script
+} // namespace emboite::script
 
-namespace s2a::script {
+namespace emboite::script {
 
 std::unique_ptr<Module> Module::load(project::ProgramLanguage language, const std::string& code, Host& host,
                                      Language userLanguage, std::optional<ScriptError>& error) {
@@ -262,4 +262,4 @@ std::unique_ptr<Module> Module::load(project::ProgramLanguage language, const st
     return detail::loadJavaScript(code, std::move(api), userLanguage, error);
 }
 
-} // namespace s2a::script
+} // namespace emboite::script

@@ -86,7 +86,7 @@ function Led({ level, size = 22, label }: { level: number; size?: number; label:
 		<div
 			role="img"
 			aria-label={label}
-			className="s2a-sim-led"
+			className="emb-sim-led"
 			style={{
 				width: size,
 				height: size,
@@ -134,7 +134,7 @@ function InputSlider(props: {
 
 function Screen({ lines, kind }: { lines: string[]; kind: "lcd" | "oled" }) {
 	return (
-		<div className={`s2a-sim-screen s2a-sim-${kind}`}>
+		<div className={`emb-sim-screen emb-sim-${kind}`}>
 			{lines.map((line, index) => (
 				<div key={index}>{line.padEnd(16, " ")}</div>
 			))}
@@ -299,7 +299,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 					<div
 						role="img"
 						aria-label={`${part.name}, ${t(lit > 0 ? "sim.led_on" : "sim.led_off")}`}
-						className="s2a-sim-led"
+						className="emb-sim-led"
 						style={{
 							background: lit > 0 ? `rgb(${red}, ${green}, ${blue})` : "var(--mantine-color-gray-3)",
 							boxShadow: lit > 0 ? `0 0 10px rgb(${red}, ${green}, ${blue})` : undefined,
@@ -390,7 +390,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 					<Group gap={6} wrap="nowrap">
 						<IconPropeller
 							size={22}
-							className={part.speed === 0 ? undefined : part.speed > 0 ? "s2a-sim-spin" : "s2a-sim-spin-back"}
+							className={part.speed === 0 ? undefined : part.speed > 0 ? "emb-sim-spin" : "emb-sim-spin-back"}
 							style={duration ? { animationDuration: duration } : undefined}
 						/>
 						<Text size="sm">
@@ -409,7 +409,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 						{part.colors.map(([red, green, blue], index) => (
 							<div
 								key={index}
-								className="s2a-sim-pixel"
+								className="emb-sim-pixel"
 								style={{ background: red + green + blue > 0 ? `rgb(${red}, ${green}, ${blue})` : undefined }}
 							/>
 						))}
@@ -417,7 +417,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 				);
 			case "matrix":
 				return (
-					<div className="s2a-sim-matrix" role="img" aria-label={`${part.name}, ${t("sim.matrix_lit", { count: String(part.rows.reduce((total, row) => total + bitCount(row), 0)) })}`}>
+					<div className="emb-sim-matrix" role="img" aria-label={`${part.name}, ${t("sim.matrix_lit", { count: String(part.rows.reduce((total, row) => total + bitCount(row), 0)) })}`}>
 						{part.rows.flatMap((row, y) =>
 							Array.from({ length: 8 }, (_, x) => (
 								<div key={`${y}-${x}`} className={(row >> (7 - x)) & 1 ? "on" : undefined} />
@@ -524,7 +524,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 					<Stack gap={4}>
 						<Text size="sm">{t("sim.phone")}</Text>
 						{(state?.phone ?? []).slice(-3).map((line, index) => (
-							<Text key={index} size="sm" className="s2a-sim-bubble">
+							<Text key={index} size="sm" className="emb-sim-bubble">
 								{line}
 							</Text>
 						))}

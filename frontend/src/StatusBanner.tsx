@@ -60,12 +60,12 @@ export function StatusBanner({ status, busy, space, t, onClose, onShowBlock }: S
 	const { color, Icon, title } = look[status.kind];
 	// The offsets are CSS variables: StatusBanner.css drops them when the window is narrow (zoom).
 	const place = {
-		"--s2a-status-left": `${space.left}px`,
-		"--s2a-status-right": `${space.right}px`,
-		"--s2a-status-bottom": space.bottom,
+		"--emb-status-left": `${space.left}px`,
+		"--emb-status-right": `${space.right}px`,
+		"--emb-status-bottom": space.bottom,
 	} as CSSProperties;
 	return (
-		<div className="s2a-status" style={place}>
+		<div className="emb-status" style={place}>
 			<Alert
 				// Remounted for each message: screen readers announce a live region reliably when it
 				// appears, not when its role changes (info -> error) or the same words come again.

@@ -1,4 +1,4 @@
-// Scratch2Arduino: Tous les blocs
+// Emboîte: Tous les blocs
 // ESP8266 (NodeMCU)
 
 #include <Adafruit_NeoPixel.h>
@@ -9,21 +9,21 @@
 #include <U8x8lib.h>
 #include <Wire.h>
 
-Servo s2a_servo_D8;
-LiquidCrystal_I2C* s2a_lcd = nullptr;
-DHT s2a_dht_D7(D7, DHT11);
-double s2a_dht_D7_last[2]; // last good temperature and humidity
-U8X8_SSD1306_128X64_NONAME_HW_I2C s2a_oled(U8X8_PIN_NONE);
-LiquidCrystal s2a_lcd16_D0_D6_D7_D8_D5_D6(D0, D6, D7, D8, D5, D6);
-Adafruit_NeoPixel s2a_strip_D6(8, D6, NEO_GRB + NEO_KHZ800);
-byte s2a_matrix_D7_D8_D6[8]; // rows shown on the LED matrix
+Servo emb_servo_D8;
+LiquidCrystal_I2C* emb_lcd = nullptr;
+DHT emb_dht_D7(D7, DHT11);
+double emb_dht_D7_last[2]; // last good temperature and humidity
+U8X8_SSD1306_128X64_NONAME_HW_I2C emb_oled(U8X8_PIN_NONE);
+LiquidCrystal emb_lcd16_D0_D6_D7_D8_D5_D6(D0, D6, D7, D8, D5, D6);
+Adafruit_NeoPixel emb_strip_D6(8, D6, NEO_GRB + NEO_KHZ800);
+byte emb_matrix_D7_D8_D6[8]; // rows shown on the LED matrix
 
 double var_score = 0; // score
 double var_luminosite = 0; // luminosité
 
-double s2a_arg_duree_1 = 0; // input "durée" of flash
+double emb_arg_duree_1 = 0; // input "durée" of flash
 
-void s2a_print(double value) {
+void emb_print(double value) {
   if (value == floor(value) && fabs(value) < 2000000000.0) {
     Serial.println((long)value);
   } else {
@@ -31,11 +31,11 @@ void s2a_print(double value) {
   }
 }
 
-void s2a_print(const String& value) {
+void emb_print(const String& value) {
   Serial.println(value);
 }
 
-void s2a_tone(int pin, double frequency) {
+void emb_tone(int pin, double frequency) {
   if (frequency < 31) {
     noTone(pin);
   } else {
@@ -44,7 +44,7 @@ void s2a_tone(int pin, double frequency) {
 }
 
 // HC-SR04: the echo lasts 58 microseconds per centimetre; 400 cm when nothing answers.
-double s2a_distance(int trig, int echo) {
+double emb_distance(int trig, int echo) {
   digitalWrite(trig, LOW);
   delayMicroseconds(2);
   digitalWrite(trig, HIGH);
@@ -57,25 +57,25 @@ double s2a_distance(int trig, int echo) {
   return min(duration / 58.0, 400.0);
 }
 
-void s2a_motor(int en, int in1, int in2, int direction, double speed) {
+void emb_motor(int en, int in1, int in2, int direction, double speed) {
   digitalWrite(in1, direction > 0 ? HIGH : LOW);
   digitalWrite(in2, direction < 0 ? HIGH : LOW);
   analogWrite(en, direction == 0 ? 0 : constrain((int)(speed * 2.55), 0, 255));
 }
 
-String s2a_text(double value) {
+String emb_text(double value) {
   if (value == floor(value) && fabs(value) < 2000000000.0) {
     return String((long)value);
   }
   return String(value, 2);
 }
 
-String s2a_text(const String& value) {
+String emb_text(const String& value) {
   return value;
 }
 
 // A DHT sensor does not always answer: keep its last good value.
-double s2a_dht_read(DHT& sensor, double* last, bool humidity) {
+double emb_dht_read(DHT& sensor, double* last, bool humidity) {
   const float value = humidity ? sensor.readHumidity() : sensor.readTemperature();
   if (!isnan(value)) {
     last[humidity ? 1 : 0] = value;
@@ -84,46 +84,46 @@ double s2a_dht_read(DHT& sensor, double* last, bool humidity) {
 }
 
 // I2C LCD modules use the address 0x27 or 0x3F.
-void s2a_lcd_begin() {
+void emb_lcd_begin() {
   Wire.begin();
   Wire.beginTransmission(0x27);
   const bool first = Wire.endTransmission() == 0;
-  s2a_lcd = new LiquidCrystal_I2C(first ? 0x27 : 0x3F, 16, 2);
-  s2a_lcd->init();
-  s2a_lcd->backlight();
+  emb_lcd = new LiquidCrystal_I2C(first ? 0x27 : 0x3F, 16, 2);
+  emb_lcd->init();
+  emb_lcd->backlight();
 }
 
-void s2a_lcd_line(int row, const String& text) {
-  s2a_lcd->setCursor(0, row - 1);
+void emb_lcd_line(int row, const String& text) {
+  emb_lcd->setCursor(0, row - 1);
   for (unsigned int i = 0; i < 16; i++) {
-    s2a_lcd->print(i < text.length() ? text[i] : ' ');
+    emb_lcd->print(i < text.length() ? text[i] : ' ');
   }
 }
 
-void s2a_lcd16_line(LiquidCrystal& lcd, int row, const String& text) {
+void emb_lcd16_line(LiquidCrystal& lcd, int row, const String& text) {
   lcd.setCursor(0, row - 1);
   for (unsigned int i = 0; i < 16; i++) {
     lcd.print(i < text.length() ? text[i] : ' ');
   }
 }
 
-void s2a_oled_line(int row, const String& text) {
+void emb_oled_line(int row, const String& text) {
   char line[17];
   for (unsigned int i = 0; i < 16; i++) {
     line[i] = i < text.length() ? text[i] : ' ';
   }
   line[16] = '\0';
-  s2a_oled.drawString(0, row - 1, line);
+  emb_oled.drawString(0, row - 1, line);
 }
 
-void s2a_pixel(Adafruit_NeoPixel& strip, double number, uint32_t colour) {
+void emb_pixel(Adafruit_NeoPixel& strip, double number, uint32_t colour) {
   if (number >= 1 && number <= strip.numPixels()) {
     strip.setPixelColor((int)number - 1, colour);
   }
 }
 
 // MAX7219 8x8 LED matrix: one byte per row, the left column is the high bit.
-void s2a_matrix_send(int din, int clk, int cs, byte reg, byte data) {
+void emb_matrix_send(int din, int clk, int cs, byte reg, byte data) {
   digitalWrite(cs, LOW);
   shiftOut(din, clk, MSBFIRST, reg);
   shiftOut(din, clk, MSBFIRST, data);
@@ -131,31 +131,31 @@ void s2a_matrix_send(int din, int clk, int cs, byte reg, byte data) {
 }
 
 // Settings sent again with each picture: a voltage dip (buzzer, motor) can reset the chip.
-void s2a_matrix_settings(int din, int clk, int cs) {
-  s2a_matrix_send(din, clk, cs, 0x0F, 0);
-  s2a_matrix_send(din, clk, cs, 0x09, 0);
-  s2a_matrix_send(din, clk, cs, 0x0A, 4);
-  s2a_matrix_send(din, clk, cs, 0x0B, 7);
-  s2a_matrix_send(din, clk, cs, 0x0C, 1);
+void emb_matrix_settings(int din, int clk, int cs) {
+  emb_matrix_send(din, clk, cs, 0x0F, 0);
+  emb_matrix_send(din, clk, cs, 0x09, 0);
+  emb_matrix_send(din, clk, cs, 0x0A, 4);
+  emb_matrix_send(din, clk, cs, 0x0B, 7);
+  emb_matrix_send(din, clk, cs, 0x0C, 1);
 }
 
-void s2a_matrix_init(int din, int clk, int cs) {
+void emb_matrix_init(int din, int clk, int cs) {
   digitalWrite(cs, HIGH);
-  s2a_matrix_settings(din, clk, cs);
+  emb_matrix_settings(din, clk, cs);
   for (byte row = 1; row <= 8; row++) {
-    s2a_matrix_send(din, clk, cs, row, 0);
+    emb_matrix_send(din, clk, cs, row, 0);
   }
 }
 
-void s2a_matrix_image(int din, int clk, int cs, byte* rows, const byte* image) {
-  s2a_matrix_settings(din, clk, cs);
+void emb_matrix_image(int din, int clk, int cs, byte* rows, const byte* image) {
+  emb_matrix_settings(din, clk, cs);
   for (byte row = 0; row < 8; row++) {
     rows[row] = image[row];
-    s2a_matrix_send(din, clk, cs, row + 1, rows[row]);
+    emb_matrix_send(din, clk, cs, row + 1, rows[row]);
   }
 }
 
-void s2a_matrix_dot(int din, int clk, int cs, byte* rows, double x, double y, bool on) {
+void emb_matrix_dot(int din, int clk, int cs, byte* rows, double x, double y, bool on) {
   const int column = (int)x;
   const int row = (int)y;
   if (column < 1 || column > 8 || row < 1 || row > 8) {
@@ -163,62 +163,62 @@ void s2a_matrix_dot(int din, int clk, int cs, byte* rows, double x, double y, bo
   }
   const byte bit = 0x80 >> (column - 1);
   rows[row - 1] = on ? (rows[row - 1] | bit) : (rows[row - 1] & ~bit);
-  s2a_matrix_send(din, clk, cs, row, rows[row - 1]);
+  emb_matrix_send(din, clk, cs, row, rows[row - 1]);
 }
 
-long s2a_random(double from, double to) {
+long emb_random(double from, double to) {
   long low = (long)min(from, to);
   long high = (long)max(from, to);
   return random(low, high + 1);
 }
 
-double s2a_map(double value, double fromLow, double fromHigh, double toLow, double toHigh) {
+double emb_map(double value, double fromLow, double fromHigh, double toLow, double toHigh) {
   if (fromHigh == fromLow) {
     return toLow;
   }
   return toLow + (value - fromLow) * (toHigh - toLow) / (fromHigh - fromLow);
 }
 
-double s2a_div(double a, double b) {
+double emb_div(double a, double b) {
   return b == 0 ? 0 : a / b;
 }
 
 // Every script runs a little, then lets the others run (as in Scratch):
 // a wait gives way to the other scripts instead of stopping the board.
-struct S2ATask {
+struct EmbTask {
   unsigned int line;
   unsigned long wake;
 };
-#define S2A_START(t) if ((t)->line == 0xFFFF) return; switch ((t)->line) { case 0:
-#define S2A_END(t) } (t)->line = 0xFFFF
-#define S2A_YIELD(t) do { (t)->line = __LINE__; return; case __LINE__:; } while (0)
-#define S2A_WAIT(t, seconds) do { (t)->wake = millis() + s2a_ms(seconds); (t)->line = __LINE__; case __LINE__: if ((long)(millis() - (t)->wake) < 0) return; } while (0)
-#define S2A_WAIT_UNTIL(t, condition) do { (t)->line = __LINE__; case __LINE__: if (!(condition)) return; } while (0)
+#define EMB_START(t) if ((t)->line == 0xFFFF) return; switch ((t)->line) { case 0:
+#define EMB_END(t) } (t)->line = 0xFFFF
+#define EMB_YIELD(t) do { (t)->line = __LINE__; return; case __LINE__:; } while (0)
+#define EMB_WAIT(t, seconds) do { (t)->wake = millis() + emb_ms(seconds); (t)->line = __LINE__; case __LINE__: if ((long)(millis() - (t)->wake) < 0) return; } while (0)
+#define EMB_WAIT_UNTIL(t, condition) do { (t)->line = __LINE__; case __LINE__: if (!(condition)) return; } while (0)
 
-unsigned long s2a_ms(double seconds) {
+unsigned long emb_ms(double seconds) {
   return seconds > 0 ? (unsigned long)(seconds * 1000.0) : 0;
 }
 
-long s2a_i1;
+long emb_i1;
 
-S2ATask s2a_task1;
-void s2a_script1() {
-  S2ATask* const task = &s2a_task1;
-  S2A_START(task);
+EmbTask emb_task1;
+void emb_script1() {
+  EmbTask* const task = &emb_task1;
+  EMB_START(task);
   var_score = 0;
   Serial.println(F("Bonjour \"Arduino\" !"));
   pinMode(D7, INPUT_PULLUP);
-  for (s2a_i1 = 0; s2a_i1 < (long)(3); ++s2a_i1) {
+  for (emb_i1 = 0; emb_i1 < (long)(3); ++emb_i1) {
     digitalWrite(D0, HIGH);
-    S2A_WAIT(task, 0.2);
+    EMB_WAIT(task, 0.2);
     digitalWrite(D0, LOW);
     var_score += 1;
-    S2A_YIELD(task);
+    EMB_YIELD(task);
   }
-  S2A_WAIT_UNTIL(task, (digitalRead(D7) == LOW));
+  EMB_WAIT_UNTIL(task, (digitalRead(D7) == LOW));
   for (;;) {
-    var_luminosite = s2a_map(analogRead(A0), 0, 1023, 0, 255);
-    s2a_print(var_luminosite);
+    var_luminosite = emb_map(analogRead(A0), 0, 1023, 0, 255);
+    emb_print(var_luminosite);
     analogWrite(D7, constrain((int)(var_luminosite), 0, 255));
     if ((var_luminosite > 100) && ((var_score < 10) || (!(1 == 2)))) {
       digitalWrite(2, LOW);
@@ -226,83 +226,83 @@ void s2a_script1() {
       digitalWrite(2, HIGH);
     }
     if (digitalRead(D7) == HIGH) {
-      S2A_WAIT(task, s2a_div(s2a_random(1, 10), ((double)((double)12 - 2) * ((double)0.5 + 0.5))));
+      EMB_WAIT(task, emb_div(emb_random(1, 10), ((double)((double)12 - 2) * ((double)0.5 + 0.5))));
     }
-    S2A_YIELD(task);
+    EMB_YIELD(task);
   }
-  S2A_END(task);
+  EMB_END(task);
 }
 
-S2ATask s2a_task2;
-void s2a_script2() {
-  S2ATask* const task = &s2a_task2;
-  S2A_START(task);
+EmbTask emb_task2;
+void emb_script2() {
+  EmbTask* const task = &emb_task2;
+  EMB_START(task);
   for (;;) {
     { // flash
-      s2a_arg_duree_1 = 0.1;
+      emb_arg_duree_1 = 0.1;
       digitalWrite(2, LOW);
-      S2A_WAIT(task, s2a_arg_duree_1);
+      EMB_WAIT(task, emb_arg_duree_1);
       digitalWrite(2, HIGH);
     }
-    S2A_WAIT(task, 1);
-    S2A_YIELD(task);
+    EMB_WAIT(task, 1);
+    EMB_YIELD(task);
   }
-  S2A_END(task);
+  EMB_END(task);
 }
 
-S2ATask s2a_task3;
-void s2a_script3() {
-  S2ATask* const task = &s2a_task3;
-  S2A_START(task);
+EmbTask emb_task3;
+void emb_script3() {
+  EmbTask* const task = &emb_task3;
+  EMB_START(task);
   analogWrite(D5, 255);
   analogWrite(D3, 0);
   analogWrite(D4, 255);
   analogWrite(D5, constrain((int)(((double)(analogRead(A0) * 100.0 / 1023.0) * 2.55)), 0, 255));
   analogWrite(D3, constrain((int)(0), 0, 255));
   analogWrite(D4, constrain((int)((analogRead(A0) * 100.0 / 1023.0)), 0, 255));
-  s2a_servo_D8.write(constrain((int)(90), 0, 180));
-  s2a_tone(D6, 392);
-  S2A_WAIT(task, 0.2);
+  emb_servo_D8.write(constrain((int)(90), 0, 180));
+  emb_tone(D6, 392);
+  EMB_WAIT(task, 0.2);
   noTone(D6);
   for (;;) {
-    if (s2a_distance(D6, D5) < 20) {
-      s2a_tone(D6, 880);
-      s2a_motor(D8, D6, D7, 0, 0);
+    if (emb_distance(D6, D5) < 20) {
+      emb_tone(D6, 880);
+      emb_motor(D8, D6, D7, 0, 0);
     } else {
       noTone(D6);
-      s2a_motor(D8, D6, D7, 1, (analogRead(A0) * 100.0 / 1023.0));
+      emb_motor(D8, D6, D7, 1, (analogRead(A0) * 100.0 / 1023.0));
     }
     if (digitalRead(D6) == LOW) {
-      s2a_print(s2a_distance(D6, D5));
+      emb_print(emb_distance(D6, D5));
     }
-    S2A_WAIT(task, 0.1);
-    S2A_YIELD(task);
+    EMB_WAIT(task, 0.1);
+    EMB_YIELD(task);
   }
-  S2A_END(task);
+  EMB_END(task);
 }
 
-S2ATask s2a_task4;
-void s2a_script4() {
-  S2ATask* const task = &s2a_task4;
-  S2A_START(task);
-  s2a_lcd_line(1, F("Temperature"));
-  s2a_lcd_line(2, s2a_text(s2a_dht_read(s2a_dht_D7, s2a_dht_D7_last, false)));
-  s2a_oled_line(8, s2a_text(s2a_dht_read(s2a_dht_D7, s2a_dht_D7_last, true)));
-  s2a_strip_D6.fill(s2a_strip_D6.Color(0, 0, 255));
-  s2a_strip_D6.show();
-  s2a_pixel(s2a_strip_D6, 3, s2a_strip_D6.Color(255, 255, 255));
-  s2a_strip_D6.show();
+EmbTask emb_task4;
+void emb_script4() {
+  EmbTask* const task = &emb_task4;
+  EMB_START(task);
+  emb_lcd_line(1, F("Temperature"));
+  emb_lcd_line(2, emb_text(emb_dht_read(emb_dht_D7, emb_dht_D7_last, false)));
+  emb_oled_line(8, emb_text(emb_dht_read(emb_dht_D7, emb_dht_D7_last, true)));
+  emb_strip_D6.fill(emb_strip_D6.Color(0, 0, 255));
+  emb_strip_D6.show();
+  emb_pixel(emb_strip_D6, 3, emb_strip_D6.Color(255, 255, 255));
+  emb_strip_D6.show();
   {
     static const byte image[8] = {0x3C, 0x42, 0xA5, 0x81, 0xA5, 0x99, 0x42, 0x3C};
-    s2a_matrix_image(D7, D8, D6, s2a_matrix_D7_D8_D6, image);
+    emb_matrix_image(D7, D8, D6, emb_matrix_D7_D8_D6, image);
   }
-  s2a_matrix_dot(D7, D8, D6, s2a_matrix_D7_D8_D6, 4, 4, false);
-  S2A_WAIT(task, 2);
-  s2a_lcd->clear();
-  s2a_lcd16_line(s2a_lcd16_D0_D6_D7_D8_D5_D6, 2, F("Bonjour !"));
-  s2a_lcd16_D0_D6_D7_D8_D5_D6.clear();
-  s2a_oled.clear();
-  S2A_END(task);
+  emb_matrix_dot(D7, D8, D6, emb_matrix_D7_D8_D6, 4, 4, false);
+  EMB_WAIT(task, 2);
+  emb_lcd->clear();
+  emb_lcd16_line(emb_lcd16_D0_D6_D7_D8_D5_D6, 2, F("Bonjour !"));
+  emb_lcd16_D0_D6_D7_D8_D5_D6.clear();
+  emb_oled.clear();
+  EMB_END(task);
 }
 
 void setup() {
@@ -311,22 +311,22 @@ void setup() {
   pinMode(A0, INPUT);
   pinMode(D3, OUTPUT);
   pinMode(D4, OUTPUT);
-  s2a_servo_D8.attach(D8);
-  s2a_lcd_begin();
-  s2a_dht_D7.begin();
-  s2a_oled.begin();
-  s2a_oled.setFont(u8x8_font_chroma48medium8_r);
-  s2a_lcd16_D0_D6_D7_D8_D5_D6.begin(16, 2);
-  s2a_strip_D6.begin();
-  s2a_strip_D6.setBrightness(64); // full brightness dazzles and draws too much current
-  s2a_strip_D6.show();
-  s2a_matrix_init(D7, D8, D6);
+  emb_servo_D8.attach(D8);
+  emb_lcd_begin();
+  emb_dht_D7.begin();
+  emb_oled.begin();
+  emb_oled.setFont(u8x8_font_chroma48medium8_r);
+  emb_lcd16_D0_D6_D7_D8_D5_D6.begin(16, 2);
+  emb_strip_D6.begin();
+  emb_strip_D6.setBrightness(64); // full brightness dazzles and draws too much current
+  emb_strip_D6.show();
+  emb_matrix_init(D7, D8, D6);
   randomSeed(micros());
 }
 
 void loop() {
-  s2a_script1();
-  s2a_script2();
-  s2a_script3();
-  s2a_script4();
+  emb_script1();
+  emb_script2();
+  emb_script3();
+  emb_script4();
 }

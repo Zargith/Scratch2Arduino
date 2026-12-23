@@ -31,7 +31,7 @@ L'ESP32 est alimentée par une batterie USB.
 
 ## 2. Fais tourner un moteur
 
-Branche l'ESP32 à l'ordinateur, choisis la carte **ESP32 (DevKit)** (la première fois, Scratch2Arduino propose
+Branche l'ESP32 à l'ordinateur, choisis la carte **ESP32 (DevKit)** (la première fois, Emboîte propose
 de télécharger le paquet *Cartes ESP32* : environ 2 Go, voir le [guide](../guide.md#les-outils-des-cartes)), puis :
 
 ```
@@ -81,7 +81,7 @@ Ou ouvre l'exemple complet : **Nouveau -> Robot télécommandé**.
 
 1. **Téléverse** (avec le câble USB), puis débranche le câble et branche la batterie USB.
 2. Sur le téléphone : active le Bluetooth, ouvre **Serial Bluetooth Terminal**, menu **Devices ->
-   Bluetooth Classic**, choisis **S2A-...** (pas de code), puis connecte-toi.
+   Bluetooth Classic**, choisis **Emboite-...** (pas de code), puis connecte-toi.
 3. Tape `avance` et envoie : le robot avance et répond "ok : avance". Astuce : un appui long sur les
    boutons **M1** à **M5** de l'appli permet d'y ranger les 5 mots pour piloter d'un doigt.
 
@@ -106,7 +106,7 @@ HC-06) : c'est la version "Uno + module HC-05" de l'exemple dans la galerie.
 
 Le programme est le même, avec un bloc de plus sous "quand le programme démarre" : **module Bluetooth
 HC-05 / HC-06 : TXD sur la broche 10, RXD sur la broche 11**. Sur le téléphone, l'appli se connecte à
-"HC-05" (code **1234** ou 0000) au lieu de "S2A-...".
+"HC-05" (code **1234** ou 0000) au lieu de "Emboite-...".
 
 ## Version avancée : avec du code
 
@@ -120,7 +120,7 @@ Choisis **Avancé : C++** dans la galerie : une seule fonction, `rouler(gauche, 
 
 ## Si ça ne marche pas
 
-- Le téléphone ne trouve pas "S2A-..." : vérifie que le programme est bien téléversé et que l'ESP32 est
+- Le téléphone ne trouve pas "Emboite-..." : vérifie que le programme est bien téléversé et que l'ESP32 est
   alimentée ; sur iPhone, ce type d'appli Bluetooth n'existe pas : utilise Android.
 - Les moteurs ne tournent pas mais la carte répond : piles vides, cavaliers ENA/ENB encore en place, ou
   GND des piles non relié à l'ESP32.

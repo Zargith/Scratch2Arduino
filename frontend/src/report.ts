@@ -37,7 +37,7 @@ export function reportBody(context: ReportContext, userAgent: string): string {
 	lines.push(
 		"### Comment le refaire / How to make it happen again",
 		"",
-		"<!-- Les étapes, une par ligne. Tu peux joindre ton projet .s2a (glisse-le ici). / The steps, one per line. You can attach your .s2a project (drop it here). -->",
+		"<!-- Les étapes, une par ligne. Tu peux joindre ton projet .emboite (glisse-le ici). / The steps, one per line. You can attach your .emboite project (drop it here). -->",
 		"1. ",
 		"2. ",
 		"3. ",
@@ -58,7 +58,7 @@ export function reportBody(context: ReportContext, userAgent: string): string {
 		"",
 		"### Informations",
 		"",
-		`- Version de Scratch2Arduino / Scratch2Arduino version: ${context.version || "?"}`,
+		`- Version d'Emboîte / Emboîte version: ${context.version || "?"}`,
 		`- Système / Operating system: ${systemName(userAgent) || "?"}`,
 		`- Carte / Board: ${context.board || "?"}`
 	);

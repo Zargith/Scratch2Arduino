@@ -1,5 +1,5 @@
-#include "s2a/validator.hpp"
-#include "s2a/live.hpp"
+#include "emboite/validator.hpp"
+#include "emboite/live.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -9,11 +9,11 @@
 
 namespace {
 
-using namespace s2a::project;
-using s2a::Language;
-using s2a::validation::Issue;
-using s2a::validation::Rule;
-using s2a::validation::Severity;
+using namespace emboite::project;
+using emboite::Language;
+using emboite::validation::Issue;
+using emboite::validation::Rule;
+using emboite::validation::Severity;
 
 Block block(std::string id, std::string type) {
     Block result;
@@ -40,7 +40,7 @@ Project program(Stack blocks) {
 }
 
 std::vector<Issue> check(const Project& project, Language language = Language::English) {
-    return s2a::validation::validate(project, language);
+    return emboite::validation::validate(project, language);
 }
 
 /// The only issue of `issues`.
@@ -59,12 +59,12 @@ TEST(Validator, AcceptsACorrectProgram) {
 
 TEST(Validator, AcceptsTheExampleProjects) {
     for (const char* name : {"blink", "all-blocks", "esp32-dimmer", "wireless-station-wifi", "wireless-station-bluetooth", "phone-lamp"}) {
-        std::ifstream file(std::string(S2A_EXAMPLES_DIR) + "/" + name + "/project.json");
+        std::ifstream file(std::string(EMBOITE_EXAMPLES_DIR) + "/" + name + "/project.json");
         std::stringstream content;
         content << file.rdbuf();
         const auto project = fromJson(content.str());
         ASSERT_TRUE(project.ok()) << name;
-        EXPECT_FALSE(s2a::validation::hasErrors(check(project.value()))) << name;
+        EXPECT_FALSE(emboite::validation::hasErrors(check(project.value()))) << name;
     }
 }
 
@@ -74,7 +74,7 @@ TEST(Validator, NoStartBlock) {
     ASSERT_EQ(issues.size(), 1U); // the loose blocks themselves are not reported
     EXPECT_EQ(issues[0].rule, Rule::NoStartBlock);
     EXPECT_EQ(issues[0].severity, Severity::Error);
-    EXPECT_NE(s2a::validation::describe(issues[0], Language::English).find("when the program starts"), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issues[0], Language::English).find("when the program starts"), std::string::npos);
 }
 
 TEST(Validator, LooseBlocksAreLikeComments) {
@@ -125,7 +125,7 @@ TEST(Validator, MissingFunction) {
 TEST(Validator, FunctionNotDefined) {
     const Issue issue = single(check(withFunctions({hat(), call("c", "f")}, {})));
     EXPECT_EQ(issue.rule, Rule::FunctionNotDefined);
-    EXPECT_NE(s2a::validation::describe(issue, Language::French).find("\"définir blink\""), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issue, Language::French).find("\"définir blink\""), std::string::npos);
 }
 
 TEST(Validator, FunctionDefinedTwice) {
@@ -164,7 +164,7 @@ TEST(Validator, ParameterOutsideFunction) {
     for (const Issue& issue : issues) {
         EXPECT_EQ(issue.rule, Rule::ParameterOutsideFunction);
     }
-    EXPECT_NE(s2a::validation::describe(issues[0], Language::French).find("\"durée\""), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issues[0], Language::French).find("\"durée\""), std::string::npos);
 }
 
 TEST(Validator, WarnsWhenAButtonPinLosesItsPullUp) {
@@ -183,7 +183,7 @@ TEST(Validator, WarnsWhenAButtonPinLosesItsPullUp) {
     EXPECT_EQ(issue.rule, Rule::ButtonWithoutPullUp);
     EXPECT_EQ(issue.severity, Severity::Warning);
     EXPECT_EQ(issue.blockId, "mode");
-    EXPECT_NE(s2a::validation::describe(issue, Language::French).find("broche 2"), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issue, Language::French).find("broche 2"), std::string::npos);
 }
 
 TEST(Validator, RecursiveFunction) {
@@ -204,7 +204,7 @@ TEST(Validator, TooManyInputs) {
     const Issue issue = single(check(project));
     EXPECT_EQ(issue.rule, Rule::TooManyInputs);
     EXPECT_EQ(issue.blockId, "d");
-    EXPECT_NE(s2a::validation::describe(issue, Language::English).find('4'), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issue, Language::English).find('4'), std::string::npos);
 }
 
 TEST(Validator, FourInputsAreFine) {
@@ -301,8 +301,8 @@ TEST(Validator, EmptyMouth) {
     const Issue issue = single(check(program({hat(), block("repeat", "control_repeat")}), Language::French));
     EXPECT_EQ(issue.rule, Rule::EmptyMouth);
     EXPECT_EQ(issue.blockId, "repeat");
-    EXPECT_NE(s2a::validation::describe(issue, Language::French).find("\"répéter ... fois\" est vide"), std::string::npos)
-        << s2a::validation::describe(issue, Language::French);
+    EXPECT_NE(emboite::validation::describe(issue, Language::French).find("\"répéter ... fois\" est vide"), std::string::npos)
+        << emboite::validation::describe(issue, Language::French);
 }
 
 TEST(Validator, BlocksAfterForever) {
@@ -327,7 +327,7 @@ TEST(Validator, InvalidNumber) {
     wait.inputs["SECONDS"].value = "deux";
     const Issue issue = single(check(program({hat(), wait})));
     EXPECT_EQ(issue.rule, Rule::InvalidNumber);
-    EXPECT_NE(s2a::validation::describe(issue, Language::English).find("\"deux\""), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issue, Language::English).find("\"deux\""), std::string::npos);
     // Decimal commas are numbers.
     wait.inputs["SECONDS"].value = "0,5";
     EXPECT_TRUE(check(program({hat(), wait})).empty());
@@ -338,7 +338,7 @@ TEST(Validator, InvalidPin) {
     write.fields = {{"PIN", "42"}, {"STATE", "HIGH"}};
     const Issue issue = single(check(program({hat(), write})));
     EXPECT_EQ(issue.rule, Rule::InvalidPin);
-    EXPECT_NE(s2a::validation::describe(issue, Language::English).find("Arduino Uno"), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issue, Language::English).find("Arduino Uno"), std::string::npos);
     // The same pin exists on a Mega.
     Project mega = program({hat(), write});
     mega.boardId = "mega";
@@ -351,7 +351,7 @@ TEST(Validator, PinCapability) {
     pwm.inputs["VALUE"].value = "128";
     const Issue issue = single(check(program({hat(), pwm})));
     EXPECT_EQ(issue.rule, Rule::PinCapability);
-    const std::string text = s2a::validation::describe(issue, Language::English);
+    const std::string text = emboite::validation::describe(issue, Language::English);
     EXPECT_NE(text.find("PWM"), std::string::npos) << text;
     EXPECT_NE(text.find("3, 5, 6, 9, 10, 11"), std::string::npos) << text;
 }
@@ -367,7 +367,7 @@ TEST(Validator, MissingVariable) {
 TEST(Validator, UnknownBlock) {
     const Issue issue = single(check(program({hat(), block("future", "teleport_robot")})));
     EXPECT_EQ(issue.rule, Rule::UnknownBlock);
-    EXPECT_NE(s2a::validation::describe(issue, Language::English).find("teleport_robot"), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issue, Language::English).find("teleport_robot"), std::string::npos);
 }
 
 TEST(Validator, ChecksReportersAndNestedStacks) {
@@ -385,10 +385,10 @@ TEST(Validator, ChecksReportersAndNestedStacks) {
 
 TEST(Validator, EveryRuleHasMessagesInBothLanguages) {
     for (int rule = static_cast<int>(Rule::NoStartBlock); rule < static_cast<int>(Rule::Count); ++rule) {
-        const std::string key(s2a::validation::ruleKey(static_cast<Rule>(rule)));
+        const std::string key(emboite::validation::ruleKey(static_cast<Rule>(rule)));
         for (const Language language : {Language::French, Language::English}) {
-            EXPECT_NE(s2a::tr(key, language), key) << key;
-            EXPECT_NE(s2a::tr(key + "_hint", language), key + "_hint") << key;
+            EXPECT_NE(emboite::tr(key, language), key) << key;
+            EXPECT_NE(emboite::tr(key + "_hint", language), key + "_hint") << key;
         }
     }
 }
@@ -406,7 +406,7 @@ TEST(Validator, PhoneBlocksNeedBluetooth) {
     ASSERT_EQ(issues.size(), 1U);
     EXPECT_EQ(issues[0].rule, Rule::NoBluetooth);
     EXPECT_EQ(issues[0].blockId, "send");
-    EXPECT_NE(s2a::validation::describe(issues[0], Language::English).find("no Bluetooth"), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issues[0], Language::English).find("no Bluetooth"), std::string::npos);
     project.boardId = "esp32";
     EXPECT_TRUE(check(project).empty());
     // An Arduino board talks to the phone through an HC-05 / HC-06 module.
@@ -414,7 +414,7 @@ TEST(Validator, PhoneBlocksNeedBluetooth) {
     issues = check(project);
     ASSERT_EQ(issues.size(), 1U);
     EXPECT_EQ(issues[0].rule, Rule::ModuleMissing);
-    EXPECT_NE(s2a::validation::describe(issues[0], Language::English).find("Bluetooth module"), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issues[0], Language::English).find("Bluetooth module"), std::string::npos);
 }
 
 Block module(std::string id, const char* rx, const char* tx) {
@@ -435,7 +435,7 @@ TEST(Validator, ChecksTheBluetoothModule) {
     auto issues = check(project);
     ASSERT_EQ(issues.size(), 1U);
     EXPECT_EQ(issues[0].rule, Rule::ModulePins);
-    EXPECT_NE(s2a::validation::describe(issues[0], Language::English).find("USB"), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issues[0], Language::English).find("USB"), std::string::npos);
     // A Mega receives with SoftwareSerial on some pins only, or uses its serial ports.
     project.boardId = "mega";
     project.scripts[0].blocks[1] = module("module", "2", "3");
@@ -469,7 +469,7 @@ TEST(Validator, ReadsTheBoardsWifiPasswordTypedInTheEditor) {
     Project project = program({hat(), password});
     project.boardId = "esp32";
     EXPECT_TRUE(check(project).empty());
-    EXPECT_EQ(s2a::live::boardPasswordOf(project.scripts[0].blocks[1]), "robot-de-lea");
+    EXPECT_EQ(emboite::live::boardPasswordOf(project.scripts[0].blocks[1]), "robot-de-lea");
     project.scripts[0].blocks[1].inputs["PASSWORD"].value = "court";
     ASSERT_EQ(check(project).size(), 1U);
     EXPECT_EQ(check(project)[0].rule, Rule::BoardPassword);
@@ -497,7 +497,7 @@ TEST(Validator, ChecksTheBoardsWifiPassword) {
     const auto issues = check(project);
     ASSERT_EQ(issues.size(), 1U);
     EXPECT_EQ(issues[0].rule, Rule::NoWifi);
-    EXPECT_NE(s2a::validation::describe(issues[0], Language::French).find("ESP32"), std::string::npos);
+    EXPECT_NE(emboite::validation::describe(issues[0], Language::French).find("ESP32"), std::string::npos);
 }
 
 } // namespace
@@ -518,7 +518,7 @@ TEST(Validator, RefusesToSetAVariableThatMyCodeChangesItself) {
     const Issue issue = single(check(project));
     EXPECT_EQ(issue.rule, Rule::UserCodeOwned);
     EXPECT_EQ(issue.blockId, "set");
-    EXPECT_NE(s2a::validation::describe(issue, Language::English).find("\"lampe\" is changed by a function"),
+    EXPECT_NE(emboite::validation::describe(issue, Language::English).find("\"lampe\" is changed by a function"),
               std::string::npos);
 }
 
@@ -568,8 +568,8 @@ TEST(Validator, ReportsMyCodeBlocksThatNoLongerMatchTheCode) {
 // No example offers or uses a block that would disturb its own code, and every example is valid.
 TEST(Validator, EveryExampleNamesTheArgumentsOfItsBlocksAsTheCatalog) {
     // A misnamed slot ("TEXT" for "VALUE") is silently empty: the block shows and runs 0.
-    const auto& catalog = s2a::BlockCatalog::builtin();
-    for (const auto& entry : std::filesystem::directory_iterator(S2A_EXAMPLES_DIR)) {
+    const auto& catalog = emboite::BlockCatalog::builtin();
+    for (const auto& entry : std::filesystem::directory_iterator(EMBOITE_EXAMPLES_DIR)) {
         const auto file = entry.path() / "project.json";
         if (!std::filesystem::exists(file)) {
             continue;
@@ -600,7 +600,7 @@ TEST(Validator, EveryExampleNamesTheArgumentsOfItsBlocksAsTheCatalog) {
 }
 
 TEST(Validator, EveryExampleIsValidAndOnlySetsFreeVariables) {
-    for (const auto& entry : std::filesystem::directory_iterator(S2A_EXAMPLES_DIR)) {
+    for (const auto& entry : std::filesystem::directory_iterator(EMBOITE_EXAMPLES_DIR)) {
         const auto file = entry.path() / "project.json";
         if (!std::filesystem::exists(file)) {
             continue;
@@ -609,7 +609,7 @@ TEST(Validator, EveryExampleIsValidAndOnlySetsFreeVariables) {
         ASSERT_TRUE(project.ok()) << file;
         for (const Issue& issue : check(project.value())) {
             EXPECT_NE(issue.severity, Severity::Error)
-                << entry.path().filename() << ": " << s2a::validation::describe(issue, Language::English);
+                << entry.path().filename() << ": " << emboite::validation::describe(issue, Language::English);
         }
     }
 }

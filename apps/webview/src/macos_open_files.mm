@@ -11,11 +11,11 @@ std::filesystem::path g_pending; // a file that came before anyone could take it
 
 } // namespace
 
-@interface S2AOpenFilesHandler : NSObject
+@interface EmboiteOpenFilesHandler : NSObject
 - (void)handleOpenDocuments:(NSAppleEventDescriptor*)event withReply:(NSAppleEventDescriptor*)reply;
 @end
 
-@implementation S2AOpenFilesHandler
+@implementation EmboiteOpenFilesHandler
 - (void)handleOpenDocuments:(NSAppleEventDescriptor*)event withReply:(NSAppleEventDescriptor*)reply {
     (void)reply;
     NSAppleEventDescriptor* list = [event paramDescriptorForKeyword:keyDirectObject];
@@ -35,12 +35,12 @@ std::filesystem::path g_pending; // a file that came before anyone could take it
 }
 @end
 
-namespace s2a::webview {
+namespace emboite::webview {
 
 void watchOpenFiles() {
     // Direct registration, and before the window exists: the webview library runs the application's
     // launch inside its constructor, where a file opened from a cold start is delivered.
-    static S2AOpenFilesHandler* handler = [[S2AOpenFilesHandler alloc] init];
+    static EmboiteOpenFilesHandler* handler = [[EmboiteOpenFilesHandler alloc] init];
     [[NSAppleEventManager sharedAppleEventManager] setEventHandler:handler
                                                        andSelector:@selector(handleOpenDocuments:withReply:)
                                                      forEventClass:kCoreEventClass
@@ -56,4 +56,4 @@ void onOpenFiles(std::function<void(std::filesystem::path)> onOpen) {
     }
 }
 
-} // namespace s2a::webview
+} // namespace emboite::webview

@@ -7,8 +7,8 @@
       "hidden": true,
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
-        "S2A_BUILD_WEBVIEW": "ON",
-        "S2A_BUILD_TESTS": "ON"
+        "EMBOITE_BUILD_WEBVIEW": "ON",
+        "EMBOITE_BUILD_TESTS": "ON"
       }
     },
     {
@@ -29,7 +29,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "S2A_BUILD_WEBVIEW": "OFF"
+        "EMBOITE_BUILD_WEBVIEW": "OFF"
       }
     }
   ],

@@ -18,12 +18,12 @@ runs:
           'Acquire::https::Timeout "15";' \
           'Binary::apt-get::Keep-Downloaded-Packages "true";' \
           'APT::Keep-Downloaded-Packages "true";' \
-          | sudo tee /etc/apt/apt.conf.d/99-s2a-ci >/dev/null
+          | sudo tee /etc/apt/apt.conf.d/99-emb-ci >/dev/null
 
         # Fastest mirror first. When it stalls later on, `apt-mirror.sh install` takes the next one.
         script="$GITHUB_ACTION_PATH/../../scripts/apt-mirror.sh"
         "$script" rank
-        best=$(head -n 1 "${RUNNER_TEMP:-/tmp}/s2a-apt-mirrors")
+        best=$(head -n 1 "${RUNNER_TEMP:-/tmp}/emb-apt-mirrors")
         if [ -z "$best" ]; then
           echo "::warning::No Ubuntu mirror answered the speed test: the runner mirrors are kept."
         elif [ "$best" = "$("$script" current)" ]; then

@@ -1,5 +1,5 @@
-#include "s2a/live.hpp"
-#include "s2a/simulator.hpp"
+#include "emboite/live.hpp"
+#include "emboite/simulator.hpp"
 
 #include <gtest/gtest.h>
 #include <memory>
@@ -7,14 +7,14 @@
 
 namespace {
 
-using namespace s2a::project;
-using s2a::live::LiveLink;
-using s2a::live::PinMode;
-using s2a::sim::VirtualBoard;
+using namespace emboite::project;
+using emboite::live::LiveLink;
+using emboite::live::PinMode;
+using emboite::sim::VirtualBoard;
 using std::chrono::milliseconds;
 
-const s2a::Board& uno() {
-    return *s2a::BoardDatabase::builtin().find("uno");
+const emboite::Board& uno() {
+    return *emboite::BoardDatabase::builtin().find("uno");
 }
 
 Block block(std::string id, std::string type) {
@@ -36,15 +36,15 @@ template <typename Predicate> bool waitFor(Predicate predicate) {
 }
 
 TEST(Simulator, RecognisesItsPort) {
-    EXPECT_TRUE(s2a::sim::isSimulated("sim:uno"));
-    EXPECT_FALSE(s2a::sim::isSimulated("/dev/ttyACM0"));
-    EXPECT_FALSE(s2a::sim::isSimulated("wifi:192.168.4.1"));
-    EXPECT_FALSE(s2a::sim::isSimulated("si"));
+    EXPECT_TRUE(emboite::sim::isSimulated("sim:uno"));
+    EXPECT_FALSE(emboite::sim::isSimulated("/dev/ttyACM0"));
+    EXPECT_FALSE(emboite::sim::isSimulated("wifi:192.168.4.1"));
+    EXPECT_FALSE(emboite::sim::isSimulated("si"));
 }
 
 TEST(Simulator, DrivesOutputsLikeTheFirmware) {
     auto board = std::make_shared<VirtualBoard>(uno());
-    s2a::sim::Connection connection(board);
+    emboite::sim::Connection connection(board);
     LiveLink link(connection);
     ASSERT_TRUE(link.handshake(milliseconds(500)).ok());
 
@@ -112,7 +112,7 @@ TEST(Simulator, AShortToneEndsByItself) {
 
 TEST(Simulator, ReadsTheInputsTheEditorSets) {
     auto board = std::make_shared<VirtualBoard>(uno());
-    s2a::sim::Connection connection(board);
+    emboite::sim::Connection connection(board);
     LiveLink link(connection);
     ASSERT_TRUE(link.handshake(milliseconds(500)).ok());
 
@@ -128,13 +128,13 @@ TEST(Simulator, ReadsTheInputsTheEditorSets) {
     board->press("3", true);
     EXPECT_TRUE(link.digitalRead(3));
 
-    EXPECT_EQ(link.analogRead(14), s2a::sim::kDefaultAnalog);
+    EXPECT_EQ(link.analogRead(14), emboite::sim::kDefaultAnalog);
     board->setAnalog("A0", 900);
     EXPECT_EQ(link.analogRead(14), 900);
     board->setAnalog("A1", 5000);
     EXPECT_EQ(link.analogRead(15), 1023);
 
-    EXPECT_DOUBLE_EQ(link.distance(7, 8), s2a::sim::kDefaultDistance);
+    EXPECT_DOUBLE_EQ(link.distance(7, 8), emboite::sim::kDefaultDistance);
     board->setDistance("7", 12.5);
     EXPECT_DOUBLE_EQ(link.distance(7, 8), 12.5);
 
@@ -171,13 +171,13 @@ TEST(Simulator, RunsTheBlocksInLiveMode) {
     project.scripts.push_back({0, 0, {block("hat", "events_when_program_starts"), forever}});
 
     auto board = std::make_shared<VirtualBoard>(uno());
-    s2a::live::Session session(
-        project, uno(), "sim:uno", s2a::Language::English,
-        [board](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<s2a::sim::Connection>(board));
+    emboite::live::Session session(
+        project, uno(), "sim:uno", emboite::Language::English,
+        [board](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<emboite::sim::Connection>(board));
         },
-        s2a::live::Session::Flasher{});
-    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == s2a::live::Session::State::Running; }))
+        emboite::live::Session::Flasher{});
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == emboite::live::Session::State::Running; }))
         << session.snapshot().message << session.snapshot().details;
     ASSERT_TRUE(waitFor([&] {
         const auto outputs = board->state().outputs;

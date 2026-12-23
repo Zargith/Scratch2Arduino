@@ -104,10 +104,10 @@ export function Tour({ language, context, step, onStep, onAction, locked = false
 
 	return (
 		<>
-			{ring && <div className="s2a-tour-ring" style={{ left: ring.left - 6, top: ring.top - 6, width: ring.width + 12, height: ring.height + 12 }} />}
+			{ring && <div className="emb-tour-ring" style={{ left: ring.left - 6, top: ring.top - 6, width: ring.width + 12, height: ring.height + 12 }} />}
 			<Paper
 				ref={card}
-				className="s2a-tour-card"
+				className="emb-tour-card"
 				shadow="lg"
 				radius="md"
 				p="md"

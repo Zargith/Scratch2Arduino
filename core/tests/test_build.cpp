@@ -1,7 +1,7 @@
 #include "test_directories.hpp"
-#include "s2a/build.hpp"
+#include "emboite/build.hpp"
 
-#include "s2a/codegen.hpp"
+#include "emboite/codegen.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -12,23 +12,23 @@
 namespace {
 
 namespace fs = std::filesystem;
-using s2a::Language;
-using s2a::process::Command;
-using s2a::process::Output;
-using s2a::toolchain::ArduinoCli;
-using s2a::toolchain::BuildOptions;
-using s2a::toolchain::BuildStep;
-using namespace s2a::project;
+using emboite::Language;
+using emboite::process::Command;
+using emboite::process::Output;
+using emboite::toolchain::ArduinoCli;
+using emboite::toolchain::BuildOptions;
+using emboite::toolchain::BuildStep;
+using namespace emboite::project;
 
 struct FakeRunner {
     std::vector<Command> commands;
     std::vector<Output> replies;
 
-    s2a::process::Runner runner() {
-        return [this](const Command& command) -> s2a::Result<Output> {
+    emboite::process::Runner runner() {
+        return [this](const Command& command) -> emboite::Result<Output> {
             commands.push_back(command);
             if (replies.empty()) {
-                return s2a::Error{s2a::ErrorCode::ProcessFailed, "no reply"};
+                return emboite::Error{emboite::ErrorCode::ProcessFailed, "no reply"};
             }
             Output reply = replies.front();
             replies.erase(replies.begin());
@@ -79,7 +79,7 @@ Project blink() {
 class Build : public ::testing::Test {
 protected:
     void SetUp() override {
-        options.workDirectory = fs::temp_directory_path() / ("s2a-build-test-" + std::to_string(::testing::UnitTest::GetInstance()->random_seed()));
+        options.workDirectory = fs::temp_directory_path() / ("emb-build-test-" + std::to_string(::testing::UnitTest::GetInstance()->random_seed()));
         fs::remove_all(options.workDirectory);
     }
     void TearDown() override { fs::remove_all(options.workDirectory); }
@@ -95,7 +95,7 @@ TEST_F(Build, WritesTheSketchAndCompiles) {
     std::vector<BuildStep> steps;
     options.progress = [&steps](BuildStep step) { steps.push_back(step); };
 
-    const auto result = s2a::toolchain::buildProject(cli(), blink(), Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), blink(), Language::English, options);
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     EXPECT_NE(result.message.find("2%"), std::string::npos) << result.message;
     EXPECT_NE(result.message.find("Arduino Uno"), std::string::npos);
@@ -105,7 +105,7 @@ TEST_F(Build, WritesTheSketchAndCompiles) {
     std::ifstream file(ino);
     std::stringstream content;
     content << file.rdbuf();
-    EXPECT_EQ(content.str(), s2a::codegen::generate(blink()).source);
+    EXPECT_EQ(content.str(), emboite::codegen::generate(blink()).source);
     ASSERT_EQ(fake.commands.size(), 2U);
     EXPECT_EQ(fake.commands[1].args.at(0), "compile");
 }
@@ -116,7 +116,7 @@ TEST_F(Build, InstallsTheBoardToolsFirstWhenMissing) {
                     reply(kCompileSuccess)};
     std::vector<BuildStep> steps;
     options.progress = [&steps](BuildStep step) { steps.push_back(step); };
-    const auto result = s2a::toolchain::buildProject(cli(), blink(), Language::French, options);
+    const auto result = emboite::toolchain::buildProject(cli(), blink(), Language::French, options);
     ASSERT_TRUE(result.ok) << result.message;
     EXPECT_EQ(steps, (std::vector<BuildStep>{BuildStep::InstallingTools, BuildStep::Compiling}));
 }
@@ -132,7 +132,7 @@ TEST_F(Build, InstallsTheLibrariesOfTheBlocksFirstWhenMissing) {
                     reply(kCompileSuccess)};
     std::vector<BuildStep> steps;
     options.progress = [&steps](BuildStep step) { steps.push_back(step); };
-    const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), project, Language::English, options);
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     EXPECT_EQ(steps, (std::vector<BuildStep>{BuildStep::InstallingLibraries, BuildStep::Compiling}));
     ASSERT_EQ(fake.commands.size(), 5U);
@@ -149,7 +149,7 @@ TEST_F(Build, InstallsTheLibrariesChosenForTheProject) {
     fake.replies = {reply(kInstalled),
                     reply(R"j({"installed_libraries": [{"library": {"name": "Bounce2", "version": "2.7", "location": "user"}}]})j"),
                     reply("{}"), reply("{}"), reply(kCompileSuccess)};
-    const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), project, Language::English, options);
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     ASSERT_EQ(fake.commands.size(), 5U);
     EXPECT_EQ(withoutConfigFile(fake.commands[3].args),
@@ -157,14 +157,14 @@ TEST_F(Build, InstallsTheLibrariesChosenForTheProject) {
 }
 
 TEST_F(Build, PointsCompilerErrorsAtBlocks) {
-    const auto sketch = s2a::codegen::generate(blink());
+    const auto sketch = emboite::codegen::generate(blink());
     const int line = sketch.blockLines.at("wait");
     const std::string failure = R"j({"compiler_out": "", "compiler_err": "/w/Clignotant_ete/Clignotant_ete.ino:)j" +
                                 std::to_string(line) +
                                 R"j(:3: error: 'oops' was not declared in this scope\n",
       "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";
     fake.replies = {reply(kInstalled), reply(failure, 1)};
-    const auto result = s2a::toolchain::buildProject(cli(), blink(), Language::French, options);
+    const auto result = emboite::toolchain::buildProject(cli(), blink(), Language::French, options);
     EXPECT_FALSE(result.ok);
     EXPECT_FALSE(result.message.empty());
     EXPECT_EQ(result.blockIds, std::vector<std::string>{"wait"});
@@ -173,7 +173,7 @@ TEST_F(Build, PointsCompilerErrorsAtBlocks) {
 TEST_F(Build, PointsAnErrorOnALineSharedWithAHatAtTheInnerBlock) {
     // The hat and "forever" share their line with the first block inside them: the error is
     // about that block, whatever the ids (audit #302).
-    const auto sketch = s2a::codegen::generate(blink());
+    const auto sketch = emboite::codegen::generate(blink());
     ASSERT_FALSE(sketch.wrapperBlocks.empty());
     int checked = 0;
     for (const std::string& wrapper : sketch.wrapperBlocks) {
@@ -192,7 +192,7 @@ TEST_F(Build, PointsAnErrorOnALineSharedWithAHatAtTheInnerBlock) {
                                     R"j(:3: error: 'oops' was not declared in this scope\n",
       "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";
         fake.replies = {reply(kInstalled), reply(failure, 1)};
-        const auto result = s2a::toolchain::buildProject(cli(), blink(), Language::French, options);
+        const auto result = emboite::toolchain::buildProject(cli(), blink(), Language::French, options);
         EXPECT_EQ(result.blockIds, std::vector<std::string>{inner}) << wrapper;
         ++checked;
     }
@@ -202,7 +202,7 @@ TEST_F(Build, PointsAnErrorOnALineSharedWithAHatAtTheInnerBlock) {
 TEST_F(Build, UploadsWhenAPortIsGiven) {
     fake.replies = {reply(kInstalled), reply(kCompileSuccess), reply("{}")};
     options.port = "/dev/ttyACM0";
-    const auto result = s2a::toolchain::buildProject(cli(), blink(), Language::French, options);
+    const auto result = emboite::toolchain::buildProject(cli(), blink(), Language::French, options);
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     ASSERT_EQ(fake.commands.size(), 3U);
     EXPECT_EQ(fake.commands[2].args.at(0), "upload");
@@ -215,7 +215,7 @@ TEST_F(Build, StopsBeforeCompilingWhenTheBlocksHaveMistakes) {
     condition.id = "if";
     condition.type = "control_if"; // no condition
     project.scripts[0].blocks.insert(project.scripts[0].blocks.begin() + 1, condition);
-    const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), project, Language::English, options);
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("condition"), std::string::npos) << result.message;
     EXPECT_EQ(result.blockIds, std::vector<std::string>{"if"});
@@ -234,7 +234,7 @@ TEST_F(Build, ReportsWarningsButStillBuilds) {
     loose.type = "pins_builtin_led";
     project.scripts.push_back({300, 0, {loose}});
     fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
-    const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), project, Language::English, options);
     ASSERT_TRUE(result.ok) << result.message;
     ASSERT_EQ(result.warnings.size(), 1U);
     EXPECT_EQ(result.warningBlockIds, std::vector<std::string>{"repeat"});
@@ -251,7 +251,7 @@ TEST_F(Build, KeepsTheWarningsWhenTheCompilerFails) {
     const std::string failure = R"j({"compiler_out": "", "compiler_err": "/w/Clignotant_ete/Clignotant_ete.ino:3:3: error: 'oops' was not declared in this scope\n",
       "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";
     fake.replies = {reply(kInstalled), reply(failure, 1)};
-    const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), project, Language::English, options);
     EXPECT_FALSE(result.ok);
     ASSERT_EQ(result.warnings.size(), 1U);
     EXPECT_EQ(result.warningBlockIds, std::vector<std::string>{"repeat"});
@@ -261,7 +261,7 @@ TEST_F(Build, KeepsTheWarningsWhenTheCompilerFails) {
 TEST_F(Build, ExplainsAnUnknownBoard) {
     Project project = blink();
     project.boardId = "abacus";
-    const auto result = s2a::toolchain::buildProject(cli(), project, Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), project, Language::English, options);
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("abacus"), std::string::npos);
     EXPECT_TRUE(fake.commands.empty());
@@ -284,7 +284,7 @@ const std::string kCppBlink = "void setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid
 
 TEST_F(Build, CompilesTheTypedSketchAsIs) {
     fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
-    const auto result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, kCppBlink), Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, kCppBlink), Language::English, options);
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     std::ifstream file(options.workDirectory / "sketches" / "Clignotant_ete" / "Clignotant_ete.ino");
     std::stringstream content;
@@ -295,7 +295,7 @@ TEST_F(Build, CompilesTheTypedSketchAsIs) {
 TEST_F(Build, InstallsTheLibrariesOfTheTypedSketch) {
     fake.replies = {reply(kInstalled), reply(R"j({"installed_libraries": []})j"), reply("{}"), reply("{}"),
                     reply(kCompileSuccess)};
-    const auto result = s2a::toolchain::buildProject(
+    const auto result = emboite::toolchain::buildProject(
         cli(), typed(ProgramLanguage::Cpp, "#include <Servo.h>\n" + kCppBlink), Language::English, options);
     ASSERT_TRUE(result.ok) << result.message;
     EXPECT_EQ(withoutConfigFile(fake.commands[3].args),
@@ -303,10 +303,10 @@ TEST_F(Build, InstallsTheLibrariesOfTheTypedSketch) {
 }
 
 TEST_F(Build, RefusesAnEmptySketchOrOneWithoutLoop) {
-    auto result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, " \n"), Language::English, options);
+    auto result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, " \n"), Language::English, options);
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("empty"), std::string::npos) << result.message;
-    result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, "void setup() {}\n"), Language::French, options);
+    result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, "void setup() {}\n"), Language::French, options);
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("loop()"), std::string::npos) << result.message;
     EXPECT_TRUE(fake.commands.empty());
@@ -314,7 +314,7 @@ TEST_F(Build, RefusesAnEmptySketchOrOneWithoutLoop) {
 
 TEST_F(Build, RefusesAnIncludeOutsideTheSketchBeforeTheCompilerReadsIt) {
     // Audit #312: a shared project must not show a file of the computer in the compiler's messages.
-    auto result = s2a::toolchain::buildProject(
+    auto result = emboite::toolchain::buildProject(
         cli(), typed(ProgramLanguage::Cpp, "#include \"/etc/passwd\"\n" + kCppBlink), Language::English, options);
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("outside the sketch"), std::string::npos) << result.message;
@@ -326,7 +326,7 @@ TEST_F(Build, RefusesAnIncludeOutsideTheSketchBeforeTheCompilerReadsIt) {
 TEST_F(Build, RefusesAnIncludeOutsideTheSketchInMyCode) {
     Project project = blink();
     project.userCode = UserCode{ProgramLanguage::Cpp, "void f() {}\n#include \"../x.h\"\n"};
-    const auto result = s2a::toolchain::buildProject(cli(), project, Language::French, options);
+    const auto result = emboite::toolchain::buildProject(cli(), project, Language::French, options);
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("Ligne 2"), std::string::npos) << result.message;
     ASSERT_EQ(result.problems.size(), 1U);
@@ -337,13 +337,13 @@ TEST_F(Build, RefusesAnIncludeOutsideTheSketchInMyCode) {
 TEST_F(Build, FindsSetupAndLoopOutsideCommentsAndStrings) {
     // Audit #297: a "void setup(" in a comment or a string is not the function.
     const std::string commented = "// void setup() {}\n/* void setup() {} */\nconst char* s = \"void setup(\";\nvoid loop() {}\n";
-    auto result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, commented), Language::English, options);
+    auto result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, commented), Language::English, options);
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("setup()"), std::string::npos) << result.message;
     // A very long single line (a minified sketch) is read without recursing.
     const std::string minified = "void setup(){}void loop(){" + std::string(200000, ' ') + "}";
     fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
-    result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, minified), Language::English, options);
+    result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, minified), Language::English, options);
     EXPECT_TRUE(result.ok) << result.message;
     // Raw strings (also with a prefix), digit separators, escaped quotes, comments continued on
     // the next line: none of them hides or invents a setup().
@@ -353,16 +353,16 @@ TEST_F(Build, FindsSetupAndLoopOutsideCommentsAndStrings) {
              std::string("const char* s = \"\\\" void setup(\";\nvoid loop() {}\n"),
              std::string("// a comment \\\nvoid setup() {}\nvoid loop() {}\n"),
          }) {
-        result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, hidden), Language::English, options);
+        result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, hidden), Language::English, options);
         EXPECT_FALSE(result.ok) << hidden;
     }
     fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
-    result = s2a::toolchain::buildProject(
+    result = emboite::toolchain::buildProject(
         cli(), typed(ProgramLanguage::Cpp, "long n = 1'000; char q = '\"'; void  setup\n (){}\nvoid loop(){}\n"),
         Language::English, options);
     EXPECT_TRUE(result.ok) << result.message;
     // Names glued to others are not the function: "voidsetup(" or "void setupLeds(".
-    result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, "void setupLeds(){}\nvoid loop(){}\n"),
+    result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, "void setupLeds(){}\nvoid loop(){}\n"),
                                           Language::English, options);
     EXPECT_FALSE(result.ok);
 }
@@ -371,7 +371,7 @@ TEST_F(Build, PointsCompilerErrorsAtLinesOfTheTypedSketch) {
     const std::string failure = R"j({"compiler_out": "", "compiler_err": "/w/Clignotant_ete/Clignotant_ete.ino:6:3: error: 'digitalWrit' was not declared in this scope; did you mean 'digitalWrite'?\n/w/Clignotant_ete/Clignotant_ete.ino:7:1: error: expected ';' before '}' token\n",
       "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";
     fake.replies = {reply(kInstalled), reply(failure, 1)};
-    const auto result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, kCppBlink), Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Cpp, kCppBlink), Language::English, options);
     EXPECT_FALSE(result.ok);
     EXPECT_TRUE(result.blockIds.empty());
     ASSERT_EQ(result.problems.size(), 2U);
@@ -383,15 +383,15 @@ TEST_F(Build, PointsCompilerErrorsAtLinesOfTheTypedSketch) {
 }
 
 TEST_F(Build, ChecksPythonAndJavaScriptWithoutTheBoard) {
-    auto result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Python, "while True:\n    delay(10)\n"),
+    auto result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Python, "while True:\n    delay(10)\n"),
                                                Language::English, options);
     EXPECT_TRUE(result.ok) << result.message;
-    result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::JavaScript, "let x = ;\n"), Language::English, options);
+    result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::JavaScript, "let x = ;\n"), Language::English, options);
     EXPECT_FALSE(result.ok);
     ASSERT_EQ(result.problems.size(), 1U);
     EXPECT_EQ(result.problems[0].line, 1);
     options.port = "/dev/ttyACM0";
-    result = s2a::toolchain::buildProject(cli(), typed(ProgramLanguage::Python, "print(1)\n"), Language::English, options);
+    result = emboite::toolchain::buildProject(cli(), typed(ProgramLanguage::Python, "print(1)\n"), Language::English, options);
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("Live"), std::string::npos);
     EXPECT_TRUE(fake.commands.empty());
@@ -414,7 +414,7 @@ Project withMyCode(ProgramLanguage language, std::string code) {
 TEST_F(Build, CompilesMyCodeWithTheBlocks) {
     fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
     const std::string code = "void flash(int times) {\n  for (int i = 0; i < times; i++) {}\n}\n";
-    const auto result = s2a::toolchain::buildProject(cli(), withMyCode(ProgramLanguage::Cpp, code), Language::English, options);
+    const auto result = emboite::toolchain::buildProject(cli(), withMyCode(ProgramLanguage::Cpp, code), Language::English, options);
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
     const fs::path folder = options.workDirectory / "sketches" / "Clignotant_ete";
     std::ifstream header(folder / "my_code.h");
@@ -432,7 +432,7 @@ TEST_F(Build, PointsErrorsOfMyCodeAtItsLines) {
     const std::string failure = R"j({"compiler_out": "", "compiler_err": "/w/Clignotant_ete/my_code.h:2:3: error: 'digitalWrit' was not declared in this scope\n",
       "builder_result": {}, "upload_result": {}, "success": false, "error": "exit status 1"})j";
     fake.replies = {reply(kInstalled), reply(failure, 1)};
-    const auto result = s2a::toolchain::buildProject(
+    const auto result = emboite::toolchain::buildProject(
         cli(), withMyCode(ProgramLanguage::Cpp, "void flash(int n) {\n  digitalWrit(13, n);\n}\n"), Language::French, options);
     EXPECT_FALSE(result.ok);
     ASSERT_EQ(result.problems.size(), 1U);
@@ -443,7 +443,7 @@ TEST_F(Build, PointsErrorsOfMyCodeAtItsLines) {
 
 TEST_F(Build, ReportsMissingFunctionsOfMyCode) {
     const auto result =
-        s2a::toolchain::buildProject(cli(), withMyCode(ProgramLanguage::Cpp, "int other;\n"), Language::English, options);
+        emboite::toolchain::buildProject(cli(), withMyCode(ProgramLanguage::Cpp, "int other;\n"), Language::English, options);
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.message.find("\"flash\" is not"), std::string::npos) << result.message;
     EXPECT_EQ(result.blockIds, std::vector<std::string>{"call"});
@@ -452,7 +452,7 @@ TEST_F(Build, ReportsMissingFunctionsOfMyCode) {
 
 TEST_F(Build, TranslatesPythonCodeToUploadTheBlocks) {
     fake.replies = {reply(kInstalled), reply(kCompileSuccess)};
-    const auto result = s2a::toolchain::buildProject(
+    const auto result = emboite::toolchain::buildProject(
         cli(), withMyCode(ProgramLanguage::Python, "def flash(n):\n    for i in range(n):\n        delay(100)\n"),
         Language::English, options);
     ASSERT_TRUE(result.ok) << result.message << "\n" << result.details;
@@ -464,7 +464,7 @@ TEST_F(Build, TranslatesPythonCodeToUploadTheBlocks) {
 }
 
 TEST_F(Build, SaysWhichLinesOfMyCodeCannotBeTranslated) {
-    const auto result = s2a::toolchain::buildProject(
+    const auto result = emboite::toolchain::buildProject(
         cli(), withMyCode(ProgramLanguage::JavaScript, "function flash(n) {\n  const x = {a: [1, 2]}.a.map(v => v * 2);\n}\n"),
         Language::English, options);
     EXPECT_FALSE(result.ok);

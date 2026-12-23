@@ -1,5 +1,5 @@
 // Python mode: runs the program with pocketpy (https://github.com/pocketpy/pocketpy).
-#include "s2a/script.hpp"
+#include "emboite/script.hpp"
 
 #include <charconv>
 #include <pocketpy.h>
@@ -16,38 +16,38 @@
 #include <string_view>
 #include <vector>
 
-// Limits added to pocketpy by core/third_party/s2a_pocketpy.c (audit #178).
+// Limits added to pocketpy by core/third_party/emb_pocketpy.c (audit #178).
 extern "C" {
-bool s2a_pocketpy_stopping(void);
-bool s2a_pocketpy_memory_exceeded(void);
-void s2a_pocketpy_reset_memory_limit(void);
-std::uintptr_t s2a_pocketpy_mark_stack_base(void);
-void s2a_pocketpy_restore_stack_base(std::uintptr_t previous);
+bool emb_pocketpy_stopping(void);
+bool emb_pocketpy_memory_exceeded(void);
+void emb_pocketpy_reset_memory_limit(void);
+std::uintptr_t emb_pocketpy_mark_stack_base(void);
+void emb_pocketpy_restore_stack_base(std::uintptr_t previous);
 }
 
 namespace {
 
-/// Stop flag of the running program, read by s2a_pocketpy_clock() (another thread sets it).
+/// Stop flag of the running program, read by emb_pocketpy_clock() (another thread sets it).
 std::atomic<const std::atomic<bool>*> stopFlag{nullptr};
 
 } // namespace
 
-/// pocketpy's clock (see core/third_party/s2a_pocketpy.c): the real one, or the end of time when
+/// pocketpy's clock (see core/third_party/emb_pocketpy.c): the real one, or the end of time when
 /// the program must stop, which trips the watchdog at the next step of the interpreter.
-extern "C" std::clock_t s2a_pocketpy_clock(void) {
-    if (s2a_pocketpy_stopping()) {
+extern "C" std::clock_t emb_pocketpy_clock(void) {
+    if (emb_pocketpy_stopping()) {
         return std::numeric_limits<std::clock_t>::max();
     }
     return std::clock();
 }
 
-/// Stop pressed, or the program used too much memory (see core/third_party/s2a_pocketpy.c).
-extern "C" bool s2a_pocketpy_stopping(void) {
+/// Stop pressed, or the program used too much memory (see core/third_party/emb_pocketpy.c).
+extern "C" bool emb_pocketpy_stopping(void) {
     const std::atomic<bool>* stop = stopFlag.load();
-    return (stop != nullptr && stop->load()) || s2a_pocketpy_memory_exceeded();
+    return (stop != nullptr && stop->load()) || emb_pocketpy_memory_exceeded();
 }
 
-namespace s2a::script::detail {
+namespace emboite::script::detail {
 
 namespace {
 
@@ -66,15 +66,15 @@ std::timed_mutex& pythonMutex() {
 constexpr std::chrono::seconds kCheckWait{2};
 
 /// While it lives, pocketpy's C calls may use kStackBudget bytes of stack below where it was made
-/// (s2a_pocketpy.c): deeper, they raise RecursionError instead of crashing the application.
+/// (emb_pocketpy.c): deeper, they raise RecursionError instead of crashing the application.
 class StackBase {
 public:
-    StackBase() : previous_(s2a_pocketpy_mark_stack_base()) {}
+    StackBase() : previous_(emb_pocketpy_mark_stack_base()) {}
     StackBase(const StackBase&) = delete;
     StackBase& operator=(const StackBase&) = delete;
     StackBase(StackBase&&) = delete;
     StackBase& operator=(StackBase&&) = delete;
-    ~StackBase() { s2a_pocketpy_restore_stack_base(previous_); }
+    ~StackBase() { emb_pocketpy_restore_stack_base(previous_); }
 
 private:
     std::uintptr_t previous_;
@@ -281,7 +281,7 @@ void bindApi(py_Ref module, const Api& api) {
     py_bindfunc(module, "noTone", noToneFn);
     py_bindfunc(module, "servoWrite", servoWriteFn);
     py_bindfunc(module, "boardWifiPassword", boardWifiPasswordFn);
-    py_bindfunc(module, "_s2a_error_line", errorLineFn);
+    py_bindfunc(module, "_emb_error_line", errorLineFn);
     for (const auto& [name, value] : api.constants()) {
         py_Ref slot = py_pushtmp();
         py_newint(slot, value);
@@ -327,7 +327,7 @@ ScriptError takeError(Language language) {
     }
     std::smatch match;
     static const std::regex undefined(R"(name '(.+)' is not defined)");
-    if (type == "TimeoutError" && s2a_pocketpy_memory_exceeded()) {
+    if (type == "TimeoutError" && emb_pocketpy_memory_exceeded()) {
         error.message = tr("text.python_memory", language);
     } else if (type == "NameError" && std::regex_search(text, match, undefined)) {
         error.message = tr("text.unknown_name", language, {{"name", match[1].str()}});
@@ -513,7 +513,7 @@ std::optional<ScriptError> checkPython(const std::string& code, Language languag
     const StackBase stack;
     initialize();
     py_resetvm();
-    s2a_pocketpy_reset_memory_limit();
+    emb_pocketpy_reset_memory_limit();
     if (!py_compile(code.c_str(), kFileName, EXEC_MODE, false)) {
         return takeError(language);
     }
@@ -526,7 +526,7 @@ namespace {
 py_GlobalRef prepare(Running& state, Api& api) {
     initialize();
     py_resetvm();
-    s2a_pocketpy_reset_memory_limit();
+    emb_pocketpy_reset_memory_limit();
     running = &state;
     py_callbacks()->print = printCallback;
     py_callbacks()->getchr = noInput;
@@ -534,7 +534,7 @@ py_GlobalRef prepare(Running& state, Api& api) {
     bindApi(main, api);
     bindApi(py_newmodule("arduino"), api);
     // printError(a, b): like print, on the error output of the Live panel.
-    if (!py_exec("def printError(*values):\n    _s2a_error_line(' '.join([str(v) for v in values]))\n", "<s2a>",
+    if (!py_exec("def printError(*values):\n    _emb_error_line(' '.join([str(v) for v in values]))\n", "<emboite>",
                  EXEC_MODE, nullptr)) {
         py_clearexc(nullptr);
     }
@@ -553,7 +553,7 @@ py_GlobalRef prepare(Running& state, Api& api) {
         py_bindfunc(pkpy, "watchdog_end", unavailableFn);
     }
     // time.sleep() waits like delay(): Stop must not wait for it to end.
-    if (!py_exec("import time\ntime.sleep = lambda seconds: delay(seconds * 1000)\ndel time\n", "<s2a>", EXEC_MODE,
+    if (!py_exec("import time\ntime.sleep = lambda seconds: delay(seconds * 1000)\ndel time\n", "<emboite>", EXEC_MODE,
                  nullptr)) {
         py_clearexc(nullptr); // no time module: nothing to replace
     }
@@ -749,4 +749,4 @@ std::optional<ScriptError> runPython(const std::string& code, Api& api, Language
     return takeError(language);
 }
 
-} // namespace s2a::script::detail
+} // namespace emboite::script::detail

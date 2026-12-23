@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2864" height="1398" viewBox="0 0 2864 1398" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif">
 <rect width="100%" height="100%" fill="#ECEFF1"/>
-<defs><radialGradient id="s2a-glow"><stop offset="0%" stop-color="currentColor" stop-opacity="0.95"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>
+<defs><radialGradient id="emb-glow"><stop offset="0%" stop-color="currentColor" stop-opacity="0.95"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>
 <text x="30" y="40" font-size="24" fill="#263238" text-anchor="start" font-weight="bold">Tous les blocs - Arduino Uno</text>
 <rect x="634" y="742" width="2060" height="362" rx="8" fill="#B0BEC5"/>
 <rect x="630" y="736" width="2060" height="362" rx="8" fill="#FAFAFA" stroke="#CFD8DC" stroke-width="2"/>
@@ -1434,7 +1434,7 @@
 <circle cx="490" cy="1154" r="9" fill="#ECEFF1" stroke="#B0BEC5" stroke-width="2"/>
 <text x="258.4" y="944" font-size="46" fill="#FFFFFF" text-anchor="middle" font-weight="bold">UNO</text>
 <g data-part="board-led|13">
-<circle data-sim="halo" style="color:#FFEB3B" opacity="0" cx="237.6" cy="856" r="22" fill="url(#s2a-glow)"/>
+<circle data-sim="halo" style="color:#FFEB3B" opacity="0" cx="237.6" cy="856" r="22" fill="url(#emb-glow)"/>
 <rect data-sim="led" x="229.6" y="852" width="16" height="8" rx="1" fill="#FFF9C4" stroke="#BDB76B" stroke-width="1"/>
 <text x="251.6" y="860" font-size="10" fill="#FFFFFF" text-anchor="start" font-weight="bold">L</text>
 </g>
@@ -1570,7 +1570,7 @@
 <text x="664" y="128" font-size="12" fill="#FFFFFF" text-anchor="middle" font-weight="bold">1</text>
 </g>
 <g data-part="output|7">
-<circle data-sim="halo" style="color:#E53935" opacity="0" cx="710" cy="978" r="42" fill="url(#s2a-glow)"/>
+<circle data-sim="halo" style="color:#E53935" opacity="0" cx="710" cy="978" r="42" fill="url(#emb-glow)"/>
 <circle data-sim="led" cx="710" cy="978" r="15" fill="#E53935" stroke="#7D1F1D" stroke-width="2"/>
 <circle cx="705" cy="973" r="4" fill="#FFFFFF"/>
 <polyline fill="none" stroke-linejoin="round" stroke-linecap="round" stroke="#7D1F1D" stroke-width="2" points="721,968 721,988 "/>
@@ -1585,7 +1585,7 @@
 <text x="686" y="962" font-size="12" fill="#FFFFFF" text-anchor="middle" font-weight="bold">2</text>
 </g>
 <g data-part="output|9">
-<circle data-sim="halo" style="color:#FDD835" opacity="0" cx="790" cy="978" r="42" fill="url(#s2a-glow)"/>
+<circle data-sim="halo" style="color:#FDD835" opacity="0" cx="790" cy="978" r="42" fill="url(#emb-glow)"/>
 <circle data-sim="led" cx="790" cy="978" r="15" fill="#FDD835" stroke="#8B761D" stroke-width="2"/>
 <circle cx="785" cy="973" r="4" fill="#FFFFFF"/>
 <polyline fill="none" stroke-linejoin="round" stroke-linecap="round" stroke="#8B761D" stroke-width="2" points="801,968 801,988 "/>
@@ -1600,7 +1600,7 @@
 <text x="766" y="962" font-size="12" fill="#FFFFFF" text-anchor="middle" font-weight="bold">3</text>
 </g>
 <g data-part="rgb_led|3|5|6">
-<circle data-sim="halo" style="color:#FFFFFF" opacity="0" cx="890" cy="978" r="60" fill="url(#s2a-glow)"/>
+<circle data-sim="halo" style="color:#FFFFFF" opacity="0" cx="890" cy="978" r="60" fill="url(#emb-glow)"/>
 <circle data-sim="led" cx="890" cy="978" r="26" fill="#F5F5F5" stroke="#9E9E9E" stroke-width="2"/>
 <circle cx="882" cy="972" r="6" fill="#EF5350"/>
 <circle cx="898" cy="972" r="6" fill="#66BB6A"/>
@@ -1760,7 +1760,7 @@
 <text x="1373" y="234" font-size="9" fill="#FFFFFF" text-anchor="start" font-weight="bold" transform="rotate(-90 1373 234)">SCL</text>
 <rect x="1304" y="114" width="272" height="66" rx="4" fill="#1B5E20"/>
 <rect x="1312" y="122" width="256" height="50" rx="2" fill="#9CCC65"/>
-<text data-sim="line" data-row="1" xml:space="preserve" x="1320" y="142" font-size="15" fill="#1B5E20" text-anchor="start" font-weight="bold">Scratch2Arduino</text>
+<text data-sim="line" data-row="1" xml:space="preserve" x="1320" y="142" font-size="15" fill="#1B5E20" text-anchor="start" font-weight="bold">Emboîte</text>
 <text data-sim="line" data-row="2" xml:space="preserve" x="1320" y="164" font-size="15" fill="#1B5E20" text-anchor="start" font-weight="bold">21</text>
 <text x="1576" y="196" font-size="10" fill="#FFFFFF" text-anchor="end" font-weight="bold">LCD 16x2 I2C</text>
 <circle cx="1284" cy="94" r="11" fill="#1976D2" stroke="#FFFFFF" stroke-width="2"/>
@@ -1995,7 +1995,7 @@
 <text x="2530" y="234" font-size="9" fill="#FFFFFF" text-anchor="middle" font-weight="bold">K</text>
 <rect x="2304" y="114" width="272" height="66" rx="4" fill="#1B5E20"/>
 <rect x="2312" y="122" width="256" height="50" rx="2" fill="#9CCC65"/>
-<text data-sim="line" data-row="1" xml:space="preserve" x="2320" y="142" font-size="15" fill="#1B5E20" text-anchor="start" font-weight="bold">Scratch2Arduino</text>
+<text data-sim="line" data-row="1" xml:space="preserve" x="2320" y="142" font-size="15" fill="#1B5E20" text-anchor="start" font-weight="bold">Emboîte</text>
 <text data-sim="line" data-row="2" xml:space="preserve" x="2320" y="164" font-size="15" fill="#1B5E20" text-anchor="start" font-weight="bold">21</text>
 <text x="2576" y="196" font-size="10" fill="#FFFFFF" text-anchor="end" font-weight="bold">LCD 16x2</text>
 <circle cx="2284" cy="94" r="11" fill="#1976D2" stroke="#FFFFFF" stroke-width="2"/>

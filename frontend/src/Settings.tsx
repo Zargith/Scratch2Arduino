@@ -159,7 +159,7 @@ export function Settings({
 							<Text size="xs" c="dimmed">
 								{t(windows ? "settings.install_help" : "settings.install_help_source")}
 							</Text>
-							{!windows && <Code block>{"git pull\n./Scratch2Arduino_installer.sh"}</Code>}
+							{!windows && <Code block>{"git pull\n./Emboite_installer.sh"}</Code>}
 							{installing && <Text size="sm">{t("settings.downloading")}</Text>}
 							{installError && (
 								<Text size="sm" c="red">

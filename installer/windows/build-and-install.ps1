@@ -1,15 +1,15 @@
 ﻿<#
 .SYNOPSIS
-    Installs the prerequisites, then builds and installs Scratch2Arduino with CMake (Windows).
+    Installs the prerequisites, then builds and installs Emboîte with CMake (Windows).
 
 .DESCRIPTION
-    Run by Scratch2Arduino_installer.exe after the sources are copied, but it can also be used on its own:
+    Run by Emboite_installer.exe after the sources are copied, but it can also be used on its own:
         powershell -ExecutionPolicy Bypass -File installer\windows\build-and-install.ps1
 
     Updates are incremental:
       - prerequisites already on the computer (CMake, Visual Studio 2022 Build Tools, WebView2)
         are detected and not installed again; only the missing ones are installed with winget;
-      - with -StagingDir (what Scratch2Arduino_installer.exe passes), the new sources are compared with the
+      - with -StagingDir (what Emboite_installer.exe passes), the new sources are compared with the
         installed ones by content, and only the changed files are replaced, so the build tree
         kept in <InstallDir>\build recompiles only what changed;
       - files of the previous version that are no longer installed are removed.
@@ -19,10 +19,10 @@
 param(
     [string]$SourceDir = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
     [string]$StagingDir = '',
-    [string]$InstallDir = (Join-Path $env:ProgramFiles 'Scratch2Arduino'),
+    [string]$InstallDir = (Join-Path $env:ProgramFiles 'Emboite'),
     [string]$BuildDir = '',
     [string]$LogFile = '',
-    # Used by Scratch2Arduino_installer.exe, which runs this script without waiting for it so that
+    # Used by Emboite_installer.exe, which runs this script without waiting for it so that
     # its window keeps responding: it watches the process written in -PidFile (and stops it, with
     # the programs it started, on Cancel), shows the lines written to -DisplayFile and reads the
     # exit code from -ExitFile when it cannot get it from the process.
@@ -250,12 +250,12 @@ function Read-Manifest([string]$Path) {
 }
 
 try {
-    Write-Log "Scratch2Arduino build - $(Get-Date -Format s)" -Reset
+    Write-Log "Emboîte build - $(Get-Date -Format s)" -Reset
     if ($PidFile) { Set-Content -LiteralPath $PidFile -Value $PID -Encoding ASCII }
 
-    if (Get-Process -Name 'scratch2arduino' -ErrorAction SilentlyContinue) {
-        Fail 'Scratch2Arduino est ouvert : ferme-le puis relance l''installation.' `
-             'Scratch2Arduino is running: close it, then run the installer again.'
+    if (Get-Process -Name 'emboite', 'scratch2arduino' -ErrorAction SilentlyContinue) {
+        Fail 'Emboîte est ouvert : ferme-le puis relance l''installation.' `
+             'Emboîte is running: close it, then run the installer again.'
     }
 
     # --- Prerequisites (only the missing ones are installed) --------------------
@@ -308,13 +308,13 @@ try {
 
     $configure = @('-S', $SourceDir, '-B', $BuildDir,
                    "-DCMAKE_INSTALL_PREFIX=$InstallDir",
-                   '-DS2A_BUILD_WEBVIEW=ON',
-                   '-DS2A_BUILD_TESTS=OFF',
+                   '-DEMBOITE_BUILD_WEBVIEW=ON',
+                   '-DEMBOITE_BUILD_TESTS=OFF',
                    # As the prebuilt installation: the Uno, Nano and Mega compile without internet (audit #205).
-                   '-DS2A_BUNDLE_ARDUINO_CORES=arduino:avr')
-    # Scratch2Arduino_installer.exe ships the block editor prebuilt: never rebuild it, even when Node.js is installed.
+                   '-DEMBOITE_BUNDLE_ARDUINO_CORES=arduino:avr')
+    # Emboite_installer.exe ships the block editor prebuilt: never rebuild it, even when Node.js is installed.
     $prebuiltFrontend = Join-Path $SourceDir 'frontend\dist'
-    if (Test-Path (Join-Path $prebuiltFrontend 'index.html')) { $configure += "-DS2A_FRONTEND_DIST=$prebuiltFrontend" }
+    if (Test-Path (Join-Path $prebuiltFrontend 'index.html')) { $configure += "-DEMBOITE_FRONTEND_DIST=$prebuiltFrontend" }
 
     Say 'Configuration (CMake)' 'Configuring (CMake)'
     try {
@@ -357,7 +357,7 @@ try {
         }
     }
 
-    Say 'Scratch2Arduino est installé !' 'Scratch2Arduino is installed!'
+    Say 'Emboîte est installé !' 'Emboîte is installed!'
     Finish 0
 }
 catch {

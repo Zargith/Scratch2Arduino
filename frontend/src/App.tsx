@@ -1454,16 +1454,16 @@ export function App() {
 						)}
 					</div>
 					{boardShown && simPlan?.svg && (
-						<div className="s2a-board-panel" style={{ height: boardHeight }}>
+						<div className="emb-board-panel" style={{ height: boardHeight }}>
 							{boardFolded && (
-								<Group className="s2a-board-folded" justify="space-between" wrap="nowrap">
+								<Group className="emb-board-folded" justify="space-between" wrap="nowrap">
 									<Text fw={700} size="sm">
 										{t("sim.title")}
 									</Text>
 									<FoldButton folded onToggle={() => setBoardFolded(false)} t={t} />
 								</Group>
 							)}
-							<div className="s2a-board-controls" style={{ display: boardFolded ? "none" : undefined }}>
+							<div className="emb-board-controls" style={{ display: boardFolded ? "none" : undefined }}>
 								<Simulator
 									controlsOnly
 									plan={simPlan}
@@ -1474,8 +1474,8 @@ export function App() {
 									onInput={(...input) => void bridge.simInput(...input).catch(fail)}
 								/>
 							</div>
-							<div className="s2a-board-drawing" style={{ display: boardFolded ? "none" : undefined }}>
-								<Group className="s2a-board-size" gap={4} wrap="nowrap">
+							<div className="emb-board-drawing" style={{ display: boardFolded ? "none" : undefined }}>
+								<Group className="emb-board-size" gap={4} wrap="nowrap">
 									<Tooltip label={t(boardExpanded ? "sim.shrink" : "sim.enlarge")}>
 										<ActionIcon
 											variant="default"

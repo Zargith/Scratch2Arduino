@@ -1,5 +1,5 @@
-#include "s2a/arduino_cli.hpp"
-#include "s2a/codegen.hpp"
+#include "emboite/arduino_cli.hpp"
+#include "emboite/codegen.hpp"
 
 #include <gtest/gtest.h>
 #include <sstream>
@@ -8,8 +8,8 @@
 
 namespace {
 
-using namespace s2a::project;
-using s2a::codegen::generate;
+using namespace emboite::project;
+using emboite::codegen::generate;
 
 Block block(std::string id, std::string type) {
     Block result;
@@ -56,10 +56,10 @@ std::vector<std::string> lines(const std::string& text) {
 
 TEST(Codegen, GeneratesBlinkAsSetupAndLoop) {
     const auto sketch = generate(blink());
-    EXPECT_EQ(sketch.source, "// Scratch2Arduino: Test\n"
+    EXPECT_EQ(sketch.source, "// Emboîte: Test\n"
                              "// Arduino Uno\n"
                              "\n"
-                             "void s2a_wait(double seconds) {\n"
+                             "void emb_wait(double seconds) {\n"
                              "  if (seconds > 0) {\n"
                              "    delay((unsigned long)(seconds * 1000.0));\n"
                              "  }\n"
@@ -71,9 +71,9 @@ TEST(Codegen, GeneratesBlinkAsSetupAndLoop) {
                              "\n"
                              "void loop() {\n"
                              "  digitalWrite(LED_BUILTIN, HIGH);\n"
-                             "  s2a_wait(0.5);\n"
+                             "  emb_wait(0.5);\n"
                              "  digitalWrite(LED_BUILTIN, LOW);\n"
-                             "  s2a_wait(0.5);\n"
+                             "  emb_wait(0.5);\n"
                              "}\n");
 }
 
@@ -84,7 +84,7 @@ TEST(Codegen, MapsBlocksToLines) {
         ASSERT_EQ(sketch.blockLines.count(id), 1U) << id;
     }
     EXPECT_EQ(source.at(sketch.blockLines.at("on") - 1), "  digitalWrite(LED_BUILTIN, HIGH);");
-    EXPECT_EQ(source.at(sketch.blockLines.at("w2") - 1), "  s2a_wait(0.5);");
+    EXPECT_EQ(source.at(sketch.blockLines.at("w2") - 1), "  emb_wait(0.5);");
 }
 
 TEST(Codegen, IgnoresScriptsWithoutHat) {
@@ -159,8 +159,8 @@ TEST(Codegen, WritesToTheSerialMonitor) {
     // Outside the macro: MSVC's traditional preprocessor misreads a raw string with \" in a macro argument.
     const std::string printed = R"(Serial.println(F("Il a dit \"salut\" \\ ok"));)";
     EXPECT_NE(sketch.source.find(printed), std::string::npos) << sketch.source;
-    EXPECT_NE(sketch.source.find("s2a_print(analogRead(A0));"), std::string::npos) << sketch.source;
-    EXPECT_NE(sketch.source.find("void s2a_print(double value) {"), std::string::npos);
+    EXPECT_NE(sketch.source.find("emb_print(analogRead(A0));"), std::string::npos) << sketch.source;
+    EXPECT_NE(sketch.source.find("void emb_print(double value) {"), std::string::npos);
 }
 
 // Audit 2026-11-24 (#165): an int is 16 bits on AVR boards, so "analog value * 100" wrapped
@@ -187,8 +187,8 @@ TEST(Codegen, ComputesArithmeticInDoubleSoAvrIntsDoNotOverflow) {
     Block wait2 = block("w2", "control_wait");
     wait2.inputs["SECONDS"].block = minus;
     const auto sketch = generate(withScript({block("hat", "events_when_program_starts"), print, wait, wait2}));
-    for (const char* expected : {"s2a_print(((double)analogRead(A0) * 100));", "s2a_wait(((double)30000 + ((double)1000 * 60)));",
-                                 "s2a_wait(((double)-30000 - 10000));"}) {
+    for (const char* expected : {"emb_print(((double)analogRead(A0) * 100));", "emb_wait(((double)30000 + ((double)1000 * 60)));",
+                                 "emb_wait(((double)-30000 - 10000));"}) {
         EXPECT_NE(sketch.source.find(expected), std::string::npos) << expected << "\n" << sketch.source;
     }
 }
@@ -200,8 +200,8 @@ TEST(Codegen, OpensTheSerialPortOnlyWhenUsed) {
 
 TEST(Codegen, EscapesStringLiterals) {
     const std::string escaped = R"("a\"b\\c\nd\tef")"; // outside the macro, for MSVC (see above)
-    EXPECT_EQ(s2a::codegen::stringLiteral("a\"b\\c\nd\te\rf\x01"), escaped);
-    EXPECT_EQ(s2a::codegen::stringLiteral("été"), "\"été\"");
+    EXPECT_EQ(emboite::codegen::stringLiteral("a\"b\\c\nd\te\rf\x01"), escaped);
+    EXPECT_EQ(emboite::codegen::stringLiteral("été"), "\"été\"");
 }
 
 TEST(Codegen, UsesSafeDefaultsForMissingOrInvalidInputs) {
@@ -251,7 +251,7 @@ TEST(Codegen, ChoosesTheOledLineLikeTheLiveMode) {
         oled.fields["LINE"] = text;
         oled.inputs["TEXT"].value = "x";
         const auto sketch = generate(withScript({block("hat", "events_when_program_starts"), oled}));
-        EXPECT_NE(sketch.source.find("s2a_oled_line(" + line + ", "), std::string::npos) << text << "\n" << sketch.source;
+        EXPECT_NE(sketch.source.find("emb_oled_line(" + line + ", "), std::string::npos) << text << "\n" << sketch.source;
     }
 }
 
@@ -262,14 +262,14 @@ TEST(Codegen, DividesLikeScratch) {
     Block wait = block("w", "control_wait");
     wait.inputs["SECONDS"].block = divide;
     const auto sketch = generate(withScript({block("hat", "events_when_program_starts"), wait}));
-    EXPECT_NE(sketch.source.find("s2a_wait(s2a_div(1, 2));"), std::string::npos) << sketch.source;
+    EXPECT_NE(sketch.source.find("emb_wait(emb_div(1, 2));"), std::string::npos) << sketch.source;
     // 1 / 0 gives 0 as in the live mode, not inf (audit #288)
-    EXPECT_NE(sketch.source.find("double s2a_div(double a, double b) {\n  return b == 0 ? 0 : a / b;"), std::string::npos)
+    EXPECT_NE(sketch.source.find("double emb_div(double a, double b) {\n  return b == 0 ? 0 : a / b;"), std::string::npos)
         << sketch.source;
 }
 
 TEST(Codegen, AddsHelpersOnlyWhenUsed) {
-    EXPECT_EQ(generate(blink()).source.find("s2a_random"), std::string::npos);
+    EXPECT_EQ(generate(blink()).source.find("emb_random"), std::string::npos);
     Block random = block("r", "operators_random");
     random.inputs["FROM"].value = "1";
     random.inputs["TO"].value = "6";
@@ -277,7 +277,7 @@ TEST(Codegen, AddsHelpersOnlyWhenUsed) {
     write.fields["PIN"] = "9";
     write.inputs["VALUE"].block = random;
     const auto sketch = generate(withScript({block("hat", "events_when_program_starts"), write}));
-    EXPECT_NE(sketch.source.find("long s2a_random("), std::string::npos);
+    EXPECT_NE(sketch.source.find("long emb_random("), std::string::npos);
     EXPECT_NE(sketch.source.find("randomSeed(micros());"), std::string::npos);
 }
 
@@ -300,10 +300,10 @@ TEST(Codegen, DrivesComponents) {
     const auto source =
         generate(withScript({block("hat", "events_when_program_starts"), rgb, servo, play, motor, stop})).source;
     for (const char* expected :
-         {"#include <Servo.h>\n\nServo s2a_servo_3;\n", "  s2a_servo_3.attach(3);\n", "analogWrite(9, 0);",
-          "analogWrite(10, 255);", "analogWrite(11, 255);", "s2a_servo_3.write(constrain((int)(45), 0, 180));",
-          "  s2a_tone(8, 392);\n  s2a_wait(0.25);\n  s2a_quiet(8);\n", "  pinMode(pin, INPUT);\n", "void s2a_tone(int pin, double frequency) {",
-          "s2a_motor(6, 7, 4, -1, 50);", "s2a_motor(6, 7, 4, 0, 0);", "  pinMode(6, OUTPUT);"}) {
+         {"#include <Servo.h>\n\nServo emb_servo_3;\n", "  emb_servo_3.attach(3);\n", "analogWrite(9, 0);",
+          "analogWrite(10, 255);", "analogWrite(11, 255);", "emb_servo_3.write(constrain((int)(45), 0, 180));",
+          "  emb_tone(8, 392);\n  emb_wait(0.25);\n  emb_quiet(8);\n", "  pinMode(pin, INPUT);\n", "void emb_tone(int pin, double frequency) {",
+          "emb_motor(6, 7, 4, -1, 50);", "emb_motor(6, 7, 4, 0, 0);", "  pinMode(6, OUTPUT);"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
     EXPECT_EQ(source.find("pinMode(3,"), std::string::npos) << "attach() sets the servo pin";
@@ -316,7 +316,7 @@ TEST(Codegen, KeepsABuzzerPinThatOtherBlocksDrive) {
     Block off = block("off", "pins_digital_write");
     off.fields = {{"PIN", "8"}, {"STATE", "LOW"}};
     const auto source = generate(withScript({block("hat", "events_when_program_starts"), play, off})).source;
-    EXPECT_EQ(source.find("s2a_quiet"), std::string::npos) << source;
+    EXPECT_EQ(source.find("emb_quiet"), std::string::npos) << source;
     EXPECT_NE(source.find("  noTone(8);\n  digitalWrite(8, LOW);"), std::string::npos) << source;
     EXPECT_NE(source.find("  pinMode(8, OUTPUT);"), std::string::npos) << source;
 }
@@ -337,9 +337,9 @@ TEST(Codegen, ReadsSensors) {
     const auto source =
         generate(withScript({block("hat", "events_when_program_starts"), print, until, print2})).source;
     for (const char* expected :
-         {"s2a_print(s2a_distance(12, 11));", "double s2a_distance(int trig, int echo) {", "pinMode(12, OUTPUT);",
+         {"emb_print(emb_distance(12, 11));", "double emb_distance(int trig, int echo) {", "pinMode(12, OUTPUT);",
           "pinMode(11, INPUT);", "pinMode(2, INPUT_PULLUP);", "while (!(digitalRead(2) == LOW)) {",
-          "s2a_print((analogRead(A1) * 100.0 / 1023.0));"}) {
+          "emb_print((analogRead(A1) * 100.0 / 1023.0));"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
 }
@@ -359,9 +359,9 @@ Project withBlinkFunction() {
 
 TEST(Codegen, WritesFunctionsAsCppFunctions) {
     const auto sketch = generate(withBlinkFunction());
-    for (const char* expected : {"void s2a_function_clignoter_vite();\n", "void s2a_function_clignoter_vite() {\n"
-                                 "  digitalWrite(LED_BUILTIN, HIGH);\n  s2a_wait(0.1);\n",
-                                 "void loop() {\n  s2a_function_clignoter_vite();\n}"}) {
+    for (const char* expected : {"void emb_function_clignoter_vite();\n", "void emb_function_clignoter_vite() {\n"
+                                 "  digitalWrite(LED_BUILTIN, HIGH);\n  emb_wait(0.1);\n",
+                                 "void loop() {\n  emb_function_clignoter_vite();\n}"}) {
         EXPECT_NE(sketch.source.find(expected), std::string::npos) << expected << "\n" << sketch.source;
     }
     EXPECT_EQ(lines(sketch.source).at(sketch.blockLines.at("on") - 1), "  digitalWrite(LED_BUILTIN, HIGH);");
@@ -371,8 +371,8 @@ TEST(Codegen, WritesFunctionsInsideScriptsThatRunSideBySide) {
     Project project = withBlinkFunction();
     project.scripts.push_back({600, 0, {block("hat2", "events_when_program_starts"), led("on2", "ON")}});
     const auto source = generate(project).source;
-    EXPECT_EQ(source.find("void s2a_function_"), std::string::npos) << source;
-    EXPECT_NE(source.find("{ // clignoter vite\n      digitalWrite(LED_BUILTIN, HIGH);\n      S2A_WAIT(task, 0.1);"),
+    EXPECT_EQ(source.find("void emb_function_"), std::string::npos) << source;
+    EXPECT_NE(source.find("{ // clignoter vite\n      digitalWrite(LED_BUILTIN, HIGH);\n      EMB_WAIT(task, 0.1);"),
               std::string::npos)
         << source;
 }
@@ -400,9 +400,9 @@ Project withInputs() {
 
 TEST(Codegen, GivesTheInputsOfAFunctionAsParameters) {
     const auto source = generate(withInputs()).source;
-    for (const char* expected : {"void s2a_function_biper(double arg_fois, double arg_duree);\n",
-                                 "void s2a_function_biper(double arg_fois, double arg_duree) {\n",
-                                 "  s2a_wait(arg_duree);\n", "s2a_function_biper(3, ((double)0.5 + 0.25));"}) {
+    for (const char* expected : {"void emb_function_biper(double arg_fois, double arg_duree);\n",
+                                 "void emb_function_biper(double arg_fois, double arg_duree) {\n",
+                                 "  emb_wait(arg_duree);\n", "emb_function_biper(3, ((double)0.5 + 0.25));"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
 }
@@ -411,9 +411,9 @@ TEST(Codegen, KeepsTheInputsOfFunctionsInGlobalsWhenScriptsRunSideBySide) {
     Project project = withInputs();
     project.scripts.push_back({600, 0, {block("hat2", "events_when_program_starts"), led("on2", "ON")}});
     const auto source = generate(project).source;
-    for (const char* expected : {"double s2a_arg_duree_2 = 0; // input \"durée\" of biper\n",
-                                 "s2a_arg_fois_1 = 3;\n", "s2a_arg_duree_2 = ((double)0.5 + 0.25);\n",
-                                 "S2A_WAIT(task, s2a_arg_duree_2);"}) {
+    for (const char* expected : {"double emb_arg_duree_2 = 0; // input \"durée\" of biper\n",
+                                 "emb_arg_fois_1 = 3;\n", "emb_arg_duree_2 = ((double)0.5 + 0.25);\n",
+                                 "EMB_WAIT(task, emb_arg_duree_2);"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
 }
@@ -453,8 +453,8 @@ TEST(Codegen, DrivesTheFourDigitDisplayWithoutPinMode) {
     show.inputs["VALUE"].value = "7";
     Block clear = block("clear", "display_digits_clear");
     const auto source = generate(withScript({block("hat", "events_when_program_starts"), show, clear})).source;
-    for (const char* expected : {"void s2a_tm_show(int clk, int dio, bool show, long value) {", "s2a_tm_show(4, 5, true, lround(7));",
-                                 "s2a_tm_show(4, 5, false, 0);"}) {
+    for (const char* expected : {"void emb_tm_show(int clk, int dio, bool show, long value) {", "emb_tm_show(4, 5, true, lround(7));",
+                                 "emb_tm_show(4, 5, false, 0);"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
     EXPECT_EQ(source.find("pinMode(4, OUTPUT);"), std::string::npos) << "the display sets its own pins\n" << source;
@@ -464,9 +464,9 @@ TEST(Codegen, TurnsAStepperMotorWithTheSameStepsAsTheFirmware) {
     Block turn = block("turn", "motors_stepper_turn");
     turn.inputs["DEGREES"].value = "360";
     const auto source = generate(withScript({block("hat", "events_when_program_starts"), turn})).source;
-    for (const char* expected : {"void s2a_stepper(int in1, int in2, int in3, int in4, double degrees, double rpm) {",
+    for (const char* expected : {"void emb_stepper(int in1, int in2, int in3, int in4, double degrees, double rpm) {",
                                  "static const byte phases[4] = {0b1100, 0b0110, 0b0011, 0b1001};",
-                                 "s2a_stepper(8, 9, 10, 11, 360, 10);", "pinMode(8, OUTPUT);", "pinMode(11, OUTPUT);"}) {
+                                 "emb_stepper(8, 9, 10, 11, 360, 10);", "pinMode(8, OUTPUT);", "pinMode(11, OUTPUT);"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
 }
@@ -499,15 +499,15 @@ TEST(Codegen, UsesComponentLibraries) {
          // NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one line of C++ continued on purpose
          {"#include <Adafruit_NeoPixel.h>\n#include <DHT.h>\n#include <LiquidCrystal_I2C.h>\n#include <U8x8lib.h>\n"
           "#include <Wire.h>\n",
-          "DHT s2a_dht_3(3, DHT22);", "  s2a_dht_3.begin();", "s2a_lcd_line(2, s2a_text(s2a_dht_read(s2a_dht_3, s2a_dht_3_last, false)));",
-          "s2a_oled_line(1, F(\"Fete \\\"ici\\\"\"));", "s2a_oled_line(3, s2a_text(s2a_dht_read(s2a_dht_3, s2a_dht_3_last, true)));",
-          "  s2a_lcd_begin();", "  s2a_oled.begin();\n  s2a_oled.setFont(u8x8_font_chroma48medium8_r);",
-          "Adafruit_NeoPixel s2a_strip_5(12, 5, NEO_GRB + NEO_KHZ800);", "  s2a_strip_5.begin();",
-          "s2a_strip_5.fill(s2a_strip_5.Color(255, 160, 0));", "s2a_pixel(s2a_strip_5, 1, s2a_strip_5.Color(255, 0, 0));",
-          "byte s2a_matrix_12_11_10[8];", "  s2a_matrix_settings(din, clk, cs);\n  for (byte row = 0; row < 8; row++) {", "  s2a_matrix_init(12, 11, 10);",
+          "DHT emb_dht_3(3, DHT22);", "  emb_dht_3.begin();", "emb_lcd_line(2, emb_text(emb_dht_read(emb_dht_3, emb_dht_3_last, false)));",
+          "emb_oled_line(1, F(\"Fete \\\"ici\\\"\"));", "emb_oled_line(3, emb_text(emb_dht_read(emb_dht_3, emb_dht_3_last, true)));",
+          "  emb_lcd_begin();", "  emb_oled.begin();\n  emb_oled.setFont(u8x8_font_chroma48medium8_r);",
+          "Adafruit_NeoPixel emb_strip_5(12, 5, NEO_GRB + NEO_KHZ800);", "  emb_strip_5.begin();",
+          "emb_strip_5.fill(emb_strip_5.Color(255, 160, 0));", "emb_pixel(emb_strip_5, 1, emb_strip_5.Color(255, 0, 0));",
+          "byte emb_matrix_12_11_10[8];", "  emb_matrix_settings(din, clk, cs);\n  for (byte row = 0; row < 8; row++) {", "  emb_matrix_init(12, 11, 10);",
           "static const byte image[8] = {0x00, 0x66, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C, 0x18};",
-          "s2a_matrix_image(12, 11, 10, s2a_matrix_12_11_10, image);",
-          "s2a_matrix_dot(12, 11, 10, s2a_matrix_12_11_10, 1, 1, true);", "s2a_lcd->clear();"}) {
+          "emb_matrix_image(12, 11, 10, emb_matrix_12_11_10, image);",
+          "emb_matrix_dot(12, 11, 10, emb_matrix_12_11_10, 1, 1, true);", "emb_lcd->clear();"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
     EXPECT_EQ(source.find("DHT11"), std::string::npos);
@@ -527,19 +527,19 @@ TEST(Codegen, Drives16PinLcdScreens) {
     const auto sketch = generate(withScript({block("hat", "events_when_program_starts"), print, other, clear, led}));
     const std::string& source = sketch.source;
     for (const char* expected :
-         {"#include <LiquidCrystal.h>\n", "LiquidCrystal s2a_lcd16_12_11_10_9_8_7(12, 11, 10, 9, 8, 7);",
-          "LiquidCrystal s2a_lcd16_2_3_4_5_6_A0(2, 3, 4, 5, 6, A0);", "  s2a_lcd16_12_11_10_9_8_7.begin(16, 2);",
-          "  s2a_lcd16_2_3_4_5_6_A0.begin(16, 2);", "void s2a_lcd16_line(LiquidCrystal& lcd, int row, const String& text) {",
-          "s2a_lcd16_line(s2a_lcd16_12_11_10_9_8_7, 2, F(\"Eleve\"));",
-          "s2a_lcd16_line(s2a_lcd16_2_3_4_5_6_A0, 1, F(\"Bonjour !\"));", "s2a_lcd16_12_11_10_9_8_7.clear();",
+         {"#include <LiquidCrystal.h>\n", "LiquidCrystal emb_lcd16_12_11_10_9_8_7(12, 11, 10, 9, 8, 7);",
+          "LiquidCrystal emb_lcd16_2_3_4_5_6_A0(2, 3, 4, 5, 6, A0);", "  emb_lcd16_12_11_10_9_8_7.begin(16, 2);",
+          "  emb_lcd16_2_3_4_5_6_A0.begin(16, 2);", "void emb_lcd16_line(LiquidCrystal& lcd, int row, const String& text) {",
+          "emb_lcd16_line(emb_lcd16_12_11_10_9_8_7, 2, F(\"Eleve\"));",
+          "emb_lcd16_line(emb_lcd16_2_3_4_5_6_A0, 1, F(\"Bonjour !\"));", "emb_lcd16_12_11_10_9_8_7.clear();",
           "  pinMode(13, OUTPUT);"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
     EXPECT_EQ(source.find("pinMode(12,"), std::string::npos) << "the LiquidCrystal library sets its pins";
-    EXPECT_EQ(source.find("LiquidCrystal s2a_lcd16_12_11_10_9_8_7", source.find("LiquidCrystal s2a_lcd16_12_11_10_9_8_7") + 1),
+    EXPECT_EQ(source.find("LiquidCrystal emb_lcd16_12_11_10_9_8_7", source.find("LiquidCrystal emb_lcd16_12_11_10_9_8_7") + 1),
               std::string::npos)
         << "one object per wiring";
-    EXPECT_EQ(s2a::toolchain::requiredLibraries(source), (std::vector<std::string>{"LiquidCrystal"}));
+    EXPECT_EQ(emboite::toolchain::requiredLibraries(source), (std::vector<std::string>{"LiquidCrystal"}));
 }
 
 TEST(Codegen, AdaptsToTheEsp32) {
@@ -552,12 +552,12 @@ TEST(Codegen, AdaptsToTheEsp32) {
     const auto source =
         generate(withScript({block("hat", "events_when_program_starts"), led("on", "ON"), servo, print}, "esp32")).source;
     for (const char* expected : {"#include <ESP32Servo.h>\n", "  pinMode(2, OUTPUT);", "digitalWrite(2, HIGH);",
-                                 "  analogReadResolution(10);", "s2a_servo_13.attach(13);", "analogRead(34)"}) {
+                                 "  analogReadResolution(10);", "emb_servo_13.attach(13);", "analogRead(34)"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
     EXPECT_EQ(source.find("LED_BUILTIN"), std::string::npos) << source;
     EXPECT_EQ(source.find("<Servo.h>"), std::string::npos) << source;
-    EXPECT_EQ(s2a::toolchain::requiredLibraries(source), (std::vector<std::string>{"ESP32Servo"}));
+    EXPECT_EQ(emboite::toolchain::requiredLibraries(source), (std::vector<std::string>{"ESP32Servo"}));
     // Arduino boards keep LED_BUILTIN and need no resolution change.
     const auto uno = generate(withScript({block("hat", "events_when_program_starts"), led("on", "ON")})).source;
     EXPECT_NE(uno.find("digitalWrite(LED_BUILTIN, HIGH);"), std::string::npos);
@@ -576,14 +576,14 @@ TEST(Codegen, TalksToThePhoneOverBluetooth) {
     print.inputs["VALUE"].block = number;
     when.statements["SUBSTACK"] = {led("off", "OFF"), answer, print};
     const auto source = generate(withScript({block("hat", "events_when_program_starts"), when}, "esp32")).source;
-    for (const char* expected : {"#include <BluetoothSerial.h>\n", "BluetoothSerial s2a_phone;", "  s2a_phone_begin();",
-                                 "if (s2a_phone_received(String(\"Éteins\"))) {",
-                                 "s2a_phone.println(String(\"Lampe éteinte\"));",
-                                 "s2a_phone.println(s2a_text(s2a_phone_number()));", "String s2a_text(double value)",
-                                 "bool s2a_phone_received(const String& message)"}) {
+    for (const char* expected : {"#include <BluetoothSerial.h>\n", "BluetoothSerial emb_phone;", "  emb_phone_begin();",
+                                 "if (emb_phone_received(String(\"Éteins\"))) {",
+                                 "emb_phone.println(String(\"Lampe éteinte\"));",
+                                 "emb_phone.println(emb_text(emb_phone_number()));", "String emb_text(double value)",
+                                 "bool emb_phone_received(const String& message)"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
-    EXPECT_TRUE(s2a::toolchain::requiredLibraries(source).empty()); // part of the ESP32 tools
+    EXPECT_TRUE(emboite::toolchain::requiredLibraries(source).empty()); // part of the ESP32 tools
 }
 
 TEST(Codegen, TalksToThePhoneThroughAnHc05Module) {
@@ -598,9 +598,9 @@ TEST(Codegen, TalksToThePhoneThroughAnHc05Module) {
     when.statements["SUBSTACK"] = {led("on", "ON"), answer};
     auto project = withScript({block("hat", "events_when_program_starts"), module, when}, "uno");
     auto source = generate(project).source;
-    for (const char* expected : {"#include <SoftwareSerial.h>\n", "SoftwareSerial s2a_phone(10, 11);",
-                                 "  s2a_phone.begin(9600);", "if (s2a_phone_received(String(\"allume\"))) {",
-                                 "s2a_phone.println(String(\"ok\"));"}) {
+    for (const char* expected : {"#include <SoftwareSerial.h>\n", "SoftwareSerial emb_phone(10, 11);",
+                                 "  emb_phone.begin(9600);", "if (emb_phone_received(String(\"allume\"))) {",
+                                 "emb_phone.println(String(\"ok\"));"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
     for (const char* unwanted : {"BluetoothSerial", "esp_read_mac", "pinMode(10", "pinMode(11"}) {
@@ -610,7 +610,7 @@ TEST(Codegen, TalksToThePhoneThroughAnHc05Module) {
     project.boardId = "mega";
     project.scripts[0].blocks[1].fields = {{"RX_PIN", "19"}, {"TX_PIN", "18"}};
     source = generate(project).source;
-    EXPECT_NE(source.find("HardwareSerial& s2a_phone = Serial1;"), std::string::npos) << source;
+    EXPECT_NE(source.find("HardwareSerial& emb_phone = Serial1;"), std::string::npos) << source;
     EXPECT_EQ(source.find("SoftwareSerial"), std::string::npos) << source;
 }
 
@@ -641,8 +641,8 @@ TEST(Codegen, WritesPicoPinsByNumber) {
 }
 
 TEST(Codegen, AsciiText) {
-    EXPECT_EQ(s2a::codegen::asciiText("Élève à l'œil ½ 😀"), "Eleve a l'oeil ? ?");
-    EXPECT_EQ(s2a::codegen::asciiText("a\tb\nc"), "abc");
+    EXPECT_EQ(emboite::codegen::asciiText("Élève à l'œil ½ 😀"), "Eleve a l'oeil ? ?");
+    EXPECT_EQ(emboite::codegen::asciiText("a\tb\nc"), "abc");
 }
 
 TEST(Codegen, RunsSeveralScriptsSideBySide) {
@@ -655,25 +655,25 @@ TEST(Codegen, RunsSeveralScriptsSideBySide) {
     forever.statements["SUBSTACK"] = {repeat};
     project.scripts.push_back({300, 0, {block("hat2", "events_when_program_starts"), forever}});
     const auto source = generate(project).source;
-    for (const char* expected : {"void s2a_script1() {", "void s2a_script2() {", "  s2a_script1();\n  s2a_script2();\n}",
-                                 "S2A_WAIT(task, 0.5);", "S2A_WAIT(task, 0.3);", "long s2a_i1;",
-                                 "for (s2a_i1 = 0; s2a_i1 < (long)(3); ++s2a_i1) {", "S2A_YIELD(task);"}) {
+    for (const char* expected : {"void emb_script1() {", "void emb_script2() {", "  emb_script1();\n  emb_script2();\n}",
+                                 "EMB_WAIT(task, 0.5);", "EMB_WAIT(task, 0.3);", "long emb_i1;",
+                                 "for (emb_i1 = 0; emb_i1 < (long)(3); ++emb_i1) {", "EMB_YIELD(task);"}) {
         EXPECT_NE(source.find(expected), std::string::npos) << expected << "\n" << source;
     }
     EXPECT_EQ(source.find("delay("), std::string::npos) << "a wait must not block the other script";
     // Block lines still point at the code of each block.
     const auto sketch = generate(project);
-    EXPECT_EQ(lines(sketch.source).at(sketch.blockLines.at("w3") - 1), "      S2A_WAIT(task, 0.3);");
+    EXPECT_EQ(lines(sketch.source).at(sketch.blockLines.at("w3") - 1), "      EMB_WAIT(task, 0.3);");
 }
 
 TEST(Codegen, KeepsTheClassicFormForASingleScript) {
     const auto source = generate(blink()).source;
-    EXPECT_EQ(source.find("S2A_"), std::string::npos);
+    EXPECT_EQ(source.find("EMBOITE_"), std::string::npos);
     EXPECT_NE(source.find("void loop() {\n  digitalWrite(LED_BUILTIN, HIGH);"), std::string::npos);
 }
 
 TEST(Codegen, NumberLiterals) {
-    using s2a::codegen::numberLiteral;
+    using emboite::codegen::numberLiteral;
     EXPECT_EQ(numberLiteral("12"), "12");
     EXPECT_EQ(numberLiteral(" 1,5 "), "1.5");
     EXPECT_EQ(numberLiteral("-0.25"), "-0.25");
@@ -684,7 +684,7 @@ TEST(Codegen, NumberLiterals) {
 }
 
 TEST(Codegen, Identifiers) {
-    using s2a::codegen::identifier;
+    using emboite::codegen::identifier;
     EXPECT_EQ(identifier("score"), "score");
     EXPECT_EQ(identifier("vitesse max"), "vitesse_max");
     EXPECT_EQ(identifier("2 joueurs"), "_2_joueurs");
@@ -711,10 +711,10 @@ TEST(Codegen, MyCodeStringVariablesWorkInNumberAndTextSlots) {
       "userCode": {"language": "cpp", "code": "String str = \"\";\nfloat _f;\n"}})json");
     ASSERT_TRUE(project.ok());
     const std::string code = generate(project.value()).source;
-    EXPECT_NE(code.find("str = s2a_text(5);"), std::string::npos) << code;
-    EXPECT_NE(code.find("s2a_print(str);"), std::string::npos) << code;
-    EXPECT_NE(code.find("void s2a_print(const String& value)"), std::string::npos) << code;
-    EXPECT_NE(code.find("s2a_wait(str.toFloat());"), std::string::npos) << code;
+    EXPECT_NE(code.find("str = emb_text(5);"), std::string::npos) << code;
+    EXPECT_NE(code.find("emb_print(str);"), std::string::npos) << code;
+    EXPECT_NE(code.find("void emb_print(const String& value)"), std::string::npos) << code;
+    EXPECT_NE(code.find("emb_wait(str.toFloat());"), std::string::npos) << code;
     EXPECT_NE(code.find("_f = 1.5;"), std::string::npos) << code;
 }
 
@@ -733,7 +733,7 @@ TEST(Codegen, PutsMyCodeBeforeTheBlocksInOneFile) {
     call.fields["NAME"] = "flash";
     project.scripts.push_back({0, 0, {hat, call}});
     project.userCode = UserCode{ProgramLanguage::Python, "def flash():\n    delay(10)\n"};
-    const std::string single = s2a::codegen::singleFileSketch(project);
+    const std::string single = emboite::codegen::singleFileSketch(project);
     EXPECT_EQ(single.find("my_code.h"), std::string::npos) << single;
     const auto mine = single.find("void flash(");
     ASSERT_NE(mine, std::string::npos) << single;
@@ -743,7 +743,7 @@ TEST(Codegen, PutsMyCodeBeforeTheBlocksInOneFile) {
     EXPECT_NE(single.find("void setup()"), std::string::npos);
 
     project.userCode.reset(); // no "My code": the code of the blocks only
-    EXPECT_EQ(s2a::codegen::singleFileSketch(project), generate(project).source);
+    EXPECT_EQ(emboite::codegen::singleFileSketch(project), generate(project).source);
 }
 
 TEST(Codegen, KeepsTheBoardPasswordForTheLiveMode) {
@@ -761,7 +761,7 @@ TEST(Codegen, KeepsTheBoardPasswordForTheLiveMode) {
     password.fields["PASSWORD"] = "robot-de-lea";
     project.scripts.push_back({0, 0, {hat, password}});
     project.userCode = UserCode{ProgramLanguage::Python, "boardWifiPassword('robot-de-lea')\n"};
-    const std::string single = s2a::codegen::singleFileSketch(project);
+    const std::string single = emboite::codegen::singleFileSketch(project);
     EXPECT_EQ(single.find("robot-de-lea\""), single.rfind("robot-de-lea\"")) << single; // only in My code
     const auto defined = single.find("inline void boardWifiPassword(const char*) {}");
     ASSERT_NE(defined, std::string::npos) << single;
@@ -769,7 +769,7 @@ TEST(Codegen, KeepsTheBoardPasswordForTheLiveMode) {
 
     // A C++ "My code" that defines it itself: no second definition.
     project.userCode = UserCode{ProgramLanguage::Cpp, "void boardWifiPassword(const char*) {}\n"};
-    EXPECT_EQ(s2a::codegen::singleFileSketch(project).find("inline void boardWifiPassword"), std::string::npos);
+    EXPECT_EQ(emboite::codegen::singleFileSketch(project).find("inline void boardWifiPassword"), std::string::npos);
 }
 
 } // namespace

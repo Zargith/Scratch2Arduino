@@ -1,8 +1,8 @@
 // The sketch generator and the Live interpreter handle the same blocks (#199): a block
 // forgotten by one of them would make the uploaded program and the Live mode disagree.
-#include "s2a/blocks.hpp"
-#include "s2a/codegen.hpp"
-#include "s2a/live.hpp"
+#include "emboite/blocks.hpp"
+#include "emboite/codegen.hpp"
+#include "emboite/live.hpp"
 
 #include <gtest/gtest.h>
 
@@ -11,9 +11,9 @@
 
 namespace {
 
-using s2a::BlockCatalog;
-using s2a::BlockShape;
-using s2a::HandledBlocks;
+using emboite::BlockCatalog;
+using emboite::BlockShape;
+using emboite::HandledBlocks;
 
 bool isValue(BlockShape shape) {
     return shape == BlockShape::Reporter || shape == BlockShape::Boolean;
@@ -32,7 +32,7 @@ HandledBlocks catalogBlocks() {
 
 TEST(BlockHandlers, SketchGeneratorHandlesEveryBlock) {
     const HandledBlocks catalog = catalogBlocks();
-    const HandledBlocks sketch = s2a::codegen::handledBlocks();
+    const HandledBlocks sketch = emboite::codegen::handledBlocks();
 
     EXPECT_EQ(sketch.statements, catalog.statements);
     EXPECT_EQ(sketch.values, catalog.values);
@@ -40,7 +40,7 @@ TEST(BlockHandlers, SketchGeneratorHandlesEveryBlock) {
 
 TEST(BlockHandlers, LiveInterpreterHandlesEveryBlock) {
     const HandledBlocks catalog = catalogBlocks();
-    const HandledBlocks live = s2a::live::Interpreter::handledBlocks();
+    const HandledBlocks live = emboite::live::Interpreter::handledBlocks();
 
     EXPECT_EQ(live.statements, catalog.statements);
     EXPECT_EQ(live.values, catalog.values);

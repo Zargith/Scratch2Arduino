@@ -3,9 +3,9 @@
 // ArduinoCli, the diagnosis and the fr / en message (audit #200). When arduino-cli is updated,
 // capture them again: a change of its output then shows here instead of in a classroom.
 #include "test_directories.hpp"
-#include "s2a/arduino_cli.hpp"
-#include "s2a/boards.hpp"
-#include "s2a/diagnostics.hpp"
+#include "emboite/arduino_cli.hpp"
+#include "emboite/boards.hpp"
+#include "emboite/diagnostics.hpp"
 
 #include <gtest/gtest.h>
 
@@ -18,10 +18,10 @@
 namespace {
 
 namespace fs = std::filesystem;
-using s2a::Language;
-using s2a::process::Command;
-using s2a::process::Output;
-using namespace s2a::toolchain;
+using emboite::Language;
+using emboite::process::Command;
+using emboite::process::Output;
+using namespace emboite::toolchain;
 
 std::string readFile(const fs::path& path) {
     std::ifstream file(path, std::ios::binary);
@@ -33,7 +33,7 @@ std::string readFile(const fs::path& path) {
 
 /// The captured run `name`: stdout, stderr and exit code.
 Output captured(const std::string& name) {
-    const fs::path dir = fs::path(S2A_TESTS_DATA_DIR) / "arduino-cli-1.5.1";
+    const fs::path dir = fs::path(EMBOITE_TESTS_DATA_DIR) / "arduino-cli-1.5.1";
     Output output;
     output.out = readFile(dir / (name + ".out"));
     output.err = readFile(dir / (name + ".err"));
@@ -44,11 +44,11 @@ Output captured(const std::string& name) {
 /// An arduino-cli whose single run answers with the captured output `name`.
 ArduinoCli replaying(const std::string& name) {
     return ArduinoCli("/opt/arduino-cli", testDirectories(),
-                      [output = captured(name)](const Command&) -> s2a::Result<Output> { return output; });
+                      [output = captured(name)](const Command&) -> emboite::Result<Output> { return output; });
 }
 
-const s2a::Board& uno() {
-    return *s2a::BoardDatabase::builtin().find("uno");
+const emboite::Board& uno() {
+    return *emboite::BoardDatabase::builtin().find("uno");
 }
 
 Diagnosis compileDiagnosis(const std::string& name) {

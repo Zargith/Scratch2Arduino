@@ -1,6 +1,6 @@
 # Claude Code setup
 
-Scratch2Arduino is developed with the help of [Claude Code](https://code.claude.com/docs). This page
+Emboîte is developed with the help of [Claude Code](https://code.claude.com/docs). This page
 lists the skills and agents the project uses, when they run and how they are configured, so that a
 contributor using Claude Code gets the same reviews, and anyone else knows what checked a pull request.
 
@@ -12,7 +12,7 @@ The configuration is in this repository, in `.claude/`, and applies when Claude 
 root of the repository:
 
 ```text
-Scratch2Arduino/                 this repository (start Claude Code here)
+Emboite/                 this repository (start Claude Code here)
 └── .claude/
     ├── settings.json            plugin, marketplace, hooks, skill listing budget (shared)
     ├── settings.local.json      personal settings (ignored by git)
@@ -33,7 +33,7 @@ folder:
 ```text
 workspace/
 ├── CLAUDE.md
-├── Scratch2Arduino/             this repository
+├── Emboite/             this repository
 ├── scratch-blocks/              reference repository (block editor)
 └── tools-react-components/      reference repository (design)
 ```
@@ -208,10 +208,10 @@ How it decides:
 
    | Changed files | Required |
    |---------------|----------|
-   | C++ under `core/`, `apps/`, `firmware/`, `tools/s2a-cli/`; `CMakeLists.txt`, `CMakePresets.json`, `*.cmake`, `cmake/*.in` | `ecc:cpp-reviewer` |
+   | C++ under `core/`, `apps/`, `firmware/`, `tools/emboite-cli/`; `CMakeLists.txt`, `CMakePresets.json`, `*.cmake`, `cmake/*.in` | `ecc:cpp-reviewer` |
    | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs` under `frontend/` | `ecc:typescript-reviewer` |
    | any `*.py` (`tools/`, `.claude/hooks/`) | `ecc:python-reviewer` |
-   | `Makefile`, `*.sh` (such as `Scratch2Arduino_installer.sh`), `installer/windows/*.iss` and `*.ps1` | `ecc:code-reviewer` |
+   | `Makefile`, `*.sh` (such as `Emboite_installer.sh`), `installer/windows/*.iss` and `*.ps1` | `ecc:code-reviewer` |
    | `.github/workflows/` (permissions, secrets, pinned actions) | `ecc:security-reviewer` |
    | `resources/i18n/`, `blocks/`, `frontend/src/i18n.ts`; added `french.` / `english.` lines of an `.iss` file (`CustomMessages`); added `tr("...")` calls (bridge messages) under `apps/` | `ecc:i18n-sync` (skill) |
    | any of the above, and no file under `docs/` nor any `README*` or `CONTRIBUTING*` (`graphify-out/` and `.claude/` do not count) | `ecc:doc-updater` |
@@ -225,7 +225,7 @@ How it decides:
    C++ review does not.
 6. Otherwise it denies the command and names the missing reviews and why.
 
-To turn it off for a session, start Claude Code with `S2A_REVIEW_GATE=off`, or use the `/hooks` menu.
+To turn it off for a session, start Claude Code with `EMBOITE_REVIEW_GATE=off`, or use the `/hooks` menu.
 
 The hook's tests (command detection, base choice, file groups, transcript order, and `check()` on a
 temporary git repository) run with `python3 -I -m unittest discover -s .claude/hooks -v`, also in the CI.
@@ -235,7 +235,7 @@ temporary git repository) run with `python3 -I -m unittest discover -s .claude/h
 The gate is a reminder for an honest session, not a security barrier. It **fails open**: the
 hook catches any error, and the settings also run it with `2>/dev/null || true`, so a crash, an
 unreadable input or a missing `git` lets the command run, to never block unrelated work (start Claude
-Code with `S2A_REVIEW_GATE_DEBUG=1` to see the error on stderr). A command longer than 1 MiB is not
+Code with `EMBOITE_REVIEW_GATE_DEBUG=1` to see the error on stderr). A command longer than 1 MiB is not
 checked. When it cannot list the changed files (no `origin/<base>`,
 run `git fetch`), it lets the command run with a warning. Known ways around it:
 
@@ -253,7 +253,7 @@ run `git fetch`), it lets the command run with a warning. Known ways around it:
 
 A `SessionStart` hook updates `scratch-blocks` and `tools-react-components` (`git pull --ff-only`) each
 time a session starts (next to the repository, or in the workspace folder). When one of them got new commits, it tells the session the commit range, so
-that the changes are compared with what Scratch2Arduino uses: a fix or a minor update that matters goes
+that the changes are compared with what Emboîte uses: a fix or a minor update that matters goes
 on its own branch, with a pull request to `dev` that waits for the maintainer's go. It is silent when
 nothing changed and never fails the session (offline, local changes).
 

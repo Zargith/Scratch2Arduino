@@ -21,7 +21,7 @@ describe("report a problem", () => {
 			"### Comment le refaire / How to make it happen again",
 			"### Ce que tu attendais / What you expected",
 			"- [ ] Mode Live / Live mode",
-			"Scratch2Arduino version: 0.14.0",
+			"Emboîte version: 0.14.0",
 			"Operating system: Linux",
 			"Board: Arduino Uno",
 		]) {
@@ -35,7 +35,7 @@ describe("report a problem", () => {
 		expect(body).toContain("```\nxxx");
 		expect(body).toContain("[...]");
 		expect(body.length).toBeLessThan(3500);
-		expect(body).toContain("Scratch2Arduino version: ?");
+		expect(body).toContain("Emboîte version: ?");
 		expect(body).toContain("Board: ?");
 	});
 });

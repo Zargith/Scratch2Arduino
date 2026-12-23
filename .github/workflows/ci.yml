@@ -94,7 +94,7 @@ jobs:
         if: runner.os == 'macOS'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/s2a-tool-archives
+          path: ~/emboite-tool-archives
           key: macos-tools-ninja-1.13.2-ccache-4.14.4
 
       - name: Install dependencies (macOS)
@@ -103,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           # The archives are checked on every run, from the cache or just downloaded.
-          archives="$HOME/s2a-tool-archives"
+          archives="$HOME/emboite-tool-archives"
           mkdir -p "$archives"
           cd "$archives"
           [ -f ninja-mac.zip ] || curl -fsSL --retry 3 -o ninja-mac.zip \
@@ -114,7 +114,7 @@ jobs:
             c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b ninja-mac.zip \
             de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72 ccache-darwin.tar.gz \
             | shasum -a 256 -c -
-          tools="$RUNNER_TEMP/s2a-tools"
+          tools="$RUNNER_TEMP/emboite-tools"
           mkdir -p "$tools"
           unzip -o -q ninja-mac.zip -d "$tools"
           tar xzf ccache-darwin.tar.gz --strip-components 1 -C "$tools" ccache-4.14.4-darwin/ccache
@@ -164,7 +164,7 @@ jobs:
           # Linux: the packages install in /usr (menu entry included) with the udev rule.
           packaging=()
           if [ "$RUNNER_OS" = Linux ]; then
-            packaging=(-DCMAKE_INSTALL_PREFIX=/usr -DS2A_INSTALL_UDEV_RULES=ON)
+            packaging=(-DCMAKE_INSTALL_PREFIX=/usr -DEMBOITE_INSTALL_UDEV_RULES=ON)
           fi
           # ccache on Linux and macOS (Ninja); MSVC builds without it.
           launcher=()
@@ -174,7 +174,7 @@ jobs:
           # Fetched sources outside build/, where the cache step above finds them (a Windows path for CMake).
           if [ "$RUNNER_OS" = Windows ]; then fetched="$(pwd -W)/.fetchcontent"; else fetched="$PWD/.fetchcontent"; fi
           cmake -S . -B build "${generator[@]}" "${launcher[@]}" -DCMAKE_BUILD_TYPE=Release \
-            -DS2A_BUILD_TESTS=ON -DS2A_WARNINGS_AS_ERRORS=$werror "${packaging[@]}" "-DFETCHCONTENT_BASE_DIR=$fetched"
+            -DEMBOITE_BUILD_TESTS=ON -DEMBOITE_WARNINGS_AS_ERRORS=$werror "${packaging[@]}" "-DFETCHCONTENT_BASE_DIR=$fetched"
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -182,15 +182,15 @@ jobs:
       - name: Test
         # The serial layer must not be skipped silently where a pseudo-terminal exists (Linux runners).
         env:
-          S2A_REQUIRE_PTY: ${{ runner.os == 'Linux' && '1' || '' }}
+          EMBOITE_REQUIRE_PTY: ${{ runner.os == 'Linux' && '1' || '' }}
         # --timeout: a hung serial or network test must not hold a runner until the job limit (audit #314).
         run: ctest --test-dir build -C Release --output-on-failure --timeout 300
 
       - name: Install (smoke test)
         shell: bash
         run: |
-          cmake --install build --config Release --prefix "$RUNNER_TEMP/s2a"
-          find "$RUNNER_TEMP/s2a" -maxdepth 3 | head -n 50
+          cmake --install build --config Release --prefix "$RUNNER_TEMP/emboite"
+          find "$RUNNER_TEMP/emboite" -maxdepth 3 | head -n 50
 
       # The board archives (ESP32, RP2040... about 1 GB, versions pinned in board-packages.json): taken
       # from the cache instead of downloaded on every run; arduino-cli checks their checksums (audit #204).
@@ -198,15 +198,15 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.local/share/Scratch2Arduino/arduino/downloads
+          path: ~/.local/share/Emboite/arduino/downloads
           key: arduino-downloads-${{ runner.os }}-${{ hashFiles('resources/board-packages.json') }}
 
-      - name: Compile Blink, the Live firmware and the example projects for every board with the installed s2a-cli
+      - name: Compile Blink, the Live firmware and the example projects for every board with the installed emboite-cli
         shell: bash
         run: |
-          cli="$RUNNER_TEMP/s2a/bin/s2a-cli"
+          cli="$RUNNER_TEMP/emboite/bin/emboite-cli"
           if [ "$RUNNER_OS" = macOS ]; then
-            cli="$RUNNER_TEMP/s2a/Scratch2Arduino.app/Contents/MacOS/s2a-cli"
+            cli="$RUNNER_TEMP/emboite/Emboite.app/Contents/MacOS/emboite-cli"
           fi
           "$cli" version
           # The Windows runner runs out of resources after about a hundred compiles: it can no longer
@@ -226,7 +226,7 @@ jobs:
           for board in uno nano mega; do
             "$cli" setup --board "$board"
             compile examples/sketches/blink --board "$board"
-            compile firmware/s2a_live --board "$board"
+            compile firmware/emboite_live --board "$board"
             if [ "$RUNNER_OS" = "Windows" ] && [ "$board" != "uno" ]; then
               continue
             fi
@@ -241,7 +241,7 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then
             "$cli" setup --board esp32
             "$cli" compile examples/sketches/blink --board esp32 --lang en --verbose
-            "$cli" compile firmware/s2a_live --board esp32 --lang en --verbose
+            "$cli" compile firmware/emboite_live --board esp32 --lang en --verbose
             for project in $(grep -l '"board": "esp32"' examples/projects/*/project.json); do
               "$cli" compile "$project" --board esp32 --lang en --verbose
             done
@@ -266,13 +266,13 @@ jobs:
             all_blocks esp32
             "$cli" setup --board esp8266
             "$cli" compile examples/sketches/blink --board esp8266 --lang en --verbose
-            "$cli" compile firmware/s2a_live --board esp8266 --lang en --verbose
+            "$cli" compile firmware/emboite_live --board esp8266 --lang en --verbose
             all_blocks esp8266
             # The boards added in 1.3.0: Blink, the Live firmware and the example that uses every block.
             for board in leonardo micro nano_every uno_r4_minima uno_r4_wifi pico pico_w; do
               "$cli" setup --board "$board"
               compile examples/sketches/blink --board "$board"
-              compile firmware/s2a_live --board "$board"
+              compile firmware/emboite_live --board "$board"
               # all-blocks adapted to the board, in two parts (too big for the Leonardo in one): see
               # tools/ci/all-blocks-for-board.py and AllBlocksIsValidOnEveryBoardCompiledInCi (test_examples.cpp).
               all_blocks "$board"
@@ -284,7 +284,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.local/share/Scratch2Arduino/arduino/downloads
+          path: ~/.local/share/Emboite/arduino/downloads
           key: arduino-downloads-${{ runner.os }}-${{ hashFiles('resources/board-packages.json') }}
         # Already saved by an earlier run with the same key: nothing to do.
         continue-on-error: true
@@ -292,10 +292,10 @@ jobs:
       - name: Remove an optional board package (Linux)
         if: runner.os == 'Linux'
         run: |
-          cli="$RUNNER_TEMP/s2a/bin/s2a-cli"
+          cli="$RUNNER_TEMP/emboite/bin/emboite-cli"
           # Optional board packages: listed with their size, removed with their archives.
           "$cli" board list --lang en
-          data="$HOME/.local/share/Scratch2Arduino/arduino"
+          data="$HOME/.local/share/Emboite/arduino"
           "$cli" board remove esp8266 --lang en
           if ls "$data/data/packages/esp8266/hardware/esp8266/"* >/dev/null 2>&1; then
             echo "::error::the ESP8266 boards are still installed"; exit 1
@@ -317,7 +317,7 @@ jobs:
             if cpack -C Release; then exit 0; fi
             if [ "$RUNNER_OS" != macOS ]; then exit 1; fi
             echo "::warning::cpack failed (attempt $attempt), trying again"
-            for disk in $(hdiutil info | awk '/\/dev\/disk[0-9]+/ && /Scratch2Arduino/ {print $1}'); do
+            for disk in $(hdiutil info | awk '/\/dev\/disk[0-9]+/ && /Emboite/ {print $1}'); do
               hdiutil detach -force "$disk" || true
             done
             sleep 10
@@ -327,44 +327,58 @@ jobs:
       - name: Install the .deb and check it (Linux)
         if: runner.os == 'Linux'
         run: |
-          deb=$(ls build/scratch2arduino_*.deb)
-          rpm=$(ls build/scratch2arduino-*.rpm)
+          deb=$(ls build/emboite_*.deb)
+          rpm=$(ls build/emboite-*.rpm)
           dpkg-deb --info "$deb"
           rpm -qp --requires "$rpm"
           sudo apt-get install -y "./$deb"
-          for file in /usr/bin/scratch2arduino /usr/bin/s2a-cli /usr/libexec/scratch2arduino/arduino-cli \
-                      /usr/share/scratch2arduino/frontend/index.html /usr/share/applications/scratch2arduino.desktop \
-                      /usr/share/icons/hicolor/256x256/apps/scratch2arduino.png /usr/lib/udev/rules.d/60-scratch2arduino.rules; do
+          for file in /usr/bin/emboite /usr/bin/emboite-cli /usr/libexec/emboite/arduino-cli \
+                      /usr/share/emboite/frontend/index.html /usr/share/applications/emboite.desktop \
+                      /usr/share/icons/hicolor/256x256/apps/emboite.png /usr/lib/udev/rules.d/60-emboite.rules; do
             test -e "$file" || { echo "::error::missing $file"; exit 1; }
           done
-          grep -q '^Exec=/usr/bin/scratch2arduino' /usr/share/applications/scratch2arduino.desktop
-          s2a-cli version
-          s2a-cli boards
-          sudo apt-get remove -y scratch2arduino
-          test ! -e /usr/bin/scratch2arduino
+          grep -q '^Exec=/usr/bin/emboite' /usr/share/applications/emboite.desktop
+          emboite-cli version
+          emboite-cli boards
+          sudo apt-get remove -y emboite
+
+      - name: The .deb replaces the package of the old name (Linux)
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Up to 1.5.0 the program was named Scratch2Arduino.
+          gh release download v1.5.0 -R Zargith/Scratch2Arduino -p '*.deb' -D "$RUNNER_TEMP/old-deb"
+          sudo apt-get install -y "$RUNNER_TEMP"/old-deb/*.deb
+          test -e /usr/bin/scratch2arduino
+          sudo apt-get install -y ./build/emboite_*.deb
+          test -e /usr/bin/emboite
+          test ! -e /usr/bin/scratch2arduino || { echo "::error::the old package was not removed"; exit 1; }
+          sudo apt-get remove -y emboite
+          test ! -e /usr/bin/emboite
 
       - name: Open the .dmg and check the application (macOS)
         if: runner.os == 'macOS'
         run: |
-          dmg=$(ls build/Scratch2Arduino-*.dmg)
-          hdiutil attach "$dmg" -mountpoint /tmp/s2a-dmg -nobrowse
-          app=/tmp/s2a-dmg/Scratch2Arduino.app
-          ls -la /tmp/s2a-dmg
-          for file in "$app/Contents/MacOS/Scratch2Arduino" "$app/Contents/MacOS/arduino-cli" "$app/Contents/MacOS/s2a-cli" \
-                      "$app/Contents/Resources/frontend/index.html" "$app/Contents/Resources/scratch2arduino.icns" "$app/Contents/Info.plist"; do
+          dmg=$(ls build/Emboite-*.dmg)
+          hdiutil attach "$dmg" -mountpoint /tmp/emboite-dmg -nobrowse
+          app=/tmp/emboite-dmg/Emboite.app
+          ls -la /tmp/emboite-dmg
+          for file in "$app/Contents/MacOS/Emboite" "$app/Contents/MacOS/arduino-cli" "$app/Contents/MacOS/emboite-cli" \
+                      "$app/Contents/Resources/frontend/index.html" "$app/Contents/Resources/emboite.icns" "$app/Contents/Info.plist"; do
             test -e "$file" || { echo "::error::missing $file"; exit 1; }
           done
-          test -L /tmp/s2a-dmg/Applications
+          test -L /tmp/emboite-dmg/Applications
           codesign --verify --deep --strict "$app"
           # Each .dmg holds programs for its own processor only (arm64 or x86_64).
           arch=$(uname -m)
-          for file in "$app/Contents/MacOS/Scratch2Arduino" "$app/Contents/MacOS/arduino-cli" "$app/Contents/MacOS/s2a-cli"; do
+          for file in "$app/Contents/MacOS/Emboite" "$app/Contents/MacOS/arduino-cli" "$app/Contents/MacOS/emboite-cli"; do
             archs=$(lipo -archs "$file")
             [ "$archs" = "$arch" ] || { echo "::error::$file is built for $archs, not $arch"; exit 1; }
           done
           case "$dmg" in *"-macos-$arch.dmg") ;; *) echo "::error::$dmg is not named for $arch"; exit 1 ;; esac
-          "$app/Contents/MacOS/s2a-cli" version
-          hdiutil detach /tmp/s2a-dmg
+          "$app/Contents/MacOS/emboite-cli" version
+          hdiutil detach /tmp/emboite-dmg
 
       - name: Upload the Linux packages
         if: runner.os == 'Linux'
@@ -372,15 +386,15 @@ jobs:
         with:
           name: packages-linux
           path: |
-            build/scratch2arduino_*.deb
-            build/scratch2arduino-*.rpm
+            build/emboite_*.deb
+            build/emboite-*.rpm
 
       - name: Upload the macOS disk image
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package-macos-${{ runner.arch }}
-          path: build/Scratch2Arduino-*.dmg
+          path: build/Emboite-*.dmg
 
   data:
     name: Data files (JSON schema)
@@ -443,7 +457,7 @@ jobs:
           key: fetchcontent-sanitizers-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'apps/webview/CMakeLists.txt', 'apps/webview/bridge/CMakeLists.txt') }}
       - name: Build the core with the sanitizers
         run: |
-          cmake -S . -B build-san -DS2A_BUILD_WEBVIEW=OFF -DCMAKE_BUILD_TYPE=Debug "-DFETCHCONTENT_BASE_DIR=$PWD/.fetchcontent" \
+          cmake -S . -B build-san -DEMBOITE_BUILD_WEBVIEW=OFF -DCMAKE_BUILD_TYPE=Debug "-DFETCHCONTENT_BASE_DIR=$PWD/.fetchcontent" \
             -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
           cmake --build build-san --parallel
@@ -472,12 +486,12 @@ jobs:
           key: fetchcontent-coverage-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'apps/webview/CMakeLists.txt', 'apps/webview/bridge/CMakeLists.txt') }}
       - name: Build the bridge tests with coverage
         run: |
-          cmake -S . -B build-cov -DS2A_BUILD_WEBVIEW=OFF -DS2A_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug "-DFETCHCONTENT_BASE_DIR=$PWD/.fetchcontent" \
+          cmake -S . -B build-cov -DEMBOITE_BUILD_WEBVIEW=OFF -DEMBOITE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug "-DFETCHCONTENT_BASE_DIR=$PWD/.fetchcontent" \
             -DCMAKE_CXX_FLAGS="--coverage" -DCMAKE_EXE_LINKER_FLAGS="--coverage"
-          cmake --build build-cov --parallel --target s2a_bridge_tests
+          cmake --build build-cov --parallel --target emb_bridge_tests
       - name: Run the tests and check the floor
         run: |
-          build-cov/apps/webview/bridge/tests/s2a_bridge_tests
+          build-cov/apps/webview/bridge/tests/emb_bridge_tests
           # --merge-lines: one count per source line, not one per template or lambda instance.
           gcovr -r . --object-directory build-cov/apps/webview/bridge --merge-lines \
             --gcov-ignore-errors=no_working_dir_found --gcov-ignore-errors=source_not_found \
@@ -501,9 +515,9 @@ jobs:
             .fetchcontent/*-src
             .fetchcontent/*-subbuild
           key: fetchcontent-clang-tidy-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'apps/webview/CMakeLists.txt', 'apps/webview/bridge/CMakeLists.txt') }}
-      - name: Compile database (core, tests and s2a-cli; the webview needs no extra packages here)
+      - name: Compile database (core, tests and emboite-cli; the webview needs no extra packages here)
         run: |
-          cmake -S . -B build-tidy -DS2A_BUILD_WEBVIEW=OFF -DS2A_BUILD_TESTS=ON \
+          cmake -S . -B build-tidy -DEMBOITE_BUILD_WEBVIEW=OFF -DEMBOITE_BUILD_TESTS=ON \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Debug "-DFETCHCONTENT_BASE_DIR=$PWD/.fetchcontent"
       - name: Run clang-tidy on our sources
         run: |
@@ -547,11 +561,11 @@ jobs:
       - name: Build
         run: |
           pnpm --dir frontend exec vite build
-          (cd frontend/dist && zip -qr ../../scratch2arduino-frontend.zip .)
+          (cd frontend/dist && zip -qr ../../emboite-frontend.zip .)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: frontend
-          path: scratch2arduino-frontend.zip
+          path: emboite-frontend.zip
 
   rpm-install:
     name: Install the .rpm (${{ matrix.image }})
@@ -588,7 +602,7 @@ jobs:
         run: docker run --rm -v "$PWD/packages:/pkgs:ro" -v "$PWD/tools/ci:/ci:ro" "$IMAGE" bash /ci/rpm-install-test.sh
 
   install-scripts:
-    name: Scratch2Arduino_installer.sh and Makefile (${{ matrix.label }})
+    name: Emboite_installer.sh and Makefile (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     # Usually about 5 minutes on Linux, more on macOS (no compiler cache in this job).
     timeout-minutes: 40
@@ -599,7 +613,7 @@ jobs:
           - os: ubuntu-24.04
             label: Linux
           # #316: the Darwin branch of the script (~/Applications, the .app) and make uninstall on macOS
-          # (the uninstall copy inside the .app, S2A_UNINSTALLER_DIR, bug #207). The runner image has
+          # (the uninstall copy inside the .app, EMBOITE_UNINSTALLER_DIR, bug #207). The runner image has
           # CMake and the Xcode tools: the dependencies are skipped (--no-deps, no Homebrew run).
           - os: macos-latest
             label: macOS
@@ -624,17 +638,17 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Scratch2Arduino_installer.sh --user
+      - name: Emboite_installer.sh --user
         run: |
           deps=()
           if [ "$RUNNER_OS" = macOS ]; then deps=(--no-deps); fi
-          ./Scratch2Arduino_installer.sh --user --yes ${deps[@]+"${deps[@]}"}
+          ./Emboite_installer.sh --user --yes ${deps[@]+"${deps[@]}"}
 
-      - name: Scratch2Arduino_installer.sh --user again (update skips the dependencies and reuses the build)
+      - name: Emboite_installer.sh --user again (update skips the dependencies and reuses the build)
         run: |
           deps=()
           if [ "$RUNNER_OS" = macOS ]; then deps=(--no-deps); fi
-          ./Scratch2Arduino_installer.sh --user --yes ${deps[@]+"${deps[@]}"} | tee second-run.log
+          ./Emboite_installer.sh --user --yes ${deps[@]+"${deps[@]}"} | tee second-run.log
           grep -q "Previous build found\|Compilation précédente trouvée" second-run.log
           if [ "$RUNNER_OS" = Linux ]; then
             grep -q "Dependencies already installed\|Dépendances déjà installées" second-run.log
@@ -643,32 +657,32 @@ jobs:
       - name: Check installed files (Linux)
         if: runner.os == 'Linux'
         run: |
-          test -x "$HOME/.local/bin/scratch2arduino"
-          test -f "$HOME/.local/share/applications/scratch2arduino.desktop"
-          test -f "$HOME/.local/share/icons/hicolor/256x256/apps/scratch2arduino.png"
-          test -f "$HOME/.local/share/icons/hicolor/512x512/apps/scratch2arduino.png"
-          test -f "$HOME/.local/share/scratch2arduino/uninstall.cmake"
+          test -x "$HOME/.local/bin/emboite"
+          test -f "$HOME/.local/share/applications/emboite.desktop"
+          test -f "$HOME/.local/share/icons/hicolor/256x256/apps/emboite.png"
+          test -f "$HOME/.local/share/icons/hicolor/512x512/apps/emboite.png"
+          test -f "$HOME/.local/share/emboite/uninstall.cmake"
 
       - name: Check installed files (macOS)
         if: runner.os == 'macOS'
         run: |
-          app="$HOME/Applications/Scratch2Arduino.app"
-          for file in "$app/Contents/MacOS/Scratch2Arduino" "$app/Contents/MacOS/s2a-cli" "$app/Contents/MacOS/arduino-cli" \
+          app="$HOME/Applications/Emboite.app"
+          for file in "$app/Contents/MacOS/Emboite" "$app/Contents/MacOS/emboite-cli" "$app/Contents/MacOS/arduino-cli" \
                       "$app/Contents/Resources/frontend/index.html" "$app/Contents/Info.plist" \
                       "$app/Contents/Resources/uninstall/uninstall.cmake"; do
             test -e "$file" || { echo "::error::missing $file"; exit 1; }
           done
-          "$app/Contents/MacOS/s2a-cli" version
+          "$app/Contents/MacOS/emboite-cli" version
 
-      - name: Scratch2Arduino_installer.sh --uninstall
+      - name: Emboite_installer.sh --uninstall
         run: |
-          ./Scratch2Arduino_installer.sh --user --uninstall
+          ./Emboite_installer.sh --user --uninstall
           if [ "$RUNNER_OS" = macOS ]; then
             # Audit #207: the whole .app goes, not only its files.
-            test ! -e "$HOME/Applications/Scratch2Arduino.app" || { echo "::error::Scratch2Arduino.app left"; exit 1; }
+            test ! -e "$HOME/Applications/Emboite.app" || { echo "::error::Emboite.app left"; exit 1; }
           else
-            test ! -e "$HOME/.local/bin/scratch2arduino"
-            test ! -e "$HOME/.local/share/scratch2arduino" || { echo "::error::share/scratch2arduino left"; exit 1; }
+            test ! -e "$HOME/.local/bin/emboite"
+            test ! -e "$HOME/.local/share/emboite" || { echo "::error::share/emboite left"; exit 1; }
           fi
 
       - name: make, make test, make install, make uninstall (Linux)
@@ -677,11 +691,11 @@ jobs:
           make PREFIX="$RUNNER_TEMP/make-prefix"
           make test
           make install
-          test -x "$RUNNER_TEMP/make-prefix/bin/scratch2arduino"
+          test -x "$RUNNER_TEMP/make-prefix/bin/emboite"
           make uninstall
-          test ! -e "$RUNNER_TEMP/make-prefix/bin/scratch2arduino"
-          # Audit #207: the folders of Scratch2Arduino go too (an empty .app stayed on macOS).
-          left=$(find "$RUNNER_TEMP/make-prefix" -iname '*scratch2arduino*')
+          test ! -e "$RUNNER_TEMP/make-prefix/bin/emboite"
+          # Audit #207: the folders of Emboîte go too (an empty .app stayed on macOS).
+          left=$(find "$RUNNER_TEMP/make-prefix" -iname '*emboite*')
           if [ -n "$left" ]; then echo "left after uninstall: $left"; exit 1; fi
 
       # macOS: the build folder of the script above, so only what depends on the prefix is compiled again
@@ -694,16 +708,16 @@ jobs:
           prefix="$RUNNER_TEMP/make-prefix"
           make BUILD_DIR="$BUILD_DIR" PREFIX="$prefix"
           make install BUILD_DIR="$BUILD_DIR"
-          test -x "$prefix/Scratch2Arduino.app/Contents/MacOS/Scratch2Arduino"
-          test -f "$prefix/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake"
+          test -x "$prefix/Emboite.app/Contents/MacOS/Emboite"
+          test -f "$prefix/Emboite.app/Contents/Resources/uninstall/uninstall.cmake"
           make uninstall BUILD_DIR="$BUILD_DIR"
-          test ! -e "$prefix/Scratch2Arduino.app" || { echo "::error::Scratch2Arduino.app left after make uninstall"; exit 1; }
-          left=$(find "$prefix" -iname '*scratch2arduino*')
+          test ! -e "$prefix/Emboite.app" || { echo "::error::Emboite.app left after make uninstall"; exit 1; }
+          left=$(find "$prefix" -iname '*emboite*')
           if [ -n "$left" ]; then echo "::error::left after uninstall: $left"; exit 1; fi
 
   install-deps:
     name: Installer dependencies (${{ matrix.image }})
-    # #316: the dnf and pacman package lists of Scratch2Arduino_installer.sh, installed in a fresh
+    # #316: the dnf and pacman package lists of Emboite_installer.sh, installed in a fresh
     # container: --deps-only installs them, then checks that everything needed to build is there
     # (deps_present, CMake version). No build: the Linux install-scripts job builds with apt.
     # Rolling images: advisory only, the release job does not wait for this job.
@@ -720,7 +734,7 @@ jobs:
       # Checked out on the runner and mounted in the container: the bare images have no git or tar.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Scratch2Arduino_installer.sh --deps-only, twice (the second run installs nothing)
+      - name: Emboite_installer.sh --deps-only, twice (the second run installs nothing)
         env:
           IMAGE: ${{ matrix.image }}
         run: |
@@ -728,12 +742,12 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" -w /src "$IMAGE" bash -c '
             set -euo pipefail
             if command -v pacman >/dev/null; then pacman -Syu --noconfirm; fi
-            ./Scratch2Arduino_installer.sh --deps-only --yes
-            ./Scratch2Arduino_installer.sh --deps-only --yes | tee /tmp/again.log
+            ./Emboite_installer.sh --deps-only --yes
+            ./Emboite_installer.sh --deps-only --yes | tee /tmp/again.log
             grep -q "Dependencies already installed\|Dépendances déjà installées" /tmp/again.log'
 
   windows-installer:
-    name: Scratch2Arduino_installer.exe (Windows)
+    name: Emboite_installer.exe (Windows)
     runs-on: windows-latest
     timeout-minutes: 90
     permissions:
@@ -766,7 +780,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Build the block editor (shipped prebuilt in Scratch2Arduino_installer.exe)
+      - name: Build the block editor (shipped prebuilt in Emboite_installer.exe)
         run: |
           pnpm --dir frontend install --frozen-lockfile
           pnpm --dir frontend build
@@ -779,17 +793,17 @@ jobs:
             .fetchcontent/*-subbuild
           key: fetchcontent-windows-installer-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'apps/webview/CMakeLists.txt', 'apps/webview/bridge/CMakeLists.txt') }}
 
-      - name: Build the prebuilt programs (shipped in Scratch2Arduino_installer.exe)
+      - name: Build the prebuilt programs (shipped in Emboite_installer.exe)
         run: |
           # The Arduino AVR core (Uno, Nano, Mega) is shipped too: a classroom does not download it on every computer.
           $fetched = (Join-Path $PWD '.fetchcontent') -replace '\\', '/'
-          cmake -S . -B build-win -DS2A_BUILD_TESTS=OFF "-DS2A_FRONTEND_DIST=$PWD\frontend\dist" -DS2A_BUNDLE_ARDUINO_CORES=arduino:avr "-DFETCHCONTENT_BASE_DIR=$fetched"
+          cmake -S . -B build-win -DEMBOITE_BUILD_TESTS=OFF "-DEMBOITE_FRONTEND_DIST=$PWD\frontend\dist" -DEMBOITE_BUNDLE_ARDUINO_CORES=arduino:avr "-DFETCHCONTENT_BASE_DIR=$fetched"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build-win --config Release --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --install build-win --config Release --prefix installer\windows\prebuilt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($file in 'bin\Scratch2Arduino.exe', 'bin\s2a-cli.exe', 'bin\arduino-cli.exe', 'bin\vcruntime140.dll',
+          foreach ($file in 'bin\Emboite.exe', 'bin\emboite-cli.exe', 'bin\arduino-cli.exe', 'bin\vcruntime140.dll',
                             'bin\msvcp140.dll', 'bin\frontend\index.html', 'bin\arduino-seed\platforms.txt') {
             if (-not (Test-Path (Join-Path installer\windows\prebuilt $file))) { throw "missing in the prebuilt folder: $file" }
           }
@@ -835,22 +849,22 @@ jobs:
           version=$(./tools/ci/version.sh)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Build Scratch2Arduino_installer.exe
+      - name: Build Emboite_installer.exe
         env:
-          S2A_VERSION: ${{ steps.version.outputs.version }}
+          EMBOITE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           # The optional board packages (resources/board-packages.json) become tasks of the installer.
           cmake -P installer\windows\board-packages.cmake
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Scratch2Arduino_installer.exe takes its version from CMakeLists.txt (step above); the .iss stops without it.
-          $version = $env:S2A_VERSION
+          # Emboite_installer.exe takes its version from CMakeLists.txt (step above); the .iss stops without it.
+          $version = $env:EMBOITE_VERSION
           if (-not $version) { throw 'no version read from CMakeLists.txt' }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" "/DPrebuiltDir=$PWD\installer\windows\prebuilt" installer\windows\scratch2arduino.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" "/DPrebuiltDir=$PWD\installer\windows\prebuilt" installer\windows\emboite.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $size = (Get-Item installer\windows\Output\Scratch2Arduino_installer.exe).Length / 1MB
-          "Scratch2Arduino_installer.exe: {0:N1} MB" -f $size | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          $size = (Get-Item installer\windows\Output\Emboite_installer.exe).Length / 1MB
+          "Emboite_installer.exe: {0:N1} MB" -f $size | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
 
-      - name: Sign Scratch2Arduino_installer.exe
+      - name: Sign Emboite_installer.exe
         if: env.HAS_CERTIFICATE == 'true'
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -861,7 +875,7 @@ jobs:
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
             Sort-Object FullName -Descending | Select-Object -First 1
           & $signtool.FullName sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 `
-            /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD installer\windows\Output\Scratch2Arduino_installer.exe
+            /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD installer\windows\Output\Emboite_installer.exe
           $code = $LASTEXITCODE
           Remove-Item $pfx
           if ($code -ne 0) { exit $code }
@@ -874,9 +888,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: installer-windows-unsigned
-          path: installer/windows/Output/Scratch2Arduino_installer.exe
+          path: installer/windows/Output/Emboite_installer.exe
 
-      - name: Sign Scratch2Arduino_installer.exe with SignPath
+      - name: Sign Emboite_installer.exe with SignPath
         if: env.HAS_SIGNPATH == 'true' && env.HAS_CERTIFICATE != 'true'
         uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
         with:
@@ -892,91 +906,91 @@ jobs:
       - name: Use the signed installer
         if: env.HAS_SIGNPATH == 'true' && env.HAS_CERTIFICATE != 'true'
         run: |
-          $signed = Get-AuthenticodeSignature signed\Scratch2Arduino_installer.exe
+          $signed = Get-AuthenticodeSignature signed\Emboite_installer.exe
           if ($signed.Status -ne 'Valid') { throw "the signed installer is not valid: $($signed.Status)" }
-          Copy-Item signed\Scratch2Arduino_installer.exe installer\windows\Output\Scratch2Arduino_installer.exe -Force
+          Copy-Item signed\Emboite_installer.exe installer\windows\Output\Emboite_installer.exe -Force
 
-      - name: Run Scratch2Arduino_installer.exe silently (prebuilt)
+      - name: Run Emboite_installer.exe silently (prebuilt)
         run: |
           & .github\scripts\run-installer.ps1 -SetupLog "$env:RUNNER_TEMP\setup.log"
-          if ($LASTEXITCODE -ne 0) { throw "Scratch2Arduino_installer.exe exited with $LASTEXITCODE" }
-          $app = Join-Path $env:ProgramFiles 'Scratch2Arduino'
-          if (-not (Test-Path (Join-Path $app 'bin\scratch2arduino.exe'))) { throw 'scratch2arduino.exe was not installed' }
+          if ($LASTEXITCODE -ne 0) { throw "Emboite_installer.exe exited with $LASTEXITCODE" }
+          $app = Join-Path $env:ProgramFiles 'Emboite'
+          if (-not (Test-Path (Join-Path $app 'bin\emboite.exe'))) { throw 'emboite.exe was not installed' }
           if (Test-Path (Join-Path $app 'src')) { throw 'the prebuilt installation shipped the sources' }
 
       - name: The shipped AVR core installs and compiles without the internet
         shell: bash
         run: |
-          cli="$PROGRAMFILES/Scratch2Arduino/bin/s2a-cli.exe"
+          cli="$PROGRAMFILES/Emboite/bin/emboite-cli.exe"
           "$cli" version
           # A proxy that refuses every connection: arduino-cli cannot download anything.
           export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9
           "$cli" setup --board uno
           "$cli" compile examples/sketches/blink --board uno --lang en --verbose
 
-      - name: Run Scratch2Arduino_installer.exe again (prebuilt update)
+      - name: Run Emboite_installer.exe again (prebuilt update)
         run: |
           & .github\scripts\run-installer.ps1 -SetupLog "$env:RUNNER_TEMP\setup-update.log"
-          if ($LASTEXITCODE -ne 0) { throw "Scratch2Arduino_installer.exe exited with $LASTEXITCODE" }
-          $app = Join-Path $env:ProgramFiles 'Scratch2Arduino'
-          if (-not (Test-Path (Join-Path $app 'bin\scratch2arduino.exe'))) { throw 'scratch2arduino.exe is missing after the update' }
+          if ($LASTEXITCODE -ne 0) { throw "Emboite_installer.exe exited with $LASTEXITCODE" }
+          $app = Join-Path $env:ProgramFiles 'Emboite'
+          if (-not (Test-Path (Join-Path $app 'bin\emboite.exe'))) { throw 'emboite.exe is missing after the update' }
 
       - name: A board package chosen in the installer is downloaded for the user
         run: |
           & .github\scripts\run-installer.ps1 -SetupLog "$env:RUNNER_TEMP\setup-boards.log" -Tasks board_esp8266
-          if ($LASTEXITCODE -ne 0) { throw "Scratch2Arduino_installer.exe exited with $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "Emboite_installer.exe exited with $LASTEXITCODE" }
           Select-String -Path "$env:RUNNER_TEMP\setup-boards.log" -Pattern 'Board package' | ForEach-Object { $_.Line }
-          $hardware = Join-Path $env:LOCALAPPDATA 'Scratch2Arduino\arduino\data\packages\esp8266\hardware\esp8266'
+          $hardware = Join-Path $env:LOCALAPPDATA 'Emboite\arduino\data\packages\esp8266\hardware\esp8266'
           if (-not (Get-ChildItem $hardware -Directory -ErrorAction SilentlyContinue)) { throw 'the ESP8266 boards were not installed' }
-          & "$env:ProgramFiles\Scratch2Arduino\bin\s2a-cli.exe" board list --lang en
+          & "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" board list --lang en
           # Updating: the package is found installed, so it is not downloaded again.
           & .github\scripts\run-installer.ps1 -SetupLog "$env:RUNNER_TEMP\setup-boards-update.log" -Tasks board_esp8266
-          if ($LASTEXITCODE -ne 0) { throw "Scratch2Arduino_installer.exe exited with $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "Emboite_installer.exe exited with $LASTEXITCODE" }
           if (-not (Select-String -Path "$env:RUNNER_TEMP\setup-boards-update.log" -Pattern 'Board package already installed: esp8266' -Quiet)) {
             throw 'the update did not see that the ESP8266 boards are installed'
           }
           if (Select-String -Path "$env:RUNNER_TEMP\setup-boards-update.log" -Pattern 'Board packages to install' -Quiet) {
             throw 'the update downloaded the ESP8266 boards again'
           }
-          if (Test-Path "$env:ProgramData\Scratch2Arduino\setup\boards-output.txt") { throw 'boards-output.txt was not removed' }
+          if (Test-Path "$env:ProgramData\Emboite\setup\boards-output.txt") { throw 'boards-output.txt was not removed' }
 
-      - name: The installer refuses to update while Scratch2Arduino is open
+      - name: The installer refuses to update while Emboîte is open
         run: |
-          $app = Join-Path $env:ProgramFiles 'Scratch2Arduino\bin\scratch2arduino.exe'
+          $app = Join-Path $env:ProgramFiles 'Emboite\bin\emboite.exe'
           $running = Start-Process -FilePath $app -PassThru
           Start-Sleep -Seconds 5
           if ($running.HasExited) {
-            Write-Host "::warning::scratch2arduino.exe could not stay open on the runner: check skipped"
+            Write-Host "::warning::emboite.exe could not stay open on the runner: check skipped"
             exit 0
           }
-          $process = Start-Process -FilePath installer\windows\Output\Scratch2Arduino_installer.exe -Wait -PassThru `
+          $process = Start-Process -FilePath installer\windows\Output\Emboite_installer.exe -Wait -PassThru `
             -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$env:RUNNER_TEMP\setup-running.log"
           Stop-Process -Id $running.Id -Force
           Get-Content "$env:RUNNER_TEMP\setup-running.log" -Tail 15
-          if ($process.ExitCode -eq 0) { throw 'the installer ran while Scratch2Arduino was open' }
+          if ($process.ExitCode -eq 0) { throw 'the installer ran while Emboîte was open' }
 
-      - name: Run Scratch2Arduino_installer.exe built from the sources
+      - name: Run Emboite_installer.exe built from the sources
         run: |
           # The build log is shown while the installer runs.
           # With its window shown: it must keep responding while the build runs.
           & .github\scripts\run-installer.ps1 -SetupLog "$env:RUNNER_TEMP\setup-source.log" -Tasks buildfromsource -CheckResponsive
-          if ($LASTEXITCODE -ne 0) { throw "Scratch2Arduino_installer.exe exited with $LASTEXITCODE" }
-          $app = Join-Path $env:ProgramFiles 'Scratch2Arduino'
-          if (-not (Test-Path (Join-Path $app 'build\CMakeCache.txt'))) { throw 'Scratch2Arduino was not built from the sources' }
-          if (-not (Test-Path (Join-Path $app 'bin\scratch2arduino.exe'))) { throw 'scratch2arduino.exe was not installed' }
+          if ($LASTEXITCODE -ne 0) { throw "Emboite_installer.exe exited with $LASTEXITCODE" }
+          $app = Join-Path $env:ProgramFiles 'Emboite'
+          if (-not (Test-Path (Join-Path $app 'build\CMakeCache.txt'))) { throw 'Emboîte was not built from the sources' }
+          if (-not (Test-Path (Join-Path $app 'bin\emboite.exe'))) { throw 'emboite.exe was not installed' }
           foreach ($file in 'build.pid', 'build.exit', 'build-output.txt') {
             if (Test-Path (Join-Path $app $file)) { throw "$file was not removed" }
           }
 
-      - name: Run Scratch2Arduino_installer.exe built from the sources again (incremental update)
+      - name: Run Emboite_installer.exe built from the sources again (incremental update)
         run: |
           & .github\scripts\run-installer.ps1 -SetupLog "$env:RUNNER_TEMP\setup-source-update.log" -Tasks buildfromsource
-          if ($LASTEXITCODE -ne 0) { throw "Scratch2Arduino_installer.exe exited with $LASTEXITCODE" }
-          $app = Join-Path $env:ProgramFiles 'Scratch2Arduino'
+          if ($LASTEXITCODE -ne 0) { throw "Emboite_installer.exe exited with $LASTEXITCODE" }
+          $app = Join-Path $env:ProgramFiles 'Emboite'
           $log = Get-Content (Join-Path $app 'install-log.txt')
           if (-not ($log -match 'Previous build found|Compilation précédente trouvée')) { throw 'the update rebuilt everything' }
           if (-not ($log -match '^==> 0 (file|fichier)')) { throw 'unchanged sources were copied again' }
-          if (-not (Test-Path (Join-Path $app 'bin\scratch2arduino.exe'))) { throw 'scratch2arduino.exe is missing after the update' }
+          if (-not (Test-Path (Join-Path $app 'bin\emboite.exe'))) { throw 'emboite.exe is missing after the update' }
           if (Test-Path (Join-Path $app 'staging')) { throw 'the staging folder was not removed' }
           Copy-Item (Join-Path $app 'install-log.txt') "$env:RUNNER_TEMP\install-log-source.txt"
 
@@ -984,17 +998,17 @@ jobs:
         run: |
           # The installer remembers the task of the previous installation: uncheck it.
           & .github\scripts\run-installer.ps1 -SetupLog "$env:RUNNER_TEMP\setup-back.log" -Tasks '!buildfromsource'
-          if ($LASTEXITCODE -ne 0) { throw "Scratch2Arduino_installer.exe exited with $LASTEXITCODE" }
-          $app = Join-Path $env:ProgramFiles 'Scratch2Arduino'
+          if ($LASTEXITCODE -ne 0) { throw "Emboite_installer.exe exited with $LASTEXITCODE" }
+          $app = Join-Path $env:ProgramFiles 'Emboite'
           foreach ($folder in 'src', 'build', 'tools', 'install-log.txt') {
             if (Test-Path (Join-Path $app $folder)) { throw "$folder was not removed" }
           }
-          if (-not (Test-Path (Join-Path $app 'bin\scratch2arduino.exe'))) { throw 'scratch2arduino.exe is missing' }
+          if (-not (Test-Path (Join-Path $app 'bin\emboite.exe'))) { throw 'emboite.exe is missing' }
 
       - name: Uninstalling keeps the other files of the folder
         run: |
           # Audit #171: the uninstaller removed the whole folder, other programs' files included.
-          $app = Join-Path $env:ProgramFiles 'Scratch2Arduino'
+          $app = Join-Path $env:ProgramFiles 'Emboite'
           $other = Join-Path $app 'not-ours.txt'
           Set-Content -Path $other -Value 'a file of another program'
           $uninstaller = Get-ChildItem -Path $app -Filter 'unins*.exe' | Select-Object -First 1
@@ -1006,18 +1020,49 @@ jobs:
           if (Test-Path (Join-Path $app 'bin')) { throw 'bin was not removed' }
           if (-not (Test-Path $other)) { throw 'the uninstaller deleted a file that is not ours' }
 
-      - name: Upload Scratch2Arduino_installer.exe
+      - name: Updating an installation of the old name (Scratch2Arduino 1.5.0)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Remove-Item -Recurse -Force (Join-Path $env:ProgramFiles 'Emboite')
+          gh release download v1.5.0 -R Zargith/Scratch2Arduino -p '*.exe' -D "$env:RUNNER_TEMP\old"
+          if ($LASTEXITCODE -ne 0) { throw 'the old installer was not downloaded' }
+          $process = Start-Process -FilePath "$env:RUNNER_TEMP\old\Scratch2Arduino_installer.exe" -Wait -PassThru `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/MERGETASKS=desktopicon'
+          if ($process.ExitCode -ne 0) { throw "the old installer exited with $($process.ExitCode)" }
+          # The update stays in the folder of the old installation.
+          $app = Join-Path $env:ProgramFiles 'Scratch2Arduino'
+          if (-not (Test-Path (Join-Path $app 'bin\scratch2arduino.exe'))) { throw 'the old version was not installed' }
+          & .github\scripts\run-installer.ps1 -SetupLog "$env:RUNNER_TEMP\setup-renamed.log"
+          if ($LASTEXITCODE -ne 0) { throw "Emboite_installer.exe exited with $LASTEXITCODE" }
+          foreach ($file in 'bin\emboite.exe', 'bin\emboite-cli.exe') {
+            if (-not (Test-Path (Join-Path $app $file))) { throw "$file was not installed" }
+          }
+          foreach ($file in 'bin\scratch2arduino.exe', 'bin\s2a-cli.exe') {
+            if (Test-Path (Join-Path $app $file)) { throw "$file was not removed" }
+          }
+          $programs = [Environment]::GetFolderPath('CommonPrograms')
+          if (Test-Path (Join-Path $programs 'Scratch2Arduino')) { throw 'the old start menu group was not removed' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Scratch2Arduino.lnk')) { throw 'the old desktop icon was not removed' }
+          if (-not (Get-ChildItem $programs -Recurse -Filter 'Embo*.lnk')) { throw 'no start menu shortcut' }
+          if (Test-Path 'HKLM:\Software\Classes\Scratch2Arduino.Project') { throw 'the old file type was not removed' }
+          foreach ($extension in '.s2a', '.emboite') {
+            $types = Get-Item "HKLM:\Software\Classes\$extension\OpenWithProgids"
+            if ($types.Property -notcontains 'Emboite.Project') { throw "$extension does not open with the program" }
+          }
+
+      - name: Upload Emboite_installer.exe
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: installer-windows
-          path: installer/windows/Output/Scratch2Arduino_installer.exe
+          path: installer/windows/Output/Emboite_installer.exe
 
       - name: Collect logs
         if: always()
         run: |
           New-Item -ItemType Directory -Force -Path installer-logs | Out-Null
           Copy-Item "$env:RUNNER_TEMP\setup*.log" installer-logs -ErrorAction SilentlyContinue
-          Copy-Item "$env:ProgramFiles\Scratch2Arduino\install-log.txt" installer-logs -ErrorAction SilentlyContinue
+          Copy-Item "$env:ProgramFiles\Emboite\install-log.txt" installer-logs -ErrorAction SilentlyContinue
           Copy-Item "$env:RUNNER_TEMP\install-log-source.txt" installer-logs -ErrorAction SilentlyContinue
 
       - name: Upload logs
@@ -1069,7 +1114,7 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Download Scratch2Arduino_installer.exe
+      - name: Download Emboite_installer.exe
         if: steps.version.outputs.exists == 'false'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -1095,12 +1140,12 @@ jobs:
         if: steps.version.outputs.exists == 'false'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        # Builds from source without Node.js download the frontend archive (cmake/S2AFrontend.cmake).
+        # Builds from source without Node.js download the frontend archive (cmake/EmboiteFrontend.cmake).
         # The in-app update checks the installer against SHA256SUMS.txt before running it (#174), and
         # source builds without Node.js check the frontend archive against it (#176).
         run: |
-          mv dist/scratch2arduino-frontend.zip "dist/scratch2arduino-frontend-$VERSION.zip"
-          (cd dist && sha256sum Scratch2Arduino_installer.exe *.deb *.rpm *.dmg "scratch2arduino-frontend-$VERSION.zip" > SHA256SUMS.txt)
+          mv dist/emboite-frontend.zip "dist/emboite-frontend-$VERSION.zip"
+          (cd dist && sha256sum Emboite_installer.exe *.deb *.rpm *.dmg "emboite-frontend-$VERSION.zip" > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
       - name: Attest the build provenance of the release files
@@ -1108,11 +1153,11 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            dist/Scratch2Arduino_installer.exe
+            dist/Emboite_installer.exe
             dist/*.deb
             dist/*.rpm
             dist/*.dmg
-            dist/scratch2arduino-frontend-*.zip
+            dist/emboite-frontend-*.zip
             dist/SHA256SUMS.txt
 
       - name: Create the GitHub release
@@ -1123,10 +1168,10 @@ jobs:
         run: |
           # How to install, then the notes generated by GitHub (merged pull requests).
           sed "s/{VERSION}/$VERSION/g" .github/release-notes.md > release-notes.md
-          gh release create "v$VERSION" dist/Scratch2Arduino_installer.exe dist/*.deb dist/*.rpm dist/*.dmg \
-            "dist/scratch2arduino-frontend-$VERSION.zip" dist/SHA256SUMS.txt \
+          gh release create "v$VERSION" dist/Emboite_installer.exe dist/*.deb dist/*.rpm dist/*.dmg \
+            "dist/emboite-frontend-$VERSION.zip" dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "Scratch2Arduino $VERSION" \
+            --title "Emboîte $VERSION" \
             --notes-file release-notes.md \
             --generate-notes \
             --prerelease=$([ "${VERSION%%.*}" = 0 ] && echo true || echo false) \

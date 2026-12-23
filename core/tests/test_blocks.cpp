@@ -1,20 +1,20 @@
-#include "s2a/blocks.hpp"
-#include "s2a/resources.hpp"
+#include "emboite/blocks.hpp"
+#include "emboite/resources.hpp"
 
 #include <gtest/gtest.h>
 #include <string>
 
 namespace {
 
-using s2a::ArgKind;
-using s2a::BlockCatalog;
-using s2a::BlockShape;
-using s2a::Language;
+using emboite::ArgKind;
+using emboite::BlockCatalog;
+using emboite::BlockShape;
+using emboite::Language;
 
 TEST(BuiltinCatalog, IsValid) {
     std::vector<std::string_view> documents;
     // builtin() hides errors (it must never crash the app): re-parse to see them.
-    for (const auto& resource : s2a::resources::list("blocks/catalog/")) {
+    for (const auto& resource : emboite::resources::list("blocks/catalog/")) {
         documents.push_back(resource.data);
     }
     ASSERT_FALSE(documents.empty());
@@ -52,7 +52,7 @@ TEST(BuiltinCatalog, DescribesBlocksCompletely) {
     const auto* pin = write->findArg("PIN");
     ASSERT_NE(pin, nullptr);
     EXPECT_EQ(pin->kind, ArgKind::Pin);
-    EXPECT_EQ(pin->pinCapability, s2a::PinCapability::Digital);
+    EXPECT_EQ(pin->pinCapability, emboite::PinCapability::Digital);
     EXPECT_EQ(pin->defaultValue, "13");
     const auto* state = write->findArg("STATE");
     ASSERT_NE(state, nullptr);
@@ -97,7 +97,7 @@ void expectRejected(std::string_view from, std::string_view to, std::string_view
     document.replace(pos, from.size(), to);
     const auto result = BlockCatalog::fromJson({document});
     ASSERT_FALSE(result.ok()) << "accepted: " << to;
-    EXPECT_EQ(result.error().code, s2a::ErrorCode::InvalidCatalog);
+    EXPECT_EQ(result.error().code, emboite::ErrorCode::InvalidCatalog);
     EXPECT_NE(result.error().detail.find(expectedIssue), std::string::npos) << result.error().detail;
 }
 

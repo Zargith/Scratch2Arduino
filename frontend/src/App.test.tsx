@@ -21,7 +21,7 @@ describe("application start-up", () => {
 	it("opens a project with variables and functions without stopping", async () => {
 		const project = JSON.parse(readFileSync(resolve(__dirname, "../../examples/projects/all-blocks/project.json"), "utf8"));
 		expect(project.functions?.length).toBeGreaterThan(0);
-		installHost({ ...defaultHost(), s2a_startup_project: startupProject(project) });
+		installHost({ ...defaultHost(), emb_startup_project: startupProject(project) });
 
 		mounted = await mountApp();
 		await waitUntil(() => (mounted!.workspace()?.getAllBlocks(false).length ?? 0) > 10);
@@ -51,8 +51,8 @@ describe("application start-up", () => {
 		const installed: string[] = [];
 		installHost({
 			...defaultHost(),
-			s2a_rosetta_state: async () => ({ missing: true, message: "Ce Mac a besoin de Rosetta." }),
-			s2a_rosetta_install: async (language: Language) => {
+			emb_rosetta_state: async () => ({ missing: true, message: "Ce Mac a besoin de Rosetta." }),
+			emb_rosetta_install: async (language: Language) => {
 				installed.push(language);
 				return { ok: true, message: "Rosetta est installé." };
 			},
@@ -67,7 +67,7 @@ describe("application start-up", () => {
 	// Issue #305: My blocks shown empty or partial are explained, in a notice that stays until closed
 	// (a status message would be replaced by the next one).
 	it("explains at start-up why My blocks cannot be shown, until the notice is closed", async () => {
-		installHost({ ...defaultHost(), s2a_library_problem: async () => ({ message: "Tes blocs sont gardés." }) });
+		installHost({ ...defaultHost(), emb_library_problem: async () => ({ message: "Tes blocs sont gardés." }) });
 		mounted = await mountApp();
 		await waitUntil(() => mounted!.text().includes("Tes blocs sont gardés."));
 		await mounted.click("Fermer le message");
@@ -80,7 +80,7 @@ describe("application start-up", () => {
 		let asked = 0;
 		installHost({
 			...defaultHost(),
-			s2a_library_problem: async () => {
+			emb_library_problem: async () => {
 				asked += 1;
 				throw new Error("no library");
 			},
@@ -93,7 +93,7 @@ describe("application start-up", () => {
 		await mounted.unmount();
 
 		const host = defaultHost();
-		delete host.s2a_library_problem;
+		delete host.emb_library_problem;
 		installHost(host);
 		mounted = await mountApp();
 		await waitUntil(() => mounted!.workspace() !== null, "the editor");
@@ -113,7 +113,7 @@ describe("application start-up", () => {
 			scripts: [{ x: 40, y: 40, blocks: [{ id: "mycode-start", type: "events_when_program_starts" }] }],
 			userCode: { language: "python", code: "vitesse = 1\n" },
 		};
-		installHost({ ...defaultHost(), s2a_startup_project: startupProject(project) });
+		installHost({ ...defaultHost(), emb_startup_project: startupProject(project) });
 		mounted = await mountApp();
 		const app = mounted;
 		const mine = () => {

@@ -30,16 +30,16 @@ const liveButton = (state: "start" | "stop") => {
 function liveHost(states: () => LiveSnapshot, extra: FakeHost = {}) {
 	const stop = vi.fn(async () => undefined);
 	const start = vi.fn(async () => ({ ok: true }));
-	const host: FakeHost & Pick<HostFunctions, "s2a_live_start" | "s2a_live_state"> = {
+	const host: FakeHost & Pick<HostFunctions, "emb_live_start" | "emb_live_state"> = {
 			...defaultHost(),
-			s2a_startup_project: startupProject(blink),
-			s2a_live_start: start,
-			s2a_live_stop: stop,
-			s2a_live_state: async () => states(),
-			s2a_live_update: async () => ({ ok: true }),
-			s2a_sim_state: async () => null,
-			s2a_wiring: async () => ({ components: [], warnings: [] }),
-			s2a_board_packages: async () => [],
+			emb_startup_project: startupProject(blink),
+			emb_live_start: start,
+			emb_live_stop: stop,
+			emb_live_state: async () => states(),
+			emb_live_update: async () => ({ ok: true }),
+			emb_sim_state: async () => null,
+			emb_wiring: async () => ({ components: [], warnings: [] }),
+			emb_board_packages: async () => [],
 			...extra,
 	};
 	return { stop, start, host };
@@ -72,7 +72,7 @@ describe("Live and Upload flows", () => {
 	it("starts Live mode once on a double click (audit #180)", async () => {
 		let release: (value: { ok: boolean }) => void = () => undefined;
 		const { host } = liveHost(() => ({ state: "running" }), {
-			s2a_live_start: vi.fn(() => new Promise<{ ok: boolean }>((done) => (release = done))),
+			emb_live_start: vi.fn(() => new Promise<{ ok: boolean }>((done) => (release = done))),
 		});
 		installHost(host);
 		mounted = await mountApp();
@@ -84,7 +84,7 @@ describe("Live and Upload flows", () => {
 		await act(async () => liveButton("start")?.click());
 		await act(async () => release({ ok: true }));
 		await waitUntil(() => liveButton("stop") !== undefined, "Live mode running");
-		expect(host.s2a_live_start).toHaveBeenCalledTimes(1);
+		expect(host.emb_live_start).toHaveBeenCalledTimes(1);
 	}, 60_000);
 
 	it("keeps the USB port while Live runs, even when a detection no longer lists it (#323)", async () => {
@@ -93,8 +93,8 @@ describe("Live and Upload flows", () => {
 		let plugged = true;
 		const ports: string[] = [];
 		const { host } = liveHost(() => ({ state: "running" }), {
-			s2a_ports: async () => (plugged ? [uno] : []),
-			s2a_live_start: vi.fn(async (_project: Project, port: string) => {
+			emb_ports: async () => (plugged ? [uno] : []),
+			emb_live_start: vi.fn(async (_project: Project, port: string) => {
 				ports.push(port);
 				return { ok: true };
 			}),
@@ -135,8 +135,8 @@ describe("Live and Upload flows", () => {
 		const other = project("Autre", { id: "other-led", type: "pins_builtin_led", fields: { STATE: "OFF" } });
 		const update = vi.fn(async () => ({ ok: true }));
 		const { host, stop } = liveHost(() => ({ state: "running" }), {
-			s2a_open: async () => ({ path: "/projets/autre.s2a", name: "/projets/autre.s2a", project: other }),
-			s2a_live_update: update,
+			emb_open: async () => ({ path: "/projets/autre.emboite", name: "/projets/autre.emboite", project: other }),
+			emb_live_update: update,
 		});
 		installHost(host);
 		mounted = await mountApp();
@@ -159,8 +159,8 @@ describe("Live and Upload flows", () => {
 		let release: (value: Outcome) => void = () => undefined;
 		const started = new Promise<Outcome>((resolve) => (release = resolve));
 		const { host, stop } = liveHost(() => ({ state: "running" }), {
-			s2a_open: async () => ({ path: "/projets/autre.s2a", name: "/projets/autre.s2a", project: other }),
-			s2a_live_start: () => started,
+			emb_open: async () => ({ path: "/projets/autre.emboite", name: "/projets/autre.emboite", project: other }),
+			emb_live_start: () => started,
 		});
 		installHost(host);
 		mounted = await mountApp();
@@ -181,7 +181,7 @@ describe("Live and Upload flows", () => {
 	it("shows the blocks of an edit the board refuses, and clears them once an edit goes through (#285)", async () => {
 		let answer: { ok: boolean; message?: string; blockIds?: string[] } = { ok: false, message: "A slot is empty.", blockIds: ["led"] };
 		const update = vi.fn(async () => answer);
-		const { host } = liveHost(() => ({ state: "running" }), { s2a_live_update: update });
+		const { host } = liveHost(() => ({ state: "running" }), { emb_live_update: update });
 		installHost(host);
 		mounted = await mountApp();
 		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
@@ -213,7 +213,7 @@ describe("Live and Upload flows", () => {
 		let most = 0;
 		let asked = 0;
 		const { host } = liveHost(() => ({ state: "running" }), {
-			s2a_sim_state: async () => {
+			emb_sim_state: async () => {
 				asked += 1;
 				inFlight += 1;
 				most = Math.max(most, inFlight);
@@ -241,7 +241,7 @@ describe("Live and Upload flows", () => {
 		let release: (state: SimState) => void = () => undefined;
 		let session = 1;
 		const { host } = liveHost(() => ({ state: "running" }), {
-			s2a_sim_state: () =>
+			emb_sim_state: () =>
 				session === 1
 					? new Promise<SimState>((done) => (release = done)) // held until the next session runs
 					: new Promise<SimState>(() => undefined), // the next session waits: nothing draws over
@@ -283,7 +283,7 @@ describe("Live and Upload flows", () => {
 
 	it("says why Live mode cannot start with a half-built program, only once Live is pressed (#179)", async () => {
 		const refusal = "Le bloc \"répéter\" est vide.";
-		const { host } = liveHost(() => ({ state: "running" }), { s2a_live_start: vi.fn(async () => ({ ok: false, message: refusal })) });
+		const { host } = liveHost(() => ({ state: "running" }), { emb_live_start: vi.fn(async () => ({ ok: false, message: refusal })) });
 		installHost(host);
 		mounted = await mountApp();
 		await waitUntil(() => mounted!.workspace()?.getBlockById("led") != null, "the project");
@@ -296,13 +296,13 @@ describe("Live and Upload flows", () => {
 
 	it("shows an Upload error only after Upload, on its block", async () => {
 		const outcome: Outcome = { ok: false, message: "Le bloc \"répéter\" est vide.", blockIds: ["rep"] };
-		const uploads: Parameters<HostFunctions["s2a_upload"]>[] = [];
+		const uploads: Parameters<HostFunctions["emb_upload"]>[] = [];
 		const host: FakeHost = {
 			...defaultHost(),
-			s2a_ports: async () => [{ address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" }],
-			s2a_board_packages: async () => [],
-			s2a_startup_project: startupProject(project("Cassé", { id: "rep", type: "control_repeat" })),
-			s2a_upload: async (...args) => {
+			emb_ports: async () => [{ address: "/dev/ttyACM0", label: "Arduino Uno", boardId: "uno" }],
+			emb_board_packages: async () => [],
+			emb_startup_project: startupProject(project("Cassé", { id: "rep", type: "control_repeat" })),
+			emb_upload: async (...args) => {
 				uploads.push(args);
 				return outcome;
 			},

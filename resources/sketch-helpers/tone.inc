@@ -1,4 +1,4 @@
-void s2a_tone(int pin, double frequency) {
+void emb_tone(int pin, double frequency) {
   if (frequency < 31) {
     noTone(pin);
   } else {

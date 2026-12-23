@@ -1,6 +1,6 @@
 // The languages a program can be written in, and the code a new text program starts with.
 // C++ is compiled and uploaded like the blocks; Python and JavaScript run on the computer and
-// drive the board in Live mode (core/include/s2a/script.hpp lists their Arduino functions).
+// drive the board in Live mode (core/include/emboite/script.hpp lists their Arduino functions).
 import type { Language } from "@/catalog";
 import type { ProgramLanguage } from "@/project/convert";
 

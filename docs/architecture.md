@@ -1,6 +1,6 @@
 # Architecture
 
-Diagrams of how Scratch2Arduino is put together: the parts of the application, the folders and files
+Diagrams of how Emboîte is put together: the parts of the application, the folders and files
 that hold them, the main classes, and what happens on Check, Upload and Live. The
 [developer guide](developer-guide.md) gives the recipes (add a block, a board, a component...) and the
 principles; this page is the map to read first. The diagrams are written in
@@ -31,29 +31,29 @@ such as `core/src/build.cpp` is a file.
 
 One native program (`apps/webview`) opens a window with a system webview. The window shows the block
 editor (`frontend/`), bundled offline inside the program. The editor does no real work: it calls the
-C++ program through the bridge (`window.s2a_*` functions), and the C++ program does everything with
-the core library (`core/`, `s2a_core`). The core drives `arduino-cli` to compile and upload, and talks
-to the *S2A live* firmware (`firmware/s2a_live`) in Live mode, over USB, Wi-Fi or Bluetooth, or to a
+C++ program through the bridge (`window.emb_*` functions), and the C++ program does everything with
+the core library (`core/`, `emb_core`). The core drives `arduino-cli` to compile and upload, and talks
+to the *Emboîte live* firmware (`firmware/emboite_live`) in Live mode, over USB, Wi-Fi or Bluetooth, or to a
 virtual board drawn on the screen. `arduino-cli` always runs from the application's data folder, with its own
 configuration file, never from the folder of the project (details in the developer guide, `process` and `arduino_cli`).
 
 ```mermaid
 flowchart LR
-    subgraph app["Scratch2Arduino (one program)"]
+    subgraph app["Emboîte (one program)"]
         direction LR
         fe["Block editor<br/>frontend/ (React, scratch-blocks)"]
         host["Webview host<br/>apps/webview/src/main.cpp"]
-        bridge["Bridge<br/>apps/webview/bridge (s2a_bridge)"]
-        core["Core library<br/>core/ (s2a_core, C++17)"]
-        fe -- "window.s2a_* calls (promises)" --> bridge
+        bridge["Bridge<br/>apps/webview/bridge (emb_bridge)"]
+        core["Core library<br/>core/ (emb_core, C++17)"]
+        fe -- "window.emb_* calls (promises)" --> bridge
         host -- "loads the bundle, owns the window" --> fe
         host --> bridge
         bridge --> core
     end
-    cli["s2a-cli<br/>tools/s2a-cli"] --> core
+    cli["emboite-cli<br/>tools/emboite-cli"] --> core
     core -- "compile, upload, libraries, board packages" --> acli["arduino-cli<br/>(bundled)"]
     acli -- "flashes the sketch" --> board[("Arduino board")]
-    core -- "Live protocol: USB serial, Wi-Fi (TCP), Bluetooth" --> fw["S2A live firmware<br/>firmware/s2a_live"]
+    core -- "Live protocol: USB serial, Wi-Fi (TCP), Bluetooth" --> fw["Emboîte live firmware<br/>firmware/emboite_live"]
     fw --- board
     core -- "same protocol, in memory" --> vb["Virtual board<br/>sim::VirtualBoard"]
 ```
@@ -63,58 +63,58 @@ flowchart LR
 - **Live** keeps the program on the computer: the core runs the blocks and sends each pin change to the
   firmware, so a change of the blocks takes effect at once.
 - **Simulation** is Live mode with the virtual board in place of the firmware.
-- **s2a-cli** gives the same core on the command line (generate, compile, upload, live, wiring, ports,
+- **emboite-cli** gives the same core on the command line (generate, compile, upload, live, wiring, ports,
   board packages): handy to test without the window, and used by the CI.
 
 ## 2. The repository
 
 ```mermaid
 flowchart TB
-    root(("Scratch2Arduino/"))
+    root(("Emboite/"))
     root --> apps["apps/webview<br/>native program: window (src/) and bridge (bridge/)"]
-    root --> core["core/<br/>s2a_core: include/s2a, src, tests, third_party"]
+    root --> core["core/<br/>emb_core: include/emboite, src, tests, third_party"]
     root --> fe["frontend/<br/>block editor: src/, built by Vite into one bundle"]
     root --> blocks["blocks/<br/>catalog/*.json (the blocks), schema/"]
     root --> res["resources/<br/>boards/, board-packages.json, components.json,<br/>i18n/, sketch-helpers/, icons/, linux/"]
-    root --> fw["firmware/s2a_live<br/>Live mode sketch"]
+    root --> fw["firmware/emboite_live<br/>Live mode sketch"]
     root --> ex["examples/projects<br/>example projects, gallery.json, wiring.png"]
-    root --> tools["tools/<br/>s2a-cli, wiring (pictures), ci (scripts)"]
-    root --> inst["installer/windows, Scratch2Arduino_installer.sh,<br/>Makefile, cmake/"]
+    root --> tools["tools/<br/>emboite-cli, wiring (pictures), ci (scripts)"]
+    root --> inst["installer/windows, Emboite_installer.sh,<br/>Makefile, cmake/"]
     root --> docs["docs/<br/>fr/ and en/ (users), developer docs"]
 ```
 
 | Folder | What it holds | Read by |
 |---|---|---|
 | `apps/webview/src` | `main.cpp`: the window (`WebviewWindow`), loading `index.html` | the program |
-| `apps/webview/bridge` | `Bridge` (every `s2a_*` call), `HostWindow` (what the bridge needs from a window), its tests | the program, `s2a_bridge_tests` |
-| `core/include/s2a`, `core/src` | the core modules (section 3) | the program, s2a-cli, tests |
+| `apps/webview/bridge` | `Bridge` (every `emb_*` call), `HostWindow` (what the bridge needs from a window), its tests | the program, `emb_bridge_tests` |
+| `core/include/emboite`, `core/src` | the core modules (section 3) | the program, emboite-cli, tests |
 | `core/tests` | GoogleTest suites, golden files, parity tests, test data (old projects, arduino-cli outputs) | `ctest` |
-| `core/third_party` | pocketpy glue (`s2a_pocketpy.c`) | the core |
+| `core/third_party` | pocketpy glue (`emb_pocketpy.c`) | the core |
 | `frontend/src` | React components, hooks, `bridge.ts`, `project/convert.ts`, `blocks/` (Blockly definitions), `tour/`, `theme/` | the bundle |
 | `blocks/catalog` | one JSON file per block category: shape, arguments, fr/en texts, component | core and frontend (one source of truth) |
 | `resources/boards` | one JSON file per board: pins, capabilities, FQBN, drawing | core and frontend |
 | `resources/board-packages.json` | board packages (Arduino AVR shipped by the Windows installer, the others optional), pinned versions | core, installers |
 | `resources/components.json` | parts for the wiring diagram: legs, current, resistors | core (`wiring`) |
 | `resources/i18n` | core messages, fr and en | core (`i18n`) |
-| `resources/sketch-helpers` | Arduino functions written into sketches (`s2a_distance`...) | core (`codegen`) |
-| `firmware/s2a_live` | the Live mode firmware and its protocol (header comment) | core (embedded, uploaded when missing) |
+| `resources/sketch-helpers` | Arduino functions written into sketches (`emb_distance`...) | core (`codegen`) |
+| `firmware/emboite_live` | the Live mode firmware and its protocol (header comment) | core (embedded, uploaded when missing) |
 | `examples/projects` | example projects, `gallery.json`, `en.json` names, `wiring.png` | frontend, tests, CI |
 | `tools/wiring` | `wiring.py` (hand-drawn pictures), `from_core.py` (core-drawn pictures) | maintainers, CI |
 | `installer/windows` | Inno Setup script and its CMake helpers | CI (`windows-installer` job) |
 | `cmake/` | frontend bundle, resources embedding, arduino-cli download, uninstall | CMake |
 
 The JSON data of `blocks/` and `resources/`, the sketch helpers and the firmware are compiled into
-`s2a_core` (`s2a_embed_resources` in `core/CMakeLists.txt`): the program needs no data folder next to
+`emb_core` (`emb_embed_resources` in `core/CMakeLists.txt`): the program needs no data folder next to
 it.
 
 Each main folder has its own README with its layout, its build and test commands and its entry
 points: [core](../core/README.md), [apps/webview](../apps/webview/README.md),
-[frontend](../frontend/README.md), [firmware/s2a_live](../firmware/s2a_live/README.md) and
-[tools/s2a-cli](../tools/s2a-cli/README.md).
+[frontend](../frontend/README.md), [firmware/emboite_live](../firmware/emboite_live/README.md) and
+[tools/emboite-cli](../tools/emboite-cli/README.md).
 
 ## 3. Core modules
 
-Each module is a header in `core/include/s2a` and a source in `core/src`. An arrow means "uses"
+Each module is a header in `core/include/emboite` and a source in `core/src`. An arrow means "uses"
 (includes the header of). The modules at the bottom know nothing about the others.
 
 ```mermaid
@@ -141,7 +141,7 @@ flowchart TB
         rosetta["rosetta<br/>Rosetta 2 on Apple chips"]
     end
     subgraph base["Data and base"]
-        project["project (+ archive)<br/>model, .s2a files"]
+        project["project (+ archive)<br/>model, .emboite files"]
         blocks["blocks<br/>block catalog"]
         boards["boards<br/>board database"]
         userdata["userdata<br/>recent, autosave, My blocks, settings"]
@@ -174,7 +174,7 @@ rather than in the public folder: `json_input.hpp` (`parseUntrustedJson`, for ev
 
 | Module | Role | Main types and functions |
 |---|---|---|
-| `project` (+ `archive.cpp`) | project model, `project.json`, `.s2a` files, format versions | `Project`, `Block`, `Script`, `Variable`, `Function`, `UserCode`, `toJson`, `fromJson`, `toArchive`, `fromArchive` |
+| `project` (+ `archive.cpp`) | project model, `project.json`, `.emboite` files, format versions | `Project`, `Block`, `Script`, `Variable`, `Function`, `UserCode`, `toJson`, `fromJson`, `toArchive`, `fromArchive` |
 | `blocks` | block catalog loaded from `blocks/catalog` | `BlockCatalog`, `BlockDefinition`, `HandledBlocks` |
 | `boards` | board database loaded from `resources/boards` | `BoardDatabase`, `Board`, `Pin` |
 | `validator` | rules run on Check, Upload and Live only | `validation::validate`, `Issue`, `Rule` |
@@ -207,7 +207,7 @@ rather than in the public folder: `json_input.hpp` (`parseUntrustedJson`, for ev
 The interpreter only knows the board through `Pins`. `LiveLink` implements `Pins` by sending the
 firmware protocol over a `LineTransport`, and a transport can be a serial port, a socket (Wi-Fi or
 Bluetooth) or the virtual board. The same interpreter therefore drives a real board, a board over the
-air and the simulation; s2a-cli (`live` command) and the tests use it too, the tests with fake `Pins`
+air and the simulation; emboite-cli (`live` command) and the tests use it too, the tests with fake `Pins`
 or fake firmwares.
 
 ```mermaid
@@ -303,7 +303,7 @@ classDiagram
     class Store["userdata::Store"]
     HostWindow <|.. WebviewWindow
     HostWindow <|.. FakeWindow
-    Bridge --> HostWindow : binds every s2a_* call on
+    Bridge --> HostWindow : binds every emb_* call on
     Bridge --> Session : live_
     Bridge --> VirtualBoard : simBoard_
     Bridge --> Monitor : monitor_
@@ -378,7 +378,7 @@ sequenceDiagram
     Child->>Editor: Check (or Upload)
     Editor->>Conv: workspaceToProject()
     Conv-->>Editor: project.json
-    Editor->>Bridge: s2a_build(project) or s2a_upload(project, port)
+    Editor->>Bridge: emb_build(project) or emb_upload(project, port)
     Bridge->>Build: buildProject (worker thread)
     Build->>Val: validate(project, catalog, board)
     alt problems
@@ -419,10 +419,10 @@ sequenceDiagram
     participant Bridge
     participant Session as live::Session (its thread)
     participant LL as LiveLink
-    participant FW as S2A live firmware
+    participant FW as Emboîte live firmware
     participant Interp as Interpreter
     Child->>Editor: Live
-    Editor->>Bridge: s2a_live_start(project, port)
+    Editor->>Bridge: emb_live_start(project, port)
     Bridge->>Session: checks the board and port, then starts it
     Session->>Session: Opener: serial port, TCP, Bluetooth or virtual board
     Session->>LL: handshake()
@@ -431,10 +431,10 @@ sequenceDiagram
         Session-->>Editor: state needs_firmware
         Editor-->>Child: replace the board's program with the Live firmware?
         Child->>Editor: yes
-        Editor->>Bridge: s2a_live_start(..., mayUploadFirmware)
-        Session->>Session: Flasher: arduino-cli uploads firmware/s2a_live (state flashing)
+        Editor->>Bridge: emb_live_start(..., mayUploadFirmware)
+        Session->>Session: Flasher: arduino-cli uploads firmware/emboite_live (state flashing)
     end
-    FW-->>LL: S2A protocol version
+    FW-->>LL: Emboîte protocol version
     Session->>Session: checkWiring() samples the inputs (wiring hints)
     Session->>Interp: new Interpreter(project, catalog, board, link, My code module)
     loop about every 10 ms
@@ -444,13 +444,13 @@ sequenceDiagram
         FW-->>LL: ok, a 0 512...
     end
     loop while Live runs
-        Editor->>Bridge: s2a_live_state()
+        Editor->>Bridge: emb_live_state()
         Bridge-->>Editor: snapshot: running blocks, variables, readings, output, wiring hints
-        Editor->>Bridge: s2a_live_update(project) when a block changes
+        Editor->>Bridge: emb_live_update(project) when a block changes
         Bridge->>Session: validates it (refused: the board keeps the previous blocks, the editor is told why), then the next project is taken between two steps
     end
     Child->>Editor: Stop
-    Editor->>Bridge: s2a_live_stop()
+    Editor->>Bridge: emb_live_stop()
     Bridge->>Session: stop (torn down off the UI thread), every output off (X)
 ```
 
@@ -463,8 +463,8 @@ sequenceDiagram
   answer end within 100 ms, a long `Q` move is sent in pieces of half a second (the firmware turns
   the motor in a blocking loop and cannot hear even `X` meanwhile), and the wiring check looks at the
   stop flag between samples. The full list is the
-  header comment of `firmware/s2a_live/s2a_live.ino`. The greeting `kHello` (`S2A 11`, in
-  `core/include/s2a/live.hpp`) is checked at the handshake: a command change must bump it, so that an
+  header comment of `firmware/emboite_live/emboite_live.ino`. The greeting `kHello` (`EMB 12`, in
+  `core/include/emboite/live.hpp`) is checked at the handshake: a command change must bump it, so that an
   older firmware is uploaded again.
 - **`uploadFirmware`** installs the board tools and libraries, compiles and uploads the Live firmware.
   A failed step gives a generic error code and, in `details`, the diagnosis in the user's language
@@ -478,12 +478,12 @@ sequenceDiagram
   JavaScript) and returns the first error in words instead of queuing the project; the editor then shows
   it and the board keeps its previous blocks. The same checks as the start are shared in
   `Session::startRefusal` (C++ program, My code in C++, phone blocks over Bluetooth, board password);
-  `s2a_live_update` answers `{ok:false, message, blockIds}` and the editor highlights those blocks.
+  `emb_live_update` answers `{ok:false, message, blockIds}` and the editor highlights those blocks.
 - **One owner per port**: under `liveMutex_` the bridge keeps the ports an upload or the flash of the Live
-  firmware (`PortMark`, used by `s2a_upload` and `openLiveOverUsb`) is using; Live start, the serial monitor
+  firmware (`PortMark`, used by `emb_upload` and `openLiveOverUsb`) is using; Live start, the serial monitor
   and another upload answer "port busy" there, and only the Live session holding that port is stopped. A
   session on the virtual board or on another board goes on.
-- **Step by step**: `s2a_live_pause` and `s2a_live_step` make the interpreter run one block at a time
+- **Step by step**: `emb_live_pause` and `emb_live_step` make the interpreter run one block at a time
   (`Interpreter::setPaused`, `stepOnce`); paused is a flag of the snapshot, not a state.
 - **Over the air**: ESP32 / ESP8266 boards are reached over Wi-Fi (TCP, port `network::kLivePort`,
   3333), other boards through an HC-05 / HC-06 module (Bluetooth serial). On the ESP boards, the
@@ -494,7 +494,7 @@ The states of a session (`Session::State`), as the snapshot reports them to the 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Connecting : s2a_live_start
+    [*] --> Connecting : emb_live_start
     Connecting --> NeedsFirmware : no Live firmware, not agreed yet
     NeedsFirmware --> [*] : the editor asks the child
     Connecting --> NeedsPasswordConfirm : project sets the board's Wi-Fi password, over USB, not agreed yet
@@ -502,15 +502,15 @@ stateDiagram-v2
     Connecting --> Flashing : firmware missing or older, agreed
     Flashing --> Connecting : uploaded
     Connecting --> Running : greeting received
-    Running --> Running : s2a_live_update (new blocks, refused blocks keep the old ones)
+    Running --> Running : emb_live_update (new blocks, refused blocks keep the old ones)
     Running --> Finished : every script ended
     Finished --> Running : an edit starts the blocks again
     Connecting --> Failed : port busy, no answer, wrong password
     Flashing --> Failed : upload failed
     Running --> Failed : board unplugged
     Finished --> Failed : board unplugged (a probe every 2 s notices it)
-    Running --> Stopped : s2a_live_stop
-    Finished --> Stopped : s2a_live_stop
+    Running --> Stopped : emb_live_stop
+    Finished --> Stopped : emb_live_stop
     Failed --> [*]
     Stopped --> [*]
 ```
@@ -524,9 +524,9 @@ flowchart LR
         simts["simulation.ts<br/>state to drawing"]
     end
     subgraph bridge["Bridge"]
-        start["s2a_live_start on the virtual board"]
-        state["s2a_sim_state"]
-        input["s2a_sim_input"]
+        start["emb_live_start on the virtual board"]
+        state["emb_sim_state"]
+        input["emb_sim_input"]
     end
     subgraph core["Core"]
         session["live::Session"]
@@ -558,14 +558,14 @@ flowchart TB
     fecat --> defs["frontend/src/blocks/definitions.ts<br/>Blockly blocks, toolbox, menus"]
     defs --> ws["Blockly workspace"]
     ws --> conv["project/convert.ts<br/>workspace to project.json"]
-    cat --> bc["s2a::BlockCatalog<br/>embedded in s2a_core"]
+    cat --> bc["emboite::BlockCatalog<br/>embedded in emb_core"]
     conv --> pj["project.json"]
     pj --> val["validator<br/>rules per block"]
     pj --> gen["codegen: statementHandlers(), valueHandlers()"]
     gen --> helpers["resources/sketch-helpers/*.inc<br/>Arduino functions the sketch needs"]
     gen --> ino["sketch (.ino)"]
     pj --> interp["Interpreter: statementHandlers(), valueHandlers()"]
-    interp --> fwcmd["firmware command<br/>a new one: s2a_live.ino and kHello"]
+    interp --> fwcmd["firmware command<br/>a new one: emboite_live.ino and kHello"]
     pj --> wir["wiring: resources/components.json<br/>parts, pins, breadboard"]
     bc --> val & gen & interp & wir
     subgraph tests["Tests that catch a forgotten block"]
@@ -590,7 +590,7 @@ flowchart LR
         whole["whole-program text mode<br/>(expert)"]
     end
     mycode --> decl["usercode::declarations()<br/>functions and variables"]
-    decl -- "s2a_code_declarations" --> mcblocks["My code blocks in the palette<br/>call, result, read, set"]
+    decl -- "emb_code_declarations" --> mcblocks["My code blocks in the palette<br/>call, result, read, set"]
     mcblocks --> blocksP
     subgraph upload["Upload"]
         cpp["C++ My code: compiled with the sketch"]
@@ -604,8 +604,8 @@ flowchart LR
     mycode --> mod --> api
     whole -- "C++" --> cpp
     whole -- "Python / JavaScript: Live only" --> mod
-    blocksP -- "read-only C++ view" --> view["s2a_generate: CodeView.tsx"]
-    conv2["convert: s2a_convert<br/>C++ to Python / JavaScript and back"] --- whole
+    blocksP -- "read-only C++ view" --> view["emb_generate: CodeView.tsx"]
+    conv2["convert: emb_convert<br/>C++ to Python / JavaScript and back"] --- whole
 ```
 
 The runtimes are boxed in: memory and stack limits, a stop that no `except` catches, and readers that
@@ -616,7 +616,7 @@ refuse text nested too deeply before compiling (see "A program never crashes the
 
 ```mermaid
 flowchart LR
-    subgraph s2a["project.s2a (zip)"]
+    subgraph emboite["project.emboite (zip)"]
         pjson["project.json<br/>format scratch2arduino-project, formatVersion"]
         code["code file named in project.json<br/>for example program.py"]
         thumb["thumbnail (PNG, size-capped)"]
@@ -624,8 +624,8 @@ flowchart LR
     pjson --> model["project::Project<br/>read with parseUntrustedJson, each field type-checked"]
     code --> model
     thumb --> model
-    model -- "toArchive" --> s2a
-    s2a -- "fromArchive" --> model
+    model -- "toArchive" --> emboite
+    emboite -- "fromArchive" --> model
 ```
 
 - `formatVersion` 1 is a blocks-only project, 2 holds the code inline, 3 (`kFormatVersion`) names a code
@@ -646,14 +646,14 @@ flowchart LR
   default, so files written before that change still open. A `project.json` that starts with a UTF-8 byte
   order mark (Windows Notepad) is read without it.
 - Autosave (every 15 s) and the recent projects list are kept by `userdata::Store` in the user's data
-  folder (`defaultDirectory()`: `S2A_USER_DIR` when set, else `%APPDATA%\Scratch2Arduino`,
-  `~/Library/Application Support/Scratch2Arduino`, or `$XDG_CONFIG_HOME/scratch2arduino` (`~/.config/scratch2arduino`)).
+  folder (`defaultDirectory()`: `EMBOITE_USER_DIR` when set, else `%APPDATA%\Emboite`,
+  `~/Library/Application Support/Emboite`, or `$XDG_CONFIG_HOME/emboite` (`~/.config/emboite`)).
   A `recent.json` that cannot be read is renamed to `recent.json.bad` before the next project is added, so a
   damaged list is kept for a look instead of being overwritten; a failed update is logged, never an error for the save.
-- Each window (process) has its own autosave pair, `autosave-<process id>.s2a` and `autosave-<process id>.json`.
+- Each window (process) has its own autosave pair, `autosave-<process id>.emboite` and `autosave-<process id>.json`.
   The info file holds the owner, the path of the original file and a fingerprint (FNV-1a) of the project file
   written just before, so the path is restored only with the exact file it was written with. The old single
-  `autosave.s2a` is still read. At start-up a copy is offered only when its owner is no longer running
+  `autosave.emboite` is still read. At start-up a copy is offered only when its owner is no longer running
   (`processRunning`: `kill(pid, 0)` on POSIX, `OpenProcess` on Windows): another open window's copies are left
   alone by `autosaved()` and `clearAutosave()`. `clearAutosave()` returns an error when a file cannot be
   removed, and the copy is then offered again.
@@ -689,10 +689,10 @@ flowchart TB
     end
     editor --> blocksdef["blocks/definitions.ts, functions.ts"]
     editor --> convert["project/convert.ts<br/>workspace and project.json"]
-    hooks --> bridge["bridge.ts<br/>HostFunctions, typed s2a_* calls"]
+    hooks --> bridge["bridge.ts<br/>HostFunctions, typed emb_* calls"]
     views --> bridge
     bridge --> payloads["payloads.ts<br/>checks the host's answers"]
-    bridge -- "window.s2a_*" --> host(["C++ bridge"])
+    bridge -- "window.emb_*" --> host(["C++ bridge"])
     app --> i18n["i18n.ts (fr / en texts)"]
     app --> theme["theme/ (Mantine theme, brand colours, fonts, icons, logo)"]
     gallery --> docs["docs.ts: renders docs/fr, docs/en<br/>with marked and DOMPurify"]
@@ -709,7 +709,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    page(["Page, webview UI thread"]) -- "s2a_* call" --> kind{"bound with"}
+    page(["Page, webview UI thread"]) -- "emb_* call" --> kind{"bound with"}
     kind -- "bindSync: quick answers" --> ui["runs on the UI thread<br/>an exception becomes a rejected promise"]
     kind -- "window.bind and async:<br/>dialogs, arduino-cli" --> worker["worker thread<br/>answers the promise when done,<br/>an exception of any type becomes a rejected promise"]
     kind -- "bindPortCall: open a port, start or stop Live,<br/>Live edits, serial monitor sends" --> port["one port thread<br/>calls run in call order"]
@@ -732,10 +732,10 @@ so closing the window never hangs and never leaves a half-flashed board.
 ```mermaid
 flowchart TB
     subgraph cpp["C++, ctest"]
-        unit["s2a_core_tests<br/>core/tests/test_*.cpp"]
+        unit["emb_core_tests<br/>core/tests/test_*.cpp"]
         golden["golden files: core/tests/golden<br/>sketches and Live traces"]
-        parity["s2a_parity_tests<br/>generated sketch on a fake Arduino core vs Live"]
-        bridgeT["s2a_bridge_tests<br/>bridge with a fake window, bridge.ts contract"]
+        parity["emb_parity_tests<br/>generated sketch on a fake Arduino core vs Live"]
+        bridgeT["emb_bridge_tests<br/>bridge with a fake window, bridge.ts contract"]
         pty["serial port tests on a pseudo-terminal (POSIX only: not on Windows)"]
         fixtures["arduino-cli output fixtures"]
     end
@@ -771,7 +771,7 @@ flowchart LR
     sanitizers["sanitizers<br/>core tests under ASan and UBSan"]
     tidy["clang-tidy<br/>bug-finding checks on the core"]
     frontend["frontend<br/>typecheck, lint, tests, bundle"]
-    scripts["install-scripts<br/>Scratch2Arduino_installer.sh, Makefile<br/>Ubuntu and macOS"]
+    scripts["install-scripts<br/>Emboite_installer.sh, Makefile<br/>Ubuntu and macOS"]
     deps["install-deps, advisory<br/>installer.sh --deps-only<br/>Fedora, Arch Linux containers"]
     rpm["rpm-install<br/>.rpm installed on Fedora 44<br/>and openSUSE Tumbleweed (advisory)"]
     wininst["windows-installer<br/>Inno Setup installer.exe"]
@@ -788,18 +788,18 @@ request, and a push to `main` with a new `VERSION` in `CMakeLists.txt` publishes
 ```mermaid
 flowchart TB
     subgraph win["Windows"]
-        exe["Scratch2Arduino_installer.exe (Inno Setup)"]
+        exe["Emboite_installer.exe (Inno Setup)"]
         exe --> lang["language, simple or advanced"]
         lang --> tasks["board packages with sizes, expert build option, icons"]
         tasks --> copy["copies the prebuilt program and the Arduino AVR core"]
         tasks -. expert .-> srcbuild["installs prerequisites, CMake configure, build, install"]
     end
     subgraph unix["Linux and macOS"]
-        sh["Scratch2Arduino_installer.sh or make install"] --> cm["CMake build and install"]
+        sh["Emboite_installer.sh or make install"] --> cm["CMake build and install"]
         deb[".deb and .rpm packages"]
         dmg[".dmg per processor: arm64, x86_64"]
     end
-    copy & srcbuild & cm & deb & dmg --> app["Scratch2Arduino installed"]
+    copy & srcbuild & cm & deb & dmg --> app["Emboîte installed"]
     app --> first["optional board packages from the settings<br/>Rosetta offered on Apple chips"]
     app --> update["update check: downloads the new installer,<br/>checked against SHA256SUMS.txt before it runs"]
 ```

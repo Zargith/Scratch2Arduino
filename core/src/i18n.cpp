@@ -1,6 +1,6 @@
-#include "s2a/i18n.hpp"
+#include "emboite/i18n.hpp"
 
-#include "s2a/resources.hpp"
+#include "emboite/resources.hpp"
 
 #include <cctype>
 #include <cstddef>
@@ -15,7 +15,7 @@
 #include <cstdlib>
 #endif
 
-namespace s2a {
+namespace emboite {
 
 namespace {
 
@@ -148,4 +148,4 @@ std::string tr(std::string_view key, Language language, const TranslationParams&
     return defaultTranslator().tr(key, language, params);
 }
 
-} // namespace s2a
+} // namespace emboite

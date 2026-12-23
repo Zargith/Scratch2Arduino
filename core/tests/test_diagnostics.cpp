@@ -1,12 +1,12 @@
-#include "s2a/diagnostics.hpp"
+#include "emboite/diagnostics.hpp"
 
 #include <gtest/gtest.h>
 #include <string>
 
 namespace {
 
-using namespace s2a::toolchain;
-using s2a::Language;
+using namespace emboite::toolchain;
+using emboite::Language;
 
 CompileOutcome failedCompile(std::string err, std::string error = "Error during build: exit status 1") {
     CompileOutcome outcome;
@@ -83,7 +83,7 @@ TEST(DiagnoseCompile, MissingPlatform) {
 // Mac with an Apple chip without Rosetta (captured on an M4): the AVR tools are x86_64 only.
 TEST(DiagnoseCompile, ToolForAnotherProcessor) {
     const auto mac = diagnoseCompile(failedCompile(
-        "", "Error during build: fork/exec /Users/x/Library/Application Support/Scratch2Arduino/arduino/data/packages/"
+        "", "Error during build: fork/exec /Users/x/Library/Application Support/Emboite/arduino/data/packages/"
             "arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-g++: bad CPU type in executable"));
     EXPECT_EQ(mac.problem, Problem::ToolWrongProcessor);
     EXPECT_FALSE(describe(mac, Language::French).empty());
@@ -96,7 +96,7 @@ TEST(DiagnoseCompile, ToolForAnotherProcessor) {
 // Audit #299: Windows paths of the board tools can pass 260 characters with a long user name.
 TEST(DiagnoseInstall, AFileNameThatIsTooLongForWindows) {
     const auto windows = diagnoseInstall(failedUpload("Error during install: extracting archive: open C:\\Users\\x\\"
-                                                      "AppData\\Local\\Scratch2Arduino\\arduino\\data\\staging\\a\\b: "
+                                                      "AppData\\Local\\Emboite\\arduino\\data\\staging\\a\\b: "
                                                       "The filename or extension is too long."));
     EXPECT_EQ(windows.problem, Problem::PathTooLong);
     EXPECT_FALSE(describe(windows, Language::French).empty());
@@ -137,7 +137,7 @@ TEST(DiagnoseUpload, PortProblems) {
                              "/dev/ttyACM0")
                   .problem,
               Problem::PortBusy);
-    // arduino-cli itself (1200-bps touch of a Leonardo) when Scratch2Arduino holds the port in
+    // arduino-cli itself (1200-bps touch of a Leonardo) when Emboîte holds the port in
     // exclusive use (#298).
     EXPECT_EQ(diagnoseUpload(failedUpload("Cannot perform port reset: 1200-bps touch: opening port at 1200bps: "
                                           "Serial port busy"),
@@ -178,8 +178,8 @@ TEST(DiagnoseInstall, NetworkProblems) {
 TEST(Describe, EveryProblemHasATranslation) {
     for (int value = static_cast<int>(Problem::None); value <= static_cast<int>(Problem::Unknown); ++value) {
         const auto key = problemMessageKey(static_cast<Problem>(value));
-        for (const Language language : s2a::kLanguages) {
-            EXPECT_TRUE(s2a::defaultTranslator().has(key, language)) << key;
+        for (const Language language : emboite::kLanguages) {
+            EXPECT_TRUE(emboite::defaultTranslator().has(key, language)) << key;
         }
     }
 }
@@ -187,41 +187,41 @@ TEST(Describe, EveryProblemHasATranslation) {
 TEST(Diagnostics, DownloadErrorsAreNotAlwaysNetworkProblems) {
     CommandOutcome outcome;
     outcome.error = "Error updating index: open /data/package_index.json: permission denied";
-    EXPECT_EQ(s2a::toolchain::diagnoseInstall(outcome).problem, Problem::Unknown);
+    EXPECT_EQ(emboite::toolchain::diagnoseInstall(outcome).problem, Problem::Unknown);
     outcome.error = "Error downloading index: Get \"https://downloads.arduino.cc\": dial tcp: lookup downloads.arduino.cc: no such host";
-    EXPECT_EQ(s2a::toolchain::diagnoseInstall(outcome).problem, Problem::NetworkUnavailable);
+    EXPECT_EQ(emboite::toolchain::diagnoseInstall(outcome).problem, Problem::NetworkUnavailable);
 }
 
 TEST(Diagnostics, RecognisesLinkerMemoryOverflows) {
-    s2a::toolchain::CompileOutcome outcome;
+    emboite::toolchain::CompileOutcome outcome;
     outcome.err = "/usr/bin/avr-ld: sketch.ino.elf section `.text' will not fit in region `text'\n"
                   "/usr/bin/avr-ld: region `text' overflowed by 4096 bytes\ncollect2: error: ld returned 1 exit status\n";
-    EXPECT_EQ(s2a::toolchain::diagnoseCompile(outcome).problem, Problem::SketchTooBig);
+    EXPECT_EQ(emboite::toolchain::diagnoseCompile(outcome).problem, Problem::SketchTooBig);
     outcome.err = "/usr/bin/avr-ld: address 0x800a1c of sketch.ino.elf section `.bss' is not within region `data'\n";
-    EXPECT_EQ(s2a::toolchain::diagnoseCompile(outcome).problem, Problem::NotEnoughMemory);
+    EXPECT_EQ(emboite::toolchain::diagnoseCompile(outcome).problem, Problem::NotEnoughMemory);
 }
 
 TEST(Diagnostics, MissingUploadFilesAreNotMissingPorts) {
     CommandOutcome outcome;
     outcome.err = "avrdude: can't open input file /build/sketch.ino.hex: No such file or directory\n";
-    EXPECT_NE(s2a::toolchain::diagnoseUpload(outcome, "/dev/ttyACM0").problem, Problem::PortNotFound);
+    EXPECT_NE(emboite::toolchain::diagnoseUpload(outcome, "/dev/ttyACM0").problem, Problem::PortNotFound);
     outcome.err = "avrdude: ser_open(): can't open device \"/dev/ttyACM0\": No such file or directory\n";
-    EXPECT_EQ(s2a::toolchain::diagnoseUpload(outcome, "/dev/ttyACM0").problem, Problem::PortNotFound);
+    EXPECT_EQ(emboite::toolchain::diagnoseUpload(outcome, "/dev/ttyACM0").problem, Problem::PortNotFound);
 }
 
 TEST(ExplainCompilerMessage, ExplainsCommonMistakesOfTypedCode) {
-    using s2a::toolchain::CompilerMessage;
-    using s2a::toolchain::explainCompilerMessage;
-    const auto explain = [](std::string text, s2a::Language language) {
+    using emboite::toolchain::CompilerMessage;
+    using emboite::toolchain::explainCompilerMessage;
+    const auto explain = [](std::string text, emboite::Language language) {
         return explainCompilerMessage(CompilerMessage{"a.ino", 1, 1, "error", std::move(text)}, language);
     };
-    EXPECT_EQ(explain("'led' was not declared in this scope", s2a::Language::French).find("\"led\" est inconnu"), 0U);
-    EXPECT_NE(explain("\xe2\x80\x98led\xe2\x80\x99 was not declared in this scope", s2a::Language::English).find("\"led\""),
+    EXPECT_EQ(explain("'led' was not declared in this scope", emboite::Language::French).find("\"led\" est inconnu"), 0U);
+    EXPECT_NE(explain("\xe2\x80\x98led\xe2\x80\x99 was not declared in this scope", emboite::Language::English).find("\"led\""),
               std::string::npos);
-    EXPECT_NE(explain("expected ';' before '}' token", s2a::Language::English).find("\";\" is missing"), std::string::npos);
-    EXPECT_NE(explain("expected '}' at end of input", s2a::Language::English).find("\"}\" is missing"), std::string::npos);
-    EXPECT_NE(explain("'class Servo' has no member named 'writ'", s2a::Language::English).find("\"writ\""), std::string::npos);
-    EXPECT_EQ(explain("invalid conversion from 'int' to 'char*'", s2a::Language::English),
+    EXPECT_NE(explain("expected ';' before '}' token", emboite::Language::English).find("\";\" is missing"), std::string::npos);
+    EXPECT_NE(explain("expected '}' at end of input", emboite::Language::English).find("\"}\" is missing"), std::string::npos);
+    EXPECT_NE(explain("'class Servo' has no member named 'writ'", emboite::Language::English).find("\"writ\""), std::string::npos);
+    EXPECT_EQ(explain("invalid conversion from 'int' to 'char*'", emboite::Language::English),
               "invalid conversion from 'int' to 'char*'");
 }
 
@@ -230,13 +230,13 @@ TEST(ExplainCompilerMessage, ExplainsCommonMistakesOfTypedCode) {
 // Audit 2026-11-24 (#178): std::stoi threw on a line number too large, and the regex walked
 // very long lines (recursive in libstdc++ and MSVC).
 TEST(CompilerMessages, IgnoresAbsurdNumbersAndHugeLines) {
-    std::vector<s2a::toolchain::CompilerMessage> messages;
+    std::vector<emboite::toolchain::CompilerMessage> messages;
     const std::string output = std::string("/s/sketch.ino:99999999999999999999:5: error: too big\n") +
                                "/s/sketch.ino:12:5: error: 'pinMod' was not declared in this scope\n" +
                                "/s/sketch.ino:3:1: warning: a long one " + std::string(200000, 'x') + ": error: inside\n";
     // A line of 200 KB is read by hand: the regex used before recursed once per character and
     // overflowed the 1 MB stack of a Windows thread on lines of a few KB.
-    ASSERT_NO_THROW(messages = s2a::toolchain::parseCompilerMessages(output));
+    ASSERT_NO_THROW(messages = emboite::toolchain::parseCompilerMessages(output));
     ASSERT_EQ(messages.size(), 2U);
     EXPECT_EQ(messages[0].line, 12);
     EXPECT_EQ(messages[1].severity, "warning"); // the first marker wins, not ": error:" in the text
@@ -245,11 +245,11 @@ TEST(CompilerMessages, IgnoresAbsurdNumbersAndHugeLines) {
 
 // Audit #297: the explanations read the messages by hand (std::regex recursed once per character).
 TEST(ExplainCompilerMessage, ReadsHugeMessagesWithoutRecursing) {
-    using s2a::toolchain::CompilerMessage;
-    using s2a::toolchain::explainCompilerMessage;
+    using emboite::toolchain::CompilerMessage;
+    using emboite::toolchain::explainCompilerMessage;
     const std::string huge(200000, 'x');
     const auto explain = [](std::string text) {
-        return explainCompilerMessage(CompilerMessage{"a.ino", 1, 1, "error", std::move(text)}, s2a::Language::English);
+        return explainCompilerMessage(CompilerMessage{"a.ino", 1, 1, "error", std::move(text)}, emboite::Language::English);
     };
     const std::string undeclared = "'" + huge + "' was not declared in this scope";
     EXPECT_NE(explain(undeclared).find(huge), std::string::npos);
@@ -286,7 +286,7 @@ TEST(DiagnoseCompile, MissingLibraryWithAHugeMessage) {
     const auto subfolder =
         diagnoseCompile(failedCompile("/s/bad/bad.ino:1:10: fatal error: Adafruit/GFX.hpp: No such file or directory\n"));
     EXPECT_EQ(subfolder.problem, Problem::LibraryMissing);
-    EXPECT_EQ(subfolder.params, (s2a::TranslationParams{{"library", "Adafruit/GFX"}}));
+    EXPECT_EQ(subfolder.params, (emboite::TranslationParams{{"library", "Adafruit/GFX"}}));
     const auto notHeader =
         diagnoseCompile(failedCompile("/s/bad/bad.ino:1:10: fatal error: data.txt: No such file or directory\n"));
     EXPECT_NE(notHeader.problem, Problem::LibraryMissing);

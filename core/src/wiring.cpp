@@ -1,13 +1,13 @@
-#include "s2a/wiring.hpp"
+#include "emboite/wiring.hpp"
 
-#include "s2a/resources.hpp"
+#include "emboite/resources.hpp"
 
 #include <algorithm>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <set>
 
-namespace s2a::wiring {
+namespace emboite::wiring {
 
 namespace {
 
@@ -341,4 +341,4 @@ std::vector<std::string> blockPins(const std::string& kind) {
     return pins;
 }
 
-} // namespace s2a::wiring
+} // namespace emboite::wiring

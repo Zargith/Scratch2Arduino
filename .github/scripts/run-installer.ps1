@@ -1,4 +1,4 @@
-# Runs Scratch2Arduino_installer.exe silently and shows its build log while it runs, so that
+# Runs Emboite_installer.exe silently and shows its build log while it runs, so that
 # the CI step does not stay silent for many minutes. Exits with the installer exit code.
 param(
     [Parameter(Mandatory = $true)][string]$SetupLog,
@@ -10,8 +10,8 @@ param(
     [switch]$CheckResponsive
 )
 
-$installer = 'installer\windows\Output\Scratch2Arduino_installer.exe'
-$buildLog = Join-Path $env:ProgramFiles 'Scratch2Arduino\install-log.txt'
+$installer = 'installer\windows\Output\Emboite_installer.exe'
+$buildLog = Join-Path $env:ProgramFiles 'Emboite\install-log.txt'
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $mode = if ($CheckResponsive) { '/SILENT' } else { '/VERYSILENT' }
 $arguments = @($mode, '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$SetupLog")
@@ -47,7 +47,7 @@ function Stop-InstallerTree {
     Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
 }
 
-# The wizard runs in a child process (<temp>\is-*.tmp\Scratch2Arduino_installer.tmp) that the
+# The wizard runs in a child process (<temp>\is-*.tmp\Emboite_installer.tmp) that the
 # installer starts: Process.Responding asks its window (5 s timeout).
 $checks = 0          # times the wizard window was asked
 $notResponding = 0   # checks in a row without an answer

@@ -1,10 +1,10 @@
 #include "welcome_page.hpp"
 
-#include "s2a/version.hpp"
+#include "emboite/version.hpp"
 
 #include <string_view>
 
-namespace s2a::webview {
+namespace emboite::webview {
 
 namespace {
 
@@ -69,4 +69,4 @@ std::string welcomePage(Language language, std::string_view message) {
     return html;
 }
 
-} // namespace s2a::webview
+} // namespace emboite::webview

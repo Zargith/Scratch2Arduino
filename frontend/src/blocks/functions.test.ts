@@ -45,14 +45,14 @@ describe("functions with inputs", () => {
 		expect(slots(call)).toEqual(["fois", "durée"]);
 		// An end-of-row input before each slot: the block grows taller, not wider.
 		const names = call.inputList.map((input) => input.name);
-		expect(names.indexOf("S2A_BREAK0")).toBe(names.indexOf("ARG1") - 1);
-		expect(names.indexOf("S2A_BREAK1")).toBe(names.indexOf("ARG2") - 1);
+		expect(names.indexOf("EMB_BREAK0")).toBe(names.indexOf("ARG1") - 1);
+		expect(names.indexOf("EMB_BREAK1")).toBe(names.indexOf("ARG2") - 1);
 		expect(call.getInput("ARG1")?.connection?.targetBlock()?.type).toBe("math_number");
 
 		setFunctionParameters("f1", ["fois"]);
 		syncFunctionBlock(call);
 		expect(slots(call)).toEqual(["fois"]);
-		expect(call.inputList.some((input) => input.name.startsWith("S2A_BREAK"))).toBe(false);
+		expect(call.inputList.some((input) => input.name.startsWith("EMB_BREAK"))).toBe(false);
 		workspace.dispose();
 	});
 
@@ -61,7 +61,7 @@ describe("functions with inputs", () => {
 		const define = workspace.newBlock("functions_define");
 		define.setFieldValue("f1", "FUNCTION");
 		syncFunctionBlock(define);
-		expect(define.getInput("S2A_NAMES")?.fieldRow[0]?.getText()).toBe("entrées : fois, durée");
+		expect(define.getInput("EMB_NAMES")?.fieldRow[0]?.getText()).toBe("entrées : fois, durée");
 		workspace.dispose();
 	});
 

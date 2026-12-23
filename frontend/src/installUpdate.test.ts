@@ -7,7 +7,7 @@ import { installRelease } from "@/installUpdate";
 const release = {
 	version: "9.0.0",
 	page: "https://github.com/Zargith/Scratch2Arduino/releases/tag/v9.0.0",
-	download: "https://github.com/Zargith/Scratch2Arduino/releases/download/v9.0.0/Scratch2Arduino_installer.exe",
+	download: "https://github.com/Zargith/Scratch2Arduino/releases/download/v9.0.0/Emboite_installer.exe",
 };
 const t = (key: MessageKey) => translate("fr", key);
 

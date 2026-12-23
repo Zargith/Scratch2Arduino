@@ -13,27 +13,27 @@ export type FakeHost = Partial<HostFunctions>;
 /** What the editor calls at start-up, answered as a host with nothing saved would. */
 export function defaultHost(): FakeHost {
 	return {
-		s2a_hello: async () => ({ language: "fr", version: "test" }),
-		s2a_settings: async () => ({ language: "fr", checkUpdates: false, theme: "light" }),
-		s2a_ports: async () => [],
-		s2a_set_title: async () => undefined,
-		s2a_quit: async () => true,
-		s2a_autosaved: async () => null,
-		s2a_autosave: async () => null,
-		s2a_autosave_clear: async () => null,
-		s2a_library: async () => [],
-		s2a_library_problem: async () => null,
-		s2a_recent: async () => [],
-		s2a_generate: async () => "void setup() {}\nvoid loop() {}\n",
-		s2a_code_declarations: async () => [],
-		s2a_startup_project: async () => null,
+		emb_hello: async () => ({ language: "fr", version: "test" }),
+		emb_settings: async () => ({ language: "fr", checkUpdates: false, theme: "light" }),
+		emb_ports: async () => [],
+		emb_set_title: async () => undefined,
+		emb_quit: async () => true,
+		emb_autosaved: async () => null,
+		emb_autosave: async () => null,
+		emb_autosave_clear: async () => null,
+		emb_library: async () => [],
+		emb_library_problem: async () => null,
+		emb_recent: async () => [],
+		emb_generate: async () => "void setup() {}\nvoid loop() {}\n",
+		emb_code_declarations: async () => [],
+		emb_startup_project: async () => null,
 	};
 }
 
 /** Removes the host functions: a late call from an unmounted editor then fails instead of answering. */
 export function clearHost(): void {
 	const host = window as unknown as Record<string, unknown>;
-	for (const name of Object.keys(host)) if (name.startsWith("s2a_")) delete host[name];
+	for (const name of Object.keys(host)) if (name.startsWith("emb_")) delete host[name];
 }
 
 /** Installs the host functions on window (and removes those of a previous test). */
@@ -43,8 +43,8 @@ export function installHost(functions: FakeHost): void {
 }
 
 /** A project given at start-up (double-clicked file), as the host returns it. */
-export function startupProject(project: OpenedProject["project"]): NonNullable<FakeHost["s2a_startup_project"]> {
-	return async () => ({ path: "/projets/test.s2a", name: "/projets/test.s2a", project });
+export function startupProject(project: OpenedProject["project"]): NonNullable<FakeHost["emb_startup_project"]> {
+	return async () => ({ path: "/projets/test.emboite", name: "/projets/test.emboite", project });
 }
 
 /** Waits until `ready()` holds (or fails after `timeout` ms), letting React and timers run. */

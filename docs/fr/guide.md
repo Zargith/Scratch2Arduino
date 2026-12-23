@@ -1,6 +1,6 @@
-# Guide d'utilisation de Scratch2Arduino
+# Guide d'utilisation d'Emboîte
 
-Scratch2Arduino permet de programmer une carte Arduino (ou ESP32) avec des blocs, comme dans Scratch :
+Emboîte permet de programmer une carte Arduino (ou ESP32) avec des blocs, comme dans Scratch :
 tu assembles les blocs, et la carte allume des LED, fait tourner des moteurs, lit des capteurs...
 Ce guide présente tout le logiciel. Pour apprendre pas à pas, suis plutôt les
 [tutoriels](README.md#tutoriels), en commençant par le [Clignotant](tutorials/01-blink.md). Ils sont aussi
@@ -19,7 +19,7 @@ tutoriel est fermé. *Échap* réduit le cadre (un lecteur d'écran lit chaque n
 
 ## Sommaire
 
-1. [Installer Scratch2Arduino](#1-installer-scratch2arduino)
+1. [Installer Emboîte](#1-installer-emboîte)
 2. [Brancher la carte](#2-brancher-la-carte)
 3. [La fenêtre](#3-la-fenêtre)
 4. [Construire un programme avec des blocs](#4-construire-un-programme-avec-des-blocs)
@@ -35,27 +35,27 @@ tutoriel est fermé. *Échap* réduit le cadre (un lecteur d'écran lit chaque n
 14. [Raccourcis clavier](#14-raccourcis-clavier)
 15. [En cas de problème](#15-en-cas-de-problème)
 
-## 1. Installer Scratch2Arduino
+## 1. Installer Emboîte
 
 Tout se télécharge sur la page [*Releases*](https://github.com/Zargith/Scratch2Arduino/releases) du projet,
 dans la partie *Assets* de la dernière version.
 
 ### Windows (10 ou 11)
 
-1. Télécharge `Scratch2Arduino_installer.exe` et lance-le.
+1. Télécharge `Emboite_installer.exe` et lance-le.
 2. Si Windows affiche "Windows a protégé votre ordinateur", clique sur *Informations complémentaires* puis
    *Exécuter quand même* (le programme n'est pas encore signé).
 3. Choisis la langue de l'installeur (français ou anglais), puis le type d'installation : **simple**
    (conseillée : le dossier habituel, rien d'autre à choisir) ou **avancée** (choix du dossier, et option pour
-   experts pour compiler Scratch2Arduino sur l'ordinateur). Une mise à jour propose le type choisi la dernière fois.
-   Si le dossier choisi contient déjà d'autres fichiers, Scratch2Arduino s'installe dans un sous-dossier
-   `Scratch2Arduino`, pour ne jamais toucher à ces fichiers.
+   experts pour compiler Emboîte sur l'ordinateur). Une mise à jour propose le type choisi la dernière fois.
+   Si le dossier choisi contient déjà d'autres fichiers, Emboîte s'installe dans un sous-dossier
+   `Emboite`, pour ne jamais toucher à ces fichiers.
 
    ![La première fenêtre de l'installeur : choix de la langue, Français sélectionné](../images/fr/installer-language.png)
 
    ![La page Type d'installation : installation simple (conseillée) ou avancée](../images/fr/installer-type.png)
 
-4. L'installeur copie Scratch2Arduino, prêt à l'emploi, avec un raccourci sur le bureau et dans le menu
+4. L'installeur copie Emboîte, prêt à l'emploi, avec un raccourci sur le bureau et dans le menu
    Démarrer. Cela prend environ une minute, sans Internet (sauf sur un ancien Windows 10 sans Microsoft
    WebView2, qu'il installe alors). Les outils pour Uno, Nano et Mega sont inclus : rien à télécharger non
    plus au premier téléversement, pratique pour toute une classe sur le même wifi.
@@ -64,19 +64,19 @@ dans la partie *Assets* de la dernière version.
    une colonne à droite ; au-dessus de la liste, le total des cartes cochées et la place libre sur le disque. Les
    cartes cochées sont téléchargées à la fin de l'installation (il faut Internet). Lors d'une mise à jour, les
    paquets déjà installés sont marqués "déjà installées" et grisés. Tu peux aussi les installer plus tard dans
-   Scratch2Arduino (voir [Les outils des cartes](#les-outils-des-cartes)). Ensuite, en mode avancé seulement,
-   l'option pour experts qui compile Scratch2Arduino sur l'ordinateur, et en dernier l'icône sur le bureau.
+   Emboîte (voir [Les outils des cartes](#les-outils-des-cartes)). Ensuite, en mode avancé seulement,
+   l'option pour experts qui compile Emboîte sur l'ordinateur, et en dernier l'icône sur le bureau.
 
    ![La page Tâches supplémentaires : les cartes supplémentaires à cocher avec leur taille à télécharger et sur le disque, puis la case Créer une icône sur le Bureau](../images/fr/installer-tasks.png)
 
    ![La page Prêt à installer : le dossier de destination et les tâches choisies, avant de cliquer sur Installer](../images/fr/installer-ready.png)
 
-6. La dernière page a une case **Exécuter Scratch2Arduino** cochée : clique sur *Terminer* et Scratch2Arduino s'ouvre.
+6. La dernière page a une case **Exécuter Emboîte** cochée : clique sur *Terminer* et Emboîte s'ouvre.
 
-   ![La dernière page de l'installeur : la case Exécuter Scratch2Arduino est cochée, avant de cliquer sur Terminer](../images/fr/installer-finish.png)
+   ![La dernière page de l'installeur : la case Exécuter Emboîte est cochée, avant de cliquer sur Terminer](../images/fr/installer-finish.png)
 
-Pour désinstaller : *Paramètres > Applications*, Scratch2Arduino, *Désinstaller*. Seuls les fichiers
-de Scratch2Arduino sont supprimés : si tu l'as installé dans un dossier qui contenait d'autres fichiers,
+Pour désinstaller : *Paramètres > Applications*, Emboîte, *Désinstaller*. Seuls les fichiers
+d'Emboîte sont supprimés : si tu l'as installé dans un dossier qui contenait d'autres fichiers,
 ils restent.
 Le désinstalleur te demande ensuite s'il doit aussi supprimer les cartes et bibliothèques téléchargées pour toi
 (plusieurs Go possibles, ESP32 environ 8 Go) : la réponse par défaut est non, et une désinstallation silencieuse
@@ -85,57 +85,57 @@ les garde.
 ### macOS
 
 1. Télécharge le `.dmg` de ton Mac et ouvre-le (menu Pomme > *À propos de ce Mac* indique la puce ou le processeur) :
-   - puce Apple (M1, M2, M3, M4...) : `Scratch2Arduino-<version>-macos-arm64.dmg` ;
-   - processeur Intel : `Scratch2Arduino-<version>-macos-x86_64.dmg`.
-2. Glisse **Scratch2Arduino** sur le dossier **Applications**, puis éjecte le disque.
+   - puce Apple (M1, M2, M3, M4...) : `Emboite-<version>-macos-arm64.dmg` ;
+   - processeur Intel : `Emboite-<version>-macos-x86_64.dmg`.
+2. Glisse **Emboîte** sur le dossier **Applications**, puis éjecte le disque.
 3. Au premier lancement, macOS dit que l'application vient d'un "développeur non identifié" (elle n'est pas
    encore signée par Apple) :
    - macOS 15 (Sequoia) et plus récent : ouvre *Réglages Système > Confidentialité et sécurité*, descends
-     jusqu'au message sur Scratch2Arduino et clique sur *Ouvrir quand même*, puis confirme ;
-   - macOS 14 et plus ancien : fais un clic droit (ou Ctrl + clic) sur Scratch2Arduino dans Applications,
+     jusqu'au message sur Emboîte et clique sur *Ouvrir quand même*, puis confirme ;
+   - macOS 14 et plus ancien : fais un clic droit (ou Ctrl + clic) sur Emboîte dans Applications,
      choisis *Ouvrir*, puis *Ouvrir* dans la fenêtre qui s'affiche.
 
    Cela ne se fait qu'une fois. Si macOS dit que l'application est "endommagée", tape dans le Terminal :
-   `xattr -dr com.apple.quarantine /Applications/Scratch2Arduino.app`
+   `xattr -dr com.apple.quarantine /Applications/Emboite.app`
 4. Les cartes Arduino d'origine sont reconnues directement. Pour une carte avec une puce CH340 (beaucoup de
    Nano et d'ESP32 bon marché), installe le pilote du fabricant si la carte n'apparaît pas dans les ports.
 5. Sur un Mac à puce Apple, les compilateurs des cartes (faits par Arduino pour les Mac Intel, comme pour
-   l'Arduino IDE) ont besoin de **Rosetta**, un composant d'Apple. S'il manque, Scratch2Arduino le dit au
+   l'Arduino IDE) ont besoin de **Rosetta**, un composant d'Apple. S'il manque, Emboîte le dit au
    démarrage et propose un bouton **Installer Rosetta** : macOS demande ton mot de passe, puis le télécharge
    depuis Apple (il faut Internet, une seule fois). Dans le Terminal, c'est :
    `softwareupdate --install-rosetta --agree-to-license`.
 
-Pour désinstaller : glisse Scratch2Arduino d'Applications vers la Corbeille.
+Pour désinstaller : glisse Emboîte d'Applications vers la Corbeille.
 
 ### Linux
 
-**Ubuntu 24.04 ou plus récent, Debian 13, Linux Mint 22** : télécharge `scratch2arduino_<version>_amd64.deb`,
+**Ubuntu 24.04 ou plus récent, Debian 13, Linux Mint 22** : télécharge `emboite_<version>_amd64.deb`,
 puis dans un terminal, dans le dossier du téléchargement :
 
 ```bash
-sudo apt install ./scratch2arduino_*_amd64.deb
+sudo apt install ./emboite_*_amd64.deb
 ```
 
 (Un double clic sur le fichier ouvre aussi la Logithèque, qui sait l'installer.)
 
-**Fedora 44 ou plus récent, openSUSE Tumbleweed** : télécharge `scratch2arduino-<version>-1.x86_64.rpm`, puis :
+**Fedora 44 ou plus récent, openSUSE Tumbleweed** : télécharge `emboite-<version>-1.x86_64.rpm`, puis :
 
 ```bash
-sudo dnf install ./scratch2arduino-*.x86_64.rpm        # Fedora
-sudo zypper install ./scratch2arduino-*.x86_64.rpm     # openSUSE
+sudo dnf install ./emboite-*.x86_64.rpm        # Fedora
+sudo zypper install ./emboite-*.x86_64.rpm     # openSUSE
 ```
 
-Scratch2Arduino apparaît dans le menu des applications (catégorie Éducation ou Développement). Le paquet
+Emboîte apparaît dans le menu des applications (catégorie Éducation ou Développement). Le paquet
 installe aussi le droit d'utiliser les ports USB des cartes : rien d'autre à faire, même pas de groupe
 `dialout`. Si une carte était déjà branchée, débranche-la et rebranche-la.
 
-Pour désinstaller : `sudo apt remove scratch2arduino` (ou `sudo dnf remove scratch2arduino`).
+Pour désinstaller : `sudo apt remove emboite` (ou `sudo dnf remove emboite`).
 
 **Autres distributions (Arch, Manjaro...) ou processeur ARM (Raspberry Pi)** : installe depuis les
 sources. Télécharge *Source code* (zip ou tar.gz), décompresse-le, puis dans ce dossier, dans un terminal :
-`./Scratch2Arduino_installer.sh` (ou `./Scratch2Arduino_installer.sh --user` pour l'installer seulement pour
-toi). Le script installe ce qui manque (apt, dnf, pacman ou brew), compile et installe Scratch2Arduino.
-Pour le désinstaller : `./Scratch2Arduino_installer.sh --uninstall` (ajoute `--user` si tu l'as installé avec
+`./Emboite_installer.sh` (ou `./Emboite_installer.sh --user` pour l'installer seulement pour
+toi). Le script installe ce qui manque (apt, dnf, pacman ou brew), compile et installe Emboîte.
+Pour le désinstaller : `./Emboite_installer.sh --uninstall` (ajoute `--user` si tu l'as installé avec
 `--user`), même si tu as supprimé le dossier de compilation.
 Le script a besoin de `make` (ou `ninja`), et des droits administrateur (root ou `sudo`) seulement pour
 installer les paquets manquants ou pour installer hors de tes dossiers : sans eux, il s'arrête et
@@ -143,29 +143,29 @@ propose `--user`.
 Dans ce cas, sur Linux, pour pouvoir envoyer les programmes sur la carte, tape une fois
 `sudo usermod -aG dialout $USER` puis ferme ta session et rouvre-la.
 Avec `--no-deps`, le script ne touche pas aux paquets du système (installe-les toi-même avant) ;
-`--deps-only` les installe seulement, puis s'arrête. `./Scratch2Arduino_installer.sh --help` liste toutes les options.
+`--deps-only` les installe seulement, puis s'arrête. `./Emboite_installer.sh --help` liste toutes les options.
 
 ### Mises à jour
 
-Au démarrage, Scratch2Arduino regarde en arrière-plan si une nouvelle version existe et la propose
+Au démarrage, Emboîte regarde en arrière-plan si une nouvelle version existe et la propose
 (*Télécharger et installer*, *Nouveautés* ou *Plus tard* : rien n'est obligatoire). Après *Plus tard*, les
 *Paramètres* (engrenage) montrent toujours la version trouvée, sans revérifier ; on peut aussi y vérifier,
 ou désactiver cette recherche.
 
-- Windows : *Télécharger et installer* lance l'installeur de la nouvelle version et ferme Scratch2Arduino ;
+- Windows : *Télécharger et installer* lance l'installeur de la nouvelle version et ferme Emboîte ;
   si ton projet n'est pas enregistré, une question te propose d'abord de l'enregistrer, de l'ignorer ou
   d'annuler. Le bouton tourne pendant le téléchargement de l'installeur. Si le téléchargement échoue
   (proxy, antivirus, réseau filtré), ton navigateur télécharge l'installeur à la place : lance-le une fois
-  téléchargé. Avant de le lancer, Scratch2Arduino vérifie que l'installeur téléchargé est bien celui publié
+  téléchargé. Avant de le lancer, Emboîte vérifie que l'installeur téléchargé est bien celui publié
   (empreinte SHA-256 de la liste `SHA256SUMS.txt` de la version) ; sinon, il passe aussi par le navigateur.
   Seule une version plus récente est installée. Pour vérifier un fichier toi-même, lance
   `gh attestation verify <fichier> -R Zargith/Scratch2Arduino` : chaque fichier d'une version porte une
   preuve qu'il a été construit par la CI du projet (voir la
   [politique de signature](../code-signing-policy.md), en anglais). Si tu refuses la question d'administrateur de Windows, la
-  mise à jour est simplement annulée. Si tu modifies ton projet pendant le téléchargement, Scratch2Arduino
+  mise à jour est simplement annulée. Si tu modifies ton projet pendant le téléchargement, Emboîte
   redemande avant de se fermer.
 - macOS : *Télécharger* récupère le `.dmg` de ton Mac dans le navigateur ; ouvre-le et glisse
-  Scratch2Arduino dans Applications comme la première fois.
+  Emboîte dans Applications comme la première fois.
 - Linux : *Télécharger* ouvre la page de la version : télécharge le nouveau `.deb` ou `.rpm` et installe-le
   comme la première fois : il remplace l'ancienne version, tes projets et tes réglages sont gardés.
   Installé depuis les sources : les *Paramètres* donnent les commandes à lancer.
@@ -186,7 +186,7 @@ jamais) :
 | Cartes ESP32 | ESP32 (DevKit) | environ 2 Go | environ 8 Go |
 
 - Dans les **Paramètres** (roue crantée), *Cartes supplémentaires* les liste avec leur taille : **Installer**,
-  **Mettre à jour** (une version plus récente pour Scratch2Arduino) ou **Supprimer** pour libérer la place
+  **Mettre à jour** (une version plus récente pour Emboîte) ou **Supprimer** pour libérer la place
   (une question est posée avant).
 - Dans la liste **Carte**, une carte dont le paquet manque est marquée "(à installer)". La choisir, ouvrir un
   projet fait pour elle, ou cliquer sur Vérifier, Téléverser ou Live propose de télécharger son paquet, avec
@@ -198,12 +198,23 @@ jamais) :
 - Pendant qu'un paquet s'installe, le nombre d'octets écrits sur le disque monte sous le bouton : un téléchargement
   lent n'est pas bloqué tant qu'il monte. Une installation qui n'écrit plus rien pendant dix minutes est arrêtée avec
   un message qui le dit (aucune limite de durée pour une installation qui avance).
-- Fermer Scratch2Arduino pendant qu'il actualise la liste des cartes arrête tout de suite, et aucun paquet
+- Fermer Emboîte pendant qu'il actualise la liste des cartes arrête tout de suite, et aucun paquet
   n'est alors installé (réessaie plus tard). Une fois l'installation d'un paquet commencée, la fermeture attend
   la fin de l'installation, pour que les outils de la carte ne restent jamais à moitié installés.
 
-Scratch2Arduino garde sa propre copie de ces outils : il ne modifie pas un Arduino IDE installé sur le même
+Emboîte garde sa propre copie de ces outils : il ne modifie pas un Arduino IDE installé sur le même
 ordinateur.
+
+### Tu utilisais Scratch2Arduino ?
+
+Emboîte est le nouveau nom de Scratch2Arduino. L'installer remplace l'ancienne version.
+
+- Tes réglages, tes projets récents, tes blocs enregistrés et les cartes déjà téléchargées sont repris.
+- Tes anciens projets (`.s2a`) et blocs exportés (`.s2ablocks`) s'ouvrent toujours. Quand tu enregistres un ancien
+  projet, Emboîte te demande où créer un nouveau fichier `.emboite` ; l'ancien fichier n'est pas modifié.
+- Tes projets restent dans le dossier `Documents/Scratch2Arduino` ; les nouveaux vont dans `Documents/Emboite`.
+- Mode Live : la première fois, branche la carte en USB pour mettre à jour son petit programme. Son réseau
+  Wi-Fi et son nom Bluetooth deviennent ensuite `Emboite-xxxx`. Il faut chercher de nouveau les cartes Bluetooth.
 
 ## 2. Brancher la carte
 
@@ -237,7 +248,7 @@ ordinateur.
 - **Message d'état** (en bas) : ce qui se passe ("Vérification du programme...") et les problèmes à
   corriger. Chaque message commence par son état en mots et une icône : "Problème", "C'est fait" ou "Info". Il reste à l'écart des panneaux et du tutoriel, et sa croix le ferme.
 
-![La fenêtre de Scratch2Arduino avec l'exemple Clignotant : la barre du haut, la palette des familles de blocs à gauche et le programme dans la zone de travail](../images/fr/editor-blink.png)
+![La fenêtre d'Emboîte avec l'exemple Clignotant : la barre du haut, la palette des familles de blocs à gauche et le programme dans la zone de travail](../images/fr/editor-blink.png)
 
 Les **Paramètres** (l'engrenage) :
 
@@ -245,7 +256,7 @@ Les **Paramètres** (l'engrenage) :
 
 La même fenêtre en apparence **sombre**, ici en mode Live sur la carte virtuelle :
 
-![Scratch2Arduino en apparence sombre : l'exemple Bouton et LED en mode Live, avec la carte virtuelle en bas de la fenêtre](../images/fr/dark-live-virtual-board.png)
+![Emboîte en apparence sombre : l'exemple Bouton et LED en mode Live, avec la carte virtuelle en bas de la fenêtre](../images/fr/dark-live-virtual-board.png)
 
 ## 4. Construire un programme avec des blocs
 
@@ -334,7 +345,7 @@ en Python ou JavaScript) s'affiche dans le panneau du moniteur série, qui s'ouv
 ligne. Pour déboguer, `printError()` (et `console.error()` en JavaScript) écrit en rouge, sur la sortie
 d'erreur ; l'erreur qui arrête un programme y reste aussi, avec sa ligne, après l'arrêt.
 
-**Vérification du câblage** : au démarrage du mode Live, avant tes blocs, Scratch2Arduino lit une seconde
+**Vérification du câblage** : au démarrage du mode Live, avant tes blocs, Emboîte lit une seconde
 les boutons et capteurs qu'ils utilisent. Si une valeur semble fausse, une carte *Vérifie le câblage*
 dit quoi regarder : un bouton toujours appuyé, une broche qui "flotte" (valeurs qui changent toutes
 seules : fil débranché ou résistance manquante), un capteur de distance sans écho, un capteur DHT qui ne
@@ -354,7 +365,7 @@ Pendant que Live tourne, un changement dans "Mon code" (Python ou JavaScript) es
 code est rechargé et les blocs repartent avec lui (les variables reviennent à leur valeur de départ ; la carte garde ses broches telles quelles jusqu'à ce que les blocs les changent). Un programme entier tapé en Python ou en JavaScript
 s'exécute une fois depuis son début : un changement demande d'arrêter Live et de le relancer.
 
-La première fois, Scratch2Arduino propose d'installer sur la carte un petit programme, *S2A live*, qui
+La première fois, Emboîte propose d'installer sur la carte un petit programme, *Emboîte live*, qui
 écoute les ordres de l'ordinateur (quelques secondes) : il demande d'abord ton accord, car le programme
 déjà téléversé sur la carte est remplacé (tu pourras le renvoyer avec **Téléverser**). **Arrêter** pendant cette
 installation l'interrompt : la carte garde son programme si l'envoi n'avait pas encore commencé. Clique sur **Arrêter** pour quitter le mode Live : les
@@ -390,10 +401,10 @@ Le bouton **Moniteur série** ouvre un panneau qui affiche ce que la carte écri
 *écrire ... sur le moniteur série*. Téléverse ton programme, puis clique sur **Connecter** (vitesse 9600 ; pour un programme écrit en C++, choisis la vitesse de son
 `Serial.begin` : 9600, 19200, 57600 ou 115200).
 Une ligne tapée en bas est envoyée à la carte. Pendant un téléversement le moniteur se met en pause puis
-se reconnecte. En mode Live, le panneau montre ce que les blocs écrivent. Tant que Scratch2Arduino utilise le
+se reconnecte. En mode Live, le panneau montre ce que les blocs écrivent. Tant qu'Emboîte utilise le
 port de la carte, les autres programmes qui essaient de l'ouvrir ensuite (Arduino IDE, autre moniteur série,
-deuxième fenêtre de Scratch2Arduino) sont refusés. Sous Linux et macOS, un programme qui a ouvert le port avant
-Scratch2Arduino peut ne pas être refusé : ferme-le avant de te connecter.
+deuxième fenêtre d'Emboîte) sont refusés. Sous Linux et macOS, un programme qui a ouvert le port avant
+Emboîte peut ne pas être refusé : ferme-le avant de te connecter.
 
 ## 9. Le schéma de câblage
 
@@ -411,7 +422,7 @@ composants **utilisés par tes blocs** :
 ![L'onglet Schéma de câblage de l'exemple Bouton et LED : la carte Arduino Uno, une platine d'essai avec le bouton poussoir, la résistance et la LED, et un fil de couleur par branchement](../images/fr/wiring-diagram.png)
 
 **Programme écrit en code** : en mode expert (programme entier en C++, Python ou JavaScript) et pour
-"Mon code", le schéma est calculé à partir de ton code. Scratch2Arduino y cherche les composants :
+"Mon code", le schéma est calculé à partir de ton code. Emboîte y cherche les composants :
 `monServo.attach(9)` est un servomoteur sur la broche 9, `DHT capteur(4, DHT22)` un DHT22 sur la broche 4,
 `pinMode(2, INPUT_PULLUP)` avec `digitalRead(2)` un bouton, `analogRead(A0)` un capteur analogique,
 `tone(8, ...)` un buzzer, `pulseIn()` un capteur de distance, `digitalWrite` une LED (ou autre sortie)...
@@ -458,15 +469,15 @@ fonction, ce bloc n'a pas de nombre : *Vérifier* te le dit.
 Pour garder un groupe de blocs **pour tous tes projets** : clic droit sur le premier bloc ->
 **Enregistrer dans Mes blocs** (les blocs accrochés dessous sont gardés aussi). Le groupe apparaît dans
 la famille *Mes blocs* : clique dessus pour l'ajouter à ton projet. **Gérer mes blocs** permet de les
-renommer, de les supprimer, de les **exporter** (fichier `.s2ablocks`) et de les **importer** sur un autre
+renommer, de les supprimer, de les **exporter** (fichier `.emblocs`) et de les **importer** sur un autre
 ordinateur.
 
 Si tes groupes enregistrés ne peuvent pas être lus (un fichier abîmé, ou des groupes enregistrés par une
-version plus récente de Scratch2Arduino), un message le dit au démarrage de l'éditeur. Rien n'est perdu :
-les groupes d'une version plus récente sont laissés tels quels (mets à jour Scratch2Arduino pour les voir),
+version plus récente d'Emboîte), un message le dit au démarrage de l'éditeur. Rien n'est perdu :
+les groupes d'une version plus récente sont laissés tels quels (mets à jour Emboîte pour les voir),
 et avant de remplacer un fichier abîmé, une copie nommée `library.damaged-....json` est gardée dans ton
 dossier de données (le message dit où). Si le fichier est seulement occupé (un autre programme l'utilise),
-rien n'est modifié : relance Scratch2Arduino un peu plus tard.
+rien n'est modifié : relance Emboîte un peu plus tard.
 
 ![La famille Mes blocs : le bouton Gérer mes blocs et le groupe "Bouton qui allume une LED" qui vient d'être enregistré](../images/fr/my-blocks.png)
 
@@ -506,7 +517,7 @@ côté des blocs : elles deviennent de nouveaux blocs.
   ou JavaScript*) ; *Aide du langage* rappelle les fonctions disponibles. En C++, le programme commence
   avec "Mon code", puis le code de tes blocs ; en Python ou en JavaScript, ce même code est traduit
   directement dans le langage choisi. Tes blocs et "Mon code" restent gardés : en revenant aux
-  blocs, tu les retrouves, et en repassant en mode expert, Scratch2Arduino propose de reprendre le code
+  blocs, tu les retrouves, et en repassant en mode expert, Emboîte propose de reprendre le code
   que tu avais écrit.
 
 ### Bibliothèques Arduino
@@ -526,7 +537,7 @@ du JSON...). Les blocs installent les leurs tout seuls ; pour ton propre code, u
 4. Onglet **Installées** : tout ce qui est installé sur l'ordinateur, avec *Mettre à jour* et
    *Désinstaller*.
 
-Les bibliothèques du projet sont enregistrées dans le fichier `.s2a` : sur un autre ordinateur, *Vérifier*
+Les bibliothèques du projet sont enregistrées dans le fichier `.emboite` : sur un autre ordinateur, *Vérifier*
 les installe toutes seules. Si ton code utilise une bibliothèque absente, le message de *Vérifier* donne
 son nom et propose des bibliothèques qui pourraient la contenir.
 
@@ -538,24 +549,24 @@ son nom et propose des bibliothèques qui pourraient la contenir.
   Certains exemples existent en plusieurs versions, au choix sur la carte : un autre montage (écran I2C
   ou 16 broches), ou un autre niveau - **Novice** (blocs seuls) ou **Avancé** (avec "Mon code"). Un
   exemple ouvert est une copie : enregistre-le pour garder tes changements.
-- **Enregistrer** (Ctrl+S) écrit un fichier **`.s2a`**, rangé par défaut dans
-  `Documents/Scratch2Arduino`. Ce fichier contient tout le projet : c'est lui qu'on envoie à quelqu'un,
-  qu'on met sur une clé USB ou qu'on rend à son professeur. Si tu tapes un nom sans `.s2a` et qu'un projet
-  porte déjà ce nom, Scratch2Arduino te demande avant de le remplacer.
+- **Enregistrer** (Ctrl+S) écrit un fichier **`.emboite`**, rangé par défaut dans
+  `Documents/Emboite`. Ce fichier contient tout le projet : c'est lui qu'on envoie à quelqu'un,
+  qu'on met sur une clé USB ou qu'on rend à son professeur. Si tu tapes un nom sans `.emboite` et qu'un projet
+  porte déjà ce nom, Emboîte te demande avant de le remplacer.
   Le nouveau fichier est écrit à côté de l'ancien et ne le remplace qu'une fois complet : si l'ordinateur
   s'arrête pendant l'enregistrement, la version précédente reste.
   C'est une archive zip : renommé en `.zip`, il montre `project.json` (les blocs) et le code tapé
   ("Mon code" dans `my_code.cpp`, `.py` ou `.js` ; un programme écrit en texte dans `program.cpp`,
   `.py` ou `.js`).
-- **Ouvrir** relit un `.s2a`. Sous Windows, un double-clic sur un `.s2a` l'ouvre aussi, et on peut
-  déposer un projet sur l'icône de Scratch2Arduino. Si ton projet a des modifications non enregistrées,
-  Scratch2Arduino te demande d'abord si tu veux vraiment le remplacer (comme pour **Nouveau** et **Projets récents**).
-  Un projet fait avec une version plus récente de Scratch2Arduino peut contenir des blocs ou des réglages
+- **Ouvrir** relit un `.emboite`. Sous Windows, un double-clic sur un `.emboite` l'ouvre aussi, et on peut
+  déposer un projet sur l'icône d'Emboîte. Si ton projet a des modifications non enregistrées,
+  Emboîte te demande d'abord si tu veux vraiment le remplacer (comme pour **Nouveau** et **Projets récents**).
+  Un projet fait avec une version plus récente d'Emboîte peut contenir des blocs ou des réglages
   que ta version ne connaît pas : elle te prévient qu'une partie du projet, ou tout, peut être perdue, et
-  ne l'ouvre que si tu acceptes. Pour ne rien perdre, mets plutôt Scratch2Arduino à jour.
+  ne l'ouvre que si tu acceptes. Pour ne rien perdre, mets plutôt Emboîte à jour.
 - **Projets récents** (l'horloge) rouvre les derniers projets, chacun avec une image de ses blocs ou de son code.
 - **Sauvegarde automatique** : toutes les 15 secondes, une copie de secours est gardée. Si le logiciel
-  ou l'ordinateur s'arrête, Scratch2Arduino propose au démarrage suivant de **récupérer** le projet.
+  ou l'ordinateur s'arrête, Emboîte propose au démarrage suivant de **récupérer** le projet.
   Chaque fenêtre garde sa propre copie : au démarrage, une copie n'est proposée que si la fenêtre qui l'a
   faite n'est plus ouverte, si bien qu'une autre fenêtre encore ouverte ne voit pas ton travail.
   Si la copie ne peut pas être écrite (disque plein par exemple), elle est retentée, et un message
@@ -567,20 +578,20 @@ son nom et propose des bibliothèques qui pourraient la contenir.
 Une carte ESP32 ou ESP8266 peut être commandée en mode Live **sans câble** :
 
 - **Wi-Fi** (ESP32, ESP8266) : lance une fois le mode Live par le câble USB. La carte crée ensuite son
-  propre réseau **S2A-xxxx** (mot de passe `scratch2arduino`) : connecte l'ordinateur à ce réseau et
+  propre réseau **Emboite-xxxx** (mot de passe `emboite-live`) : connecte l'ordinateur à ce réseau et
   choisis le port **Wi-Fi - réseau de la carte**. Pour choisir un autre mot de passe (pour que personne
   autour ne puisse commander ton robot), mets le bloc **mot de passe du Wi-Fi de la carte** (famille
   Téléphone) sous "quand le programme démarre", avec 8 à 63 lettres, chiffres ou signes (sans accents),
-  et lance une fois le mode Live par le câble USB : Scratch2Arduino demande d'abord de confirmer, puis la
+  et lance une fois le mode Live par le câble USB : Emboîte demande d'abord de confirmer, puis la
   carte le prend (un projet sans ce bloc ne change jamais le mot de passe de la carte). Connecte ensuite l'ordinateur à
-  "S2A-..." avec ce mot de passe. En Python ou en JavaScript, écris `boardWifiPassword("...")`. Le mode
+  "Emboite-..." avec ce mot de passe. En Python ou en JavaScript, écris `boardWifiPassword("...")`. Le mode
   Live par le Bluetooth l'utilise aussi. Le mot de passe est enregistré dans le projet : quelqu'un à qui
   tu donnes le projet peut le lire. Le bouton **Wi-Fi** permet aussi de lui faire rejoindre
   le réseau de la maison ou de l'école (l'ordinateur garde alors Internet). Si la carte n'a pas
-  encore le programme Live, Scratch2Arduino demande d'abord s'il peut l'envoyer (le programme déjà sur la carte est
+  encore le programme Live, Emboîte demande d'abord s'il peut l'envoyer (le programme déjà sur la carte est
   remplacé) ; **Annuler** n'envoie rien.
 - **Bluetooth** (ESP32) : lance une fois le mode Live par le câble USB, puis bouton **Bluetooth** ->
-  **Chercher les cartes** -> choisis ta carte "S2A-...". Sur Mac, connecte d'abord "S2A-..." dans
+  **Chercher les cartes** -> choisis ta carte "Emboite-...". Sur Mac, connecte d'abord "Emboite-..." dans
   *Réglages Système > Bluetooth*.
 - **Module Bluetooth HC-05 / HC-06** (Uno, Nano, Mega) : une carte Arduino n'a pas de Bluetooth, mais
   un module HC-05 ou HC-06 lui en donne un pour le mode Live. Bouton **Bluetooth** :
@@ -588,7 +599,7 @@ Une carte ESP32 ou ESP8266 peut être commandée en mode Live **sans câble** :
      défaut), **RXD** du module sur la broche qui envoie (11 par défaut) à travers un pont diviseur
      (1 kΩ entre la broche et RXD, 2 kΩ entre RXD et GND), car RXD n'accepte que 3,3 V.
   2. Carte branchée en USB, choisis les broches et clique sur **Enregistrer sur la carte** : la
-     carte retient les broches. Si elle n'a pas encore le programme Live, Scratch2Arduino demande
+     carte retient les broches. Si elle n'a pas encore le programme Live, Emboîte demande
      d'abord s'il peut l'envoyer (le programme déjà sur la carte est remplacé) ; **Annuler** laisse la
      carte comme elle est.
   3. Dans les réglages Bluetooth de l'ordinateur, appaire "HC-05" (ou "HC-06") avec le code **1234**
@@ -646,21 +657,21 @@ blocs (ou clique dedans), puis :
 
 | Ce qui se passe | Que faire |
 |---|---|
-| La liste des ports est vide | Clique sur *Chercher les cartes branchées* : si les cartes ne peuvent pas être cherchées, un message explique pourquoi (rien ne s'affiche au démarrage). Essaie un autre câble (certains ne transportent pas de données) ou un autre port USB. Sur Linux, vérifie le groupe `dialout` ([installation](#1-installer-scratch2arduino)). Les cartes "compatibles" à puce CH340 demandent parfois un pilote sous Windows et macOS. |
+| La liste des ports est vide | Clique sur *Chercher les cartes branchées* : si les cartes ne peuvent pas être cherchées, un message explique pourquoi (rien ne s'affiche au démarrage). Essaie un autre câble (certains ne transportent pas de données) ou un autre port USB. Sur Linux, vérifie le groupe `dialout` ([installation](#1-installer-emboîte)). Les cartes "compatibles" à puce CH340 demandent parfois un pilote sous Windows et macOS. |
 | "Les outils de cette carte ont besoin de Rosetta" (Mac à puce Apple) | Clique sur *Installer Rosetta* dans le message (ou tape `softwareupdate --install-rosetta --agree-to-license` dans le Terminal), puis réessaie. |
 | macOS : la liste des ports montre `/dev/cu.debug-console` ou `Bluetooth-Incoming-Port` | Ces ports appartiennent à macOS, pas à une carte : passe à la version 1.3.2 ou plus récente, qui les cache. Sans carte branchée, choisis *Carte virtuelle*. |
 | "Impossible d'utiliser le port de la carte" | Un autre programme utilise la carte : ferme l'Arduino IDE ou un autre moniteur série, puis réessaie. |
-| "Le port de la carte est déjà utilisé par un autre programme ou une autre fenêtre de Scratch2Arduino" | Ferme l'Arduino IDE, l'autre moniteur série ou l'autre fenêtre de Scratch2Arduino (ou arrête son mode Live et son moniteur série), puis réessaie. S'il apparaît à l'ouverture du moniteur série, arrête d'abord le mode Live de cette fenêtre. |
+| "Le port de la carte est déjà utilisé par un autre programme ou une autre fenêtre d'Emboîte" | Ferme l'Arduino IDE, l'autre moniteur série ou l'autre fenêtre d'Emboîte (ou arrête son mode Live et son moniteur série), puis réessaie. S'il apparaît à l'ouverture du moniteur série, arrête d'abord le mode Live de cette fenêtre. |
 | "Un programme Python tourne déjà en mode Live" (Vérifier) | Arrête le mode Live (bouton Stop), puis vérifie de nouveau. |
 | "Ce programme utilise trop de mémoire" (Python) | Une liste ou un texte grandit sans fin dans une boucle : vide-le, ou ne garde que ses dernières valeurs. |
 | "Cette ligne est trop imbriquée" (Python) | Découpe la ligne en plusieurs lignes, avec des variables pour les parties intérieures. |
-| "Ce module n'est pas disponible dans Scratch2Arduino" (Python) | `json` et `pickle` ne peuvent pas être utilisés : garde tes valeurs dans des listes et des variables. |
-| "Scratch2Arduino ne peut pas ouvrir sa fenêtre" au démarrage | Sous Windows, installe Microsoft Edge WebView2 (le lien est dans le message), puis relance. Sous Linux, installe le paquet WebKitGTK (`libwebkit2gtk-4.1`). |
+| "Ce module n'est pas disponible dans Emboîte" (Python) | `json` et `pickle` ne peuvent pas être utilisés : garde tes valeurs dans des listes et des variables. |
+| "Emboîte ne peut pas ouvrir sa fenêtre" au démarrage | Sous Windows, installe Microsoft Edge WebView2 (le lien est dans le message), puis relance. Sous Linux, installe le paquet WebKitGTK (`libwebkit2gtk-4.1`). |
 | "La carte ne répond pas" | Débranche la carte, rebranche-la, choisis de nouveau son port, puis réessaie. Vérifie que la bonne carte est choisie (Uno, Nano...). |
 | "Le Bluetooth de l'ordinateur est éteint ou absent" | Allume le Bluetooth dans les réglages de l'ordinateur (ou branche un adaptateur Bluetooth), puis clique de nouveau sur *Chercher les cartes*. |
 | "Le Bluetooth a besoin du paquet bluez" (Linux) | Installe-le (`sudo apt install bluez`), puis réessaie. |
-| "Impossible de joindre la carte par le Bluetooth" | La carte doit être allumée, près de l'ordinateur et avoir le programme Live (nom S2A-...) ; un module HC-05 / HC-06 doit d'abord être appairé avec l'ordinateur. |
-| "L'adresse de la carte est introuvable sur le réseau" (Wi-Fi) | Le message arrive au bout de 5 secondes au plus. Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau "S2A-..."). |
+| "Impossible de joindre la carte par le Bluetooth" | La carte doit être allumée, près de l'ordinateur et avoir le programme Live (nom Emboite-...) ; un module HC-05 / HC-06 doit d'abord être appairé avec l'ordinateur. |
+| "L'adresse de la carte est introuvable sur le réseau" (Wi-Fi) | Le message arrive au bout de 5 secondes au plus. Vérifie l'adresse, et que l'ordinateur est sur le même réseau Wi-Fi que la carte (ou sur son propre réseau "Emboite-..."). |
 | "La connexion avec la carte a été coupée" (Wi-Fi, Bluetooth) | La carte s'est éteinte ou est trop loin : vérifie-la, puis relance le mode Live. |
 | "La carte a refusé une commande (D 13)..." (Live) | Les blocs continuent de tourner, mais la carte ne fait pas ce que le bloc demande : la broche de ce bloc n'existe pas sur cette carte, ou elle est réservée. Change la broche du bloc. |
 | "Tes changements ne sont pas encore envoyés à la carte : ..." (Live) | Les blocs que tu viens de changer ne peuvent pas encore tourner (par exemple une case vide ou une broche que la carte n'a pas). Ils sont mis en évidence dans l'éditeur, et la carte continue avec les blocs précédents jusqu'à ce que tu les corriges. |
@@ -669,7 +680,7 @@ blocs (ou clique dedans), puis :
 | Une LED ne s'allume pas | Elle est peut-être à l'envers, ou sans résistance (elle a pu griller). Essaie-la avec le bloc *mettre la broche ... à l'état HAUT* tout seul. |
 | Le buzzer ne joue qu'un seul son | Utilise un buzzer **passif** pour jouer des notes ; un buzzer actif ne fait qu'un seul son. |
 | L'écran LCD reste vide | Tourne le petit potentiomètre de contraste (à l'arrière du module I2C, ou celui branché sur V0 pour un écran à 16 broches). |
-| L'enregistrement du projet échoue | Vérifie que le dossier existe et que le disque a de la place, puis enregistre de nouveau, dans le même dossier ou dans un autre. Un enregistrement raté ne modifie pas le fichier déjà enregistré. Pour connaître la raison exacte (disque plein, dossier protégé, fichier ouvert ailleurs), lance Scratch2Arduino depuis un terminal : elle y est écrite. |
+| L'enregistrement du projet échoue | Vérifie que le dossier existe et que le disque a de la place, puis enregistre de nouveau, dans le même dossier ou dans un autre. Un enregistrement raté ne modifie pas le fichier déjà enregistré. Pour connaître la raison exacte (disque plein, dossier protégé, fichier ouvert ailleurs), lance Emboîte depuis un terminal : elle y est écrite. |
 | Le navigateur ne s'ouvre pas ("Télécharger", "Signaler un problème") | Un message le dit. Ouvre ton navigateur toi-même et va sur github.com/Zargith/Scratch2Arduino. Sur Linux, installe `xdg-utils` pour que les liens s'ouvrent. |
 | Un message dit que tes paramètres n'ont pas pu être enregistrés | Ton dossier personnel est protégé en écriture : les paramètres marchent jusqu'à la fermeture puis reviennent comme avant. Demande à un adulte de vérifier les droits du dossier. |
 | "Oups, l'éditeur s'est arrêté" | Clique sur *Recommencer* : tes projets enregistrés ne sont pas touchés. Si cela recommence, envoie les détails affichés aux développeurs (voir [contribuer](../../CONTRIBUTING.md)). |

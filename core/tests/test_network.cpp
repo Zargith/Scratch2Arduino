@@ -1,5 +1,5 @@
-#include "s2a/live.hpp"
-#include "s2a/network.hpp"
+#include "emboite/live.hpp"
+#include "emboite/network.hpp"
 
 #include <gtest/gtest.h>
 
@@ -49,7 +49,7 @@ public:
 private:
     void serve() {
         const int client = ::accept(listener_, nullptr, nullptr);
-        const std::string hello = std::string(s2a::live::kHello) + "\r\n";
+        const std::string hello = std::string(emboite::live::kHello) + "\r\n";
         ::send(client, hello.data(), hello.size(), 0);
         char chunk[64];
         while (!hangUp_) {
@@ -75,12 +75,12 @@ private:
 TEST(SocketConnection, SpeaksTheLineProtocolWithABoard) {
     FakeBoard board;
     {
-        auto opened = s2a::network::SocketConnection::openTcp("127.0.0.1", board.port(), milliseconds(2000));
+        auto opened = emboite::network::SocketConnection::openTcp("127.0.0.1", board.port(), milliseconds(2000));
         ASSERT_TRUE(opened.ok()) << opened.error().detail;
         auto& connection = *opened.value();
         auto hello = connection.readLine(milliseconds(2000));
         ASSERT_TRUE(hello.ok());
-        EXPECT_EQ(hello.value(), std::optional<std::string>(std::string(s2a::live::kHello))); // "\r" removed
+        EXPECT_EQ(hello.value(), std::optional<std::string>(std::string(emboite::live::kHello))); // "\r" removed
         ASSERT_TRUE(connection.writeLine("D 2 1").ok());
         EXPECT_EQ(connection.readLine(milliseconds(2000)).value(), std::optional<std::string>("ok"));
         // Nothing more comes: no line before the timeout, no error.
@@ -88,7 +88,7 @@ TEST(SocketConnection, SpeaksTheLineProtocolWithABoard) {
         ASSERT_TRUE(nothing.ok());
         EXPECT_FALSE(nothing.value().has_value());
         // The Live protocol works over it as over USB.
-        s2a::live::LiveLink link(connection);
+        emboite::live::LiveLink link(connection);
         link.digitalWrite(4, false);
         EXPECT_FALSE(link.takeError().has_value());
     }
@@ -96,20 +96,20 @@ TEST(SocketConnection, SpeaksTheLineProtocolWithABoard) {
 
 TEST(SocketConnection, ReportsAnAddressThatDoesNotExist) {
     // Its own message (#210): "the address was not found", not "the board does not answer".
-    const auto opened = s2a::network::SocketConnection::openTcp("host.invalid", 3333, milliseconds(500));
+    const auto opened = emboite::network::SocketConnection::openTcp("host.invalid", 3333, milliseconds(500));
     ASSERT_FALSE(opened.ok());
-    EXPECT_EQ(opened.error().code, s2a::ErrorCode::AddressNotFound);
+    EXPECT_EQ(opened.error().code, emboite::ErrorCode::AddressNotFound);
 }
 
 TEST(SocketConnection, ReportsABoardThatClosesTheConnection) {
     FakeBoard board(/*hangUp=*/true);
-    auto opened = s2a::network::SocketConnection::openTcp("127.0.0.1", board.port(), milliseconds(2000));
+    auto opened = emboite::network::SocketConnection::openTcp("127.0.0.1", board.port(), milliseconds(2000));
     ASSERT_TRUE(opened.ok()) << opened.error().detail;
     auto& connection = *opened.value();
     ASSERT_TRUE(connection.readLine(milliseconds(2000)).ok()); // the greeting
     const auto lost = connection.readLine(milliseconds(2000));
     ASSERT_FALSE(lost.ok());
-    EXPECT_EQ(lost.error().code, s2a::ErrorCode::ConnectionLost);
+    EXPECT_EQ(lost.error().code, emboite::ErrorCode::ConnectionLost);
 }
 
 } // namespace
@@ -117,7 +117,7 @@ TEST(SocketConnection, ReportsABoardThatClosesTheConnection) {
 
 namespace {
 
-using s2a::network::BluetoothDevice;
+using emboite::network::BluetoothDevice;
 using std::chrono::milliseconds;
 
 #ifndef _WIN32 // sockets of the test itself (the fix is for Winsock, checked by its CI build)
@@ -138,7 +138,7 @@ TEST(SocketConnection, ReportsARefusedConnectionAtOnce) {
         ::close(probe);
     }
     const auto started = std::chrono::steady_clock::now();
-    const auto opened = s2a::network::SocketConnection::openTcp("127.0.0.1", unused, milliseconds(5000));
+    const auto opened = emboite::network::SocketConnection::openTcp("127.0.0.1", unused, milliseconds(5000));
     ASSERT_FALSE(opened.ok());
     EXPECT_LT(std::chrono::steady_clock::now() - started, milliseconds(2500));
     EXPECT_EQ(opened.error().detail.find("no answer"), std::string::npos) << opened.error().detail;
@@ -146,66 +146,67 @@ TEST(SocketConnection, ReportsARefusedConnectionAtOnce) {
 #endif
 
 TEST(Bluetooth, ReadsTheAddressOfABluetoothPort) {
-    EXPECT_EQ(s2a::network::bluetoothAddress("bt:24:6f:28:aa:bb:cc"), std::optional<std::string>("24:6F:28:AA:BB:CC"));
-    EXPECT_FALSE(s2a::network::bluetoothAddress("bt:24:6F:28:AA:BB").has_value());
-    EXPECT_FALSE(s2a::network::bluetoothAddress("bt:24-6F-28-AA-BB-CC").has_value());
-    EXPECT_FALSE(s2a::network::bluetoothAddress("bt:24:6F:28:AA:BB:CG").has_value());
-    EXPECT_FALSE(s2a::network::bluetoothAddress("COM3").has_value());
-    EXPECT_FALSE(s2a::network::bluetoothAddress("wifi:192.168.4.1").has_value());
+    EXPECT_EQ(emboite::network::bluetoothAddress("bt:24:6f:28:aa:bb:cc"), std::optional<std::string>("24:6F:28:AA:BB:CC"));
+    EXPECT_FALSE(emboite::network::bluetoothAddress("bt:24:6F:28:AA:BB").has_value());
+    EXPECT_FALSE(emboite::network::bluetoothAddress("bt:24-6F-28-AA-BB-CC").has_value());
+    EXPECT_FALSE(emboite::network::bluetoothAddress("bt:24:6F:28:AA:BB:CG").has_value());
+    EXPECT_FALSE(emboite::network::bluetoothAddress("COM3").has_value());
+    EXPECT_FALSE(emboite::network::bluetoothAddress("wifi:192.168.4.1").has_value());
 }
 
 TEST(Bluetooth, KnowsTheWirelessPorts) {
-    EXPECT_TRUE(s2a::network::isWireless("wifi:192.168.4.1"));
-    EXPECT_TRUE(s2a::network::isWireless("bt:24:6F:28:AA:BB:CC"));
-    EXPECT_TRUE(s2a::network::isWireless("/dev/cu.S2A-1A2B")); // paired on macOS
-    EXPECT_TRUE(s2a::network::isWireless("/dev/cu.HC-05"));    // an HC-05 module paired on macOS
-    EXPECT_TRUE(s2a::network::isWireless("/dev/cu.DSDTECHHC-06-SPPDev"));
-    EXPECT_FALSE(s2a::network::isWireless("/dev/cu.usbmodem14101"));
-    EXPECT_FALSE(s2a::network::isWireless("/dev/ttyUSB0"));
-    EXPECT_FALSE(s2a::network::isWireless("COM3"));
+    EXPECT_TRUE(emboite::network::isWireless("wifi:192.168.4.1"));
+    EXPECT_TRUE(emboite::network::isWireless("bt:24:6F:28:AA:BB:CC"));
+    EXPECT_TRUE(emboite::network::isWireless("/dev/cu.Emboite-1A2B")); // paired on macOS
+    EXPECT_TRUE(emboite::network::isWireless("/dev/cu.S2A-1A2B")); // a firmware sent before 2.0
+    EXPECT_TRUE(emboite::network::isWireless("/dev/cu.HC-05"));    // an HC-05 module paired on macOS
+    EXPECT_TRUE(emboite::network::isWireless("/dev/cu.DSDTECHHC-06-SPPDev"));
+    EXPECT_FALSE(emboite::network::isWireless("/dev/cu.usbmodem14101"));
+    EXPECT_FALSE(emboite::network::isWireless("/dev/ttyUSB0"));
+    EXPECT_FALSE(emboite::network::isWireless("COM3"));
 }
 
 TEST(Bluetooth, KnowsTheNamesOfTheModules) {
     for (const char* name : {"HC-05", "HC-06", "hc05", "DSD TECH HC-05", "linvor", "H-C-2010-06-01", "BT05", "JDY-31-SPP"}) {
-        EXPECT_TRUE(s2a::network::isModuleName(name)) << name;
+        EXPECT_TRUE(emboite::network::isModuleName(name)) << name;
     }
-    for (const char* name : {"S2A-1A2B", "Headphones", "HC", ""}) {
-        EXPECT_FALSE(s2a::network::isModuleName(name)) << name;
+    for (const char* name : {"Emboite-1A2B", "Headphones", "HC", ""}) {
+        EXPECT_FALSE(emboite::network::isModuleName(name)) << name;
     }
 }
 
 TEST(Bluetooth, KeepsTheBoardsListedByBluetoothctl) {
-    const std::string output = "Device 24:6F:28:AA:BB:CC S2A-BBCC\n"
+    const std::string output = "Device 24:6F:28:AA:BB:CC Emboite-BBCC\n"
                                "Device 11:22:33:44:55:66 Headphones\n"
                                "Device 98:D3:31:F5:12:34 HC-05\n"
-                               "\x1b[0;94m[bluetooth]\x1b[0m# Device a4:cf:12:01:02:03 S2A-0203 \r\n"
-                               "Device 24:6F:28:AA:BB:CC S2A-BBCC\n"
+                               "\x1b[0;94m[bluetooth]\x1b[0m# Device a4:cf:12:01:02:03 Emboite-0203 \r\n"
+                               "Device 24:6F:28:AA:BB:CC Emboite-BBCC\n"
                                "Device 77:88:99:AA:BB:CC\n"
                                "garbage\n";
-    const std::vector<BluetoothDevice> expected{{"S2A-BBCC", "24:6F:28:AA:BB:CC"}, {"HC-05", "98:D3:31:F5:12:34"},
-                                                {"S2A-0203", "A4:CF:12:01:02:03"}};
-    EXPECT_EQ(s2a::network::parseBluetoothctlDevices(output), expected);
-    EXPECT_TRUE(s2a::network::parseBluetoothctlDevices("").empty());
+    const std::vector<BluetoothDevice> expected{{"Emboite-BBCC", "24:6F:28:AA:BB:CC"}, {"HC-05", "98:D3:31:F5:12:34"},
+                                                {"Emboite-0203", "A4:CF:12:01:02:03"}};
+    EXPECT_EQ(emboite::network::parseBluetoothctlDevices(output), expected);
+    EXPECT_TRUE(emboite::network::parseBluetoothctlDevices("").empty());
 }
 
 TEST(Bluetooth, ReportsABoardThatCannotBeReached) {
-    const auto malformed = s2a::network::SocketConnection::openBluetooth("not an address", std::chrono::milliseconds(500));
+    const auto malformed = emboite::network::SocketConnection::openBluetooth("not an address", std::chrono::milliseconds(500));
     ASSERT_FALSE(malformed.ok());
     // A Bluetooth message, not the Wi-Fi one (#210).
-    EXPECT_EQ(malformed.error().code, s2a::ErrorCode::BluetoothFailed);
+    EXPECT_EQ(malformed.error().code, emboite::ErrorCode::BluetoothFailed);
 #ifndef _WIN32 // on Windows, connecting to a missing device can take several seconds
-    const auto absent = s2a::network::SocketConnection::openBluetooth("00:00:00:00:00:01", std::chrono::milliseconds(500));
+    const auto absent = emboite::network::SocketConnection::openBluetooth("00:00:00:00:00:01", std::chrono::milliseconds(500));
     ASSERT_FALSE(absent.ok());
     // Without a Bluetooth adapter (CI), the computer's Bluetooth is "off"; with one, nobody answers.
     const auto code = absent.error().code;
-    EXPECT_TRUE(code == s2a::ErrorCode::BluetoothOff || code == s2a::ErrorCode::BluetoothFailed ||
-                code == s2a::ErrorCode::BluetoothUnsupported)
+    EXPECT_TRUE(code == emboite::ErrorCode::BluetoothOff || code == emboite::ErrorCode::BluetoothFailed ||
+                code == emboite::ErrorCode::BluetoothUnsupported)
         << absent.error().detail;
 #endif
 }
 
 TEST(FinishBefore, GivesTheResultOfAQuickAttempt) {
-    const auto result = s2a::network::detail::finishBefore([] { return 7; }, [](int) {},
+    const auto result = emboite::network::detail::finishBefore([] { return 7; }, [](int) {},
                                                            std::chrono::steady_clock::now() + milliseconds(2000));
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(*result, 7);
@@ -216,7 +217,7 @@ TEST(FinishBefore, StopsWaitingAtTheDeadlineAndLetsTheAttemptCleanUp) {
     // must get its answer at the deadline, and the socket be closed once connect() returns.
     auto cleaned = std::make_shared<std::atomic<int>>(-1);
     const auto start = std::chrono::steady_clock::now();
-    const auto result = s2a::network::detail::finishBefore(
+    const auto result = emboite::network::detail::finishBefore(
         [] {
             std::this_thread::sleep_for(milliseconds(1000));
             return 3;
@@ -235,15 +236,15 @@ TEST(FindBluetoothBoards, SaysWhenThisComputerCannotSearch) {
 #if defined(__linux__) || defined(_WIN32)
     GTEST_SKIP() << "the search exists on this system";
 #else
-    const auto found = s2a::network::findBluetoothBoards(std::chrono::seconds(1));
+    const auto found = emboite::network::findBluetoothBoards(std::chrono::seconds(1));
     ASSERT_FALSE(found.ok());
-    EXPECT_EQ(found.error().code, s2a::ErrorCode::BluetoothUnsupported);
+    EXPECT_EQ(found.error().code, emboite::ErrorCode::BluetoothUnsupported);
 #endif
 }
 
 TEST(FinishBefore, DoesNotCleanUpAnAttemptThatWasWaitedFor) {
     auto cleaned = std::make_shared<std::atomic<bool>>(false);
-    const auto result = s2a::network::detail::finishBefore([] { return 0; }, [cleaned](int) { cleaned->store(true); },
+    const auto result = emboite::network::detail::finishBefore([] { return 0; }, [cleaned](int) { cleaned->store(true); },
                                                            std::chrono::steady_clock::now() + milliseconds(2000));
     ASSERT_TRUE(result.has_value());
     std::this_thread::sleep_for(milliseconds(50));

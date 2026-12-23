@@ -1,4 +1,4 @@
-# Scratch2Arduino documentation
+# Emboîte documentation
 
 *Pour le lire en français, change la langue dans les paramètres.*
 

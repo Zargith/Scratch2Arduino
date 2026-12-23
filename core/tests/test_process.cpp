@@ -1,4 +1,4 @@
-#include "s2a/process.hpp"
+#include "emboite/process.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -15,17 +15,17 @@
 namespace {
 
 using namespace std::chrono_literals;
-using s2a::process::Command;
+using emboite::process::Command;
 
 Command helper(std::vector<std::string> args) {
     Command command;
-    command.program = std::filesystem::u8path(S2A_PROCESS_HELPER);
+    command.program = std::filesystem::u8path(EMBOITE_PROCESS_HELPER);
     command.args = std::move(args);
     return command;
 }
 
 TEST(Process, CapturesStdoutAndExitCode) {
-    const auto result = s2a::process::run(helper({"echo", "one", "deux mots", "été"}));
+    const auto result = emboite::process::run(helper({"echo", "one", "deux mots", "été"}));
     ASSERT_TRUE(result.ok()) << result.error().detail;
     EXPECT_EQ(result.value().exitCode, 0);
     EXPECT_TRUE(result.value().succeeded());
@@ -35,23 +35,23 @@ TEST(Process, CapturesStdoutAndExitCode) {
 }
 
 TEST(Process, ReportsNonZeroExitCodesAsResults) {
-    const auto result = s2a::process::run(helper({"exit", "3"}));
+    const auto result = emboite::process::run(helper({"exit", "3"}));
     ASSERT_TRUE(result.ok());
     EXPECT_EQ(result.value().exitCode, 3);
     EXPECT_FALSE(result.value().succeeded());
 }
 
 TEST(Process, CapturesStderr) {
-    const auto result = s2a::process::run(helper({"stderr", "oops"}));
+    const auto result = emboite::process::run(helper({"stderr", "oops"}));
     ASSERT_TRUE(result.ok());
     EXPECT_EQ(result.value().err, "oops");
     EXPECT_TRUE(result.value().out.empty());
 }
 
 TEST(Process, PassesEnvironmentVariables) {
-    Command command = helper({"env", "S2A_TEST_VARIABLE"});
-    command.env["S2A_TEST_VARIABLE"] = "valeur";
-    const auto result = s2a::process::run(command);
+    Command command = helper({"env", "EMBOITE_TEST_VARIABLE"});
+    command.env["EMBOITE_TEST_VARIABLE"] = "valeur";
+    const auto result = emboite::process::run(command);
     ASSERT_TRUE(result.ok());
     EXPECT_EQ(result.value().out, "valeur");
 }
@@ -59,7 +59,7 @@ TEST(Process, PassesEnvironmentVariables) {
 TEST(Process, UsesTheWorkingDirectory) {
     Command command = helper({"pwd"});
     command.workingDirectory = std::filesystem::temp_directory_path();
-    const auto result = s2a::process::run(command);
+    const auto result = emboite::process::run(command);
     ASSERT_TRUE(result.ok());
     EXPECT_EQ(std::filesystem::canonical(std::filesystem::u8path(result.value().out)),
               std::filesystem::canonical(command.workingDirectory));
@@ -69,7 +69,7 @@ TEST(Process, StopsProgramsThatRunTooLong) {
     Command command = helper({"sleep", "10000"});
     command.timeout = 300ms;
     const auto start = std::chrono::steady_clock::now();
-    const auto result = s2a::process::run(command);
+    const auto result = emboite::process::run(command);
     ASSERT_TRUE(result.ok());
     EXPECT_TRUE(result.value().timedOut);
     EXPECT_FALSE(result.value().succeeded());
@@ -79,11 +79,11 @@ TEST(Process, StopsProgramsThatRunTooLong) {
 #ifndef _WIN32
 // Audit #294: what a stopped program started (avrdude under arduino-cli) is stopped with it.
 TEST(Process, StopsWhatAStoppedProgramStarted) {
-    const auto file = std::filesystem::temp_directory_path() / "s2a-process-grandchild.pid";
+    const auto file = std::filesystem::temp_directory_path() / "emb-process-grandchild.pid";
     std::filesystem::remove(file);
     Command command = helper({"spawn", file.u8string(), "30000"});
     command.timeout = 1500ms;
-    const auto result = s2a::process::run(command);
+    const auto result = emboite::process::run(command);
     ASSERT_TRUE(result.ok());
     EXPECT_TRUE(result.value().timedOut);
     long pid = 0;
@@ -105,7 +105,7 @@ TEST(Process, StopsProgramsThatCloseTheirOutputsAndKeepRunning) {
     Command command = helper({"quiet-sleep", "10000"});
     command.timeout = 300ms;
     const auto start = std::chrono::steady_clock::now();
-    const auto result = s2a::process::run(command);
+    const auto result = emboite::process::run(command);
     ASSERT_TRUE(result.ok());
     EXPECT_TRUE(result.value().timedOut);
     EXPECT_LT(std::chrono::steady_clock::now() - start, 8s);
@@ -113,14 +113,14 @@ TEST(Process, StopsProgramsThatCloseTheirOutputsAndKeepRunning) {
 
 // Closing the app stops the programs still running (a long compile) instead of waiting for them (audit #167).
 TEST(Process, StartsNoProgramOnceStoppingAll) {
-    s2a::process::stopAllPrograms();
-    const auto refused = s2a::process::run(helper({"echo", "late"}));
-    s2a::process::allowPrograms();
+    emboite::process::stopAllPrograms();
+    const auto refused = emboite::process::run(helper({"echo", "late"}));
+    emboite::process::allowPrograms();
     ASSERT_TRUE(refused.ok());
     EXPECT_TRUE(refused.value().cancelled);
     EXPECT_TRUE(refused.value().out.empty());
 
-    const auto allowed = s2a::process::run(helper({"echo", "again"}));
+    const auto allowed = emboite::process::run(helper({"echo", "again"}));
     ASSERT_TRUE(allowed.ok());
     EXPECT_FALSE(allowed.value().cancelled);
     std::string out = allowed.value().out;
@@ -135,7 +135,7 @@ struct Marked {
 };
 Marked marked(const std::string& name, std::vector<std::string> args) {
     Marked result;
-    result.file = std::filesystem::temp_directory_path() / ("s2a_process_" + name + ".started");
+    result.file = std::filesystem::temp_directory_path() / ("emb_process_" + name + ".started");
     std::error_code ignored;
     std::filesystem::remove(result.file, ignored);
     args.insert(args.begin(), {"mark", result.file.u8string()});
@@ -157,13 +157,13 @@ bool started(const Marked& program) {
 
 /// Runs `program` on a thread, calls stopAllPrograms() once it started and returns what run() gave
 /// (once it started, not after a fixed delay: on a slow runner the program may not have started, #202).
-s2a::Result<s2a::process::Output> runAndStopAll(const Marked& program) {
-    s2a::Result<s2a::process::Output> result = s2a::Error{s2a::ErrorCode::ProcessFailed, "not run"};
-    std::thread running([&result, &program] { result = s2a::process::run(program.command); });
+emboite::Result<emboite::process::Output> runAndStopAll(const Marked& program) {
+    emboite::Result<emboite::process::Output> result = emboite::Error{emboite::ErrorCode::ProcessFailed, "not run"};
+    std::thread running([&result, &program] { result = emboite::process::run(program.command); });
     EXPECT_TRUE(started(program));
-    s2a::process::stopAllPrograms();
+    emboite::process::stopAllPrograms();
     running.join();
-    s2a::process::allowPrograms();
+    emboite::process::allowPrograms();
     return result;
 }
 
@@ -196,10 +196,10 @@ TEST(Process, LetsProgramsThatMustFinishRunWhenAskedToStopAll) {
 }
 
 /// Runs `program` with `canceller` on a thread, cancels once it started and returns what run() gave.
-s2a::Result<s2a::process::Output> runAndCancel(Marked program, s2a::process::Canceller& canceller) {
+emboite::Result<emboite::process::Output> runAndCancel(Marked program, emboite::process::Canceller& canceller) {
     program.command.canceller = &canceller;
-    s2a::Result<s2a::process::Output> result = s2a::Error{s2a::ErrorCode::ProcessFailed, "not run"};
-    std::thread running([&result, &program] { result = s2a::process::run(program.command); });
+    emboite::Result<emboite::process::Output> result = emboite::Error{emboite::ErrorCode::ProcessFailed, "not run"};
+    std::thread running([&result, &program] { result = emboite::process::run(program.command); });
     EXPECT_TRUE(started(program));
     canceller.cancel();
     running.join();
@@ -208,7 +208,7 @@ s2a::Result<s2a::process::Output> runAndCancel(Marked program, s2a::process::Can
 
 // Stop in Live mode ends the compile of the firmware instead of waiting for it (audit #181).
 TEST(Process, StopsTheProgramsOfACancelledCanceller) {
-    s2a::process::Canceller canceller;
+    emboite::process::Canceller canceller;
     const auto start = std::chrono::steady_clock::now();
     const auto result = runAndCancel(marked("cancel", {"sleep", "10000"}), canceller);
     ASSERT_TRUE(result.ok());
@@ -218,14 +218,14 @@ TEST(Process, StopsTheProgramsOfACancelledCanceller) {
     Command later = helper({"echo", "late"});
     later.mustFinish = true; // even an upload does not start once cancelled
     later.canceller = &canceller;
-    const auto refused = s2a::process::run(later);
+    const auto refused = emboite::process::run(later);
     ASSERT_TRUE(refused.ok());
     EXPECT_TRUE(refused.value().cancelled);
     EXPECT_TRUE(refused.value().out.empty());
 }
 
 TEST(Process, StopsProgramsThatClosedTheirOutputsWhenCancelled) {
-    s2a::process::Canceller canceller;
+    emboite::process::Canceller canceller;
     const auto start = std::chrono::steady_clock::now();
     const auto result = runAndCancel(marked("cancel_quiet", {"quiet-sleep", "10000"}), canceller);
     ASSERT_TRUE(result.ok());
@@ -234,7 +234,7 @@ TEST(Process, StopsProgramsThatClosedTheirOutputsWhenCancelled) {
 }
 
 TEST(Process, LetsAStartedProgramThatMustFinishRunWhenCancelled) {
-    s2a::process::Canceller canceller;
+    emboite::process::Canceller canceller;
     Marked program = marked("cancel_finish", {"sleep", "600"});
     program.command.mustFinish = true;
     const auto result = runAndCancel(program, canceller);
@@ -245,7 +245,7 @@ TEST(Process, LetsAStartedProgramThatMustFinishRunWhenCancelled) {
 
 // The user cancels a long install on purpose: its canceller may stop it, though it must finish.
 TEST(Process, StopsAProgramThatMustFinishWhenItsCancellerMayCancelIt) {
-    s2a::process::Canceller canceller;
+    emboite::process::Canceller canceller;
     Marked program = marked("cancel_cancellable", {"sleep", "10000"});
     program.command.mustFinish = true;
     program.command.cancellable = true;
@@ -258,7 +258,7 @@ TEST(Process, StopsAProgramThatMustFinishWhenItsCancellerMayCancelIt) {
 
 // ... but closing the app (stopAllPrograms) still waits for it.
 TEST(Process, LetsACancellableProgramThatMustFinishRunWhenAskedToStopAll) {
-    s2a::process::Canceller canceller;
+    emboite::process::Canceller canceller;
     Marked program = marked("stop_all_cancellable", {"sleep", "600"});
     program.command.mustFinish = true;
     program.command.cancellable = true;
@@ -271,12 +271,12 @@ TEST(Process, LetsACancellableProgramThatMustFinishRunWhenAskedToStopAll) {
 
 // A program failing on its own is not reported as stopped because a canceller was used.
 TEST(Process, ReportsAFailureAfterCancelAsAFailure) {
-    s2a::process::Canceller canceller;
+    emboite::process::Canceller canceller;
     Marked program = marked("cancel_fail", {"exit", "3"});
     program.command.mustFinish = true; // not killed by cancel()
     program.command.canceller = &canceller;
-    s2a::Result<s2a::process::Output> result = s2a::Error{s2a::ErrorCode::ProcessFailed, "not run"};
-    std::thread running([&result, &program] { result = s2a::process::run(program.command); });
+    emboite::Result<emboite::process::Output> result = emboite::Error{emboite::ErrorCode::ProcessFailed, "not run"};
+    std::thread running([&result, &program] { result = emboite::process::run(program.command); });
     ASSERT_TRUE(started(program));
     canceller.cancel();
     running.join();
@@ -286,13 +286,13 @@ TEST(Process, ReportsAFailureAfterCancelAsAFailure) {
 }
 
 TEST(Process, LeavesTheProgramsOfOtherCancellersRunning) {
-    s2a::process::Canceller other;
+    emboite::process::Canceller other;
     Marked program = marked("cancel_other", {"sleep", "600"});
     program.command.canceller = &other;
-    s2a::Result<s2a::process::Output> result = s2a::Error{s2a::ErrorCode::ProcessFailed, "not run"};
-    std::thread running([&result, &program] { result = s2a::process::run(program.command); });
+    emboite::Result<emboite::process::Output> result = emboite::Error{emboite::ErrorCode::ProcessFailed, "not run"};
+    std::thread running([&result, &program] { result = emboite::process::run(program.command); });
     ASSERT_TRUE(started(program));
-    s2a::process::Canceller canceller;
+    emboite::process::Canceller canceller;
     canceller.cancel();
     running.join();
     ASSERT_TRUE(result.ok());
@@ -302,7 +302,7 @@ TEST(Process, LeavesTheProgramsOfOtherCancellersRunning) {
 TEST(Process, StillTimesOutProgramsThatClosedTheirOutputs) {
     Command command = helper({"quiet-sleep", "10000"});
     command.timeout = 50ms;
-    const auto result = s2a::process::run(command);
+    const auto result = emboite::process::run(command);
     ASSERT_TRUE(result.ok());
     EXPECT_TRUE(result.value().timedOut);
     EXPECT_FALSE(result.value().cancelled);
@@ -310,64 +310,64 @@ TEST(Process, StillTimesOutProgramsThatClosedTheirOutputs) {
 
 TEST(Process, OverridesInheritedEnvironmentVariables) {
 #ifdef _WIN32
-    _putenv_s("S2A_TEST_OVERRIDE", "parent");
+    _putenv_s("EMBOITE_TEST_OVERRIDE", "parent");
 #else
-    setenv("S2A_TEST_OVERRIDE", "parent", 1); // NOLINT(concurrency-mt-unsafe)
+    setenv("EMBOITE_TEST_OVERRIDE", "parent", 1); // NOLINT(concurrency-mt-unsafe)
 #endif
-    Command command = helper({"env", "S2A_TEST_OVERRIDE"});
-    command.env["S2A_TEST_OVERRIDE"] = "child";
-    const auto result = s2a::process::run(command);
+    Command command = helper({"env", "EMBOITE_TEST_OVERRIDE"});
+    command.env["EMBOITE_TEST_OVERRIDE"] = "child";
+    const auto result = emboite::process::run(command);
     ASSERT_TRUE(result.ok());
     EXPECT_EQ(result.value().out, "child");
     // Variables that are not overridden are still inherited.
-    const auto inherited = s2a::process::run(helper({"env", "S2A_TEST_OVERRIDE"}));
+    const auto inherited = emboite::process::run(helper({"env", "EMBOITE_TEST_OVERRIDE"}));
     ASSERT_TRUE(inherited.ok());
     EXPECT_EQ(inherited.value().out, "parent");
 }
 
 TEST(Process, FailsWhenTheProgramDoesNotExist) {
     Command command;
-    command.program = std::filesystem::temp_directory_path() / "s2a-no-such-program";
-    const auto result = s2a::process::run(command);
+    command.program = std::filesystem::temp_directory_path() / "emb-no-such-program";
+    const auto result = emboite::process::run(command);
     ASSERT_FALSE(result.ok());
-    EXPECT_EQ(result.error().code, s2a::ErrorCode::ProcessFailed);
+    EXPECT_EQ(result.error().code, emboite::ErrorCode::ProcessFailed);
 }
 
 TEST(Process, FindsProgramsInThePath) {
 #ifdef _WIN32
-    EXPECT_FALSE(s2a::process::findInPath("cmd").empty());
+    EXPECT_FALSE(emboite::process::findInPath("cmd").empty());
 #else
-    EXPECT_FALSE(s2a::process::findInPath("sh").empty());
+    EXPECT_FALSE(emboite::process::findInPath("sh").empty());
 #endif
-    EXPECT_TRUE(s2a::process::findInPath("s2a-certainly-not-installed").empty());
+    EXPECT_TRUE(emboite::process::findInPath("emb-certainly-not-installed").empty());
 }
 
 #ifndef _WIN32
 TEST(Process, SkipsFilesThatAreNotExecutableInThePath) {
     namespace fs = std::filesystem;
-    const fs::path first = fs::temp_directory_path() / "s2a-path-first";
-    const fs::path second = fs::temp_directory_path() / "s2a-path-second";
+    const fs::path first = fs::temp_directory_path() / "emb-path-first";
+    const fs::path second = fs::temp_directory_path() / "emb-path-second";
     fs::create_directories(first);
     fs::create_directories(second);
     for (const fs::path& directory : {first, second}) {
-        std::ofstream(directory / "s2a-tool") << "#!/bin/sh\n";
+        std::ofstream(directory / "emboite-tool") << "#!/bin/sh\n";
     }
-    fs::permissions(first / "s2a-tool", fs::perms::owner_read | fs::perms::owner_write);
-    fs::permissions(second / "s2a-tool", fs::perms::owner_all);
+    fs::permissions(first / "emboite-tool", fs::perms::owner_read | fs::perms::owner_write);
+    fs::permissions(second / "emboite-tool", fs::perms::owner_all);
 
     const char* saved = std::getenv("PATH"); // NOLINT(concurrency-mt-unsafe)
     const std::string original = saved != nullptr ? saved : "";
     setenv("PATH", (first.string() + ":" + second.string()).c_str(), 1); // NOLINT(concurrency-mt-unsafe)
-    const fs::path found = s2a::process::findInPath("s2a-tool");
+    const fs::path found = emboite::process::findInPath("emboite-tool");
     setenv("PATH", original.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
     fs::remove_all(first);
     fs::remove_all(second);
-    EXPECT_EQ(found, second / "s2a-tool");
+    EXPECT_EQ(found, second / "emboite-tool");
 }
 #endif
 
 TEST(Process, KnowsTheExecutableDirectory) {
-    const auto directory = s2a::process::executableDirectory();
+    const auto directory = emboite::process::executableDirectory();
     ASSERT_FALSE(directory.empty());
     EXPECT_TRUE(std::filesystem::is_directory(directory));
 }

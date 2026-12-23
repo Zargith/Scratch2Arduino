@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL(".", import.meta.url));
 function scratchBlocksMedia(): Plugin {
 	let outDir = `${root}dist`;
 	return {
-		name: "s2a-scratch-blocks-media",
+		name: "emb-scratch-blocks-media",
 		apply: "build",
 		configResolved(config) {
 			outDir = resolve(config.root, config.build.outDir);
@@ -28,7 +28,7 @@ function scratchBlocksMedia(): Plugin {
 /** Adds the Content-Security-Policy once vite-plugin-singlefile has inlined the scripts (audit #177). */
 function contentSecurityPolicy(): Plugin {
 	return {
-		name: "s2a-content-security-policy",
+		name: "emb-content-security-policy",
 		apply: "build",
 		enforce: "post",
 		generateBundle: {

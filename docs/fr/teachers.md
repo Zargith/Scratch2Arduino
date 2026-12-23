@@ -1,6 +1,6 @@
 # Kit enseignant et animateur d'atelier
 
-Ce kit aide à faire découvrir la programmation et l'électronique avec Scratch2Arduino, en classe
+Ce kit aide à faire découvrir la programmation et l'électronique avec Emboîte, en classe
 (collège, lycée), en club ou en atelier (fablab, médiathèque). Il suit les
 [8 tutoriels](README.md#tutoriels) : chaque séance correspond à un tutoriel, que les élèves peuvent
 suivre en autonomie.
@@ -20,18 +20,18 @@ suivre en autonomie.
 
 Une semaine avant :
 
-1. **Installe Scratch2Arduino** sur chaque ordinateur ([guide](guide.md#1-installer-scratch2arduino)).
+1. **Installe Emboîte** sur chaque ordinateur ([guide](guide.md#1-installer-emboîte)).
    Sur Linux, ajoute chaque compte élève au groupe `dialout`.
 2. **Télécharge les outils des cartes avec Internet**, pour que l'atelier marche ensuite hors ligne : sur
-   chaque ordinateur, avec le compte qui servira pendant l'atelier, lance `s2a-cli setup` (outil installé
+   chaque ordinateur, avec le compte qui servira pendant l'atelier, lance `emboite-cli setup` (outil installé
    à côté de l'application ; sous Windows :
-   `& "$env:ProgramFiles\Scratch2Arduino\bin\s2a-cli.exe" setup` dans PowerShell). Ou téléverse une fois
+   `& "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" setup` dans PowerShell). Ou téléverse une fois
    l'exemple *Clignotant* sur chaque type de carte utilisé. Les outils sont rangés dans le dossier de
    l'utilisateur : refais-le pour chaque compte. L'installeur Windows fournit les outils des Uno, Nano et
-   Mega (sur macOS et Linux, `s2a-cli setup` les télécharge) ; pour les cartes ESP32 (tutoriel 8), lance aussi `s2a-cli board install esp32` (environ
+   Mega (sur macOS et Linux, `emboite-cli setup` les télécharge) ; pour les cartes ESP32 (tutoriel 8), lance aussi `emboite-cli board install esp32` (environ
    2 Go à télécharger, 8 Go sur le disque), ou coche *Cartes ESP32* dans l'installeur Windows, ou installe-les
-   dans les *Paramètres* de Scratch2Arduino.
-3. **Teste chaque kit** : branche la carte, `s2a-cli ports` (ou le menu *Port*) doit la montrer ; ouvre
+   dans les *Paramètres* d'Emboîte.
+3. **Teste chaque kit** : branche la carte, `emboite-cli ports` (ou le menu *Port*) doit la montrer ; ouvre
    *Nouveau -> Clignotant*, clique sur *Téléverser* ; la LED **L** clignote.
 4. **Prépare des boîtes** numérotées (une par binôme) avec le matériel de la séance, et quelques câbles
    USB, LED et résistances de rechange.
@@ -89,7 +89,7 @@ batterie USB, un téléphone **Android** avec l'appli "Serial Bluetooth Terminal
 | 10 min | Câblage | Les binômes câblent **carte débranchée** à partir du schéma ; l'animateur valide chaque montage |
 | 40 min | Programme | Les élèves suivent le tutoriel. Encourager le **mode Live** pour essayer, puis *Téléverser* |
 | 20 min | Défis | Les défis du tutoriel, au choix ; les plus rapides aident les autres |
-| 10 min | Bilan | Questions de bilan (ci-dessous), enregistrement du projet (`.s2a`) |
+| 10 min | Bilan | Questions de bilan (ci-dessous), enregistrement du projet (`.emboite`) |
 
 ## Les séances
 
@@ -143,7 +143,7 @@ batterie USB, un téléphone **Android** avec l'appli "Serial Bluetooth Terminal
 
 - **Compétences** : lire un schéma et câbler ; décrire ce que fait un programme avant de le lancer ;
   corriger une erreur à partir du message affiché ; modifier un programme pour un défi.
-- **Traces** : chaque binôme enregistre son projet (`.s2a`) et le rend (clé USB, ENT) ; le fichier se
+- **Traces** : chaque binôme enregistre son projet (`.emboite`) et le rend (clé USB, ENT) ; le fichier se
   rouvre à l'identique sur un autre ordinateur.
 - **Grille simple** : *réalisé avec aide* / *réalisé seul* / *amélioré (défi réussi)* / *expliqué à un
   autre binôme*.
@@ -156,6 +156,6 @@ batterie USB, un téléphone **Android** avec l'appli "Serial Bluetooth Terminal
 - Les erreurs n'apparaissent qu'au clic sur *Vérifier*, *Téléverser* ou *Live*, avec une explication et
   le bloc mis en évidence : laisser l'élève lire le message avant d'intervenir.
 - **Mes blocs** permet de distribuer un morceau de programme : l'enseignant l'exporte
-  (`.s2ablocks`), les élèves l'importent.
+  (`.emblocs`), les élèves l'importent.
 - Le **moniteur série** et le panneau **Live** rendent visibles les valeurs des capteurs : idéal pour
   les questions "combien ?".

@@ -2,7 +2,7 @@
 # Ubuntu mirrors of a CI runner (used by .github/actions/setup-apt).
 #
 #   apt-mirror.sh rank         Measures the mirrors and writes those that answer, fastest first, to
-#                              $S2A_APT_RANKING (empty when none answers).
+#                              $EMBOITE_APT_RANKING (empty when none answers).
 #   apt-mirror.sh current      Prints the mirror the runner uses now.
 #   apt-mirror.sh use MIRROR   Makes apt download from MIRROR.
 #   apt-mirror.sh install PKG  apt-get install with a time limit: when the mirror stalls, the next mirror
@@ -10,7 +10,7 @@
 #                              mirror can serve it fast while its packages hang: EC2, 2026-12-08).
 set -euo pipefail
 
-ranking=${S2A_APT_RANKING:-${RUNNER_TEMP:-/tmp}/s2a-apt-mirrors}
+ranking=${EMBOITE_APT_RANKING:-${RUNNER_TEMP:-/tmp}/emb-apt-mirrors}
 mirrors=/etc/apt/apt-mirrors.txt
 sources=$(ls /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true)
 
@@ -57,7 +57,7 @@ use() {
 
 install() {
   # About 85 MB for the build job: 2 minutes on a good mirror. Two tries fit in the step's 25 minutes.
-  local limit=${S2A_APT_LIMIT:-540} next
+  local limit=${EMBOITE_APT_LIMIT:-540} next
   if timeout "$limit" sudo apt-get install -y "$@"; then
     return 0
   fi

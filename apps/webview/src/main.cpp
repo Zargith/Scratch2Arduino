@@ -4,7 +4,7 @@
 #include "macos_open_files.hpp"
 #endif
 
-#include "s2a/i18n.hpp"
+#include "emboite/i18n.hpp"
 
 #include <exception>
 #include <filesystem>
@@ -41,7 +41,7 @@ void maximize(webview::webview& window) {
 }
 
 /// The bridge's window: the system webview (audit #197: the bridge itself no longer needs webview.h).
-class WebviewWindow final : public s2a::webview::HostWindow {
+class WebviewWindow final : public emboite::webview::HostWindow {
 public:
     explicit WebviewWindow(webview::webview& window) : window_(window) {}
 
@@ -67,11 +67,11 @@ private:
 
 /// The window could not open (no WebView2 on Windows, no WebKitGTK on Linux): said in a message box,
 /// since a program without a console shows nothing else (audit #193).
-void tellCannotStart(s2a::Language language, const std::string& details) {
-    std::cerr << "Scratch2Arduino: " << details << '\n';
-    const std::string text = s2a::tr("webview.cannot_start", language, {{"details", details}});
+void tellCannotStart(emboite::Language language, const std::string& details) {
+    std::cerr << "Emboîte: " << details << '\n';
+    const std::string text = emboite::tr("webview.cannot_start", language, {{"details", details}});
     try {
-        (void)pfd::message(s2a::tr("app.title", language), text, pfd::choice::ok, pfd::icon::error).result();
+        (void)pfd::message(emboite::tr("app.title", language), text, pfd::choice::ok, pfd::icon::error).result();
     } catch (...) {
         // No dialog tool either: the message already went to stderr, and this runs inside a catch handler.
         std::cerr << text << '\n';
@@ -79,12 +79,12 @@ void tellCannotStart(s2a::Language language, const std::string& details) {
 }
 
 int run(const std::filesystem::path& startupFile) {
-    const s2a::Language language = s2a::detectSystemLanguage();
+    const emboite::Language language = emboite::detectSystemLanguage();
     try {
-        const std::string title = s2a::tr("app.title", language);
+        const std::string title = emboite::tr("app.title", language);
 
 #ifdef __APPLE__
-        s2a::webview::watchOpenFiles(); // before the window: its constructor starts the application
+        emboite::webview::watchOpenFiles(); // before the window: its constructor starts the application
 #endif
         webview::webview window(false, nullptr);
         window.set_title(title);
@@ -93,19 +93,19 @@ int run(const std::filesystem::path& startupFile) {
         maximize(window);
 
         WebviewWindow host(window);
-        s2a::webview::Bridge bridge(host, language);
+        emboite::webview::Bridge bridge(host, language);
         bridge.bind();
         if (!startupFile.empty()) {
             bridge.setStartupFile(startupFile);
         }
 #ifdef __APPLE__
         // A project double-clicked in Finder arrives as an Apple Event once the program runs.
-        s2a::webview::onOpenFiles([&bridge](std::filesystem::path file) { bridge.openFileNow(std::move(file)); });
+        emboite::webview::onOpenFiles([&bridge](std::filesystem::path file) { bridge.openFileNow(std::move(file)); });
 #endif
-        if (const auto frontend = s2a::webview::locateFrontend(); !frontend.empty()) {
-            window.navigate(s2a::webview::fileUrl(frontend / "index.html"));
+        if (const auto frontend = emboite::webview::locateFrontend(); !frontend.empty()) {
+            window.navigate(emboite::webview::fileUrl(frontend / "index.html"));
         } else {
-            window.set_html(s2a::webview::welcomePage(language, s2a::tr("webview.frontend_missing", language)));
+            window.set_html(emboite::webview::welcomePage(language, emboite::tr("webview.frontend_missing", language)));
         }
         window.run();
         return 0;
@@ -134,7 +134,7 @@ int WINAPI WinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, LPSTR /*cmdLi
         }
         LocalFree(arguments);
     }
-    const int status = run(s2a::webview::startupFileFrom(given));
+    const int status = run(emboite::webview::startupFileFrom(given));
     if (running != nullptr) {
         CloseHandle(running);
     }
@@ -146,6 +146,6 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         given.push_back(std::filesystem::u8path(argv[i]));
     }
-    return run(s2a::webview::startupFileFrom(given));
+    return run(emboite::webview::startupFileFrom(given));
 }
 #endif

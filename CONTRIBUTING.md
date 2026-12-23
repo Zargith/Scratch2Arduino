@@ -1,4 +1,4 @@
-# Contributing to Scratch2Arduino
+# Contributing to Emboîte
 
 Thanks for helping! Every phase of the [roadmap](docs/roadmap.md) is done: help is most welcome on testing with
 real boards and components, workshops, translations and new examples (see its "Remaining work").
@@ -29,7 +29,7 @@ cmake --preset core-only       # core library and tests only, no GUI dependencie
 cmake --build --preset core-only && ctest --preset core-only
 ```
 
-`./Scratch2Arduino_installer.sh --help` and `make help` list the other options.
+`./Emboite_installer.sh --help` and `make help` list the other options.
 
 With [Claude Code](https://code.claude.com/docs), start it at the root of the repository: `.claude/`
 brings the review agents, the hooks and the rules the project uses
@@ -72,7 +72,7 @@ to the next one.
 ## Releases
 
 Every push to `main` whose CI passes publishes the GitHub release `vX.Y.Z`, where `X.Y.Z` is the
-`VERSION` of `CMakeLists.txt`, with `Scratch2Arduino_installer.exe` attached (0.x versions are marked as pre-releases).
+`VERSION` of `CMakeLists.txt`, with `Emboite_installer.exe` attached (0.x versions are marked as pre-releases).
 If that tag already exists nothing is published: bump `VERSION` on `dev` before merging into `main` (the
 "Version bumped" job fails a pull request to `main` whose `VERSION` is not above the last release). The
 release is created as a draft, every file is uploaded (with `SHA256SUMS.txt` and a build provenance
@@ -81,7 +81,7 @@ on `main` is never cancelled by a newer push, and a draft left by a stopped run 
 `VERSION` in the `project()` call of `CMakeLists.txt` is the only place the version is written: CMake passes it
 to the code, the packages and the macOS bundle, and every CI step that needs it (the "Version bumped" job, the
 Windows installer, the release) reads it with `tools/ci/version.sh`, which fails when it finds no `X.Y.Z` there
-(#317). `installer/windows/scratch2arduino.iss` has no version of its own and stops without `/DAppVersion`;
+(#317). `installer/windows/emboite.iss` has no version of its own and stops without `/DAppVersion`;
 `tools/ci/version.sh --check` (run by the `data` CI job) fails if a copy comes back in the `.iss`, the installer
 README or `frontend/package.json` (kept at `0.0.0`).
 Version numbers follow semantic versioning from 0.10.0 on: a release holding only fixes bumps the patch

@@ -9,7 +9,7 @@
 ## 1. Prépare la carte
 
 1. Branche la carte à l'ordinateur avec le câble USB. Une petite LED verte "ON" s'allume sur la carte.
-2. Lance **Scratch2Arduino**.
+2. Lance **Emboîte**.
 3. Dans la barre du haut, choisis la **Carte** : *Arduino Uno*.
 4. Choisis le **Port** de ta carte. Si la liste est vide, clique sur le bouton avec la flèche qui tourne
    (*Chercher les cartes branchées*).
@@ -46,7 +46,7 @@ répéter indéfiniment
 
 ## 3. Envoie-le dans la carte
 
-1. Clique sur **Vérifier** (vert) : Scratch2Arduino contrôle ton programme. S'il manque quelque chose,
+1. Clique sur **Vérifier** (vert) : Emboîte contrôle ton programme. S'il manque quelque chose,
    le message d'état en bas te dit quoi corriger et le bloc concerné est mis en évidence.
 2. Clique sur **Téléverser** (orange). La première fois, c'est un peu long : les outils de la carte se
    téléchargent (il faut Internet).
@@ -57,7 +57,7 @@ reste dans la carte jusqu'au prochain téléversement.
 
 ## 4. Essaie le mode Live
 
-1. Clique sur **Live** (bleu). La première fois, un petit programme *S2A live* s'installe sur la carte.
+1. Clique sur **Live** (bleu). La première fois, un petit programme *Emboîte live* s'installe sur la carte.
 2. Les blocs qui tournent s'éclairent. Change le premier **1** en **0.2** : la LED clignote plus vite,
    **tout de suite**, sans téléverser.
 3. Clique sur **Arrêter** pour quitter le mode Live.
@@ -68,7 +68,7 @@ Pour que la carte travaille seule, il faut **téléverser**.
 ## 5. Enregistre ton projet
 
 Clique sur **Enregistrer** (ou Ctrl+S), donne un nom au fichier : il est rangé dans
-`Documents/Scratch2Arduino`. Passe à la vue **Code** (en haut, à côté de *Blocs*) pour découvrir le code Arduino fabriqué à partir
+`Documents/Emboite`. Passe à la vue **Code** (en haut, à côté de *Blocs*) pour découvrir le code Arduino fabriqué à partir
 de tes blocs.
 
 ## Version avancée : avec du code

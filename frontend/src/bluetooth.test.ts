@@ -26,10 +26,10 @@ describe("Bluetooth ports", () => {
 	it("are offered only for boards with Bluetooth", () => {
 		expect(hasBluetooth("esp32")).toBe(true);
 		expect(hasBluetooth("uno")).toBe(false);
-		const boards = [{ name: "S2A-BBCC", address: "24:6F:28:AA:BB:CC" }];
+		const boards = [{ name: "Emboite-BBCC", address: "24:6F:28:AA:BB:CC" }];
 		expect(bluetoothPorts("esp8266", boards, "Bluetooth - {name}")).toEqual([]);
 		expect(bluetoothPorts("esp32", boards, "Bluetooth - {name}")).toEqual([
-			{ address: "bt:24:6F:28:AA:BB:CC", label: "Bluetooth - S2A-BBCC" },
+			{ address: "bt:24:6F:28:AA:BB:CC", label: "Bluetooth - Emboite-BBCC" },
 		]);
 	});
 
@@ -41,12 +41,13 @@ describe("Bluetooth ports", () => {
 			{ address: "bt:98:D3:31:F5:12:34", label: "Bluetooth - HC-05" },
 		]);
 		for (const name of ["HC-05", "hc-06", "DSD TECH HC-05", "linvor", "JDY-31-SPP"]) expect(isModuleName(name)).toBe(true);
-		for (const name of ["S2A-1A2B", "Headphones", "HC"]) expect(isModuleName(name)).toBe(false);
+		for (const name of ["Emboite-1A2B", "Headphones", "HC"]) expect(isModuleName(name)).toBe(false);
 	});
 
 	it("recognises Bluetooth ports, including a board paired on macOS", () => {
 		expect(isBluetoothPort(bluetoothPort("24:6F:28:AA:BB:CC"))).toBe(true);
-		expect(isBluetoothPort("/dev/cu.S2A-BBCC")).toBe(true);
+		expect(isBluetoothPort("/dev/cu.Emboite-BBCC")).toBe(true);
+		expect(isBluetoothPort("/dev/cu.S2A-BBCC")).toBe(true); // a firmware sent before 2.0
 		expect(isBluetoothPort("/dev/cu.HC-05")).toBe(true);
 		expect(isBluetoothPort("/dev/cu.usbmodem14101")).toBe(false);
 		expect(isBluetoothPort("/dev/ttyUSB0")).toBe(false);
@@ -56,18 +57,18 @@ describe("Bluetooth ports", () => {
 
 	it("remembers the last boards found, most recent first, without duplicates", () => {
 		expect(rememberedBoards()).toEqual([]);
-		rememberBoard({ name: "S2A-0001", address: "00:00:00:00:00:01" });
-		rememberBoard({ name: "S2A-0002", address: "00:00:00:00:00:02" });
-		rememberBoard({ name: "S2A-0001", address: "00:00:00:00:00:01" });
-		rememberBoard({ name: "S2A-0003", address: "00:00:00:00:00:03" });
-		rememberBoard({ name: "S2A-0004", address: "00:00:00:00:00:04" });
-		expect(rememberedBoards().map((board) => board.name)).toEqual(["S2A-0004", "S2A-0003", "S2A-0001"]);
+		rememberBoard({ name: "Emboite-0001", address: "00:00:00:00:00:01" });
+		rememberBoard({ name: "Emboite-0002", address: "00:00:00:00:00:02" });
+		rememberBoard({ name: "Emboite-0001", address: "00:00:00:00:00:01" });
+		rememberBoard({ name: "Emboite-0003", address: "00:00:00:00:00:03" });
+		rememberBoard({ name: "Emboite-0004", address: "00:00:00:00:00:04" });
+		expect(rememberedBoards().map((board) => board.name)).toEqual(["Emboite-0004", "Emboite-0003", "Emboite-0001"]);
 	});
 
 	it("ignores a damaged memory", () => {
-		localStorage.setItem("s2a.bluetooth.boards", "{not json");
+		localStorage.setItem("emb.bluetooth.boards", "{not json");
 		expect(rememberedBoards()).toEqual([]);
-		localStorage.setItem("s2a.bluetooth.boards", JSON.stringify([{ name: 1 }, { name: "S2A-1", address: "x" }]));
-		expect(rememberedBoards()).toEqual([{ name: "S2A-1", address: "x" }]);
+		localStorage.setItem("emb.bluetooth.boards", JSON.stringify([{ name: 1 }, { name: "Emboite-1", address: "x" }]));
+		expect(rememberedBoards()).toEqual([{ name: "Emboite-1", address: "x" }]);
 	});
 });

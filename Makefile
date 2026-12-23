@@ -1,4 +1,4 @@
-# Scratch2Arduino - convenience wrapper around CMake (Linux and macOS).
+# Emboîte - convenience wrapper around CMake (Linux and macOS).
 #
 #   make                         configure and build (Release)
 #   make test                    build with the unit tests and run them
@@ -10,7 +10,7 @@
 # Plain `make` does not build the tests (no GoogleTest download, #315): once the sources and the
 # downloaded dependencies are there (build/.../_deps), it works offline. `make test` turns them on.
 #
-# For a one-command install with dependencies, use ./Scratch2Arduino_installer.sh instead.
+# For a one-command install with dependencies, use ./Emboite_installer.sh instead.
 
 CMAKE      ?= cmake
 CTEST      ?= ctest
@@ -33,8 +33,8 @@ configure:
 	$(CMAKE) -S . -B "$(BUILD_DIR)" \
 	    -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
 	    $(if $(PREFIX),-DCMAKE_INSTALL_PREFIX="$(abspath $(PREFIX))") \
-	    $(if $(WEBVIEW),-DS2A_BUILD_WEBVIEW="$(WEBVIEW)") \
-	    $(if $(TESTS),-DS2A_BUILD_TESTS="$(TESTS)",$(if $(wildcard $(BUILD_DIR)/CMakeCache.txt),,-DS2A_BUILD_TESTS=OFF)) \
+	    $(if $(WEBVIEW),-DEMBOITE_BUILD_WEBVIEW="$(WEBVIEW)") \
+	    $(if $(TESTS),-DEMBOITE_BUILD_TESTS="$(TESTS)",$(if $(wildcard $(BUILD_DIR)/CMakeCache.txt),,-DEMBOITE_BUILD_TESTS=OFF)) \
 	    $(CMAKE_ARGS)
 
 build: configure
@@ -59,7 +59,9 @@ uninstall:
 	    prefix="$$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$(BUILD_DIR)/CMakeCache.txt")"; \
 	fi; \
 	prefix="$${prefix:-/usr/local}"; \
-	for candidate in "$$prefix/share/scratch2arduino/uninstall.cmake" \
+	for candidate in "$$prefix/share/emboite/uninstall.cmake" \
+	    "$$prefix/Emboite.app/Contents/Resources/uninstall/uninstall.cmake" \
+	    "$$prefix/share/scratch2arduino/uninstall.cmake" \
 	    "$$prefix/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake"; do \
 	    if [ -z "$$script" ] && [ -f "$$candidate" ]; then script="$$candidate"; fi; \
 	done; \

@@ -1,5 +1,5 @@
-#include "s2a/wiring.hpp"
-#include "s2a/codegen.hpp"
+#include "emboite/wiring.hpp"
+#include "emboite/codegen.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -9,11 +9,11 @@
 
 namespace {
 
-using namespace s2a::project;
-using s2a::BlockCatalog;
-using s2a::Language;
-using s2a::wiring::Plan;
-using s2a::wiring::WarningKind;
+using namespace emboite::project;
+using emboite::BlockCatalog;
+using emboite::Language;
+using emboite::wiring::Plan;
+using emboite::wiring::WarningKind;
 
 Block block(std::string id, std::string type, std::map<std::string, std::string> fields = {}) {
     Block result;
@@ -32,7 +32,7 @@ Project program(Stack blocks, std::string board = "uno") {
 }
 
 /// "component pin -> board pin [via]" lines of a component, to compare in one go.
-std::vector<std::string> wires(const s2a::wiring::Component& component) {
+std::vector<std::string> wires(const emboite::wiring::Component& component) {
     std::vector<std::string> lines;
     lines.reserve(component.connections.size());
     for (const auto& connection : component.connections) {
@@ -43,7 +43,7 @@ std::vector<std::string> wires(const s2a::wiring::Component& component) {
 }
 
 TEST(Wiring, DescribesTheComponentOfEveryCatalogBlock) {
-    const auto kinds = s2a::wiring::componentKinds();
+    const auto kinds = emboite::wiring::componentKinds();
     for (const auto& category : BlockCatalog::builtin().categories()) {
         for (const auto* definition : BlockCatalog::builtin().blocksIn(category.id)) {
             if (definition->component.empty()) {
@@ -51,22 +51,22 @@ TEST(Wiring, DescribesTheComponentOfEveryCatalogBlock) {
             }
             ASSERT_NE(std::find(kinds.begin(), kinds.end(), definition->component), kinds.end())
                 << definition->type << ": " << definition->component;
-            for (const std::string& pin : s2a::wiring::blockPins(definition->component)) {
+            for (const std::string& pin : emboite::wiring::blockPins(definition->component)) {
                 const auto* arg = definition->findArg(pin);
                 ASSERT_NE(arg, nullptr) << definition->type << " has no " << pin;
-                EXPECT_EQ(arg->kind, s2a::ArgKind::Pin) << definition->type << " " << pin;
+                EXPECT_EQ(arg->kind, emboite::ArgKind::Pin) << definition->type << " " << pin;
             }
         }
     }
 }
 
 TEST(Wiring, ListsTheComponentsOfAProjectWithTheirPins) {
-    std::ifstream file(std::string(S2A_EXAMPLES_DIR) + "/distance-alarm/project.json");
+    std::ifstream file(std::string(EMBOITE_EXAMPLES_DIR) + "/distance-alarm/project.json");
     std::stringstream content;
     content << file.rdbuf();
     const auto project = fromJson(content.str());
     ASSERT_TRUE(project.ok());
-    const Plan plan = s2a::wiring::plan(project.value(), Language::English);
+    const Plan plan = emboite::wiring::plan(project.value(), Language::English);
     ASSERT_EQ(plan.components.size(), 3U);
     EXPECT_EQ(plan.components[0].kind, "ultrasonic");
     EXPECT_EQ(wires(plan.components[0]),
@@ -84,7 +84,7 @@ TEST(Wiring, MergesTheBlocksOfOneComponentAndIgnoresLooseBlocks) {
     Project project = program({block("start", "sound_start_tone", {{"PIN", "8"}}), block("stop", "sound_stop", {{"PIN", "8"}}),
                                block("other", "sound_stop", {{"PIN", "7"}})});
     project.scripts.push_back({300, 0, {block("loose", "motors_servo_write", {{"PIN", "9"}})}});
-    const Plan plan = s2a::wiring::plan(project, Language::French);
+    const Plan plan = emboite::wiring::plan(project, Language::French);
     ASSERT_EQ(plan.components.size(), 2U);
     EXPECT_EQ(plan.components[0].name, "Buzzer passif");
     EXPECT_EQ(plan.components[0].blockIds, (std::vector<std::string>{"start", "stop"}));
@@ -101,7 +101,7 @@ TEST(Wiring, AButtonSetAsAnInputIsOneComponent) {
         blocks.push_back(block(std::string("button") + pin, "sensors_button_pressed", {{"PIN", pin}}));
     }
     blocks.push_back(block("alone", "pins_set_mode", {{"PIN", "7"}, {"MODE", "INPUT"}})); // nothing else on 7
-    const Plan plan = s2a::wiring::plan(program(std::move(blocks)), Language::English);
+    const Plan plan = emboite::wiring::plan(program(std::move(blocks)), Language::English);
     ASSERT_EQ(plan.components.size(), 3U);
     EXPECT_EQ(plan.components[0].kind, "button");
     EXPECT_EQ(plan.components[0].blockIds, (std::vector<std::string>{"button2", "mode2", "read2"}));
@@ -116,7 +116,7 @@ TEST(Wiring, MakesOneJoystickOfItsThreeBlocks) {
         fields.insert(pins.begin(), pins.end());
         return fields;
     };
-    const Plan plan = s2a::wiring::plan(program({block("x", "sensors_joystick", with({{"AXIS", "X"}})),
+    const Plan plan = emboite::wiring::plan(program({block("x", "sensors_joystick", with({{"AXIS", "X"}})),
                                                  block("up", "sensors_joystick_direction", with({{"DIRECTION", "UP"}})),
                                                  block("sw", "sensors_joystick_pressed", with({})),
                                                  block("pir", "sensors_motion", {{"PIN", "3"}}),
@@ -131,14 +131,14 @@ TEST(Wiring, MakesOneJoystickOfItsThreeBlocks) {
     EXPECT_EQ(wires(plan.components[2]), (std::vector<std::string>{"OUT -> 4", "GND -> GND", "VCC -> 5V"}));
     EXPECT_TRUE(plan.warnings.empty());
     // Drawn as modules, without an unknown part.
-    const std::string svg = s2a::wiring::svg(plan, *s2a::BoardDatabase::builtin().find("uno"), "Test");
+    const std::string svg = emboite::wiring::svg(plan, *emboite::BoardDatabase::builtin().find("uno"), "Test");
     for (const char* label : {"PIR", "FC-51"}) {
         EXPECT_NE(svg.find(label), std::string::npos) << label;
     }
 }
 
 TEST(Wiring, WarnsAboutAPinUsedTwice) {
-    const Plan plan = s2a::wiring::plan(
+    const Plan plan = emboite::wiring::plan(
         program({block("led", "pins_digital_write", {{"PIN", "7"}, {"STATE", "HIGH"}}),
                  block("button", "sensors_button_pressed", {{"PIN", "7"}})}),
         Language::English);
@@ -154,13 +154,13 @@ TEST(Wiring, WarnsWhenTwoLegsOfOneComponentShareAPin) {
     const std::map<std::string, std::string> pins{{"LINE", "1"}, {"RS_PIN", "12"}, {"E_PIN", "11"}, {"D4_PIN", "10"},
                                                   {"D5_PIN", "9"},  {"D6_PIN", "7"},  {"D7_PIN", "7"}};
     const Project project = program({block("print", "display_lcd16_print", pins)});
-    const Plan plan = s2a::wiring::plan(project, Language::English);
+    const Plan plan = emboite::wiring::plan(project, Language::English);
     ASSERT_EQ(plan.warnings.size(), 1U);
     EXPECT_EQ(plan.warnings[0].kind, WarningKind::PinUsedTwice);
     EXPECT_NE(plan.warnings[0].message.find("Pin 7"), std::string::npos) << plan.warnings[0].message;
     EXPECT_NE(plan.warnings[0].message.find("D6"), std::string::npos) << plan.warnings[0].message;
     EXPECT_EQ(plan.warnings[0].blockIds, std::vector<std::string>{"print"});
-    EXPECT_FALSE(s2a::wiring::svg(plan, *s2a::BoardDatabase::builtin().find("uno"), "Test").empty());
+    EXPECT_FALSE(emboite::wiring::svg(plan, *emboite::BoardDatabase::builtin().find("uno"), "Test").empty());
 }
 
 TEST(Wiring, WarnsWhenAMultiPinComponentSharesAPinWithAnother) {
@@ -168,16 +168,16 @@ TEST(Wiring, WarnsWhenAMultiPinComponentSharesAPinWithAnother) {
                                                   {"D5_PIN", "9"},  {"D6_PIN", "8"},  {"D7_PIN", "7"}};
     const Project project = program({block("print", "display_lcd16_print", pins),
                                      block("led", "pins_digital_write", {{"PIN", "7"}, {"STATE", "HIGH"}})});
-    const Plan plan = s2a::wiring::plan(project, Language::English);
+    const Plan plan = emboite::wiring::plan(project, Language::English);
     ASSERT_EQ(plan.warnings.size(), 1U);
     EXPECT_EQ(plan.warnings[0].kind, WarningKind::PinUsedTwice);
     EXPECT_EQ(plan.warnings[0].blockIds.size(), 2U);
-    EXPECT_FALSE(s2a::wiring::svg(plan, *s2a::BoardDatabase::builtin().find("uno"), "Test").empty());
+    EXPECT_FALSE(emboite::wiring::svg(plan, *emboite::BoardDatabase::builtin().find("uno"), "Test").empty());
 }
 
 TEST(Wiring, WarnsWhenAScreenSharesItsI2cPins) {
     Block print = block("print", "display_lcd_print", {{"LINE", "1"}});
-    const Plan plan = s2a::wiring::plan(program({print, block("led", "pins_digital_write", {{"PIN", "A4"}})}),
+    const Plan plan = emboite::wiring::plan(program({print, block("led", "pins_digital_write", {{"PIN", "A4"}})}),
                                         Language::English);
     ASSERT_EQ(plan.components.size(), 2U);
     EXPECT_EQ(wires(plan.components[0]), (std::vector<std::string>{"GND -> GND", "VCC -> 5V", "SDA -> A4", "SCL -> A5"}));
@@ -187,7 +187,7 @@ TEST(Wiring, WarnsWhenAScreenSharesItsI2cPins) {
 }
 
 TEST(Wiring, WarnsWhenUsbCannotPowerEverything) {
-    const Plan plan = s2a::wiring::plan(program({block("a", "motors_servo_write", {{"PIN", "9"}}),
+    const Plan plan = emboite::wiring::plan(program({block("a", "motors_servo_write", {{"PIN", "9"}}),
                                                  block("b", "motors_servo_write", {{"PIN", "10"}}),
                                                  block("c", "lights_neopixel_fill", {{"PIN", "6"}})}),
                                         Language::English);
@@ -197,7 +197,7 @@ TEST(Wiring, WarnsWhenUsbCannotPowerEverything) {
 }
 
 TEST(Wiring, Uses3v3AndVinOnAnEsp32) {
-    const Plan plan = s2a::wiring::plan(program({block("knob", "sensors_potentiometer", {{"PIN", "34"}}),
+    const Plan plan = emboite::wiring::plan(program({block("knob", "sensors_potentiometer", {{"PIN", "34"}}),
                                                  block("far", "sensors_distance", {{"TRIG_PIN", "5"}, {"ECHO_PIN", "18"}})},
                                                 "esp32"),
                                         Language::English);
@@ -209,7 +209,7 @@ TEST(Wiring, Uses3v3AndVinOnAnEsp32) {
 }
 
 TEST(Wiring, KnowsTheNamesOfTheNodeMcuPins) {
-    const Plan plan = s2a::wiring::plan(program({block("led", "pins_digital_write", {{"PIN", "5"}})}, "esp8266"),
+    const Plan plan = emboite::wiring::plan(program({block("led", "pins_digital_write", {{"PIN", "5"}})}, "esp8266"),
                                         Language::English);
     ASSERT_EQ(plan.components.size(), 1U);
     EXPECT_EQ(plan.components[0].connections[0].boardPin, "D1");
@@ -217,7 +217,7 @@ TEST(Wiring, KnowsTheNamesOfTheNodeMcuPins) {
 
 TEST(Wiring, TellsWhatEachBoardPinIsFor) {
     // The simulation finds the Trig pin of a distance sensor by its role, whatever the language.
-    const Plan plan = s2a::wiring::plan(
+    const Plan plan = emboite::wiring::plan(
         program({block("distance", "sensors_distance", {{"TRIG_PIN", "7"}, {"ECHO_PIN", "8"}})}, "uno"), Language::French);
     ASSERT_EQ(plan.components.size(), 1U);
     std::vector<std::string> roles;
@@ -234,7 +234,7 @@ namespace {
 TEST(WiringDiagram, DrawsEveryPinOfEveryBoard) {
     const std::set<std::string> power = {"5V", "3V3", "3.3V", "GND", "VIN", "AREF", "IOREF", "RESET", "RST", "EN",
                                          "REF", "RSV", "SD3", "SD2", "SD1", "CMD", "SD0", "CLK", "SCL", "SDA"};
-    for (const auto& board : s2a::BoardDatabase::builtin().boards()) {
+    for (const auto& board : emboite::BoardDatabase::builtin().boards()) {
         ASSERT_GT(board.drawing.width, 0) << board.id;
         std::set<std::string> drawn;
         for (const auto& header : board.drawing.headers) {
@@ -259,14 +259,14 @@ TEST(WiringDiagram, DrawsEveryPinOfEveryBoard) {
 }
 
 TEST(WiringDiagram, DrawsTheBoardTheBreadboardThePartsAndTheirWires) {
-    std::ifstream file(std::string(S2A_EXAMPLES_DIR) + "/distance-alarm/project.json");
+    std::ifstream file(std::string(EMBOITE_EXAMPLES_DIR) + "/distance-alarm/project.json");
     std::stringstream content;
     content << file.rdbuf();
     const auto project = fromJson(content.str());
     ASSERT_TRUE(project.ok());
-    const auto* uno = s2a::BoardDatabase::builtin().find("uno");
-    const Plan plan = s2a::wiring::plan(project.value(), BlockCatalog::builtin(), *uno, Language::English);
-    const std::string svg = s2a::wiring::svg(plan, *uno, "Alarm & <test>");
+    const auto* uno = emboite::BoardDatabase::builtin().find("uno");
+    const Plan plan = emboite::wiring::plan(project.value(), BlockCatalog::builtin(), *uno, Language::English);
+    const std::string svg = emboite::wiring::svg(plan, *uno, "Alarm & <test>");
     EXPECT_EQ(svg.rfind("<svg ", 0), 0U);
     EXPECT_NE(svg.find("</svg>"), std::string::npos);
     EXPECT_NE(svg.find("Alarm &amp; &lt;test&gt;"), std::string::npos);
@@ -284,22 +284,22 @@ TEST(WiringDiagram, DrawsTheBoardTheBreadboardThePartsAndTheirWires) {
 }
 
 TEST(WiringDiagram, PlugsSmallPartsIntoTheBreadboardAndPutsModulesAbove) {
-    const auto* uno = s2a::BoardDatabase::builtin().find("uno");
-    const Plan plan = s2a::wiring::plan(program({block("led", "pins_digital_write", {{"PIN", "7"}}),
+    const auto* uno = emboite::BoardDatabase::builtin().find("uno");
+    const Plan plan = emboite::wiring::plan(program({block("led", "pins_digital_write", {{"PIN", "7"}}),
                                                  block("servo", "motors_servo_write", {{"PIN", "9"}})}),
                                         BlockCatalog::builtin(), *uno, Language::English);
-    const std::string svg = s2a::wiring::svg(plan, *uno, "Test");
+    const std::string svg = emboite::wiring::svg(plan, *uno, "Test");
     EXPECT_NE(svg.find(">SG90<"), std::string::npos); // the servo is a module
     EXPECT_NE(svg.find(">S<"), std::string::npos);    // with the short name of its signal pin
     EXPECT_NE(svg.find(">220 Ω<"), std::string::npos); // the LED's resistor on the breadboard
 }
 
 TEST(WiringDiagram, AddsThePinsMissingFromTheDrawing) {
-    s2a::Board board = *s2a::BoardDatabase::builtin().find("uno");
+    emboite::Board board = *emboite::BoardDatabase::builtin().find("uno");
     board.drawing.headers.clear();
-    const Plan plan = s2a::wiring::plan(program({block("led", "pins_digital_write", {{"PIN", "7"}})}),
+    const Plan plan = emboite::wiring::plan(program({block("led", "pins_digital_write", {{"PIN", "7"}})}),
                                         BlockCatalog::builtin(), board, Language::English);
-    const std::string svg = s2a::wiring::svg(plan, board, "Test");
+    const std::string svg = emboite::wiring::svg(plan, board, "Test");
     EXPECT_NE(svg.find(">7<"), std::string::npos);
     EXPECT_NE(svg.find(">GND<"), std::string::npos);
 }
@@ -333,7 +333,7 @@ Project textProject(ProgramLanguage language, std::string code) {
 }
 
 TEST(CodeWiring, FindsTheComponentsOfAHandWrittenSketch) {
-    const auto plan = s2a::wiring::plan(textProject(ProgramLanguage::Cpp, R"cpp(#include <Servo.h>
+    const auto plan = emboite::wiring::plan(textProject(ProgramLanguage::Cpp, R"cpp(#include <Servo.h>
 #include <DHT.h>
 #define BUTTON 2
 const int led = 13;   // the LED
@@ -370,21 +370,21 @@ void loop() {
 }
 
 TEST(CodeWiring, ReadsPythonAndJavaScriptPrograms) {
-    const auto python = s2a::wiring::plan(textProject(ProgramLanguage::Python, "LED = 13\n"
+    const auto python = emboite::wiring::plan(textProject(ProgramLanguage::Python, "LED = 13\n"
                                                                               "pinMode(LED, OUTPUT)\n"
                                                                               "while True:\n"
                                                                               "    digitalWrite(LED, HIGH)\n"
                                                                               "    servoWrite(9, analogRead(A1) / 6)\n"),
                                           Language::English);
     EXPECT_EQ(summary(python), (std::vector<std::string>{"output 13", "servo 9", "analog_input A1"}));
-    const auto javascript = s2a::wiring::plan(
+    const auto javascript = emboite::wiring::plan(
         textProject(ProgramLanguage::JavaScript, "pinMode(2, INPUT);\nif (digitalRead(2) == HIGH) { tone(8, 440); }\n"),
         Language::English);
     EXPECT_EQ(summary(javascript), (std::vector<std::string>{"input 2", "buzzer 8"}));
 }
 
 TEST(CodeWiring, LeavesOutPinsThatChange) {
-    const auto plan = s2a::wiring::plan(textProject(ProgramLanguage::Cpp, "int led = 3;\n"
+    const auto plan = emboite::wiring::plan(textProject(ProgramLanguage::Cpp, "int led = 3;\n"
                                                                           "void setup() {}\n"
                                                                           "void loop() {\n"
                                                                           "  for (int pin = 3; pin < 6; pin++) digitalWrite(pin, HIGH);\n"
@@ -408,11 +408,11 @@ TEST(CodeWiring, AddsMyCodeToTheBlocksAndIgnoresTheBlocksOfATextProgram) {
     servo.fields["PIN"] = "9";
     project.scripts.push_back({0, 0, {start, servo}});
     project.userCode = UserCode{ProgramLanguage::Cpp, "void beep() { tone(8, 440, 50); }\n"};
-    EXPECT_EQ(summary(s2a::wiring::plan(project, Language::English)), (std::vector<std::string>{"servo 9", "buzzer 8"}));
+    EXPECT_EQ(summary(emboite::wiring::plan(project, Language::English)), (std::vector<std::string>{"servo 9", "buzzer 8"}));
 
     project.language = ProgramLanguage::Cpp; // expert mode: the code is the program
     project.code = "void setup() { pinMode(2, INPUT_PULLUP); }\nvoid loop() { digitalRead(2); }\n";
-    EXPECT_EQ(summary(s2a::wiring::plan(project, Language::English)), std::vector<std::string>{"button 2"});
+    EXPECT_EQ(summary(emboite::wiring::plan(project, Language::English)), std::vector<std::string>{"button 2"});
 }
 
 TEST(CodeWiring, FindsTheComponentsOfTheCodeOfTheBlocks) {
@@ -436,9 +436,9 @@ TEST(CodeWiring, FindsTheComponentsOfTheCodeOfTheBlocks) {
     add("matrix", "lights_matrix_show", {{"DIN_PIN", "12"}, {"CLK_PIN", "11"}, {"CS_PIN", "10"}});
     add("strip", "lights_neopixel_fill", {{"PIN", "5"}});
     add("lcd", "display_lcd16_print", {{"RS_PIN", "A0"}, {"E_PIN", "A1"}, {"D4_PIN", "A2"}, {"D5_PIN", "A3"}, {"D6_PIN", "A4"}, {"D7_PIN", "A5"}});
-    const Project text = textProject(ProgramLanguage::Cpp, s2a::codegen::generate(project).source);
-    auto fromBlocks = summary(s2a::wiring::plan(project, Language::English));
-    auto fromCode = summary(s2a::wiring::plan(text, Language::English));
+    const Project text = textProject(ProgramLanguage::Cpp, emboite::codegen::generate(project).source);
+    auto fromBlocks = summary(emboite::wiring::plan(project, Language::English));
+    auto fromCode = summary(emboite::wiring::plan(text, Language::English));
     std::sort(fromBlocks.begin(), fromBlocks.end());
     std::sort(fromCode.begin(), fromCode.end());
     EXPECT_EQ(fromCode, fromBlocks);

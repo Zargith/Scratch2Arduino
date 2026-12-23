@@ -1,4 +1,4 @@
-#include "s2a/boards.hpp"
+#include "emboite/boards.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -8,11 +8,11 @@
 
 namespace {
 
-using s2a::Board;
-using s2a::BoardDatabase;
-using s2a::PinCapability;
+using emboite::Board;
+using emboite::BoardDatabase;
+using emboite::PinCapability;
 
-std::vector<int> numbers(const std::vector<const s2a::Pin*>& pins) {
+std::vector<int> numbers(const std::vector<const emboite::Pin*>& pins) {
     std::vector<int> result;
     result.reserve(pins.size());
     for (const auto* pin : pins) {
@@ -208,7 +208,7 @@ TEST(BoardDatabase, RejectsInvalidDescriptions) {
 namespace {
 
 TEST(BuiltinBoards, NamesTheNodeMcuPinsAsPrintedOnIt) {
-    const auto* board = s2a::BoardDatabase::builtin().find("esp8266");
+    const auto* board = emboite::BoardDatabase::builtin().find("esp8266");
     ASSERT_NE(board, nullptr);
     const auto* d1 = board->findPin("D1");
     ASSERT_NE(d1, nullptr);
@@ -220,18 +220,18 @@ TEST(BuiltinBoards, NamesTheNodeMcuPinsAsPrintedOnIt) {
     const auto* a0 = board->findPin("A0");
     ASSERT_NE(a0, nullptr);
     EXPECT_EQ(a0->number, 17);
-    EXPECT_TRUE(a0->has(s2a::PinCapability::Analog));
-    EXPECT_FALSE(a0->has(s2a::PinCapability::Digital));
-    EXPECT_FALSE(board->findPin("D0")->has(s2a::PinCapability::Pwm));
+    EXPECT_TRUE(a0->has(emboite::PinCapability::Analog));
+    EXPECT_FALSE(a0->has(emboite::PinCapability::Digital));
+    EXPECT_FALSE(board->findPin("D0")->has(emboite::PinCapability::Pwm));
     EXPECT_EQ(board->builtinLed, 2);
     EXPECT_TRUE(board->builtinLedActiveLow);
     EXPECT_TRUE(board->wifi);
     EXPECT_FALSE(board->bluetooth);
-    const auto* esp32 = s2a::BoardDatabase::builtin().find("esp32");
+    const auto* esp32 = emboite::BoardDatabase::builtin().find("esp32");
     EXPECT_TRUE(esp32->wifi && esp32->bluetooth && !esp32->builtinLedActiveLow);
-    EXPECT_FALSE(s2a::BoardDatabase::builtin().find("uno")->wifi);
+    EXPECT_FALSE(emboite::BoardDatabase::builtin().find("uno")->wifi);
     // "D13" on an Arduino board is still pin 13.
-    EXPECT_EQ(s2a::BoardDatabase::builtin().find("uno")->findPin("D13")->number, 13);
+    EXPECT_EQ(emboite::BoardDatabase::builtin().find("uno")->findPin("D13")->number, 13);
 }
 
 } // namespace
@@ -239,10 +239,10 @@ TEST(BuiltinBoards, NamesTheNodeMcuPinsAsPrintedOnIt) {
 // Audit 2026-11-24 (#206): the Linux rule let the user reach Arduino and ESP boards without the
 // "dialout" group, but not the Raspberry Pi Pico added in 1.3.0.
 TEST(Boards, EveryUsbVendorIsInTheLinuxRule) {
-    std::ifstream in(S2A_UDEV_RULES);
-    ASSERT_TRUE(in) << S2A_UDEV_RULES;
+    std::ifstream in(EMBOITE_UDEV_RULES);
+    ASSERT_TRUE(in) << EMBOITE_UDEV_RULES;
     const std::string rules((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    for (const auto& board : s2a::BoardDatabase::builtin().boards()) {
+    for (const auto& board : emboite::BoardDatabase::builtin().boards()) {
         for (const auto& id : board.usbIds) {
             char vendor[5] = {};
             std::snprintf(vendor, sizeof(vendor), "%04x", id.vendor);
