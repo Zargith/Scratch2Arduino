@@ -28,7 +28,7 @@ interface KeyboardHelpProps {
 
 export function KeyboardHelp({ opened, t, onClose }: KeyboardHelpProps) {
 	return (
-		<Modal opened={opened} onClose={onClose} title={t("keys.title")} closeButtonProps={{ "aria-label": t("status.close") }} centered>
+		<Modal opened={opened} onClose={onClose} title={t("keys.title")} centered>
 			<Table>
 				<Table.Tbody>
 					{rows.map(([keys, action]) => (

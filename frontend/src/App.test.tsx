@@ -29,6 +29,23 @@ describe("application start-up", () => {
 		expect(mounted.container.innerHTML).not.toBe("");
 	}, 60_000);
 
+	it("names the zoom buttons and the bin of the block editor on hover", async () => {
+		installHost(defaultHost());
+		mounted = await mountApp();
+		const title = (name: string) => mounted!.container.querySelector(`.blockly${name} > title`)?.textContent;
+		await waitUntil(() => title("Trash") !== undefined, "the editor");
+		expect(["ZoomIn", "ZoomOut", "ZoomReset", "Trash"].map(title)).toEqual(["Zoomer", "Dézoomer", "Taille normale", "Poubelle"]);
+	}, 60_000);
+
+	it("names the close cross of a window on hover", async () => {
+		installHost(defaultHost());
+		mounted = await mountApp();
+		const settings = () => document.querySelector<HTMLElement>('button[aria-label="Paramètres"]');
+		await waitUntil(() => settings() !== null, "the toolbar");
+		await act(async () => settings()!.click());
+		await waitUntil(() => document.querySelector('button[title="Fermer"]') !== null, "the named cross");
+	}, 60_000);
+
 	// Mac with an Apple chip without Rosetta (1.3.2): a notice with an install button at start-up.
 	it("offers to install Rosetta when the Mac needs it", async () => {
 		const installed: string[] = [];

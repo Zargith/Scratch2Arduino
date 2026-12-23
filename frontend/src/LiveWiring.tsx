@@ -1,5 +1,5 @@
 // Wiring check of the Live mode: the inputs that looked badly wired when Live mode started.
-import { ActionIcon, Button, Card, Group, Stack, Text } from "@mantine/core";
+import { ActionIcon, Button, Card, Group, Stack, Text, Tooltip } from "@mantine/core";
 import { IconPlugConnectedX, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 
@@ -32,9 +32,11 @@ export function LiveWiring({ hints, t, onShowBlocks, onClose }: LiveWiringProps)
 				</Group>
 				<Group gap={4} wrap="nowrap">
 					<FoldButton folded={folded} onToggle={() => setFolded(!folded)} t={t} />
-					<ActionIcon variant="subtle" color="gray" aria-label={t("live.wiring_close")} onClick={onClose}>
-						<IconX size={16} />
-					</ActionIcon>
+					<Tooltip label={t("live.wiring_close")}>
+						<ActionIcon variant="subtle" color="gray" aria-label={t("live.wiring_close")} onClick={onClose}>
+							<IconX size={16} />
+						</ActionIcon>
+					</Tooltip>
 				</Group>
 			</Group>
 			<div style={{ display: folded ? "none" : "block" }}>

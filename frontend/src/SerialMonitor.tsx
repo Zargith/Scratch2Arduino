@@ -2,7 +2,7 @@
 // board prints (Serial.println); in Live mode it shows what the blocks write instead, since the
 // Live mode already uses the port. Uploading frees the port: the monitor pauses, then
 // reconnects by itself once the upload is over.
-import { ActionIcon, Button, Card, CloseButton, Group, ScrollArea, Select, Text, TextInput } from "@mantine/core";
+import { ActionIcon, Button, Card, CloseButton, Group, ScrollArea, Select, Text, TextInput, Tooltip } from "@mantine/core";
 import { IconPlugConnected, IconPlugConnectedX, IconSend, IconTrash } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -186,7 +186,9 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 				</Text>
 				<Group gap={4} wrap="nowrap">
 					<FoldButton folded={folded} onToggle={() => setFolded(!folded)} t={t} />
-					<CloseButton size="sm" aria-label={t("monitor.close")} onClick={onClose} />
+					<Tooltip label={t("monitor.close")}>
+						<CloseButton size="sm" title="" aria-label={t("monitor.close")} onClick={onClose} />
+					</Tooltip>
 				</Group>
 			</Group>
 			<div style={{ display: folded ? "none" : "flex", flexDirection: "column", gap: 8 }}>
@@ -221,9 +223,11 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 							{t("monitor.connect")}
 						</Button>
 					)}
-					<ActionIcon variant="default" size="md" ml="auto" aria-label={t("monitor.clear")} onClick={() => setLines([])}>
-						<IconTrash size={14} />
-					</ActionIcon>
+					<Tooltip label={t("monitor.clear")}>
+						<ActionIcon variant="default" size="md" ml="auto" aria-label={t("monitor.clear")} onClick={() => setLines([])}>
+							<IconTrash size={14} />
+						</ActionIcon>
+					</Tooltip>
 				</Group>
 			)}
 			{!live && wanted && busy && (
@@ -274,9 +278,11 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 						size="xs"
 						style={{ flex: 1 }}
 					/>
-					<ActionIcon variant="filled" size="md" aria-label={t("monitor.send")} disabled={!connected || input === ""} onClick={send}>
-						<IconSend size={14} />
-					</ActionIcon>
+					<Tooltip label={t("monitor.send")}>
+						<ActionIcon variant="filled" size="md" aria-label={t("monitor.send")} disabled={!connected || input === ""} onClick={send}>
+							<IconSend size={14} />
+						</ActionIcon>
+					</Tooltip>
 				</Group>
 			)}
 			</div>

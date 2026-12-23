@@ -1,6 +1,6 @@
 // Card of the interactive tutorial: the current step, a ring around what to use, and the Next
 // button that turns on once the step sees that it is done.
-import { ActionIcon, Badge, Button, Group, Paper, Progress, Stack, Text, Title, VisuallyHidden } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Paper, Progress, Stack, Text, Title, VisuallyHidden, Tooltip } from "@mantine/core";
 import { IconCheck, IconChevronDown, IconChevronUp, IconLock, IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -133,12 +133,16 @@ export function Tour({ language, context, step, onStep, onAction, locked = false
 					<Group justify="space-between" wrap="nowrap" gap="xs">
 						<Badge variant="light">{t("tour.progress", { step: String(step + 1), total: String(steps.length) })}</Badge>
 						<Group gap={4} wrap="nowrap">
-							<ActionIcon variant="subtle" aria-label={t(folded ? "tour.unfold" : "tour.fold")} onClick={() => setFolded(!folded)}>
-								{folded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-							</ActionIcon>
-							<ActionIcon variant="subtle" aria-label={t("tour.close")} onClick={onClose}>
-								<IconX size={16} />
-							</ActionIcon>
+							<Tooltip label={t(folded ? "tour.unfold" : "tour.fold")}>
+								<ActionIcon variant="subtle" aria-label={t(folded ? "tour.unfold" : "tour.fold")} onClick={() => setFolded(!folded)}>
+									{folded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
+								</ActionIcon>
+							</Tooltip>
+							<Tooltip label={t("tour.close")}>
+								<ActionIcon variant="subtle" aria-label={t("tour.close")} onClick={onClose}>
+									<IconX size={16} />
+								</ActionIcon>
+							</Tooltip>
 						</Group>
 					</Group>
 					<Progress value={((step + (done ? 1 : 0)) * 100) / steps.length} size="xs" />
