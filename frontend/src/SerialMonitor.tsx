@@ -187,7 +187,7 @@ export function SerialMonitor({ t, language, port, live, liveLines, busy, onErro
 				<Group gap={4} wrap="nowrap">
 					<FoldButton folded={folded} onToggle={() => setFolded(!folded)} t={t} />
 					<Tooltip label={t("monitor.close")}>
-						<CloseButton size="sm" aria-label={t("monitor.close")} onClick={onClose} />
+						<CloseButton size="sm" title="" aria-label={t("monitor.close")} onClick={onClose} />
 					</Tooltip>
 				</Group>
 			</Group>

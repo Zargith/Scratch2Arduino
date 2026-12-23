@@ -57,6 +57,7 @@ import {
 } from "@/bridge";
 import { boards, defaultBoardId, findBoard, type Language } from "@/catalog";
 import type { UserDeclaration } from "@/blocks/definitions";
+import { HoverNames } from "@/HoverNames";
 import { CodeView, type CodeTab } from "@/CodeView";
 import { Editor, type EditorHandle } from "@/Editor";
 import { type DocPath, docsHome, tutorialFor } from "@/docs";
@@ -1096,788 +1097,790 @@ export function App() {
 		(live && liveRows.length > 0) || (simulated && !boardShown) || wiringHints.length > 0 || monitorShown || tutorialPage !== null;
 
 	return (
-		<AppShell header={{ height: 64 }} padding={0}>
-			<AppShell.Header px="md">
-				<Group h="100%" gap="sm" wrap="nowrap" role="toolbar" aria-label={t("toolbar.label")}>
-					{/* The name of the tool is in the window title: the logo is enough here. */}
-					<img src={logo} alt={t("app.title")} width={36} height={36} style={{ borderRadius: 6, flexShrink: 0 }} />
-					<TextInput
-						aria-label={t("project.name")}
-						value={name}
-						onChange={(event) => {
-							setName(event.currentTarget.value);
-							markDirty();
-						}}
-						miw={80}
-						maw={200}
-						style={{ flex: 1, minWidth: 80 }}
-					/>
-					<ActionIcon.Group style={{ flexShrink: 0 }}>
-						<Tooltip label={t("toolbar.new")}>
-							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.new")} onClick={() => setGalleryShown(true)}>
-								<IconFilePlus size={18} />
-							</ActionIcon>
-						</Tooltip>
-						<Tooltip label={t("toolbar.open")}>
-							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.open")} onClick={() => void projectIO.open()}>
-								<IconFolderOpen size={18} />
-							</ActionIcon>
-						</Tooltip>
-						<Menu position="bottom-start" onOpen={() => void projectIO.loadRecent()} withinPortal>
-							<Tooltip label={t("toolbar.recent")}>
-								<Menu.Target>
-									<ActionIcon variant="default" size="lg" aria-label={t("toolbar.recent")}>
-										<IconHistory size={18} />
-									</ActionIcon>
-								</Menu.Target>
-							</Tooltip>
-							<Menu.Dropdown maw={420}>
-								<Menu.Label>{t("toolbar.recent")}</Menu.Label>
-								{projectIO.recent.length === 0 && <Menu.Item disabled>{t("recent.none")}</Menu.Item>}
-								{projectIO.recent.map((entry) => (
-									<Menu.Item
-										key={entry.path}
-										onClick={() => void projectIO.openRecent(entry.path)}
-										leftSection={
-											entry.thumbnail ? (
-												<img src={entry.thumbnail} alt="" width={64} height={40} style={{ objectFit: "contain" }} />
-											) : (
-												<IconFile size={20} />
-											)
-										}
-									>
-										<Text size="sm" fw={600} truncate>
-											{entry.name}
-										</Text>
-										<Text size="xs" c="dimmed" truncate>
-											{entry.path}
-										</Text>
-									</Menu.Item>
-								))}
-							</Menu.Dropdown>
-						</Menu>
-						<Tooltip label={`${t("toolbar.save")} (${shortcut("S")})`}>
-							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.save")} onClick={() => void projectIO.save()}>
-								<IconDeviceFloppy size={18} />
-							</ActionIcon>
-						</Tooltip>
-					</ActionIcon.Group>
-					<SegmentedControl
-						aria-label={t("view.label")}
-						data={[
-							{ value: "blocks", label: t("view.blocks"), disabled: program !== "blocks" || live },
-							{ value: "code", label: t("view.code"), disabled: live },
-						]}
-						value={view}
-						onChange={(value) => void (value === "code" ? showCodeView() : showBlocksView())}
-					/>
-					<Select
-						aria-label={t("board.label")}
-						data={boards.map((board) => ({
-							value: board.id,
-							label: needsPackage(boardPackages, board.id) ? `${board.name} ${t("board.to_install")}` : board.name,
-						}))}
-						value={boardId}
-						onChange={(value) => {
-							if (value) {
-								setBoardId(value);
+		<HoverNames t={t}>
+			<AppShell header={{ height: 64 }} padding={0}>
+				<AppShell.Header px="md">
+					<Group h="100%" gap="sm" wrap="nowrap" role="toolbar" aria-label={t("toolbar.label")}>
+						{/* The name of the tool is in the window title: the logo is enough here. */}
+						<img src={logo} alt={t("app.title")} width={36} height={36} style={{ borderRadius: 6, flexShrink: 0 }} />
+						<TextInput
+							aria-label={t("project.name")}
+							value={name}
+							onChange={(event) => {
+								setName(event.currentTarget.value);
 								markDirty();
-							}
-						}}
-						allowDeselect={false}
-						disabled={live || liveMode.starting}
-						miw={100}
-						maw={190}
-						style={{ flex: 1, minWidth: 100 }}
-					/>
-					<Select
-						aria-label={t("port.label")}
-						placeholder={t("port.none")}
-						data={[
-							...ports,
-							...wifiPorts(boardId, wifiAddresses, {
-								accessPoint: t("port.wifi_access_point"),
-								home: t("port.wifi_home", { address: "{address}" }),
-							}),
-							...bluetoothPorts(boardId, bluetoothBoards, t("port.bluetooth", { name: "{name}" })),
-							{ address: SIM_PORT, label: t("port.simulation") },
-						].map((candidate) => ({ value: candidate.address, label: candidate.label }))}
-						value={port}
-						onChange={setPort}
-						disabled={live || liveMode.starting}
-						miw={100}
-						maw={240}
-						style={{ flex: 1, minWidth: 100 }}
-					/>
-					<Tooltip label={t("port.refresh")}>
-						<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts(true)}>
-							<IconRefresh size={18} />
-						</ActionIcon>
-					</Tooltip>
-					<Group gap="xs" ml="auto" wrap="nowrap" style={{ flexShrink: 0 }}>
-						<Tooltip label={t("toolbar.tutorials")}>
-							<ActionIcon
-								variant={tutorialPage !== null ? "filled" : "default"}
-								size="lg"
-								aria-label={t("toolbar.tutorials")}
-								aria-pressed={tutorialPage !== null}
-								onClick={() => setTutorialPage((page) => (page === null ? docsHome : null))}
-							>
-								<IconSchool size={18} />
-							</ActionIcon>
-						</Tooltip>
-						<Tooltip label={t("libraries.title")}>
-							<ActionIcon variant="default" size="lg" aria-label={t("libraries.title")} onClick={() => setLibrariesShown(true)}>
-								<IconBooks size={18} />
-							</ActionIcon>
-						</Tooltip>
-						<Tooltip label={t("monitor.toggle")}>
-							<ActionIcon
-								variant={monitorShown ? "filled" : "default"}
-								size="lg"
-								aria-label={t("monitor.toggle")}
-								aria-pressed={monitorShown}
-								onClick={() => setMonitorShown((shown) => !shown)}
-							>
-								<IconTerminal2 size={18} />
-							</ActionIcon>
-						</Tooltip>
-						{hasWifi(boardId) && (
-							<Tooltip label={t("wifi.title")}>
-								<ActionIcon variant="default" size="lg" aria-label={t("wifi.title")} onClick={() => setWifiShown(true)}>
-									<IconWifi size={18} />
+							}}
+							miw={80}
+							maw={200}
+							style={{ flex: 1, minWidth: 80 }}
+						/>
+						<ActionIcon.Group style={{ flexShrink: 0 }}>
+							<Tooltip label={t("toolbar.new")}>
+								<ActionIcon variant="default" size="lg" aria-label={t("toolbar.new")} onClick={() => setGalleryShown(true)}>
+									<IconFilePlus size={18} />
 								</ActionIcon>
 							</Tooltip>
-						)}
-						{reachableByBluetooth(boardId) && (
-							<Tooltip label={t("bluetooth.title")}>
+							<Tooltip label={t("toolbar.open")}>
+								<ActionIcon variant="default" size="lg" aria-label={t("toolbar.open")} onClick={() => void projectIO.open()}>
+									<IconFolderOpen size={18} />
+								</ActionIcon>
+							</Tooltip>
+							<Menu position="bottom-start" onOpen={() => void projectIO.loadRecent()} withinPortal>
+								<Tooltip label={t("toolbar.recent")}>
+									<Menu.Target>
+										<ActionIcon variant="default" size="lg" aria-label={t("toolbar.recent")}>
+											<IconHistory size={18} />
+										</ActionIcon>
+									</Menu.Target>
+								</Tooltip>
+								<Menu.Dropdown maw={420}>
+									<Menu.Label>{t("toolbar.recent")}</Menu.Label>
+									{projectIO.recent.length === 0 && <Menu.Item disabled>{t("recent.none")}</Menu.Item>}
+									{projectIO.recent.map((entry) => (
+										<Menu.Item
+											key={entry.path}
+											onClick={() => void projectIO.openRecent(entry.path)}
+											leftSection={
+												entry.thumbnail ? (
+													<img src={entry.thumbnail} alt="" width={64} height={40} style={{ objectFit: "contain" }} />
+												) : (
+													<IconFile size={20} />
+												)
+											}
+										>
+											<Text size="sm" fw={600} truncate>
+												{entry.name}
+											</Text>
+											<Text size="xs" c="dimmed" truncate>
+												{entry.path}
+											</Text>
+										</Menu.Item>
+									))}
+								</Menu.Dropdown>
+							</Menu>
+							<Tooltip label={`${t("toolbar.save")} (${shortcut("S")})`}>
+								<ActionIcon variant="default" size="lg" aria-label={t("toolbar.save")} onClick={() => void projectIO.save()}>
+									<IconDeviceFloppy size={18} />
+								</ActionIcon>
+							</Tooltip>
+						</ActionIcon.Group>
+						<SegmentedControl
+							aria-label={t("view.label")}
+							data={[
+								{ value: "blocks", label: t("view.blocks"), disabled: program !== "blocks" || live },
+								{ value: "code", label: t("view.code"), disabled: live },
+							]}
+							value={view}
+							onChange={(value) => void (value === "code" ? showCodeView() : showBlocksView())}
+						/>
+						<Select
+							aria-label={t("board.label")}
+							data={boards.map((board) => ({
+								value: board.id,
+								label: needsPackage(boardPackages, board.id) ? `${board.name} ${t("board.to_install")}` : board.name,
+							}))}
+							value={boardId}
+							onChange={(value) => {
+								if (value) {
+									setBoardId(value);
+									markDirty();
+								}
+							}}
+							allowDeselect={false}
+							disabled={live || liveMode.starting}
+							miw={100}
+							maw={190}
+							style={{ flex: 1, minWidth: 100 }}
+						/>
+						<Select
+							aria-label={t("port.label")}
+							placeholder={t("port.none")}
+							data={[
+								...ports,
+								...wifiPorts(boardId, wifiAddresses, {
+									accessPoint: t("port.wifi_access_point"),
+									home: t("port.wifi_home", { address: "{address}" }),
+								}),
+								...bluetoothPorts(boardId, bluetoothBoards, t("port.bluetooth", { name: "{name}" })),
+								{ address: SIM_PORT, label: t("port.simulation") },
+							].map((candidate) => ({ value: candidate.address, label: candidate.label }))}
+							value={port}
+							onChange={setPort}
+							disabled={live || liveMode.starting}
+							miw={100}
+							maw={240}
+							style={{ flex: 1, minWidth: 100 }}
+						/>
+						<Tooltip label={t("port.refresh")}>
+							<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts(true)}>
+								<IconRefresh size={18} />
+							</ActionIcon>
+						</Tooltip>
+						<Group gap="xs" ml="auto" wrap="nowrap" style={{ flexShrink: 0 }}>
+							<Tooltip label={t("toolbar.tutorials")}>
 								<ActionIcon
-									variant="default"
+									variant={tutorialPage !== null ? "filled" : "default"}
 									size="lg"
-									aria-label={t("bluetooth.title")}
-									onClick={() => setBluetoothShown(true)}
+									aria-label={t("toolbar.tutorials")}
+									aria-pressed={tutorialPage !== null}
+									onClick={() => setTutorialPage((page) => (page === null ? docsHome : null))}
 								>
-									<IconBluetooth size={18} />
+									<IconSchool size={18} />
 								</ActionIcon>
 							</Tooltip>
-						)}
-						{/* The wiring diagram in both views: it is computed from the blocks, kept in the code view too. */}
-						<Tooltip label={t("toolbar.wiring")}>
-							<ActionIcon variant="default" size="lg" aria-label={t("toolbar.wiring")} onClick={() => setWiringShown(true)}>
-								<IconPlugConnected size={18} />
-							</ActionIcon>
-						</Tooltip>
-						{/* The code of the blocks: the Blocks / Code switch (no button of its own any more). */}
-						{view === "code" && (
-							<Tooltip label={t("program.help")}>
-								<ActionIcon variant="default" size="lg" aria-label={t("program.help")} onClick={() => setHelpShown(true)}>
-									<IconHelp size={18} />
+							<Tooltip label={t("libraries.title")}>
+								<ActionIcon variant="default" size="lg" aria-label={t("libraries.title")} onClick={() => setLibrariesShown(true)}>
+									<IconBooks size={18} />
 								</ActionIcon>
 							</Tooltip>
-						)}
-						{/* On a narrow window these three buttons keep only their icon (the name in a tooltip). */}
-						<Tooltip label={t(live ? "toolbar.stop_live" : "toolbar.live")} disabled={!compact}>
-							<Button
-								color={live ? "pink" : "blue"}
-								variant={live ? "filled" : "light"}
-								leftSection={compact ? undefined : live ? <IconPlayerStop size={18} /> : <IconPlayerPlay size={18} />}
-								aria-label={t(live ? "toolbar.stop_live" : "toolbar.live")}
-								px={compact ? "xs" : undefined}
-								disabled={program === "cpp"}
-								loading={liveMode.starting}
-								onClick={() => void toggleLive()}
-							>
-								{compact ? (
-									live ? <IconPlayerStop size={18} /> : <IconPlayerPlay size={18} />
-								) : (
-									t(live ? "toolbar.stop_live" : "toolbar.live")
-								)}
-							</Button>
-						</Tooltip>
-						{canStep && (
-							<ActionIcon.Group>
-								<Tooltip label={`${t(livePaused ? "live.resume" : "live.pause")} (F9)`}>
-									<ActionIcon
-										variant={livePaused ? "filled" : "default"}
-										color="pink"
-										size="lg"
-										aria-label={t(livePaused ? "live.resume" : "live.pause")}
-										aria-pressed={livePaused}
-										onClick={toggleLivePause}
-									>
-										{livePaused ? <IconPlayerPlay size={18} /> : <IconPlayerPause size={18} />}
+							<Tooltip label={t("monitor.toggle")}>
+								<ActionIcon
+									variant={monitorShown ? "filled" : "default"}
+									size="lg"
+									aria-label={t("monitor.toggle")}
+									aria-pressed={monitorShown}
+									onClick={() => setMonitorShown((shown) => !shown)}
+								>
+									<IconTerminal2 size={18} />
+								</ActionIcon>
+							</Tooltip>
+							{hasWifi(boardId) && (
+								<Tooltip label={t("wifi.title")}>
+									<ActionIcon variant="default" size="lg" aria-label={t("wifi.title")} onClick={() => setWifiShown(true)}>
+										<IconWifi size={18} />
 									</ActionIcon>
 								</Tooltip>
-								<Tooltip label={`${t("live.next_block")} (F10)`}>
+							)}
+							{reachableByBluetooth(boardId) && (
+								<Tooltip label={t("bluetooth.title")}>
 									<ActionIcon
 										variant="default"
 										size="lg"
-										aria-label={t("live.next_block")}
-										disabled={!livePaused}
-										onClick={liveStep}
+										aria-label={t("bluetooth.title")}
+										onClick={() => setBluetoothShown(true)}
 									>
-										<IconPlayerTrackNext size={18} />
+										<IconBluetooth size={18} />
 									</ActionIcon>
 								</Tooltip>
-							</ActionIcon.Group>
-						)}
-						<Tooltip label={t("toolbar.build")} disabled={!compact}>
-							<Button
-								color="green"
-								leftSection={compact ? undefined : <IconCheck size={18} />}
-								aria-label={t("toolbar.build")}
-								px={compact ? "xs" : undefined}
-								loading={busy}
-								disabled={live || liveMode.starting}
-								onClick={() => void run("build")}
-							>
-								{compact ? <IconCheck size={18} /> : t("toolbar.build")}
-							</Button>
-						</Tooltip>
-						<Tooltip label={t("toolbar.upload")} disabled={!compact}>
-							<Button
-								color="orange"
-								leftSection={compact ? undefined : <IconUpload size={18} />}
-								aria-label={t("toolbar.upload")}
-								px={compact ? "xs" : undefined}
-								loading={busy}
-								disabled={live || liveMode.starting || isScript(program)}
-								onClick={() => void run("upload")}
-							>
-								{compact ? <IconUpload size={18} /> : t("toolbar.upload")}
-							</Button>
-						</Tooltip>
-						<Tooltip label={t("settings.title")}>
-							<ActionIcon variant="default" size="lg" aria-label={t("settings.title")} onClick={() => setSettingsShown(true)}>
-								<IconSettings size={18} />
-							</ActionIcon>
-						</Tooltip>
+							)}
+							{/* The wiring diagram in both views: it is computed from the blocks, kept in the code view too. */}
+							<Tooltip label={t("toolbar.wiring")}>
+								<ActionIcon variant="default" size="lg" aria-label={t("toolbar.wiring")} onClick={() => setWiringShown(true)}>
+									<IconPlugConnected size={18} />
+								</ActionIcon>
+							</Tooltip>
+							{/* The code of the blocks: the Blocks / Code switch (no button of its own any more). */}
+							{view === "code" && (
+								<Tooltip label={t("program.help")}>
+									<ActionIcon variant="default" size="lg" aria-label={t("program.help")} onClick={() => setHelpShown(true)}>
+										<IconHelp size={18} />
+									</ActionIcon>
+								</Tooltip>
+							)}
+							{/* On a narrow window these three buttons keep only their icon (the name in a tooltip). */}
+							<Tooltip label={t(live ? "toolbar.stop_live" : "toolbar.live")} disabled={!compact}>
+								<Button
+									color={live ? "pink" : "blue"}
+									variant={live ? "filled" : "light"}
+									leftSection={compact ? undefined : live ? <IconPlayerStop size={18} /> : <IconPlayerPlay size={18} />}
+									aria-label={t(live ? "toolbar.stop_live" : "toolbar.live")}
+									px={compact ? "xs" : undefined}
+									disabled={program === "cpp"}
+									loading={liveMode.starting}
+									onClick={() => void toggleLive()}
+								>
+									{compact ? (
+										live ? <IconPlayerStop size={18} /> : <IconPlayerPlay size={18} />
+									) : (
+										t(live ? "toolbar.stop_live" : "toolbar.live")
+									)}
+								</Button>
+							</Tooltip>
+							{canStep && (
+								<ActionIcon.Group>
+									<Tooltip label={`${t(livePaused ? "live.resume" : "live.pause")} (F9)`}>
+										<ActionIcon
+											variant={livePaused ? "filled" : "default"}
+											color="pink"
+											size="lg"
+											aria-label={t(livePaused ? "live.resume" : "live.pause")}
+											aria-pressed={livePaused}
+											onClick={toggleLivePause}
+										>
+											{livePaused ? <IconPlayerPlay size={18} /> : <IconPlayerPause size={18} />}
+										</ActionIcon>
+									</Tooltip>
+									<Tooltip label={`${t("live.next_block")} (F10)`}>
+										<ActionIcon
+											variant="default"
+											size="lg"
+											aria-label={t("live.next_block")}
+											disabled={!livePaused}
+											onClick={liveStep}
+										>
+											<IconPlayerTrackNext size={18} />
+										</ActionIcon>
+									</Tooltip>
+								</ActionIcon.Group>
+							)}
+							<Tooltip label={t("toolbar.build")} disabled={!compact}>
+								<Button
+									color="green"
+									leftSection={compact ? undefined : <IconCheck size={18} />}
+									aria-label={t("toolbar.build")}
+									px={compact ? "xs" : undefined}
+									loading={busy}
+									disabled={live || liveMode.starting}
+									onClick={() => void run("build")}
+								>
+									{compact ? <IconCheck size={18} /> : t("toolbar.build")}
+								</Button>
+							</Tooltip>
+							<Tooltip label={t("toolbar.upload")} disabled={!compact}>
+								<Button
+									color="orange"
+									leftSection={compact ? undefined : <IconUpload size={18} />}
+									aria-label={t("toolbar.upload")}
+									px={compact ? "xs" : undefined}
+									loading={busy}
+									disabled={live || liveMode.starting || isScript(program)}
+									onClick={() => void run("upload")}
+								>
+									{compact ? <IconUpload size={18} /> : t("toolbar.upload")}
+								</Button>
+							</Tooltip>
+							<Tooltip label={t("settings.title")}>
+								<ActionIcon variant="default" size="lg" aria-label={t("settings.title")} onClick={() => setSettingsShown(true)}>
+									<IconSettings size={18} />
+								</ActionIcon>
+							</Tooltip>
+						</Group>
 					</Group>
-				</Group>
-			</AppShell.Header>
+				</AppShell.Header>
 
-			<AppShell.Main style={{ position: "relative", height: "100dvh" }}>
-				<LoadingOverlay
-					visible={loading !== null}
-					zIndex={300}
-					overlayProps={{ blur: 1 }}
-					loaderProps={{
-						children: (
-							<Stack align="center" gap="sm">
-								<Loader />
-								<Text fw={600}>{loading}</Text>
-							</Stack>
-						),
-					}}
-				/>
-				<div style={{ position: "absolute", inset: `64px 0 ${boardShown ? boardHeight : "0"} 0` }}>
-					{view === "code" ? (
-						<CodeView
-							t={t}
-							language={language}
-							editorKey={editorKey}
-							tab={codeTab}
-							onTab={setCodeTab}
-							program={program}
-							onProgram={(next) => void switchProgram(next)}
-							programCode={codeRef.current}
-							onProgramCode={(typed) => {
-								codeRef.current = typed;
-								codeEdited.current = true;
-								markDirty();
-							}}
-							programProblems={programProblems}
-							generated={blocksCode}
-							// The ref, not the state: it holds what was typed since (the editor remounts on each tab or view switch).
-							userCode={userCodeRef.current}
-							onUserCode={(typed) => {
-								if (userCodeRef.current) userCodeRef.current = { ...userCodeRef.current, code: typed };
-								markDirty();
-							}}
-							onUserLanguage={changeUserLanguage}
-							userProblems={userProblems}
-							disabled={live}
-						/>
-					) : (
-						<Editor
-							key={editorKey}
-							ref={editor}
-							language={language}
-							board={findBoard(boardId)}
-							initialState={initialState.current}
-							library={library}
-							onSaveGroup={(blocks, groupName) => void saveGroup(blocks, groupName)}
-							onManageLibrary={() => setLibraryShown(true)}
-							userDeclarations={declarations}
-							onOpenCode={() => void showCodeView("mine")}
-							lockedBlocks={lockedBlocks}
-							onError={fail}
-							onLoadError={(lost) =>
-								setStatus({ kind: "error", message: t("status.load_failed", { count: String(lost) }) })
-							}
-							onChange={() => {
-								markDirty();
-								if (tourStep !== null) setTourEdits((count) => count + 1);
-								if (!live) return;
-								// Live mode: send the new blocks once the child stops dragging for a moment.
-								liveMode.scheduleUpdate(() => {
-									if (isSimPort(port)) refreshSimPlan();
-								});
-							}}
-						/>
-					)}
-				</div>
-				{boardShown && simPlan?.svg && (
-					<div className="s2a-board-panel" style={{ height: boardHeight }}>
-						{boardFolded && (
-							<Group className="s2a-board-folded" justify="space-between" wrap="nowrap">
-								<Text fw={700} size="sm">
-									{t("sim.title")}
-								</Text>
-								<FoldButton folded onToggle={() => setBoardFolded(false)} t={t} />
-							</Group>
+				<AppShell.Main style={{ position: "relative", height: "100dvh" }}>
+					<LoadingOverlay
+						visible={loading !== null}
+						zIndex={300}
+						overlayProps={{ blur: 1 }}
+						loaderProps={{
+							children: (
+								<Stack align="center" gap="sm">
+									<Loader />
+									<Text fw={600}>{loading}</Text>
+								</Stack>
+							),
+						}}
+					/>
+					<div style={{ position: "absolute", inset: `64px 0 ${boardShown ? boardHeight : "0"} 0` }}>
+						{view === "code" ? (
+							<CodeView
+								t={t}
+								language={language}
+								editorKey={editorKey}
+								tab={codeTab}
+								onTab={setCodeTab}
+								program={program}
+								onProgram={(next) => void switchProgram(next)}
+								programCode={codeRef.current}
+								onProgramCode={(typed) => {
+									codeRef.current = typed;
+									codeEdited.current = true;
+									markDirty();
+								}}
+								programProblems={programProblems}
+								generated={blocksCode}
+								// The ref, not the state: it holds what was typed since (the editor remounts on each tab or view switch).
+								userCode={userCodeRef.current}
+								onUserCode={(typed) => {
+									if (userCodeRef.current) userCodeRef.current = { ...userCodeRef.current, code: typed };
+									markDirty();
+								}}
+								onUserLanguage={changeUserLanguage}
+								userProblems={userProblems}
+								disabled={live}
+							/>
+						) : (
+							<Editor
+								key={editorKey}
+								ref={editor}
+								language={language}
+								board={findBoard(boardId)}
+								initialState={initialState.current}
+								library={library}
+								onSaveGroup={(blocks, groupName) => void saveGroup(blocks, groupName)}
+								onManageLibrary={() => setLibraryShown(true)}
+								userDeclarations={declarations}
+								onOpenCode={() => void showCodeView("mine")}
+								lockedBlocks={lockedBlocks}
+								onError={fail}
+								onLoadError={(lost) =>
+									setStatus({ kind: "error", message: t("status.load_failed", { count: String(lost) }) })
+								}
+								onChange={() => {
+									markDirty();
+									if (tourStep !== null) setTourEdits((count) => count + 1);
+									if (!live) return;
+									// Live mode: send the new blocks once the child stops dragging for a moment.
+									liveMode.scheduleUpdate(() => {
+										if (isSimPort(port)) refreshSimPlan();
+									});
+								}}
+							/>
 						)}
-						<div className="s2a-board-controls" style={{ display: boardFolded ? "none" : undefined }}>
+					</div>
+					{boardShown && simPlan?.svg && (
+						<div className="s2a-board-panel" style={{ height: boardHeight }}>
+							{boardFolded && (
+								<Group className="s2a-board-folded" justify="space-between" wrap="nowrap">
+									<Text fw={700} size="sm">
+										{t("sim.title")}
+									</Text>
+									<FoldButton folded onToggle={() => setBoardFolded(false)} t={t} />
+								</Group>
+							)}
+							<div className="s2a-board-controls" style={{ display: boardFolded ? "none" : undefined }}>
+								<Simulator
+									controlsOnly
+									plan={simPlan}
+									state={simState}
+									phone={simPhone}
+									t={t}
+									maxHeight="none"
+									onInput={(...input) => void bridge.simInput(...input).catch(fail)}
+								/>
+							</div>
+							<div className="s2a-board-drawing" style={{ display: boardFolded ? "none" : undefined }}>
+								<Group className="s2a-board-size" gap={4} wrap="nowrap">
+									<Tooltip label={t(boardExpanded ? "sim.shrink" : "sim.enlarge")}>
+										<ActionIcon
+											variant="default"
+											aria-label={t(boardExpanded ? "sim.shrink" : "sim.enlarge")}
+											onClick={() => setBoardExpanded(!boardExpanded)}
+										>
+											{boardExpanded ? <IconArrowsMinimize size={16} /> : <IconArrowsMaximize size={16} />}
+										</ActionIcon>
+									</Tooltip>
+									<FoldButton folded={false} onToggle={() => setBoardFolded(true)} t={t} />
+								</Group>
+								<SimBoard
+									svg={simPlan.svg}
+									parts={boardParts}
+									state={simState}
+									label={t("sim.title")}
+									onInput={simInput}
+								/>
+							</div>
+						</div>
+					)}
+				</AppShell.Main>
+
+				{sidePanels && (
+					// One column on the right: never taller than the window, it scrolls when the panels need more.
+					<Stack
+						gap="sm"
+						style={{ position: "fixed", top: 80, right: 24, zIndex: 150, maxHeight: "calc(100dvh - 96px)", overflowY: "auto", paddingBottom: 4 }}
+					>
+						{simulated && !boardShown && (
 							<Simulator
-								controlsOnly
+								maxHeight={(live && liveRows.length > 0) || monitorShown || wiringHints.length > 0 ? "28dvh" : "calc(60dvh - 90px)"}
 								plan={simPlan}
 								state={simState}
 								phone={simPhone}
 								t={t}
-								maxHeight="none"
 								onInput={(...input) => void bridge.simInput(...input).catch(fail)}
 							/>
-						</div>
-						<div className="s2a-board-drawing" style={{ display: boardFolded ? "none" : undefined }}>
-							<Group className="s2a-board-size" gap={4} wrap="nowrap">
-								<Tooltip label={t(boardExpanded ? "sim.shrink" : "sim.enlarge")}>
-									<ActionIcon
-										variant="default"
-										aria-label={t(boardExpanded ? "sim.shrink" : "sim.enlarge")}
-										onClick={() => setBoardExpanded(!boardExpanded)}
-									>
-										{boardExpanded ? <IconArrowsMinimize size={16} /> : <IconArrowsMaximize size={16} />}
-									</ActionIcon>
-								</Tooltip>
-								<FoldButton folded={false} onToggle={() => setBoardFolded(true)} t={t} />
-							</Group>
-							<SimBoard
-								svg={simPlan.svg}
-								parts={boardParts}
-								state={simState}
-								label={t("sim.title")}
-								onInput={simInput}
-							/>
-						</div>
-					</div>
-				)}
-			</AppShell.Main>
-
-			{sidePanels && (
-				// One column on the right: never taller than the window, it scrolls when the panels need more.
-				<Stack
-					gap="sm"
-					style={{ position: "fixed", top: 80, right: 24, zIndex: 150, maxHeight: "calc(100dvh - 96px)", overflowY: "auto", paddingBottom: 4 }}
-				>
-					{simulated && !boardShown && (
-						<Simulator
-							maxHeight={(live && liveRows.length > 0) || monitorShown || wiringHints.length > 0 ? "28dvh" : "calc(60dvh - 90px)"}
-							plan={simPlan}
-							state={simState}
-							phone={simPhone}
-							t={t}
-							onInput={(...input) => void bridge.simInput(...input).catch(fail)}
-						/>
-					)}
-					{tutorialPage !== null && (
-						<Tutorials
-							language={language}
-							t={t}
-							page={tutorialPage}
-							height={simulated ? "30dvh" : (live && liveRows.length > 0) || monitorShown ? "45dvh" : "calc(100dvh - 104px)"}
-							onNavigate={(page, pageLanguage) => {
-								if (pageLanguage !== language) switchLanguage(pageLanguage);
-								setTutorialPage(page);
-							}}
-							onOpenExample={(exampleId) => {
-								const chosen = examples.find((candidate) => candidate.group === exampleId);
-								if (chosen) openExample(chosen);
-							}}
-							onClose={() => setTutorialPage(null)}
-							onStartTour={startTour}
-						/>
-					)}
-					{wiringHints.length > 0 && (
-						<LiveWiring
-							hints={wiringHints}
-							t={t}
-							onShowBlocks={(blockIds) => {
-								if (view !== "blocks") void showBlocksView();
-								editor.current?.highlight(blockIds);
-							}}
-							onClose={() => setWiringClosed(true)}
-						/>
-					)}
-					{live && liveRows.length > 0 && (
-						<Card withBorder shadow="sm" w={360}>
-							<Group justify="space-between" wrap="nowrap" mb={valuesFolded ? 0 : 4}>
-								<Text fw={700} size="sm">
-									{t("live.title")}
-								</Text>
-								<FoldButton folded={valuesFolded} onToggle={() => setValuesFolded(!valuesFolded)} t={t} />
-							</Group>
-							{!valuesFolded && liveRows.map((row) => (
-								<Group key={row.key} justify="space-between" gap="sm" wrap="nowrap">
-									<Text size="sm" truncate style={{ flex: 1 }}>
-										{row.label}
-									</Text>
-									<Sparkline values={liveMode.history(row.key)} label={row.label} />
-									<Code style={{ minWidth: 56, textAlign: "right" }}>
-										{Number.isInteger(row.value) ? row.value : row.value.toFixed(2)}
-									</Code>
-								</Group>
-							))}
-						</Card>
-					)}
-					{monitorShown && (
-						<SerialMonitor
-							t={t}
-							language={language}
-							port={port}
-							live={live}
-							liveLines={liveSnapshot?.output ?? []}
-							busy={busy}
-							onError={(message, details) => setStatus({ kind: "error", message, details })}
-							onClose={() => setMonitorShown(false)}
-						/>
-					)}
-				</Stack>
-			)}
-
-			{status && (
-				<StatusBanner
-					status={status}
-					busy={busy}
-					t={t}
-					space={{
-						left: view === "blocks" ? 330 : 64,
-						// Beside the panels on the right, not over them: the tutorials are 440 px wide (+ 24 margin),
-						// the others (live values, virtual board...) 360 px at most.
-						right: tutorialPage !== null ? 480 : sidePanels ? 400 : 110,
-						// Above the virtual board's panel when it is open.
-						bottom: boardShown ? `calc(${boardHeight} + 16px)` : "16px",
-					}}
-					onClose={() => setStatus(null)}
-					onShowBlock={view === "blocks" ? (blockId) => editor.current?.focusBlock(blockId) : undefined}
-				/>
-			)}
-
-			{tourStep !== null && tourContext && (
-				<Tour
-					language={language}
-					context={tourContext}
-					step={tourStep}
-					onStep={changeTourStep}
-					onAction={tourAction}
-					locked={lockedBlocks.length > 0}
-					onClose={() => {
-						setTourLocks([]);
-						setTourStep(null);
-					}}
-				/>
-			)}
-			<Settings
-				opened={settingsShown}
-				language={language}
-				t={t}
-				version={version}
-				board={boards.find((candidate) => candidate.id === boardId)?.name ?? boardId}
-				settings={settings}
-				boardPackages={boardPackages}
-				onBoardPackagesChanged={() => refreshBoardPackages()}
-				hasHost={hasHost()}
-				onLanguage={(next) => {
-					switchLanguage(next);
-					changeSettings({ ...settings, language: next });
-				}}
-				onSettings={changeSettings}
-				update={update}
-				onUpdate={updater.setUpdate}
-				installing={updater.installing}
-				installError={updater.installError}
-				onInstall={(release) => void updater.startUpdate(release, readyToClose, forgetDiscard)}
-				onClose={() => setSettingsShown(false)}
-				onError={fail}
-			/>
-			<BoardPackageDialog
-				language={language}
-				t={t}
-				boardId={packageAsked}
-				packages={boardPackages}
-				onInstalled={async () => {
-					await refreshBoardPackages();
-					setPackageAsked(null);
-					const then = afterPackage.current;
-					afterPackage.current = null;
-					then?.();
-				}}
-				onClose={() => {
-					afterPackage.current = null;
-					setPackageAsked(null);
-				}}
-			/>
-			<UnsavedChanges opened={projectIO.unsavedAsked} t={t} onChoice={projectIO.answerUnsaved} />
-			<Modal opened={firmwareAsk !== null} onClose={() => setFirmwareAsk(null)} title={t("live.firmware_title")} centered>
-				<Text size="sm" mb="md">
-					{firmwareAsk}
-				</Text>
-				<Group justify="flex-end" gap="xs">
-					<Button variant="default" onClick={() => setFirmwareAsk(null)}>
-						{t("dialog.cancel")}
-					</Button>
-					<Button
-						onClick={() => {
-							setFirmwareAsk(null);
-							void toggleLive(true);
-						}}
-					>
-						{t("live.firmware_send")}
-					</Button>
-				</Group>
-			</Modal>
-			<Modal opened={passwordAsk !== null} onClose={() => setPasswordAsk(null)} title={t("live.password_title")} centered>
-				<Text size="sm" mb="md">
-					{passwordAsk}
-				</Text>
-				<Group justify="flex-end" gap="xs">
-					<Button variant="default" onClick={() => setPasswordAsk(null)}>
-						{t("dialog.cancel")}
-					</Button>
-					<Button
-						onClick={() => {
-							setPasswordAsk(null);
-							void toggleLive(false, true);
-						}}
-					>
-						{t("live.password_change")}
-					</Button>
-				</Group>
-			</Modal>
-			{rosetta && (
-				<Card
-					withBorder
-					shadow="md"
-					padding="sm"
-					w={460}
-					style={{
-						position: "fixed",
-						top: update && !updater.later ? 236 : 76,
-						left: "50%",
-						transform: "translateX(-50%)",
-						zIndex: 200,
-					}}
-				>
-					<Text size="sm" fw={600}>
-						{t("rosetta.title")}
-					</Text>
-					<Text size="xs" c="dimmed" mt={4}>
-						{rosetta}
-					</Text>
-					<Group gap="xs" mt="sm" justify="flex-end">
-						<Button size="xs" variant="subtle" color="gray" onClick={() => setRosetta(null)}>
-							{t("update.later")}
-						</Button>
-						<Button size="xs" loading={installingRosetta} onClick={() => void installRosetta()}>
-							{t("rosetta.install")}
-						</Button>
-					</Group>
-				</Card>
-			)}
-			{libraryNotice && (
-				<Card
-					withBorder
-					shadow="md"
-					padding="sm"
-					w={460}
-					role="status"
-					aria-labelledby={LIBRARY_NOTICE_TITLE}
-					style={{
-						position: "fixed",
-						// Below the update and Rosetta cards when they are shown.
-						top: 76 + (update && !updater.later ? 160 : 0) + (rosetta ? 160 : 0),
-						left: "50%",
-						transform: "translateX(-50%)",
-						zIndex: 200,
-					}}
-				>
-					<Text id={LIBRARY_NOTICE_TITLE} size="sm" fw={600}>
-						{t("library.title")}
-					</Text>
-					<Text size="xs" c="dimmed" mt={4}>
-						{libraryNotice}
-					</Text>
-					<Group gap="xs" mt="sm" justify="flex-end">
-						<Button size="xs" variant="subtle" color="gray" onClick={() => setLibraryNotice(null)}>
-							{t("status.close")}
-						</Button>
-					</Group>
-				</Card>
-			)}
-			{update && !updater.later && (
-				<Card
-					withBorder
-					shadow="md"
-					padding="sm"
-					w={460}
-					style={{ position: "fixed", top: 76, left: "50%", transform: "translateX(-50%)", zIndex: 200 }}
-				>
-					<Text size="sm" fw={600}>
-						{t("update.available", { version: update.version, current: version })}
-					</Text>
-					<Text size="xs" c="dimmed" mt={4}>
-						{t(
-							update.download.endsWith(".exe")
-								? "update.help"
-								: update.download.endsWith(".dmg")
-									? "update.help_dmg"
-									: "update.help_page"
 						)}
-					</Text>
-					<Group gap="xs" mt="sm" justify="flex-end">
-						<Button size="xs" variant="subtle" color="gray" onClick={() => updater.setLater(true)}>
-							{t("update.later")}
-						</Button>
-						<Button size="xs" variant="light" onClick={() => void bridge.openPage(update.page, t("status.browser_failed")).catch(fail)}>
-							{t("update.notes")}
-						</Button>
-						<Button size="xs" loading={updater.installing} onClick={() => void updater.startUpdate(update, readyToClose, forgetDiscard)}>
-							{t(update.download.endsWith(".exe") ? "settings.install_update" : "update.download")}
-						</Button>
-					</Group>
-					{updater.installing && (
-						<Text size="xs" mt="xs">
-							{t("settings.downloading")}
-						</Text>
-					)}
-					{updater.installError && (
-						<Text size="xs" c="red" mt="xs">
-							{updater.installError}
-						</Text>
-					)}
-				</Card>
-			)}
-			<Gallery
-				opened={galleryShown}
-				language={language}
-				t={t}
-				onBlank={newProject}
-				onExample={openExample}
-				onTutorial={(group) => {
-					const tutorial = tutorialFor(group);
-					if (!tutorial) return;
-					setGalleryShown(false);
-					setTutorialPage(tutorial.path);
-				}}
-				onClose={() => setGalleryShown(false)}
-			/>
-			<Modal opened={projectIO.restore !== null} onClose={projectIO.discardRestore} title={t("restore.title")} centered>
-				<Text mb="md">
-					{projectIO.restore &&
-						t("restore.message", {
-							name: projectIO.restore.project.name,
-							time: new Date(projectIO.restore.savedAt * 1000).toLocaleString(language),
-						})}
-				</Text>
-				<Group justify="flex-end">
-					<Button variant="default" onClick={projectIO.discardRestore}>
-						{t("restore.discard")}
-					</Button>
-					<Button onClick={projectIO.acceptRestore} data-autofocus>
-						{t("restore.accept")}
-					</Button>
-				</Group>
-			</Modal>
-			<WifiDialog
-				opened={wifiShown}
-				language={language}
-				boardId={boardId}
-				usbPort={port && !isWifiPort(port) && !isBluetoothPort(port) && !isSimPort(port) ? port : (ports.find((candidate) => !candidate.bluetooth)?.address ?? null)}
-				t={t}
-				onJoined={(address) => {
-					setWifiAddresses(rememberAddress(address));
-					setPort(wifiPort(address));
-				}}
-				onClose={() => setWifiShown(false)}
-			/>
-			<BluetoothDialog
-				opened={bluetoothShown}
-				language={language}
-				boardId={boardId}
-				usbPort={port && !isWifiPort(port) && !isBluetoothPort(port) && !isSimPort(port) ? port : (ports.find((candidate) => !candidate.bluetooth)?.address ?? null)}
-				t={t}
-				onChosen={(board) => {
-					setBluetoothBoards(rememberBoard(board));
-					setPort(bluetoothPort(board.address));
-				}}
-				onClose={() => setBluetoothShown(false)}
-			/>
-			<ArduinoLibraries
-				opened={librariesShown}
-				language={language}
-				t={t}
-				libraries={projectLibraries}
-				usesCpp={program === "cpp" || userCode?.language === "cpp"}
-				onChange={(update) => {
-					setProjectLibraries(update);
-					markDirty();
-				}}
-				onClose={() => setLibrariesShown(false)}
-				onError={fail}
-			/>
-			<Library
-				opened={libraryShown}
-				groups={library}
-				t={t}
-				onInsert={(group) => {
-					editor.current?.insert(group.blocks);
-					setLibraryShown(false);
-				}}
-				onRename={(group, groupName) => void renameGroup(group, groupName)}
-				onRemove={(group) => void removeGroup(group)}
-				onExport={() => void exportLibrary()}
-				onImport={() => void importLibrary()}
-				onClose={() => setLibraryShown(false)}
-			/>
-			<ProjectWiring
-				opened={wiringShown}
-				example={example}
-				language={language}
-				project={currentProject}
-				t={t}
-				onShowBlocks={(blockIds) => {
-					setWiringShown(false);
-					// From the code view, back to the blocks first (they are built again).
-					void (view === "blocks" ? Promise.resolve() : showBlocksView()).then(() => editor.current?.highlight(blockIds));
-				}}
-				onClose={() => setWiringShown(false)}
-			/>
-
-			<Modal
-				opened={helpShown}
-				onClose={() => setHelpShown(false)}
-				title={`${t("program.help")} - ${programName(helpLanguage, t("program.blocks"))}`}
-				size="lg"
-			>
-				{helpLanguage === "cpp" ? (
-					<Text size="sm">{t("program.help_cpp")}</Text>
-				) : (
-					<Stack gap="sm">
-						<Text size="sm">{t("program.help_script")}</Text>
-						<Code block>{t("program.help_functions")}</Code>
-						<Text size="sm">{t("program.help_loop")}</Text>
+						{tutorialPage !== null && (
+							<Tutorials
+								language={language}
+								t={t}
+								page={tutorialPage}
+								height={simulated ? "30dvh" : (live && liveRows.length > 0) || monitorShown ? "45dvh" : "calc(100dvh - 104px)"}
+								onNavigate={(page, pageLanguage) => {
+									if (pageLanguage !== language) switchLanguage(pageLanguage);
+									setTutorialPage(page);
+								}}
+								onOpenExample={(exampleId) => {
+									const chosen = examples.find((candidate) => candidate.group === exampleId);
+									if (chosen) openExample(chosen);
+								}}
+								onClose={() => setTutorialPage(null)}
+								onStartTour={startTour}
+							/>
+						)}
+						{wiringHints.length > 0 && (
+							<LiveWiring
+								hints={wiringHints}
+								t={t}
+								onShowBlocks={(blockIds) => {
+									if (view !== "blocks") void showBlocksView();
+									editor.current?.highlight(blockIds);
+								}}
+								onClose={() => setWiringClosed(true)}
+							/>
+						)}
+						{live && liveRows.length > 0 && (
+							<Card withBorder shadow="sm" w={360}>
+								<Group justify="space-between" wrap="nowrap" mb={valuesFolded ? 0 : 4}>
+									<Text fw={700} size="sm">
+										{t("live.title")}
+									</Text>
+									<FoldButton folded={valuesFolded} onToggle={() => setValuesFolded(!valuesFolded)} t={t} />
+								</Group>
+								{!valuesFolded && liveRows.map((row) => (
+									<Group key={row.key} justify="space-between" gap="sm" wrap="nowrap">
+										<Text size="sm" truncate style={{ flex: 1 }}>
+											{row.label}
+										</Text>
+										<Sparkline values={liveMode.history(row.key)} label={row.label} />
+										<Code style={{ minWidth: 56, textAlign: "right" }}>
+											{Number.isInteger(row.value) ? row.value : row.value.toFixed(2)}
+										</Code>
+									</Group>
+								))}
+							</Card>
+						)}
+						{monitorShown && (
+							<SerialMonitor
+								t={t}
+								language={language}
+								port={port}
+								live={live}
+								liveLines={liveSnapshot?.output ?? []}
+								busy={busy}
+								onError={(message, details) => setStatus({ kind: "error", message, details })}
+								onClose={() => setMonitorShown(false)}
+							/>
+						)}
 					</Stack>
 				)}
-			</Modal>
-		</AppShell>
+
+				{status && (
+					<StatusBanner
+						status={status}
+						busy={busy}
+						t={t}
+						space={{
+							left: view === "blocks" ? 330 : 64,
+							// Beside the panels on the right, not over them: the tutorials are 440 px wide (+ 24 margin),
+							// the others (live values, virtual board...) 360 px at most.
+							right: tutorialPage !== null ? 480 : sidePanels ? 400 : 110,
+							// Above the virtual board's panel when it is open.
+							bottom: boardShown ? `calc(${boardHeight} + 16px)` : "16px",
+						}}
+						onClose={() => setStatus(null)}
+						onShowBlock={view === "blocks" ? (blockId) => editor.current?.focusBlock(blockId) : undefined}
+					/>
+				)}
+
+				{tourStep !== null && tourContext && (
+					<Tour
+						language={language}
+						context={tourContext}
+						step={tourStep}
+						onStep={changeTourStep}
+						onAction={tourAction}
+						locked={lockedBlocks.length > 0}
+						onClose={() => {
+							setTourLocks([]);
+							setTourStep(null);
+						}}
+					/>
+				)}
+				<Settings
+					opened={settingsShown}
+					language={language}
+					t={t}
+					version={version}
+					board={boards.find((candidate) => candidate.id === boardId)?.name ?? boardId}
+					settings={settings}
+					boardPackages={boardPackages}
+					onBoardPackagesChanged={() => refreshBoardPackages()}
+					hasHost={hasHost()}
+					onLanguage={(next) => {
+						switchLanguage(next);
+						changeSettings({ ...settings, language: next });
+					}}
+					onSettings={changeSettings}
+					update={update}
+					onUpdate={updater.setUpdate}
+					installing={updater.installing}
+					installError={updater.installError}
+					onInstall={(release) => void updater.startUpdate(release, readyToClose, forgetDiscard)}
+					onClose={() => setSettingsShown(false)}
+					onError={fail}
+				/>
+				<BoardPackageDialog
+					language={language}
+					t={t}
+					boardId={packageAsked}
+					packages={boardPackages}
+					onInstalled={async () => {
+						await refreshBoardPackages();
+						setPackageAsked(null);
+						const then = afterPackage.current;
+						afterPackage.current = null;
+						then?.();
+					}}
+					onClose={() => {
+						afterPackage.current = null;
+						setPackageAsked(null);
+					}}
+				/>
+				<UnsavedChanges opened={projectIO.unsavedAsked} t={t} onChoice={projectIO.answerUnsaved} />
+				<Modal opened={firmwareAsk !== null} onClose={() => setFirmwareAsk(null)} title={t("live.firmware_title")} centered>
+					<Text size="sm" mb="md">
+						{firmwareAsk}
+					</Text>
+					<Group justify="flex-end" gap="xs">
+						<Button variant="default" onClick={() => setFirmwareAsk(null)}>
+							{t("dialog.cancel")}
+						</Button>
+						<Button
+							onClick={() => {
+								setFirmwareAsk(null);
+								void toggleLive(true);
+							}}
+						>
+							{t("live.firmware_send")}
+						</Button>
+					</Group>
+				</Modal>
+				<Modal opened={passwordAsk !== null} onClose={() => setPasswordAsk(null)} title={t("live.password_title")} centered>
+					<Text size="sm" mb="md">
+						{passwordAsk}
+					</Text>
+					<Group justify="flex-end" gap="xs">
+						<Button variant="default" onClick={() => setPasswordAsk(null)}>
+							{t("dialog.cancel")}
+						</Button>
+						<Button
+							onClick={() => {
+								setPasswordAsk(null);
+								void toggleLive(false, true);
+							}}
+						>
+							{t("live.password_change")}
+						</Button>
+					</Group>
+				</Modal>
+				{rosetta && (
+					<Card
+						withBorder
+						shadow="md"
+						padding="sm"
+						w={460}
+						style={{
+							position: "fixed",
+							top: update && !updater.later ? 236 : 76,
+							left: "50%",
+							transform: "translateX(-50%)",
+							zIndex: 200,
+						}}
+					>
+						<Text size="sm" fw={600}>
+							{t("rosetta.title")}
+						</Text>
+						<Text size="xs" c="dimmed" mt={4}>
+							{rosetta}
+						</Text>
+						<Group gap="xs" mt="sm" justify="flex-end">
+							<Button size="xs" variant="subtle" color="gray" onClick={() => setRosetta(null)}>
+								{t("update.later")}
+							</Button>
+							<Button size="xs" loading={installingRosetta} onClick={() => void installRosetta()}>
+								{t("rosetta.install")}
+							</Button>
+						</Group>
+					</Card>
+				)}
+				{libraryNotice && (
+					<Card
+						withBorder
+						shadow="md"
+						padding="sm"
+						w={460}
+						role="status"
+						aria-labelledby={LIBRARY_NOTICE_TITLE}
+						style={{
+							position: "fixed",
+							// Below the update and Rosetta cards when they are shown.
+							top: 76 + (update && !updater.later ? 160 : 0) + (rosetta ? 160 : 0),
+							left: "50%",
+							transform: "translateX(-50%)",
+							zIndex: 200,
+						}}
+					>
+						<Text id={LIBRARY_NOTICE_TITLE} size="sm" fw={600}>
+							{t("library.title")}
+						</Text>
+						<Text size="xs" c="dimmed" mt={4}>
+							{libraryNotice}
+						</Text>
+						<Group gap="xs" mt="sm" justify="flex-end">
+							<Button size="xs" variant="subtle" color="gray" onClick={() => setLibraryNotice(null)}>
+								{t("status.close")}
+							</Button>
+						</Group>
+					</Card>
+				)}
+				{update && !updater.later && (
+					<Card
+						withBorder
+						shadow="md"
+						padding="sm"
+						w={460}
+						style={{ position: "fixed", top: 76, left: "50%", transform: "translateX(-50%)", zIndex: 200 }}
+					>
+						<Text size="sm" fw={600}>
+							{t("update.available", { version: update.version, current: version })}
+						</Text>
+						<Text size="xs" c="dimmed" mt={4}>
+							{t(
+								update.download.endsWith(".exe")
+									? "update.help"
+									: update.download.endsWith(".dmg")
+										? "update.help_dmg"
+										: "update.help_page"
+							)}
+						</Text>
+						<Group gap="xs" mt="sm" justify="flex-end">
+							<Button size="xs" variant="subtle" color="gray" onClick={() => updater.setLater(true)}>
+								{t("update.later")}
+							</Button>
+							<Button size="xs" variant="light" onClick={() => void bridge.openPage(update.page, t("status.browser_failed")).catch(fail)}>
+								{t("update.notes")}
+							</Button>
+							<Button size="xs" loading={updater.installing} onClick={() => void updater.startUpdate(update, readyToClose, forgetDiscard)}>
+								{t(update.download.endsWith(".exe") ? "settings.install_update" : "update.download")}
+							</Button>
+						</Group>
+						{updater.installing && (
+							<Text size="xs" mt="xs">
+								{t("settings.downloading")}
+							</Text>
+						)}
+						{updater.installError && (
+							<Text size="xs" c="red" mt="xs">
+								{updater.installError}
+							</Text>
+						)}
+					</Card>
+				)}
+				<Gallery
+					opened={galleryShown}
+					language={language}
+					t={t}
+					onBlank={newProject}
+					onExample={openExample}
+					onTutorial={(group) => {
+						const tutorial = tutorialFor(group);
+						if (!tutorial) return;
+						setGalleryShown(false);
+						setTutorialPage(tutorial.path);
+					}}
+					onClose={() => setGalleryShown(false)}
+				/>
+				<Modal opened={projectIO.restore !== null} onClose={projectIO.discardRestore} title={t("restore.title")} centered>
+					<Text mb="md">
+						{projectIO.restore &&
+							t("restore.message", {
+								name: projectIO.restore.project.name,
+								time: new Date(projectIO.restore.savedAt * 1000).toLocaleString(language),
+							})}
+					</Text>
+					<Group justify="flex-end">
+						<Button variant="default" onClick={projectIO.discardRestore}>
+							{t("restore.discard")}
+						</Button>
+						<Button onClick={projectIO.acceptRestore} data-autofocus>
+							{t("restore.accept")}
+						</Button>
+					</Group>
+				</Modal>
+				<WifiDialog
+					opened={wifiShown}
+					language={language}
+					boardId={boardId}
+					usbPort={port && !isWifiPort(port) && !isBluetoothPort(port) && !isSimPort(port) ? port : (ports.find((candidate) => !candidate.bluetooth)?.address ?? null)}
+					t={t}
+					onJoined={(address) => {
+						setWifiAddresses(rememberAddress(address));
+						setPort(wifiPort(address));
+					}}
+					onClose={() => setWifiShown(false)}
+				/>
+				<BluetoothDialog
+					opened={bluetoothShown}
+					language={language}
+					boardId={boardId}
+					usbPort={port && !isWifiPort(port) && !isBluetoothPort(port) && !isSimPort(port) ? port : (ports.find((candidate) => !candidate.bluetooth)?.address ?? null)}
+					t={t}
+					onChosen={(board) => {
+						setBluetoothBoards(rememberBoard(board));
+						setPort(bluetoothPort(board.address));
+					}}
+					onClose={() => setBluetoothShown(false)}
+				/>
+				<ArduinoLibraries
+					opened={librariesShown}
+					language={language}
+					t={t}
+					libraries={projectLibraries}
+					usesCpp={program === "cpp" || userCode?.language === "cpp"}
+					onChange={(update) => {
+						setProjectLibraries(update);
+						markDirty();
+					}}
+					onClose={() => setLibrariesShown(false)}
+					onError={fail}
+				/>
+				<Library
+					opened={libraryShown}
+					groups={library}
+					t={t}
+					onInsert={(group) => {
+						editor.current?.insert(group.blocks);
+						setLibraryShown(false);
+					}}
+					onRename={(group, groupName) => void renameGroup(group, groupName)}
+					onRemove={(group) => void removeGroup(group)}
+					onExport={() => void exportLibrary()}
+					onImport={() => void importLibrary()}
+					onClose={() => setLibraryShown(false)}
+				/>
+				<ProjectWiring
+					opened={wiringShown}
+					example={example}
+					language={language}
+					project={currentProject}
+					t={t}
+					onShowBlocks={(blockIds) => {
+						setWiringShown(false);
+						// From the code view, back to the blocks first (they are built again).
+						void (view === "blocks" ? Promise.resolve() : showBlocksView()).then(() => editor.current?.highlight(blockIds));
+					}}
+					onClose={() => setWiringShown(false)}
+				/>
+
+				<Modal
+					opened={helpShown}
+					onClose={() => setHelpShown(false)}
+					title={`${t("program.help")} - ${programName(helpLanguage, t("program.blocks"))}`}
+					size="lg"
+				>
+					{helpLanguage === "cpp" ? (
+						<Text size="sm">{t("program.help_cpp")}</Text>
+					) : (
+						<Stack gap="sm">
+							<Text size="sm">{t("program.help_script")}</Text>
+							<Code block>{t("program.help_functions")}</Code>
+							<Text size="sm">{t("program.help_loop")}</Text>
+						</Stack>
+					)}
+				</Modal>
+			</AppShell>
+		</HoverNames>
 	);
 }
