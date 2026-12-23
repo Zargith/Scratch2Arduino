@@ -1099,15 +1099,18 @@ export function App() {
 	/** The commands of the window: Shell.tsx decides where each one goes. */
 	const slots: ShellSlots = {
 		name: (
-			<TextInput
-				aria-label={t("project.name")}
-				value={name}
-				onChange={(event) => {
-					setName(event.currentTarget.value);
-					markDirty();
-				}}
-				miw={130}
-			/>
+			<div className="project-name">
+				<div className="project-name-fit" data-name={name}>
+					<TextInput
+						aria-label={t("project.name")}
+						value={name}
+						onChange={(event) => {
+							setName(event.currentTarget.value);
+							markDirty();
+						}}
+					/>
+				</div>
+			</div>
 		),
 		newProject: (
 			<Tooltip label={t("toolbar.new")}>

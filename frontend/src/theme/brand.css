@@ -153,12 +153,39 @@
 	--brand-bar-field: var(--brand-surface);
 	height: 58px;
 }
-/* The name of the project: as tall as the buttons beside it, and as wide as the room up to the tools
-   (the free room is shared with the space before the files, which therefore do not move). */
-.shell-menu .mantine-TextInput-root {
+/* The room of the project's name: up to the tools. It shares the free room with the space before the
+   files, which therefore do not move while a name is typed. */
+.project-name {
+	display: flex;
 	flex: 1 1 200px;
+	min-width: 0;
 	/* The same 8px as between the tools, not the gap of the bar. */
 	margin-right: -2px;
+}
+/* The field is as wide as its text, from 200px to the whole room: a hidden copy of the name gives the
+   width (field-sizing does not exist in every system webview). */
+.project-name-fit {
+	display: inline-grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: min(200px, 100%);
+	max-width: 100%;
+}
+.project-name-fit::after {
+	content: attr(data-name);
+	grid-area: 1 / 1;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+	white-space: pre;
+	/* The font of the field, its padding and border, and room for the text cursor. */
+	padding: 0 18px;
+	font-size: 20px;
+	font-weight: 700;
+}
+.shell-menu .project-name-fit .mantine-TextInput-root {
+	grid-area: 1 / 1;
+	width: 0;
+	min-width: 100%;
 }
 .shell-menu .mantine-Input-input {
 	height: 46px;
