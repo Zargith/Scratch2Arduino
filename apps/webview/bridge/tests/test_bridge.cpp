@@ -787,8 +787,11 @@ TEST(FileUrl, KeepsTheServerOfANetworkPath) {
 
 // In the test's folder (BridgeTest): a bridge never touches the user's own settings here.
 TEST_F(BridgeTest, AFileGivenWhileRunningIsKeptAndTheEditorIsTold) {
-    bridge_->openFileNow("/tmp/projet.emboite");
-    const auto events = window_.evaluated();
+    FakeWindow window;
+    emboite::webview::Bridge bridge(window, emboite::Language::French);
+    bridge.bind();
+    bridge.openFileNow("/tmp/projet.emboite");
+    const auto events = window.evaluated();
     ASSERT_EQ(events.size(), 1U);
     EXPECT_NE(events.front().find("emb-open-file"), std::string::npos);
 }
