@@ -70,7 +70,6 @@ export function Shell({ slots, label, title }: ShellProps) {
 					{slots.save}
 				</div>
 				{slots.name}
-				<span className="shell-space" />
 				<div className="shell-group shell-tools">
 					{slots.tutorials}
 					{slots.libraries}

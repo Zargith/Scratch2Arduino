@@ -153,9 +153,12 @@
 	--brand-bar-field: var(--brand-surface);
 	height: 58px;
 }
-/* The name of the project: as tall as the buttons beside it. */
+/* The name of the project: as tall as the buttons beside it, and as wide as the room up to the tools
+   (the free room is shared with the space before the files, which therefore do not move). */
 .shell-menu .mantine-TextInput-root {
-	flex: 0 1 300px;
+	flex: 1 1 200px;
+	/* The same 8px as between the tools, not the gap of the bar. */
+	margin-right: -2px;
 }
 .shell-menu .mantine-Input-input {
 	height: 46px;

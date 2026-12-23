@@ -1107,8 +1107,6 @@ export function App() {
 					markDirty();
 				}}
 				miw={130}
-				maw={200}
-				style={{ flex: 1, minWidth: 130 }}
 			/>
 		),
 		newProject: (
