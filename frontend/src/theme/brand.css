@@ -159,8 +159,8 @@
 	display: flex;
 	flex: 1 1 200px;
 	min-width: 0;
-	/* The same 8px as between the tools, not the gap of the bar. */
-	margin-right: -2px;
+	/* The same space as on its left, after the files (.shell-file). */
+	margin-right: 14px;
 }
 /* The field is as wide as its text, from 200px to the whole room: a hidden copy of the name gives the
    width (field-sizing does not exist in every system webview). */
