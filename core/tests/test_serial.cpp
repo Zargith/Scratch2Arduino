@@ -1,4 +1,4 @@
-#include "s2a/serial.hpp"
+#include "emboite/serial.hpp"
 
 #include <gtest/gtest.h>
 
@@ -20,20 +20,20 @@ struct FakeBoard {
     bool unplugged = false;
 };
 
-struct FakeTransport final : s2a::serial::LineTransport {
+struct FakeTransport final : emboite::serial::LineTransport {
     std::shared_ptr<FakeBoard> board;
     explicit FakeTransport(std::shared_ptr<FakeBoard> shared) : board(std::move(shared)) {}
 
-    s2a::Status writeLine(std::string_view line) override {
+    emboite::Status writeLine(std::string_view line) override {
         const std::lock_guard<std::mutex> lock(board->mutex);
         board->received.emplace_back(line);
-        return s2a::success();
+        return emboite::success();
     }
-    s2a::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
+    emboite::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
         {
             const std::lock_guard<std::mutex> lock(board->mutex);
             if (board->unplugged) {
-                return s2a::Error{s2a::ErrorCode::PortFailed, "unplugged"};
+                return emboite::Error{emboite::ErrorCode::PortFailed, "unplugged"};
             }
             if (!board->toSend.empty()) {
                 std::string line = board->toSend.front();
@@ -60,7 +60,7 @@ template <typename Predicate> bool waitFor(Predicate predicate) {
 // Audit 2026-11-24 (#185): buffers grew until a newline arrived, and erasing from the front
 // of a long buffer made each line cost O(n).
 TEST(LineBuffer, SplitsLinesAndDropsCarriageReturns) {
-    s2a::serial::LineBuffer buffer;
+    emboite::serial::LineBuffer buffer;
     buffer.append("hello\r\nwor");
     EXPECT_EQ(buffer.take(), "hello");
     EXPECT_FALSE(buffer.take().has_value());
@@ -71,20 +71,20 @@ TEST(LineBuffer, SplitsLinesAndDropsCarriageReturns) {
 }
 
 TEST(LineBuffer, CutsLinesThatNeverEnd) {
-    s2a::serial::LineBuffer buffer;
-    buffer.append(std::string(s2a::serial::LineBuffer::kMaxLine + 10, 'x'));
+    emboite::serial::LineBuffer buffer;
+    buffer.append(std::string(emboite::serial::LineBuffer::kMaxLine + 10, 'x'));
     const auto first = buffer.take();
     ASSERT_TRUE(first.has_value());
-    EXPECT_EQ(first->size(), s2a::serial::LineBuffer::kMaxLine);
+    EXPECT_EQ(first->size(), emboite::serial::LineBuffer::kMaxLine);
     EXPECT_FALSE(buffer.take().has_value()); // the 10 others wait for more
     buffer.append("\n");
     EXPECT_EQ(buffer.take(), std::string(10, 'x'));
 }
 
 TEST(LineBuffer, KeepsACarriageReturnAtTheCutForTheNextPiece) {
-    s2a::serial::LineBuffer buffer;
-    buffer.append(std::string(s2a::serial::LineBuffer::kMaxLine - 1, 'x') + "\r");
-    EXPECT_EQ(buffer.take(), std::string(s2a::serial::LineBuffer::kMaxLine - 1, 'x'));
+    emboite::serial::LineBuffer buffer;
+    buffer.append(std::string(emboite::serial::LineBuffer::kMaxLine - 1, 'x') + "\r");
+    EXPECT_EQ(buffer.take(), std::string(emboite::serial::LineBuffer::kMaxLine - 1, 'x'));
     EXPECT_FALSE(buffer.take().has_value());
     buffer.append("\nnext\n");
     EXPECT_EQ(buffer.take(), ""); // the end of the long line
@@ -92,17 +92,17 @@ TEST(LineBuffer, KeepsACarriageReturnAtTheCutForTheNextPiece) {
 }
 
 TEST(LineBuffer, NeverCutsAUtf8Character) {
-    s2a::serial::LineBuffer buffer;
-    buffer.append(std::string(s2a::serial::LineBuffer::kMaxLine - 1, 'x') + "\xc3\xa9"); // "é" across the cut
+    emboite::serial::LineBuffer buffer;
+    buffer.append(std::string(emboite::serial::LineBuffer::kMaxLine - 1, 'x') + "\xc3\xa9"); // "é" across the cut
     const auto first = buffer.take();
     ASSERT_TRUE(first.has_value());
-    EXPECT_EQ(first->size(), s2a::serial::LineBuffer::kMaxLine - 1);
+    EXPECT_EQ(first->size(), emboite::serial::LineBuffer::kMaxLine - 1);
     buffer.append("end\n");
     EXPECT_EQ(buffer.take(), "\xc3\xa9" "end");
 }
 
 TEST(LineBuffer, ReadsManyLinesQuickly) {
-    s2a::serial::LineBuffer buffer;
+    emboite::serial::LineBuffer buffer;
     std::string many;
     for (int i = 0; i < 20000; ++i) {
         many += "line " + std::to_string(i) + "\n";
@@ -117,20 +117,20 @@ TEST(LineBuffer, ReadsManyLinesQuickly) {
 
 TEST(SerialPort, KnowsTheStandardSpeeds) {
     for (const int baud : {300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400}) {
-        EXPECT_TRUE(s2a::serial::isSupportedBaud(baud)) << baud;
+        EXPECT_TRUE(emboite::serial::isSupportedBaud(baud)) << baud;
     }
     for (const int baud : {0, -9600, 12345, 250000}) {
-        EXPECT_FALSE(s2a::serial::isSupportedBaud(baud)) << baud;
+        EXPECT_FALSE(emboite::serial::isSupportedBaud(baud)) << baud;
     }
-    const auto opened = s2a::serial::SerialPort::open("/dev/null-s2a-test", 12345);
+    const auto opened = emboite::serial::SerialPort::open("/dev/null-emb-test", 12345);
     ASSERT_FALSE(opened.ok());
-    EXPECT_EQ(opened.error().code, s2a::ErrorCode::PortFailed);
+    EXPECT_EQ(opened.error().code, emboite::ErrorCode::PortFailed);
 }
 
 TEST(Monitor, ReceivesAndSendsLines) {
     auto board = std::make_shared<FakeBoard>();
     board->toSend = {"bonjour", "512"};
-    s2a::serial::Monitor monitor(std::make_unique<FakeTransport>(board));
+    emboite::serial::Monitor monitor(std::make_unique<FakeTransport>(board));
     ASSERT_TRUE(waitFor([&] { return monitor.snapshot().count == 2; }));
     const auto snapshot = monitor.snapshot();
     EXPECT_TRUE(snapshot.open);
@@ -146,21 +146,21 @@ TEST(Monitor, ReceivesAndSendsLines) {
 
 TEST(Monitor, KeepsTheLastLines) {
     auto board = std::make_shared<FakeBoard>();
-    const std::size_t total = s2a::serial::Monitor::kMaxLines + 20;
+    const std::size_t total = emboite::serial::Monitor::kMaxLines + 20;
     for (std::size_t i = 0; i < total; ++i) {
         board->toSend.push_back(std::to_string(i));
     }
-    s2a::serial::Monitor monitor(std::make_unique<FakeTransport>(board));
+    emboite::serial::Monitor monitor(std::make_unique<FakeTransport>(board));
     ASSERT_TRUE(waitFor([&] { return monitor.snapshot().count == total; }));
     const auto snapshot = monitor.snapshot();
-    ASSERT_EQ(snapshot.lines.size(), s2a::serial::Monitor::kMaxLines);
+    ASSERT_EQ(snapshot.lines.size(), emboite::serial::Monitor::kMaxLines);
     EXPECT_EQ(snapshot.lines.front(), "20");
     EXPECT_EQ(snapshot.lines.back(), std::to_string(total - 1));
 }
 
 TEST(Monitor, ReportsAnUnpluggedBoard) {
     auto board = std::make_shared<FakeBoard>();
-    s2a::serial::Monitor monitor(std::make_unique<FakeTransport>(board));
+    emboite::serial::Monitor monitor(std::make_unique<FakeTransport>(board));
     {
         const std::lock_guard<std::mutex> lock(board->mutex);
         board->unplugged = true;
@@ -168,7 +168,7 @@ TEST(Monitor, ReportsAnUnpluggedBoard) {
     ASSERT_TRUE(waitFor([&] { return !monitor.snapshot().open; }));
     const auto snapshot = monitor.snapshot();
     ASSERT_TRUE(snapshot.error.has_value());
-    EXPECT_EQ(snapshot.error->code, s2a::ErrorCode::PortFailed);
+    EXPECT_EQ(snapshot.error->code, emboite::ErrorCode::PortFailed);
 }
 
 } // namespace

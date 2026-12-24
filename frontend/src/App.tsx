@@ -39,7 +39,7 @@ import {
 	IconTerminal2,
 	IconUpload,
 	IconWifi,
-} from "@tabler/icons-react";
+} from "@/theme/icons";
 import { useMediaQuery } from "@mantine/hooks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -81,12 +81,12 @@ import {
 	rememberedBoards,
 } from "@/bluetooth";
 import type { SavedGroup } from "@/myBlocks";
-import logo from "@/logo.png";
 import { SerialMonitor } from "@/SerialMonitor";
 import { Settings } from "@/Settings";
 import { isSimPort, SIM_PORT, simParts, usesPhone } from "@/simulation";
 import { SimBoard } from "@/SimBoard";
 import { Simulator } from "@/Simulator";
+import { Shell, labelsAbove, shellInsets, shellProps, shellVariables, type ShellSlots } from "@/Shell";
 import { useSavedColorScheme } from "@/theme/colorScheme";
 import { useLiveSession } from "@/hooks/useLiveSession";
 import { useProjectIO } from "@/hooks/useProjectIO";
@@ -221,7 +221,7 @@ export function App() {
 	/** What to do once the package is installed (Check, Upload or Live clicked before). */
 	const afterPackage = useRef<(() => void) | null>(null);
 	/** Narrow window: the Live, Check and Upload buttons show only their icon so that nothing overflows. */
-	const compact = useMediaQuery("(max-width: 1600px)") ?? false;
+	const compact = useMediaQuery(`(max-width: ${labelsAbove}px)`) ?? false;
 	const [ports, setPorts] = useState<Port[]>([]);
 	const [port, setPort] = useState<string | null>(null);
 	/** The chosen port and board, read by the port detection (which keeps a stable identity). */
@@ -1096,267 +1096,294 @@ export function App() {
 	const sidePanels =
 		(live && liveRows.length > 0) || (simulated && !boardShown) || wiringHints.length > 0 || monitorShown || tutorialPage !== null;
 
+	/** The commands of the window: Shell.tsx decides where each one goes. */
+	const slots: ShellSlots = {
+		name: (
+			<div className="project-name">
+				<div className="project-name-fit" data-name={name}>
+					<TextInput
+						aria-label={t("project.name")}
+						value={name}
+						onChange={(event) => {
+							setName(event.currentTarget.value);
+							markDirty();
+						}}
+					/>
+				</div>
+			</div>
+		),
+		newProject: (
+			<Tooltip label={t("toolbar.new")}>
+				<ActionIcon variant="default" size="lg" aria-label={t("toolbar.new")} onClick={() => setGalleryShown(true)}>
+					<IconFilePlus size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		open: (
+			<Tooltip label={t("toolbar.open")}>
+				<ActionIcon variant="default" size="lg" aria-label={t("toolbar.open")} onClick={() => void projectIO.open()}>
+					<IconFolderOpen size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		recent: (
+			<Menu position="bottom-start" onOpen={() => void projectIO.loadRecent()} withinPortal>
+				<Tooltip label={t("toolbar.recent")}>
+					<Menu.Target>
+						<ActionIcon variant="default" size="lg" aria-label={t("toolbar.recent")}>
+							<IconHistory size={18} />
+						</ActionIcon>
+					</Menu.Target>
+				</Tooltip>
+				<Menu.Dropdown maw={420}>
+					<Menu.Label>{t("toolbar.recent")}</Menu.Label>
+					{projectIO.recent.length === 0 && <Menu.Item disabled>{t("recent.none")}</Menu.Item>}
+					{projectIO.recent.map((entry) => (
+						<Menu.Item
+							key={entry.path}
+							onClick={() => void projectIO.openRecent(entry.path)}
+							leftSection={
+								entry.thumbnail ? (
+									<img src={entry.thumbnail} alt="" width={64} height={40} style={{ objectFit: "contain" }} />
+								) : (
+									<IconFile size={20} />
+								)
+							}
+						>
+							<Text size="sm" fw={600} truncate>
+								{entry.name}
+							</Text>
+							<Text size="xs" c="dimmed" truncate>
+								{entry.path}
+							</Text>
+						</Menu.Item>
+					))}
+				</Menu.Dropdown>
+			</Menu>
+		),
+		save: (
+			<Tooltip label={`${t("toolbar.save")} (${shortcut("S")})`}>
+				<ActionIcon variant="default" size="lg" aria-label={t("toolbar.save")} onClick={() => void projectIO.save()}>
+					<IconDeviceFloppy size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		view: (
+			<SegmentedControl
+				aria-label={t("view.label")}
+				data={[
+					{ value: "blocks", label: t("view.blocks"), disabled: program !== "blocks" || live },
+					{ value: "code", label: t("view.code"), disabled: live },
+				]}
+				value={view}
+				onChange={(value) => void (value === "code" ? showCodeView() : showBlocksView())}
+			/>
+		),
+		board: (
+			<Select
+				aria-label={t("board.label")}
+				data={boards.map((board) => ({
+					value: board.id,
+					label: needsPackage(boardPackages, board.id) ? `${board.name} ${t("board.to_install")}` : board.name,
+				}))}
+				value={boardId}
+				onChange={(value) => {
+					if (value) {
+						setBoardId(value);
+						markDirty();
+					}
+				}}
+				allowDeselect={false}
+				disabled={live || liveMode.starting}
+				miw={100}
+				maw={190}
+				style={{ flex: 1, minWidth: 100 }}
+			/>
+		),
+		port: (
+			<Select
+				aria-label={t("port.label")}
+				placeholder={t("port.none")}
+				data={[
+					...ports,
+					...wifiPorts(boardId, wifiAddresses, {
+						accessPoint: t("port.wifi_access_point"),
+						home: t("port.wifi_home", { address: "{address}" }),
+					}),
+					...bluetoothPorts(boardId, bluetoothBoards, t("port.bluetooth", { name: "{name}" })),
+					{ address: SIM_PORT, label: t("port.simulation") },
+				].map((candidate) => ({ value: candidate.address, label: candidate.label }))}
+				value={port}
+				onChange={setPort}
+				disabled={live || liveMode.starting}
+				miw={100}
+				maw={240}
+				style={{ flex: 1, minWidth: 100 }}
+			/>
+		),
+		refresh: (
+			<Tooltip label={t("port.refresh")}>
+				<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts(true)}>
+					<IconRefresh size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		tutorials: (
+			<Tooltip label={t("toolbar.tutorials")}>
+				<ActionIcon
+					variant={tutorialPage !== null ? "filled" : "default"}
+					size="lg"
+					aria-label={t("toolbar.tutorials")}
+					aria-pressed={tutorialPage !== null}
+					onClick={() => setTutorialPage((page) => (page === null ? docsHome : null))}
+				>
+					<IconSchool size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		libraries: (
+			<Tooltip label={t("libraries.title")}>
+				<ActionIcon variant="default" size="lg" aria-label={t("libraries.title")} onClick={() => setLibrariesShown(true)}>
+					<IconBooks size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		monitor: (
+			<Tooltip label={t("monitor.toggle")}>
+				<ActionIcon
+					variant={monitorShown ? "filled" : "default"}
+					size="lg"
+					aria-label={t("monitor.toggle")}
+					aria-pressed={monitorShown}
+					onClick={() => setMonitorShown((shown) => !shown)}
+				>
+					<IconTerminal2 size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		wifi: hasWifi(boardId) && (
+			<Tooltip label={t("wifi.title")}>
+				<ActionIcon variant="default" size="lg" aria-label={t("wifi.title")} onClick={() => setWifiShown(true)}>
+					<IconWifi size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		bluetooth: reachableByBluetooth(boardId) && (
+			<Tooltip label={t("bluetooth.title")}>
+				<ActionIcon
+					variant="default"
+					size="lg"
+					aria-label={t("bluetooth.title")}
+					onClick={() => setBluetoothShown(true)}
+				>
+					<IconBluetooth size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		wiring: (
+			<Tooltip label={t("toolbar.wiring")}>
+				<ActionIcon variant="default" size="lg" aria-label={t("toolbar.wiring")} onClick={() => setWiringShown(true)}>
+					<IconPlugConnected size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		help: view === "code" && (
+			<Tooltip label={t("program.help")}>
+				<ActionIcon variant="default" size="lg" aria-label={t("program.help")} onClick={() => setHelpShown(true)}>
+					<IconHelp size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+		live: (
+			<Tooltip label={t(live ? "toolbar.stop_live" : "toolbar.live")} disabled={!compact}>
+				<Button
+					color={live ? "pink" : "blue"}
+					variant={live ? "filled" : "light"}
+					leftSection={compact ? undefined : live ? <IconPlayerStop size={18} /> : <IconPlayerPlay size={18} />}
+					aria-label={t(live ? "toolbar.stop_live" : "toolbar.live")}
+					px={compact ? "xs" : undefined}
+					disabled={program === "cpp"}
+					loading={liveMode.starting}
+					onClick={() => void toggleLive()}
+				>
+					{compact ? (
+						live ? <IconPlayerStop size={18} /> : <IconPlayerPlay size={18} />
+					) : (
+						t(live ? "toolbar.stop_live" : "toolbar.live")
+					)}
+				</Button>
+			</Tooltip>
+		),
+		steps: canStep && (
+			<ActionIcon.Group>
+				<Tooltip label={`${t(livePaused ? "live.resume" : "live.pause")} (F9)`}>
+					<ActionIcon
+						variant={livePaused ? "filled" : "default"}
+						color="pink"
+						size="lg"
+						aria-label={t(livePaused ? "live.resume" : "live.pause")}
+						aria-pressed={livePaused}
+						onClick={toggleLivePause}
+					>
+						{livePaused ? <IconPlayerPlay size={18} /> : <IconPlayerPause size={18} />}
+					</ActionIcon>
+				</Tooltip>
+				<Tooltip label={`${t("live.next_block")} (F10)`}>
+					<ActionIcon
+						variant="default"
+						size="lg"
+						aria-label={t("live.next_block")}
+						disabled={!livePaused}
+						onClick={liveStep}
+					>
+						<IconPlayerTrackNext size={18} />
+					</ActionIcon>
+				</Tooltip>
+			</ActionIcon.Group>
+		),
+		build: (
+			<Tooltip label={t("toolbar.build")} disabled={!compact}>
+				<Button
+					color="green"
+					leftSection={compact ? undefined : <IconCheck size={18} />}
+					aria-label={t("toolbar.build")}
+					px={compact ? "xs" : undefined}
+					loading={busy}
+					disabled={live || liveMode.starting}
+					onClick={() => void run("build")}
+				>
+					{compact ? <IconCheck size={18} /> : t("toolbar.build")}
+				</Button>
+			</Tooltip>
+		),
+		upload: (
+			<Tooltip label={t("toolbar.upload")} disabled={!compact}>
+				<Button
+					color="orange"
+					leftSection={compact ? undefined : <IconUpload size={18} />}
+					aria-label={t("toolbar.upload")}
+					px={compact ? "xs" : undefined}
+					loading={busy}
+					disabled={live || liveMode.starting || isScript(program)}
+					onClick={() => void run("upload")}
+				>
+					{compact ? <IconUpload size={18} /> : t("toolbar.upload")}
+				</Button>
+			</Tooltip>
+		),
+		settings: (
+			<Tooltip label={t("settings.title")}>
+				<ActionIcon variant="default" size="lg" aria-label={t("settings.title")} onClick={() => setSettingsShown(true)}>
+					<IconSettings size={18} />
+				</ActionIcon>
+			</Tooltip>
+		),
+	};
+
 	return (
 		<HoverNames t={t}>
-			<AppShell header={{ height: 64 }} padding={0}>
-				<AppShell.Header px="md">
-					<Group h="100%" gap="sm" wrap="nowrap" role="toolbar" aria-label={t("toolbar.label")}>
-						{/* The name of the tool is in the window title: the logo is enough here. */}
-						<img src={logo} alt={t("app.title")} width={36} height={36} style={{ borderRadius: 6, flexShrink: 0 }} />
-						<TextInput
-							aria-label={t("project.name")}
-							value={name}
-							onChange={(event) => {
-								setName(event.currentTarget.value);
-								markDirty();
-							}}
-							miw={80}
-							maw={200}
-							style={{ flex: 1, minWidth: 80 }}
-						/>
-						<ActionIcon.Group style={{ flexShrink: 0 }}>
-							<Tooltip label={t("toolbar.new")}>
-								<ActionIcon variant="default" size="lg" aria-label={t("toolbar.new")} onClick={() => setGalleryShown(true)}>
-									<IconFilePlus size={18} />
-								</ActionIcon>
-							</Tooltip>
-							<Tooltip label={t("toolbar.open")}>
-								<ActionIcon variant="default" size="lg" aria-label={t("toolbar.open")} onClick={() => void projectIO.open()}>
-									<IconFolderOpen size={18} />
-								</ActionIcon>
-							</Tooltip>
-							<Menu position="bottom-start" onOpen={() => void projectIO.loadRecent()} withinPortal>
-								<Tooltip label={t("toolbar.recent")}>
-									<Menu.Target>
-										<ActionIcon variant="default" size="lg" aria-label={t("toolbar.recent")}>
-											<IconHistory size={18} />
-										</ActionIcon>
-									</Menu.Target>
-								</Tooltip>
-								<Menu.Dropdown maw={420}>
-									<Menu.Label>{t("toolbar.recent")}</Menu.Label>
-									{projectIO.recent.length === 0 && <Menu.Item disabled>{t("recent.none")}</Menu.Item>}
-									{projectIO.recent.map((entry) => (
-										<Menu.Item
-											key={entry.path}
-											onClick={() => void projectIO.openRecent(entry.path)}
-											leftSection={
-												entry.thumbnail ? (
-													<img src={entry.thumbnail} alt="" width={64} height={40} style={{ objectFit: "contain" }} />
-												) : (
-													<IconFile size={20} />
-												)
-											}
-										>
-											<Text size="sm" fw={600} truncate>
-												{entry.name}
-											</Text>
-											<Text size="xs" c="dimmed" truncate>
-												{entry.path}
-											</Text>
-										</Menu.Item>
-									))}
-								</Menu.Dropdown>
-							</Menu>
-							<Tooltip label={`${t("toolbar.save")} (${shortcut("S")})`}>
-								<ActionIcon variant="default" size="lg" aria-label={t("toolbar.save")} onClick={() => void projectIO.save()}>
-									<IconDeviceFloppy size={18} />
-								</ActionIcon>
-							</Tooltip>
-						</ActionIcon.Group>
-						<SegmentedControl
-							aria-label={t("view.label")}
-							data={[
-								{ value: "blocks", label: t("view.blocks"), disabled: program !== "blocks" || live },
-								{ value: "code", label: t("view.code"), disabled: live },
-							]}
-							value={view}
-							onChange={(value) => void (value === "code" ? showCodeView() : showBlocksView())}
-						/>
-						<Select
-							aria-label={t("board.label")}
-							data={boards.map((board) => ({
-								value: board.id,
-								label: needsPackage(boardPackages, board.id) ? `${board.name} ${t("board.to_install")}` : board.name,
-							}))}
-							value={boardId}
-							onChange={(value) => {
-								if (value) {
-									setBoardId(value);
-									markDirty();
-								}
-							}}
-							allowDeselect={false}
-							disabled={live || liveMode.starting}
-							miw={100}
-							maw={190}
-							style={{ flex: 1, minWidth: 100 }}
-						/>
-						<Select
-							aria-label={t("port.label")}
-							placeholder={t("port.none")}
-							data={[
-								...ports,
-								...wifiPorts(boardId, wifiAddresses, {
-									accessPoint: t("port.wifi_access_point"),
-									home: t("port.wifi_home", { address: "{address}" }),
-								}),
-								...bluetoothPorts(boardId, bluetoothBoards, t("port.bluetooth", { name: "{name}" })),
-								{ address: SIM_PORT, label: t("port.simulation") },
-							].map((candidate) => ({ value: candidate.address, label: candidate.label }))}
-							value={port}
-							onChange={setPort}
-							disabled={live || liveMode.starting}
-							miw={100}
-							maw={240}
-							style={{ flex: 1, minWidth: 100 }}
-						/>
-						<Tooltip label={t("port.refresh")}>
-							<ActionIcon variant="default" size="lg" aria-label={t("port.refresh")} onClick={() => void refreshPorts(true)}>
-								<IconRefresh size={18} />
-							</ActionIcon>
-						</Tooltip>
-						<Group gap="xs" ml="auto" wrap="nowrap" style={{ flexShrink: 0 }}>
-							<Tooltip label={t("toolbar.tutorials")}>
-								<ActionIcon
-									variant={tutorialPage !== null ? "filled" : "default"}
-									size="lg"
-									aria-label={t("toolbar.tutorials")}
-									aria-pressed={tutorialPage !== null}
-									onClick={() => setTutorialPage((page) => (page === null ? docsHome : null))}
-								>
-									<IconSchool size={18} />
-								</ActionIcon>
-							</Tooltip>
-							<Tooltip label={t("libraries.title")}>
-								<ActionIcon variant="default" size="lg" aria-label={t("libraries.title")} onClick={() => setLibrariesShown(true)}>
-									<IconBooks size={18} />
-								</ActionIcon>
-							</Tooltip>
-							<Tooltip label={t("monitor.toggle")}>
-								<ActionIcon
-									variant={monitorShown ? "filled" : "default"}
-									size="lg"
-									aria-label={t("monitor.toggle")}
-									aria-pressed={monitorShown}
-									onClick={() => setMonitorShown((shown) => !shown)}
-								>
-									<IconTerminal2 size={18} />
-								</ActionIcon>
-							</Tooltip>
-							{hasWifi(boardId) && (
-								<Tooltip label={t("wifi.title")}>
-									<ActionIcon variant="default" size="lg" aria-label={t("wifi.title")} onClick={() => setWifiShown(true)}>
-										<IconWifi size={18} />
-									</ActionIcon>
-								</Tooltip>
-							)}
-							{reachableByBluetooth(boardId) && (
-								<Tooltip label={t("bluetooth.title")}>
-									<ActionIcon
-										variant="default"
-										size="lg"
-										aria-label={t("bluetooth.title")}
-										onClick={() => setBluetoothShown(true)}
-									>
-										<IconBluetooth size={18} />
-									</ActionIcon>
-								</Tooltip>
-							)}
-							{/* The wiring diagram in both views: it is computed from the blocks, kept in the code view too. */}
-							<Tooltip label={t("toolbar.wiring")}>
-								<ActionIcon variant="default" size="lg" aria-label={t("toolbar.wiring")} onClick={() => setWiringShown(true)}>
-									<IconPlugConnected size={18} />
-								</ActionIcon>
-							</Tooltip>
-							{/* The code of the blocks: the Blocks / Code switch (no button of its own any more). */}
-							{view === "code" && (
-								<Tooltip label={t("program.help")}>
-									<ActionIcon variant="default" size="lg" aria-label={t("program.help")} onClick={() => setHelpShown(true)}>
-										<IconHelp size={18} />
-									</ActionIcon>
-								</Tooltip>
-							)}
-							{/* On a narrow window these three buttons keep only their icon (the name in a tooltip). */}
-							<Tooltip label={t(live ? "toolbar.stop_live" : "toolbar.live")} disabled={!compact}>
-								<Button
-									color={live ? "pink" : "blue"}
-									variant={live ? "filled" : "light"}
-									leftSection={compact ? undefined : live ? <IconPlayerStop size={18} /> : <IconPlayerPlay size={18} />}
-									aria-label={t(live ? "toolbar.stop_live" : "toolbar.live")}
-									px={compact ? "xs" : undefined}
-									disabled={program === "cpp"}
-									loading={liveMode.starting}
-									onClick={() => void toggleLive()}
-								>
-									{compact ? (
-										live ? <IconPlayerStop size={18} /> : <IconPlayerPlay size={18} />
-									) : (
-										t(live ? "toolbar.stop_live" : "toolbar.live")
-									)}
-								</Button>
-							</Tooltip>
-							{canStep && (
-								<ActionIcon.Group>
-									<Tooltip label={`${t(livePaused ? "live.resume" : "live.pause")} (F9)`}>
-										<ActionIcon
-											variant={livePaused ? "filled" : "default"}
-											color="pink"
-											size="lg"
-											aria-label={t(livePaused ? "live.resume" : "live.pause")}
-											aria-pressed={livePaused}
-											onClick={toggleLivePause}
-										>
-											{livePaused ? <IconPlayerPlay size={18} /> : <IconPlayerPause size={18} />}
-										</ActionIcon>
-									</Tooltip>
-									<Tooltip label={`${t("live.next_block")} (F10)`}>
-										<ActionIcon
-											variant="default"
-											size="lg"
-											aria-label={t("live.next_block")}
-											disabled={!livePaused}
-											onClick={liveStep}
-										>
-											<IconPlayerTrackNext size={18} />
-										</ActionIcon>
-									</Tooltip>
-								</ActionIcon.Group>
-							)}
-							<Tooltip label={t("toolbar.build")} disabled={!compact}>
-								<Button
-									color="green"
-									leftSection={compact ? undefined : <IconCheck size={18} />}
-									aria-label={t("toolbar.build")}
-									px={compact ? "xs" : undefined}
-									loading={busy}
-									disabled={live || liveMode.starting}
-									onClick={() => void run("build")}
-								>
-									{compact ? <IconCheck size={18} /> : t("toolbar.build")}
-								</Button>
-							</Tooltip>
-							<Tooltip label={t("toolbar.upload")} disabled={!compact}>
-								<Button
-									color="orange"
-									leftSection={compact ? undefined : <IconUpload size={18} />}
-									aria-label={t("toolbar.upload")}
-									px={compact ? "xs" : undefined}
-									loading={busy}
-									disabled={live || liveMode.starting || isScript(program)}
-									onClick={() => void run("upload")}
-								>
-									{compact ? <IconUpload size={18} /> : t("toolbar.upload")}
-								</Button>
-							</Tooltip>
-							<Tooltip label={t("settings.title")}>
-								<ActionIcon variant="default" size="lg" aria-label={t("settings.title")} onClick={() => setSettingsShown(true)}>
-									<IconSettings size={18} />
-								</ActionIcon>
-							</Tooltip>
-						</Group>
-					</Group>
-				</AppShell.Header>
+			<AppShell {...shellProps} padding={0} style={shellVariables} data-view={view}>
+				<Shell slots={slots} label={t("toolbar.label")} title={t("app.title")} />
 
 				<AppShell.Main style={{ position: "relative", height: "100dvh" }}>
 					<LoadingOverlay
@@ -1372,7 +1399,7 @@ export function App() {
 							),
 						}}
 					/>
-					<div style={{ position: "absolute", inset: `64px 0 ${boardShown ? boardHeight : "0"} 0` }}>
+					<div style={{ position: "absolute", inset: `var(--shell-top) var(--shell-right) ${boardShown ? `calc(${boardHeight} + var(--shell-bottom))` : "var(--shell-bottom)"} var(--shell-left)` }}>
 						{view === "code" ? (
 							<CodeView
 								t={t}
@@ -1430,16 +1457,16 @@ export function App() {
 						)}
 					</div>
 					{boardShown && simPlan?.svg && (
-						<div className="s2a-board-panel" style={{ height: boardHeight }}>
+						<div className="emb-board-panel" style={{ height: boardHeight }}>
 							{boardFolded && (
-								<Group className="s2a-board-folded" justify="space-between" wrap="nowrap">
+								<Group className="emb-board-folded" justify="space-between" wrap="nowrap">
 									<Text fw={700} size="sm">
 										{t("sim.title")}
 									</Text>
 									<FoldButton folded onToggle={() => setBoardFolded(false)} t={t} />
 								</Group>
 							)}
-							<div className="s2a-board-controls" style={{ display: boardFolded ? "none" : undefined }}>
+							<div className="emb-board-controls" style={{ display: boardFolded ? "none" : undefined }}>
 								<Simulator
 									controlsOnly
 									plan={simPlan}
@@ -1450,8 +1477,8 @@ export function App() {
 									onInput={(...input) => void bridge.simInput(...input).catch(fail)}
 								/>
 							</div>
-							<div className="s2a-board-drawing" style={{ display: boardFolded ? "none" : undefined }}>
-								<Group className="s2a-board-size" gap={4} wrap="nowrap">
+							<div className="emb-board-drawing" style={{ display: boardFolded ? "none" : undefined }}>
+								<Group className="emb-board-size" gap={4} wrap="nowrap">
 									<Tooltip label={t(boardExpanded ? "sim.shrink" : "sim.enlarge")}>
 										<ActionIcon
 											variant="default"
@@ -1479,7 +1506,7 @@ export function App() {
 					// One column on the right: never taller than the window, it scrolls when the panels need more.
 					<Stack
 						gap="sm"
-						style={{ position: "fixed", top: 80, right: 24, zIndex: 150, maxHeight: "calc(100dvh - 96px)", overflowY: "auto", paddingBottom: 4 }}
+						style={{ position: "fixed", top: "calc(var(--shell-top) + 16px)", right: "calc(var(--shell-right) + 24px)", zIndex: 150, maxHeight: "calc(100dvh - var(--shell-top) - var(--shell-bottom) - 32px)", overflowY: "auto", paddingBottom: 4 }}
 					>
 						{simulated && !boardShown && (
 							<Simulator
@@ -1496,7 +1523,7 @@ export function App() {
 								language={language}
 								t={t}
 								page={tutorialPage}
-								height={simulated ? "30dvh" : (live && liveRows.length > 0) || monitorShown ? "45dvh" : "calc(100dvh - 104px)"}
+								height={simulated ? "30dvh" : (live && liveRows.length > 0) || monitorShown ? "45dvh" : "calc(100dvh - var(--shell-top) - var(--shell-bottom) - 40px)"}
 								onNavigate={(page, pageLanguage) => {
 									if (pageLanguage !== language) switchLanguage(pageLanguage);
 									setTutorialPage(page);
@@ -1562,12 +1589,12 @@ export function App() {
 						busy={busy}
 						t={t}
 						space={{
-							left: view === "blocks" ? 330 : 64,
+							left: shellInsets.left + (view === "blocks" ? 330 : 64),
 							// Beside the panels on the right, not over them: the tutorials are 440 px wide (+ 24 margin),
 							// the others (live values, virtual board...) 360 px at most.
-							right: tutorialPage !== null ? 480 : sidePanels ? 400 : 110,
+							right: shellInsets.right + (tutorialPage !== null ? 480 : sidePanels ? 400 : 110),
 							// Above the virtual board's panel when it is open.
-							bottom: boardShown ? `calc(${boardHeight} + 16px)` : "16px",
+							bottom: boardShown ? `calc(${boardHeight} + ${shellInsets.bottom + 16}px)` : `${shellInsets.bottom + 16}px`,
 						}}
 						onClose={() => setStatus(null)}
 						onShowBlock={view === "blocks" ? (blockId) => editor.current?.focusBlock(blockId) : undefined}
@@ -1673,7 +1700,7 @@ export function App() {
 						w={460}
 						style={{
 							position: "fixed",
-							top: update && !updater.later ? 236 : 76,
+							top: `calc(var(--shell-top) + ${update && !updater.later ? 172 : 12}px)`,
 							left: "50%",
 							transform: "translateX(-50%)",
 							zIndex: 200,
@@ -1706,7 +1733,7 @@ export function App() {
 						style={{
 							position: "fixed",
 							// Below the update and Rosetta cards when they are shown.
-							top: 76 + (update && !updater.later ? 160 : 0) + (rosetta ? 160 : 0),
+							top: `calc(var(--shell-top) + ${12 + (update && !updater.later ? 160 : 0) + (rosetta ? 160 : 0)}px)`,
 							left: "50%",
 							transform: "translateX(-50%)",
 							zIndex: 200,
@@ -1731,7 +1758,7 @@ export function App() {
 						shadow="md"
 						padding="sm"
 						w={460}
-						style={{ position: "fixed", top: 76, left: "50%", transform: "translateX(-50%)", zIndex: 200 }}
+						style={{ position: "fixed", top: "calc(var(--shell-top) + 12px)", left: "50%", transform: "translateX(-50%)", zIndex: 200 }}
 					>
 						<Text size="sm" fw={600}>
 							{t("update.available", { version: update.version, current: version })}

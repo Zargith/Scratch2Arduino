@@ -31,7 +31,7 @@ describe("library manager helpers", () => {
 
 describe("library manager window", () => {
 	afterEach(() => {
-		for (const name of ["s2a_hello", "s2a_libraries_installed", "s2a_libraries_search", "s2a_library_install"] as const) delete window[name];
+		for (const name of ["emb_hello", "emb_libraries_installed", "emb_libraries_search", "emb_library_install"] as const) delete window[name];
 		document.body.innerHTML = "";
 	});
 
@@ -46,11 +46,11 @@ describe("library manager window", () => {
 			versions: ["7.1.0", "7.2.0"],
 			architectures: ["*"],
 		};
-		window.s2a_hello = vi.fn();
-		window.s2a_libraries_installed = vi.fn(async () => [servo]);
-		window.s2a_libraries_search = vi.fn(async () => [found]);
+		window.emb_hello = vi.fn();
+		window.emb_libraries_installed = vi.fn(async () => [servo]);
+		window.emb_libraries_search = vi.fn(async () => [found]);
 		const install = vi.fn(async (): Promise<LibraryChange> => ({ ok: true, message: "", details: "" }));
-		window.s2a_library_install = install;
+		window.emb_library_install = install;
 		const onChange = vi.fn();
 		const onError = vi.fn();
 		const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
@@ -72,7 +72,7 @@ describe("library manager window", () => {
 			input?.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 		await act(async () => input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-		expect(window.s2a_libraries_search).toHaveBeenCalledWith("json", "fr");
+		expect(window.emb_libraries_search).toHaveBeenCalledWith("json", "fr");
 		expect(document.body.textContent).toContain("ArduinoJson");
 		const add = [...document.querySelectorAll("button")].find((button) => button.textContent === t("libraries.add"));
 		await act(async () => add?.click());

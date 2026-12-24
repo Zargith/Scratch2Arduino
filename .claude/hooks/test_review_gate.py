@@ -168,8 +168,8 @@ class Classification(unittest.TestCase):
 
     def test_cpp_everywhere_and_cmake(self):
         for f in ("core/src/a.cpp", "apps/webview/bridge/bridge.hpp", "firmware/live/live.ino",
-                  "tools/s2a-cli/main.cpp", "CMakeLists.txt", "cmake/S2AFrontend.cmake",
-                  "cmake/S2AUninstall.cmake.in", "cmake/S2AEmbeddedResources.cpp.in",
+                  "tools/emboite-cli/main.cpp", "CMakeLists.txt", "cmake/EmboiteFrontend.cmake",
+                  "cmake/EmboiteUninstall.cmake.in", "cmake/EmboiteEmbeddedResources.cpp.in",
                   "installer/windows/board-packages.cmake", "CMakePresets.json"):
             with self.subTest(file=f):
                 self.assertIn("ecc:cpp-reviewer", self.agents([f, "docs/x.md"]))
@@ -178,7 +178,7 @@ class Classification(unittest.TestCase):
         self.assertEqual(self.agents(["frontend/src/app.tsx", "docs/x.md"]), {"ecc:typescript-reviewer"})
         self.assertEqual(self.agents(["tools/wiring/wiring.py", "docs/x.md"]), {"ecc:python-reviewer"})
         self.assertEqual(self.agents([".claude/hooks/review-gate.py", "docs/x.md"]), {"ecc:python-reviewer"})
-        for f in ("Makefile", "Scratch2Arduino_installer.sh", "installer/windows/scratch2arduino.iss",
+        for f in ("Makefile", "Emboite_installer.sh", "installer/windows/emboite.iss",
                   "installer/windows/build-and-install.ps1", "tools/ci/version.sh"):
             with self.subTest(file=f):
                 self.assertEqual(self.agents([f, "docs/x.md"]), {"ecc:code-reviewer"})
@@ -188,7 +188,7 @@ class Classification(unittest.TestCase):
         self.assertIn("ecc:i18n-sync", self.agents(["resources/i18n/fr.json"]))
         self.assertIn("ecc:i18n-sync", self.agents(["blocks/catalog/io.json"]))
         self.assertIn("ecc:i18n-sync", self.agents(["frontend/src/i18n.ts"]))
-        iss = "installer/windows/scratch2arduino.iss"
+        iss = "installer/windows/emboite.iss"
         self.assertIn("ecc:i18n-sync", self.agents([iss], text_files=[iss]))
         self.assertNotIn("ecc:i18n-sync", self.agents([iss]))
 
@@ -203,12 +203,12 @@ class Classification(unittest.TestCase):
         self.assertIn("ecc:doc-updater", self.agents(["core/a.cpp", "CLAUDE.md"]))
 
     def test_unclassified_files_need_nothing(self):
-        self.assertEqual(self.agents(["examples/blink.s2a", "graphify-out/graph.json"]), set())
+        self.assertEqual(self.agents(["examples/blink.emboite", "graphify-out/graph.json"]), set())
 
     def test_visible_text_files_from_a_diff(self):
         diff = "\n".join([
-            "diff --git a/installer/windows/scratch2arduino.iss b/installer/windows/scratch2arduino.iss",
-            "+++ b/installer/windows/scratch2arduino.iss",
+            "diff --git a/installer/windows/emboite.iss b/installer/windows/emboite.iss",
+            "+++ b/installer/windows/emboite.iss",
             "+french.NewText=Bonjour",
             "+++ b/apps/webview/bridge/bridge.cpp",
             '+    throw UserError{tr("error.new", language)};',
@@ -218,7 +218,7 @@ class Classification(unittest.TestCase):
             "+french.Gone=x",
         ])
         self.assertEqual(gate.visible_text_files(diff),
-                         ["installer/windows/scratch2arduino.iss", "apps/webview/bridge/bridge.cpp"])
+                         ["installer/windows/emboite.iss", "apps/webview/bridge/bridge.cpp"])
 
 
 def entry(kind, content, **extra):
@@ -396,7 +396,7 @@ class Main(unittest.TestCase):
 
     def test_gate_off(self):
         with mock.patch.object(gate, "gate") as called:
-            self.run_main('{"tool_input": {"command": "gh pr create"}}', {"S2A_REVIEW_GATE": "off"})
+            self.run_main('{"tool_input": {"command": "gh pr create"}}', {"EMBOITE_REVIEW_GATE": "off"})
         called.assert_not_called()
 
     def test_wrapper_script_without_gh_in_the_command_is_checked(self):

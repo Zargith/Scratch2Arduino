@@ -7,7 +7,7 @@ programme asks for. It will be completed with the attribution line they require 
 
 ## What is signed
 
-Only `Scratch2Arduino_installer.exe`, built by the CI of this repository
+Only `Emboite_installer.exe`, built by the CI of this repository
 ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml), job `windows-installer`) from the source code of
 this repository, on a push to the `main` branch, with the signing secret kept in an environment limited to
 `main` (see the last section). Nothing is signed from a fork or a developer's computer, and a pull request
@@ -23,7 +23,7 @@ that the maintainer reviews before merging.
 
 ## Privacy
 
-Scratch2Arduino does not collect personal data. The program only contacts the network when you ask it to:
+Emboîte does not collect personal data. The program only contacts the network when you ask it to:
 the check for a new version (GitHub), the download of an update, and the download of board packages and
 libraries (Arduino, Espressif and others) chosen in the settings or needed by a project.
 
@@ -45,8 +45,8 @@ The in-app update also checks the installer against `SHA256SUMS.txt` before runn
    (repository settings, *Secrets and variables > Actions*).
 2. Before signing is on, put the secret in an environment limited to `main` with required reviewers: the
    `HAS_SIGNPATH` condition of `ci.yml` does not stop a pull request of this repository that edits the workflow.
-3. The SignPath artifact configuration must unpack `Scratch2Arduino_installer.exe` at the root of the signed
-   archive (the step "Use the signed installer" reads `signed\Scratch2Arduino_installer.exe`). If a
+3. The SignPath artifact configuration must unpack `Emboite_installer.exe` at the root of the signed
+   archive (the step "Use the signed installer" reads `signed\Emboite_installer.exe`). If a
    certificate (`WINDOWS_CERTIFICATE`) is also set, it is used and SignPath is skipped.
 4. Add the attribution SignPath asks for to the README ("Free code signing provided by SignPath.io,
    certificate by SignPath Foundation"), and replace "not signed yet" in the guides.

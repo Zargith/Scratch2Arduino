@@ -2,12 +2,12 @@
 // to the core).
 #pragma once
 
-#include "s2a/result.hpp"
+#include "emboite/result.hpp"
 
 #include <filesystem>
 #include <string_view>
 
-namespace s2a::detail {
+namespace emboite::detail {
 
 /// Writes `bytes` to `path` through a temporary file in the same folder, flushed to the disk,
 /// then renamed over the old file: readers see the old content or the new one, never a mix, and
@@ -16,4 +16,4 @@ namespace s2a::detail {
 /// file's permissions are kept (POSIX).
 [[nodiscard]] Status writeFileAtomically(const std::filesystem::path& path, std::string_view bytes);
 
-} // namespace s2a::detail
+} // namespace emboite::detail

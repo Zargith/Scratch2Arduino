@@ -1,5 +1,5 @@
-#include "s2a/convert.hpp"
-#include "s2a/project.hpp"
+#include "emboite/convert.hpp"
+#include "emboite/project.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -10,8 +10,8 @@
 
 namespace {
 
-using s2a::convert::convert;
-using s2a::project::ProgramLanguage;
+using emboite::convert::convert;
+using emboite::project::ProgramLanguage;
 
 constexpr auto kCpp = ProgramLanguage::Cpp;
 constexpr auto kPython = ProgramLanguage::Python;
@@ -146,11 +146,11 @@ TEST(Convert, IncludesComeBackInCpp) {
 }
 
 TEST(Convert, EveryExampleRoundTripsWithoutManualWork) {
-    for (const auto& entry : std::filesystem::directory_iterator(S2A_EXAMPLES_DIR)) {
+    for (const auto& entry : std::filesystem::directory_iterator(EMBOITE_EXAMPLES_DIR)) {
         if (entry.path().filename().string().find("-advanced") == std::string::npos) {
             continue;
         }
-        const auto project = s2a::project::load(entry.path() / "project.json");
+        const auto project = emboite::project::load(entry.path() / "project.json");
         ASSERT_TRUE(project.ok()) << entry.path();
         ASSERT_TRUE(project.value().userCode.has_value()) << entry.path();
         const std::string& code = project.value().userCode->code;

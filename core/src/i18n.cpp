@@ -1,6 +1,6 @@
-#include "s2a/i18n.hpp"
+#include "emboite/i18n.hpp"
 
-#include "s2a/resources.hpp"
+#include "emboite/resources.hpp"
 
 #include <cctype>
 #include <cstddef>
@@ -15,7 +15,7 @@
 #include <cstdlib>
 #endif
 
-namespace s2a {
+namespace emboite {
 
 namespace {
 
@@ -78,6 +78,23 @@ Language detectSystemLanguage() {
     }
     return kDefaultLanguage;
 #endif
+}
+
+std::optional<Language> installerLanguage() {
+#ifdef _WIN32
+    char code[3] = {};
+    DWORD size = sizeof(code);
+    if (RegGetValueA(HKEY_LOCAL_MACHINE, "Software\\Emboite", "Language", RRF_RT_REG_SZ, nullptr, code, &size) ==
+        ERROR_SUCCESS) {
+        const std::string_view written(code);
+        for (const Language language : kLanguages) {
+            if (written == languageCode(language)) {
+                return language;
+            }
+        }
+    }
+#endif
+    return std::nullopt;
 }
 
 std::string_view languageCode(Language language) noexcept {
@@ -148,4 +165,4 @@ std::string tr(std::string_view key, Language language, const TranslationParams&
     return defaultTranslator().tr(key, language, params);
 }
 
-} // namespace s2a
+} // namespace emboite

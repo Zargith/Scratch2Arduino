@@ -3,11 +3,11 @@
 // one program per example, see CMakeLists.txt). Both read the same inputs (parity_inputs.hpp);
 // the outputs of each pin must change the same way at about the same time.
 #include "parity_inputs.hpp"
-#include "s2a/blocks.hpp"
-#include "s2a/boards.hpp"
-#include "s2a/live.hpp"
-#include "s2a/process.hpp"
-#include "s2a/project.hpp"
+#include "emboite/blocks.hpp"
+#include "emboite/boards.hpp"
+#include "emboite/live.hpp"
+#include "emboite/process.hpp"
+#include "emboite/project.hpp"
 
 #include <gtest/gtest.h>
 
@@ -52,18 +52,18 @@ void sortByTime(Trace& trace) {
 }
 
 /// The board as the Live interpreter drives it, with the inputs of parity_inputs.hpp.
-struct RecordingPins final : s2a::live::Pins {
+struct RecordingPins final : emboite::live::Pins {
     Trace trace;
     long long now = 0;
     long long busyMs = 0; ///< Time taken by the last call, as a board that answers once done.
 
-    void setMode(int /*pin*/, s2a::live::PinMode /*mode*/) override {}
+    void setMode(int /*pin*/, emboite::live::PinMode /*mode*/) override {}
     void digitalWrite(int pin, bool high) override { add(trace, now, "pin" + std::to_string(pin), high ? "255" : "0"); }
     void analogWrite(int pin, int value) override {
         add(trace, now, "pin" + std::to_string(pin), std::to_string(std::clamp(value, 0, 255)));
     }
-    bool digitalRead(int pin) override { return s2a::parity::digitalInput(pin, now); }
-    int analogRead(int pin) override { return s2a::parity::analogInput(pin, now); }
+    bool digitalRead(int pin) override { return emboite::parity::digitalInput(pin, now); }
+    int analogRead(int pin) override { return emboite::parity::analogInput(pin, now); }
     void tone(int pin, int frequency, int ms) override {
         add(trace, now, "tone" + std::to_string(pin), std::to_string(std::max(frequency, 0)));
         if (ms > 0) {
@@ -76,10 +76,10 @@ struct RecordingPins final : s2a::live::Pins {
     /// The firmware answers once the motor has turned (LiveLink::stepper waits as long).
     void stepper(const std::array<int, 4>& /*pins*/, long steps, int rpm) override {
         busyMs = std::llabs(static_cast<long long>(steps)) * 60000LL /
-                 (static_cast<long long>(std::clamp(rpm, 1, 15)) * s2a::live::kStepsPerTurn);
+                 (static_cast<long long>(std::clamp(rpm, 1, 15)) * emboite::live::kStepsPerTurn);
     }
     void digits(int /*clk*/, int /*dio*/, std::optional<long> /*number*/) override {}
-    double distance(int /*trig*/, int /*echo*/) override { return s2a::parity::distanceInput(now); }
+    double distance(int /*trig*/, int /*echo*/) override { return emboite::parity::distanceInput(now); }
     std::optional<std::pair<double, double>> dht(int /*pin*/, int /*model*/) override { return std::nullopt; }
     void lcdLine(int /*row*/, const std::string& /*text*/) override {}
     void lcd16Line(const std::array<int, 6>& /*pins*/, int /*row*/, const std::string& /*text*/) override {}
@@ -89,10 +89,10 @@ struct RecordingPins final : s2a::live::Pins {
     void reset() override {}
 };
 
-Trace liveTrace(const s2a::project::Project& project) {
-    const s2a::Board& board = *s2a::BoardDatabase::builtin().find(project.boardId);
+Trace liveTrace(const emboite::project::Project& project) {
+    const emboite::Board& board = *emboite::BoardDatabase::builtin().find(project.boardId);
     RecordingPins pins;
-    s2a::live::Interpreter interpreter(project, s2a::BlockCatalog::builtin(), board, pins);
+    emboite::live::Interpreter interpreter(project, emboite::BlockCatalog::builtin(), board, pins);
     for (long long ms = 0; ms <= kDurationMs && !interpreter.finished(); ms += 1 + pins.busyMs) {
         pins.now = ms;
         pins.busyMs = 0;
@@ -106,11 +106,11 @@ Trace liveTrace(const s2a::project::Project& project) {
 }
 
 Trace sketchTrace(const std::string& example) {
-    s2a::process::Command command;
-    command.program = fs::path(S2A_PARITY_DIR) / ("s2a_parity_" + example + S2A_EXE_SUFFIX);
+    emboite::process::Command command;
+    command.program = fs::path(EMBOITE_PARITY_DIR) / ("emb_parity_" + example + EMBOITE_EXE_SUFFIX);
     command.args = {std::to_string(kDurationMs)};
     command.timeout = milliseconds(60000);
-    const auto output = s2a::process::run(command);
+    const auto output = emboite::process::run(command);
     EXPECT_TRUE(output.ok() && output.value().succeeded()) << example << ": the sketch did not run";
     Trace trace;
     if (!output.ok()) {
@@ -145,7 +145,7 @@ std::string describe(const std::vector<Change>& changes) {
 /// Same changes, each at about the same time: the interpreter checks waits every millisecond and
 /// a turn of loop() takes one, so the two sides drift a little over a long run.
 void expectSame(const std::string& example, const std::set<std::string>& ignored) {
-    const auto project = s2a::project::load(fs::path(S2A_EXAMPLES_DIR) / example / "project.json");
+    const auto project = emboite::project::load(fs::path(EMBOITE_EXAMPLES_DIR) / example / "project.json");
     ASSERT_TRUE(project.ok()) << example;
     const Trace live = liveTrace(project.value());
     const Trace sketch = sketchTrace(example);

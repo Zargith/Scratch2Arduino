@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=@EMBOITE_DESKTOP_NAME@
+GenericName=Arduino block programming
+GenericName[fr]=Programmation Arduino par blocs
+Comment=Program Arduino boards with Scratch-style blocks
+Comment[fr]=Programme des cartes Arduino avec des blocs façon Scratch
+Exec=@EMBOITE_DESKTOP_EXEC@ %f
+Icon=emboite
+Terminal=false
+Categories=Development;Education;Electronics;
+Keywords=Arduino;Scratch;Blocks;Electronics;Robot;
+StartupWMClass=emboite

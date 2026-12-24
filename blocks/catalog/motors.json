@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "motors",
-    "colour": "#4C97FF",
+    "colour": "#76AFFD",
     "name": { "fr": "Moteurs", "en": "Motors" },
     "order": 34
   },

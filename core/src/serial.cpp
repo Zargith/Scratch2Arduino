@@ -1,4 +1,4 @@
-#include "s2a/serial.hpp"
+#include "emboite/serial.hpp"
 
 #include <array>
 
@@ -21,7 +21,7 @@
 #include <unistd.h>
 #endif
 
-namespace s2a::serial {
+namespace emboite::serial {
 
 namespace {
 
@@ -425,4 +425,4 @@ void Monitor::runLoop() {
     }
 }
 
-} // namespace s2a::serial
+} // namespace emboite::serial

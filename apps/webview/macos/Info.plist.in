@@ -30,15 +30,16 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>${MACOSX_BUNDLE_COPYRIGHT}</string>
-	<!-- The .s2a projects: a double click in Finder starts the program, which then receives the file
+	<!-- The .emboite projects: a double click in Finder starts the program, which then receives the file
 	     as an Apple Event (src/macos_open_files.mm), not in its arguments (audit #309). -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Scratch2Arduino project</string>
+			<string>Emboîte project</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>emboite</string>
 				<string>s2a</string>
 			</array>
 			<key>CFBundleTypeRole</key>

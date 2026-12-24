@@ -2,7 +2,7 @@
 // "My code" file, whose functions and variables become blocks. In expert mode, the whole program
 // is typed as text instead.
 import { ActionIcon, Button, Card, Group, Select, Stack, Tabs, Text, Tooltip } from "@mantine/core";
-import { IconTrash } from "@tabler/icons-react";
+import { IconTrash } from "@/theme/icons";
 
 import type { Language } from "@/catalog";
 import { CodeEditor } from "@/CodeEditor";

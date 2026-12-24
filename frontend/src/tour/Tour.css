@@ -1,36 +1,36 @@
 /* Interactive tutorial: its card (top right, under the toolbar) and the ring around what to use. */
-.s2a-tour-card {
+.emb-tour-card {
 	position: fixed;
-	top: 72px;
-	right: 16px;
+	top: calc(var(--shell-top) + 8px);
+	right: calc(var(--shell-right) + 16px);
 	width: min(380px, calc(100vw - 32px));
-	max-height: calc(100dvh - 96px);
+	max-height: calc(100dvh - var(--shell-top) - var(--shell-bottom) - 32px);
 	overflow-y: auto;
 	z-index: 300;
 }
 
-.s2a-tour-ring {
+.emb-tour-ring {
 	position: fixed;
 	z-index: 299;
 	pointer-events: none;
-	border: 3px solid var(--mantine-color-orange-6);
+	border: 3px solid var(--mantine-color-orange-text);
 	border-radius: 10px;
-	box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-color-orange-6) 30%, transparent);
-	animation: s2a-tour-pulse 1.4s ease-in-out infinite;
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-color-orange-text) 30%, transparent);
+	animation: emb-tour-pulse 1.4s ease-in-out infinite;
 }
 
-@keyframes s2a-tour-pulse {
+@keyframes emb-tour-pulse {
 	0%,
 	100% {
-		box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-color-orange-6) 30%, transparent);
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-color-orange-text) 30%, transparent);
 	}
 	50% {
-		box-shadow: 0 0 0 10px color-mix(in srgb, var(--mantine-color-orange-6) 10%, transparent);
+		box-shadow: 0 0 0 10px color-mix(in srgb, var(--mantine-color-orange-text) 10%, transparent);
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.s2a-tour-ring {
+	.emb-tour-ring {
 		animation: none;
 	}
 }

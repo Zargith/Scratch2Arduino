@@ -29,7 +29,7 @@ power bank.
 
 ## 2. Turn one motor
 
-Plug the ESP32 into the computer, choose the **ESP32 (DevKit)** board (the first time, Scratch2Arduino offers
+Plug the ESP32 into the computer, choose the **ESP32 (DevKit)** board (the first time, Emboîte offers
 to download the *ESP32 boards* package: about 2 GB, see the [guide](../guide.md#the-boards-tools)), then:
 
 ```
@@ -80,7 +80,7 @@ Or open the complete example: **New -> Remote robot** (its functions: *forward*,
 
 1. **Upload** (with the USB cable), then unplug the cable and plug in the USB power bank.
 2. On the phone: switch Bluetooth on, open **Serial Bluetooth Terminal**, menu **Devices -> Bluetooth
-   Classic**, choose **S2A-...** (no code), then connect.
+   Classic**, choose **Emboite-...** (no code), then connect.
 3. Type `forward` and send it: the robot moves forward and answers "ok : forward". Tip: a long press on the
    app's **M1** to **M5** buttons stores the 5 words, to drive with one finger.
 
@@ -105,7 +105,7 @@ No ESP32? An **Arduino Uno** board works too, with an **HC-05 Bluetooth module**
 
 The program is the same, with one more block under "when the program starts": **HC-05 / HC-06 Bluetooth
 module: TXD to pin 10, RXD to pin 11**. On the phone, the app connects to "HC-05" (code **1234** or 0000)
-instead of "S2A-...".
+instead of "Emboite-...".
 
 ## Advanced version: with code
 
@@ -119,7 +119,7 @@ Choose **Advanced: C++** in the gallery: one function, `drive(left, right)`, set
 
 ## If it does not work
 
-- The phone does not find "S2A-...": check that the program is uploaded and the ESP32 is powered; iPhones
+- The phone does not find "Emboite-...": check that the program is uploaded and the ESP32 is powered; iPhones
   have no such Bluetooth app: use Android.
 - The motors do not turn but the board answers: flat batteries, ENA/ENB jumpers still on, or battery GND
   not joined to the ESP32.

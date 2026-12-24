@@ -5,7 +5,7 @@
 
 #include <string_view>
 
-namespace s2a::detail {
+namespace emboite::detail {
 
 /// Deepest nesting accepted in a project or blocks file. The parser itself does not recurse,
 /// but copying, dumping and reading the blocks do: a file nested a million levels deep would
@@ -30,4 +30,4 @@ inline constexpr int kMaxJsonDepth = 2048;
     return tooDeep ? nlohmann::json(nlohmann::json::value_t::discarded) : json;
 }
 
-} // namespace s2a::detail
+} // namespace emboite::detail

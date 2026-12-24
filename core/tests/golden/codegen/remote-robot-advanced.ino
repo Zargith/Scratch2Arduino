@@ -1,4 +1,4 @@
-// Scratch2Arduino: Robot télécommandé
+// Emboîte: Robot télécommandé
 // ESP32 (DevKit)
 
 #include <BluetoothSerial.h>
@@ -6,36 +6,36 @@
 
 #include "my_code.h" // My code
 
-BluetoothSerial s2a_phone;
+BluetoothSerial emb_phone;
 
-String s2a_text(double value) {
+String emb_text(double value) {
   if (value == floor(value) && fabs(value) < 2000000000.0) {
     return String((long)value);
   }
   return String(value, 2);
 }
 
-String s2a_text(const String& value) {
+String emb_text(const String& value) {
   return value;
 }
 
-// Phone over Bluetooth: named "S2A-xxxx" like the Live program, pairing without a code.
-void s2a_phone_begin() {
+// Phone over Bluetooth: named "Emboite-xxxx" like the Live program, pairing without a code.
+void emb_phone_begin() {
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
   char name[16];
-  snprintf(name, sizeof(name), "S2A-%02X%02X", mac[4], mac[5]);
-  s2a_phone.enableSSP(false, false);
-  s2a_phone.begin(name);
+  snprintf(name, sizeof(name), "Emboite-%02X%02X", mac[4], mac[5]);
+  emb_phone.enableSSP(false, false);
+  emb_phone.begin(name);
 }
 
 // Messages of the phone (a Bluetooth terminal app).
-String s2a_phone_line;   // last message, until a block recognises it
-String s2a_phone_buffer; // message being received
-double s2a_phone_value = 0;
+String emb_phone_line;   // last message, until a block recognises it
+String emb_phone_buffer; // message being received
+double emb_phone_value = 0;
 
 // Lower case, accents and spaces around removed: " Éteins" is "eteins".
-String s2a_simple(const String& text) {
+String emb_simple(const String& text) {
   static const char* const kPlain = "aaaaaaaceeeeiiiidnooooo/ouuuuypy"; // U+00E0 to U+00FF
   String result;
   for (unsigned int i = 0; i < text.length(); i++) {
@@ -54,70 +54,70 @@ String s2a_simple(const String& text) {
   return result;
 }
 
-void s2a_phone_poll() {
-  while (s2a_phone.available() > 0) {
-    const char c = s2a_phone.read();
+void emb_phone_poll() {
+  while (emb_phone.available() > 0) {
+    const char c = emb_phone.read();
     if (c == '\r') {
       continue;
     }
     if (c != '\n') {
-      if (s2a_phone_buffer.length() < 60) {
-        s2a_phone_buffer += c;
+      if (emb_phone_buffer.length() < 60) {
+        emb_phone_buffer += c;
       }
       continue;
     }
-    s2a_phone_buffer.trim();
-    if (s2a_phone_buffer.length() > 0) {
-      s2a_phone_line = s2a_phone_buffer;
+    emb_phone_buffer.trim();
+    if (emb_phone_buffer.length() > 0) {
+      emb_phone_line = emb_phone_buffer;
       char* end = nullptr;
-      const double number = strtod(s2a_phone_line.c_str(), &end);
-      if (end != s2a_phone_line.c_str() && *end == '\0') {
-        s2a_phone_value = number;
+      const double number = strtod(emb_phone_line.c_str(), &end);
+      if (end != emb_phone_line.c_str() && *end == '\0') {
+        emb_phone_value = number;
       }
     }
-    s2a_phone_buffer = "";
+    emb_phone_buffer = "";
   }
 }
 
-bool s2a_phone_received(const String& message) {
-  s2a_phone_poll();
-  if (s2a_phone_line.length() == 0 || s2a_simple(s2a_phone_line) != s2a_simple(message)) {
+bool emb_phone_received(const String& message) {
+  emb_phone_poll();
+  if (emb_phone_line.length() == 0 || emb_simple(emb_phone_line) != emb_simple(message)) {
     return false;
   }
-  s2a_phone_line = ""; // true only once for each message
+  emb_phone_line = ""; // true only once for each message
   return true;
 }
 
-double s2a_phone_number() {
-  s2a_phone_poll();
-  return s2a_phone_value;
+double emb_phone_number() {
+  emb_phone_poll();
+  return emb_phone_value;
 }
 
 void setup() {
-  s2a_phone_begin();
+  emb_phone_begin();
   analogReadResolution(10); // 0-1023, as on the Arduino boards
   rouler(0, 0);
 }
 
 void loop() {
-  if (s2a_phone_received(String("avance"))) {
+  if (emb_phone_received(String("avance"))) {
     rouler(80, 80);
-    s2a_phone.println(String("ok : avance"));
+    emb_phone.println(String("ok : avance"));
   }
-  if (s2a_phone_received(String("recule"))) {
+  if (emb_phone_received(String("recule"))) {
     rouler(-80, -80);
-    s2a_phone.println(String("ok : recule"));
+    emb_phone.println(String("ok : recule"));
   }
-  if (s2a_phone_received(String("gauche"))) {
+  if (emb_phone_received(String("gauche"))) {
     rouler(-60, 60);
-    s2a_phone.println(String("ok : gauche"));
+    emb_phone.println(String("ok : gauche"));
   }
-  if (s2a_phone_received(String("droite"))) {
+  if (emb_phone_received(String("droite"))) {
     rouler(60, -60);
-    s2a_phone.println(String("ok : droite"));
+    emb_phone.println(String("ok : droite"));
   }
-  if (s2a_phone_received(String("stop"))) {
+  if (emb_phone_received(String("stop"))) {
     rouler(0, 0);
-    s2a_phone.println(String("ok : stop"));
+    emb_phone.println(String("ok : stop"));
   }
 }

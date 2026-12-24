@@ -114,16 +114,16 @@ const frenchPhrases: Record<string, string> = {
 	"No diagnostics": "Aucune erreur",
 };
 
-/** Code colours from the Mantine palette: readable in the light and the dark themes. */
+/** Code colours (theme/syntax.css): their own, so that the palette of the application never changes them. */
 const colours = HighlightStyle.define([
-	{ tag: [tags.keyword, tags.controlKeyword, tags.definitionKeyword, tags.moduleKeyword], color: "var(--mantine-color-violet-text)" },
-	{ tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--mantine-color-teal-text)" },
-	{ tag: [tags.string, tags.special(tags.string)], color: "var(--mantine-color-orange-text)" },
-	{ tag: [tags.comment, tags.lineComment, tags.blockComment], color: "var(--mantine-color-dimmed)", fontStyle: "italic" },
-	{ tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: "var(--mantine-color-blue-text)" },
-	{ tag: [tags.typeName, tags.className, tags.standard(tags.typeName)], color: "var(--mantine-color-cyan-text)" },
-	{ tag: [tags.processingInstruction, tags.macroName], color: "var(--mantine-color-pink-text)" },
-	{ tag: tags.invalid, color: "var(--mantine-color-red-text)" },
+	{ tag: [tags.keyword, tags.controlKeyword, tags.definitionKeyword, tags.moduleKeyword], color: "var(--syntax-keyword)" },
+	{ tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--syntax-number)" },
+	{ tag: [tags.string, tags.special(tags.string)], color: "var(--syntax-string)" },
+	{ tag: [tags.comment, tags.lineComment, tags.blockComment], color: "var(--syntax-comment)", fontStyle: "italic" },
+	{ tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: "var(--syntax-function)" },
+	{ tag: [tags.typeName, tags.className, tags.standard(tags.typeName)], color: "var(--syntax-type)" },
+	{ tag: [tags.processingInstruction, tags.macroName], color: "var(--syntax-macro)" },
+	{ tag: tags.invalid, color: "var(--syntax-invalid)" },
 ]);
 
 const look = EditorView.theme({
@@ -151,7 +151,7 @@ const look = EditorView.theme({
 		color: "var(--mantine-color-text)",
 		border: "1px solid var(--mantine-color-default-border)",
 	},
-	".cm-scroller": { fontFamily: "'Space Mono', monospace", lineHeight: "1.6" },
+	".cm-scroller": { fontFamily: "var(--mantine-font-family-monospace)", lineHeight: "1.6" },
 	".cm-content": { paddingBottom: "40vh" }, // the last lines are not hidden by the status bar
 });
 

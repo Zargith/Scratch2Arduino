@@ -1,13 +1,13 @@
-// Scratch2Arduino: Joystick et LED
+// Emboîte: Joystick et LED
 // Arduino Uno
 
-void s2a_wait(double seconds) {
+void emb_wait(double seconds) {
   if (seconds > 0) {
     delay((unsigned long)(seconds * 1000.0));
   }
 }
 
-void s2a_tone(int pin, double frequency) {
+void emb_tone(int pin, double frequency) {
   if (frequency < 31) {
     noTone(pin);
   } else {
@@ -16,7 +16,7 @@ void s2a_tone(int pin, double frequency) {
 }
 
 // A silent buzzer is let go: otherwise the flicker of LEDs on the same GND hums through it.
-void s2a_quiet(int pin) {
+void emb_quiet(int pin) {
   noTone(pin);
   pinMode(pin, INPUT);
 }
@@ -53,8 +53,8 @@ void loop() {
     digitalWrite(11, LOW);
   }
   if (digitalRead(2) == LOW) {
-    s2a_tone(6, 880);
-    s2a_wait(0.1);
-    s2a_quiet(6);
+    emb_tone(6, 880);
+    emb_wait(0.1);
+    emb_quiet(6);
   }
 }

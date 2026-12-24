@@ -1,5 +1,5 @@
-// .s2a archives: a zip file holding project.json, the code files, a thumbnail and the assets.
-#include "s2a/project.hpp"
+// .emboite archives: a zip file holding project.json, the code files, a thumbnail and the assets.
+#include "emboite/project.hpp"
 
 #include "atomic_file.hpp"
 #include "project_format.hpp"
@@ -12,7 +12,7 @@
 #include <miniz.h>
 #include <system_error>
 
-namespace s2a::project {
+namespace emboite::project {
 
 namespace {
 
@@ -257,7 +257,7 @@ Status save(const Project& project, const std::filesystem::path& path) {
     if (path.has_parent_path() && !std::filesystem::is_directory(path.parent_path(), error)) {
         return Error{ErrorCode::WriteFailed, "no folder " + path.parent_path().u8string()};
     }
-    return s2a::detail::writeFileAtomically(path, bytes.value());
+    return emboite::detail::writeFileAtomically(path, bytes.value());
 }
 
 Result<Project> load(const std::filesystem::path& path, ReadOptions options) {
@@ -284,7 +284,7 @@ Result<Project> load(const std::filesystem::path& path, ReadOptions options) {
     if (bytes.rfind("\xEF\xBB\xBF", 0) == 0) {
         bytes.erase(0, 3);
     }
-    // A .s2a file is a zip archive ("PK"); a bare project.json (the examples) is read as is.
+    // An .emboite file is a zip archive ("PK"); a bare project.json (the examples) is read as is.
     if (bytes.rfind("PK", 0) != 0 && bytes.find_first_not_of(" \t\r\n") != std::string::npos &&
         bytes[bytes.find_first_not_of(" \t\r\n")] == '{') {
         return fromJson(bytes, options);
@@ -292,4 +292,4 @@ Result<Project> load(const std::filesystem::path& path, ReadOptions options) {
     return fromArchive(bytes, options);
 }
 
-} // namespace s2a::project
+} // namespace emboite::project

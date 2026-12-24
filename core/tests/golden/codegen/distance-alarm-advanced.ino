@@ -1,17 +1,17 @@
-// Scratch2Arduino: Alarme de distance
+// Emboîte: Alarme de distance
 // Arduino Uno
 
 #include "my_code.h" // My code
 
 double var_distance = 0; // distance
 
-void s2a_wait(double seconds) {
+void emb_wait(double seconds) {
   if (seconds > 0) {
     delay((unsigned long)(seconds * 1000.0));
   }
 }
 
-void s2a_tone(int pin, double frequency) {
+void emb_tone(int pin, double frequency) {
   if (frequency < 31) {
     noTone(pin);
   } else {
@@ -20,13 +20,13 @@ void s2a_tone(int pin, double frequency) {
 }
 
 // A silent buzzer is let go: otherwise the flicker of LEDs on the same GND hums through it.
-void s2a_quiet(int pin) {
+void emb_quiet(int pin) {
   noTone(pin);
   pinMode(pin, INPUT);
 }
 
 // HC-SR04: the echo lasts 58 microseconds per centimetre; 400 cm when nothing answers.
-double s2a_distance(int trig, int echo) {
+double emb_distance(int trig, int echo) {
   digitalWrite(trig, LOW);
   delayMicroseconds(2);
   digitalWrite(trig, HIGH);
@@ -48,19 +48,19 @@ void setup() {
 }
 
 void loop() {
-  var_distance = moyenne(s2a_distance(12, 11));
+  var_distance = moyenne(emb_distance(12, 11));
   if (var_distance < 20) {
     analogWrite(9, 255);
     analogWrite(10, 0);
     analogWrite(6, 0);
-    s2a_tone(8, 880);
-    s2a_wait(0.05);
-    s2a_quiet(8);
-    s2a_wait(pauseEntreBips(var_distance));
+    emb_tone(8, 880);
+    emb_wait(0.05);
+    emb_quiet(8);
+    emb_wait(pauseEntreBips(var_distance));
   } else {
     analogWrite(9, 0);
     analogWrite(10, 255);
     analogWrite(6, 0);
-    s2a_wait(0.1);
+    emb_wait(0.1);
   }
 }

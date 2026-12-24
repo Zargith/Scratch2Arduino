@@ -1,4 +1,4 @@
-# s2a_bridge - the JavaScript <-> C++ calls of the application, without the webview (audit #197):
+# emb_bridge - the JavaScript <-> C++ calls of the application, without the webview (audit #197):
 # the application gives it the window, the tests a fake one.
 include(FetchContent)
 
@@ -12,17 +12,17 @@ FetchContent_Declare(portable_file_dialogs
 FetchContent_MakeAvailable(portable_file_dialogs)
 find_package(Threads REQUIRED)
 
-add_library(s2a_bridge STATIC bridge.cpp bridge_helpers.cpp)
-target_include_directories(s2a_bridge PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(s2a_bridge SYSTEM PUBLIC "${portable_file_dialogs_SOURCE_DIR}")
-target_link_libraries(s2a_bridge PUBLIC s2a::core nlohmann_json::nlohmann_json Threads::Threads)
+add_library(emb_bridge STATIC bridge.cpp bridge_helpers.cpp)
+target_include_directories(emb_bridge PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(emb_bridge SYSTEM PUBLIC "${portable_file_dialogs_SOURCE_DIR}")
+target_link_libraries(emb_bridge PUBLIC emboite::core nlohmann_json::nlohmann_json Threads::Threads)
 if(WIN32)
-    target_compile_definitions(s2a_bridge PUBLIC NOMINMAX)
+    target_compile_definitions(emb_bridge PUBLIC NOMINMAX)
     # URLDownloadToFileW, COM: the update; ShellExecute: links and the installer.
-    target_link_libraries(s2a_bridge PUBLIC shell32 urlmon ole32)
+    target_link_libraries(emb_bridge PUBLIC shell32 urlmon ole32)
 endif()
-s2a_set_warnings(s2a_bridge)
+emb_set_warnings(emb_bridge)
 
-if(S2A_BUILD_TESTS)
+if(EMBOITE_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

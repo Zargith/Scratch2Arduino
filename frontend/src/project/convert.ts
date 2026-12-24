@@ -1,12 +1,12 @@
 // Conversion between the Blockly workspace state and the project.json format of the C++
-// core (core/include/s2a/project.hpp). The C++ core reads the same .s2a files, so the
+// core (core/include/emboite/project.hpp). The C++ core reads the same .emboite files, so the
 // project format is the reference; Blockly state is rebuilt from it.
 import { findBlock, shadowInputs, type CatalogBlock } from "@/catalog";
 
 export const FORMAT_NAME = "scratch2arduino-project";
-/** Version of block projects (read by every Scratch2Arduino version). */
+/** Version of block projects (read by every Emboîte version). */
 export const FORMAT_VERSION = 1;
-/** Version of projects written as text (see core/include/s2a/project.hpp, kFormatVersion). */
+/** Version of projects written as text (see core/include/emboite/project.hpp, kFormatVersion). */
 export const TEXT_FORMAT_VERSION = 2;
 
 /** How the program of a project is written (core project::ProgramLanguage). */
@@ -264,7 +264,7 @@ function toBlockState(block: ProjectBlock, parameters: Parameters = noParameters
 
 function linked(stack: ProjectBlock[], parameters: Parameters = noParameters): BlockState | undefined {
 	let next: BlockState | undefined;
-	// A block this version does not know (made by a newer Scratch2Arduino) cannot be shown:
+	// A block this version does not know (made by a newer Emboîte) cannot be shown:
 	// it is left out and the blocks below it move up, so the rest of the script still opens.
 	for (const block of [...stack].reverse().filter((candidate) => findBlock(candidate.type))) {
 		const state = toBlockState(block, parameters);

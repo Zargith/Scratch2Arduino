@@ -1,6 +1,6 @@
-#include "s2a/result.hpp"
+#include "emboite/result.hpp"
 
-namespace s2a {
+namespace emboite {
 
 std::string_view errorMessageKey(ErrorCode code) noexcept {
     switch (code) {
@@ -58,4 +58,4 @@ std::string_view errorMessageKey(ErrorCode code) noexcept {
     return "error.unknown";
 }
 
-} // namespace s2a
+} // namespace emboite

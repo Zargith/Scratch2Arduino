@@ -1,9 +1,9 @@
-# s2a_core - shared C++ library used by both variants.
-include(S2ADependencies)
+# emb_core - shared C++ library used by both variants.
+include(EmboiteDependencies)
 
-configure_file(include/s2a/version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/s2a/version.hpp" @ONLY)
+configure_file(include/emboite/version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/emboite/version.hpp" @ONLY)
 
-add_library(s2a_core STATIC
+add_library(emb_core STATIC
     src/arduino_cli.cpp
     src/board_packages.cpp
     src/blocks.cpp
@@ -35,31 +35,31 @@ add_library(s2a_core STATIC
     src/serial.cpp
     src/userdata.cpp
 )
-add_library(s2a::core ALIAS s2a_core)
+add_library(emboite::core ALIAS emb_core)
 
-target_include_directories(s2a_core PUBLIC
+target_include_directories(emb_core PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>"
 )
-target_compile_features(s2a_core PUBLIC cxx_std_17)
-target_link_libraries(s2a_core PRIVATE nlohmann_json::nlohmann_json s2a_miniz reproc++ s2a_pocketpy qjs)
+target_compile_features(emb_core PUBLIC cxx_std_17)
+target_link_libraries(emb_core PRIVATE nlohmann_json::nlohmann_json emb_miniz reproc++ emb_pocketpy qjs)
 if(WIN32)
-    target_link_libraries(s2a_core PRIVATE ws2_32 Bthprops) # Wi-Fi and Bluetooth connections to the boards (network.cpp)
+    target_link_libraries(emb_core PRIVATE ws2_32 Bthprops) # Wi-Fi and Bluetooth connections to the boards (network.cpp)
 endif()
-s2a_set_warnings(s2a_core)
+emb_set_warnings(emb_core)
 
 # Data compiled into the library: translations, board descriptions, block catalog, Arduino helpers of the sketches.
-file(GLOB S2A_CORE_RESOURCES CONFIGURE_DEPENDS
+file(GLOB EMBOITE_CORE_RESOURCES CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/resources/i18n/*.json"
     "${PROJECT_SOURCE_DIR}/resources/boards/*.json"
     "${PROJECT_SOURCE_DIR}/resources/components.json"
     "${PROJECT_SOURCE_DIR}/resources/board-packages.json"
     "${PROJECT_SOURCE_DIR}/blocks/catalog/*.json"
     "${PROJECT_SOURCE_DIR}/resources/sketch-helpers/*.inc"
-    "${PROJECT_SOURCE_DIR}/firmware/s2a_live/s2a_live.ino"
+    "${PROJECT_SOURCE_DIR}/firmware/emboite_live/emboite_live.ino"
 )
-s2a_embed_resources(s2a_core BASE_DIR "${PROJECT_SOURCE_DIR}" FILES ${S2A_CORE_RESOURCES})
+emb_embed_resources(emb_core BASE_DIR "${PROJECT_SOURCE_DIR}" FILES ${EMBOITE_CORE_RESOURCES})
 
-if(S2A_BUILD_TESTS)
+if(EMBOITE_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

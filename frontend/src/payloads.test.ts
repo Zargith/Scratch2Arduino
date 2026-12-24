@@ -17,30 +17,30 @@ const project = { format: "scratch2arduino-project", formatVersion: 1, name: "Bl
 
 describe("checkOpened", () => {
 	it("passes a project opened by the host, and null (cancelled)", () => {
-		const opened = { path: "/home/me/blink.s2a", name: "blink.s2a", project };
+		const opened = { path: "/home/me/blink.emboite", name: "blink.emboite", project };
 
-		expect(checkOpened("s2a_open", opened)).toEqual(opened);
-		expect(checkOpened("s2a_open", null)).toBeNull();
+		expect(checkOpened("emb_open", opened)).toEqual(opened);
+		expect(checkOpened("emb_open", null)).toBeNull();
 	});
 
 	it("keeps only the fields of an opened project: a stray newer key does not make it a newer one", () => {
-		expect(checkOpened("s2a_open", { path: "/p.s2a", project, newer: false, extra: 1 })).toEqual({ path: "/p.s2a", project });
+		expect(checkOpened("emb_open", { path: "/p.emboite", project, newer: false, extra: 1 })).toEqual({ path: "/p.emboite", project });
 	});
 
 	it("rejects an answer that is not an opened project", () => {
 		for (const answer of [undefined, "blink", { path: 3, project }, { path: "", project: {} }, { path: "", name: 4, project }]) {
-			expect(() => checkOpened("s2a_open", answer), JSON.stringify(answer)).toThrow(HostAnswerError);
+			expect(() => checkOpened("emb_open", answer), JSON.stringify(answer)).toThrow(HostAnswerError);
 		}
 	});
 
 	it("passes a project from a newer version, which waits for the user's choice (audit #188)", () => {
-		expect(checkOpened("s2a_open", { newer: true, name: "/home/me/futur.s2a" })).toEqual({ newer: true, name: "/home/me/futur.s2a" });
-		expect(() => checkOpened("s2a_open", { newer: true })).toThrow(HostAnswerError);
-		expect(() => checkOpened("s2a_open", { newer: "yes", name: "x" })).toThrow(HostAnswerError);
+		expect(checkOpened("emb_open", { newer: true, name: "/home/me/futur.emboite" })).toEqual({ newer: true, name: "/home/me/futur.emboite" });
+		expect(() => checkOpened("emb_open", { newer: true })).toThrow(HostAnswerError);
+		expect(() => checkOpened("emb_open", { newer: "yes", name: "x" })).toThrow(HostAnswerError);
 	});
 
 	it("names the host function in the error", () => {
-		expect(() => checkOpened("s2a_open_recent", {})).toThrow(expect.objectContaining({ fn: "s2a_open_recent" }));
+		expect(() => checkOpened("emb_open_recent", {})).toThrow(expect.objectContaining({ fn: "emb_open_recent" }));
 	});
 });
 
@@ -120,13 +120,13 @@ describe("checkLiveSnapshot", () => {
 });
 
 describe("bridge", () => {
-	it("rejects s2a_open_recent answering without a project", async () => {
+	it("rejects emb_open_recent answering without a project", async () => {
 		const { bridge } = await import("@/bridge");
-		window.s2a_open_recent = async () => null as never;
+		window.emb_open_recent = async () => null as never;
 		try {
-			await expect(bridge.openRecent("/home/me/blink.s2a", "fr")).rejects.toThrow(HostAnswerError);
+			await expect(bridge.openRecent("/home/me/blink.emboite", "fr")).rejects.toThrow(HostAnswerError);
 		} finally {
-			delete window.s2a_open_recent;
+			delete window.emb_open_recent;
 		}
 	});
 });

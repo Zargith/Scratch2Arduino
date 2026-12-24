@@ -10,7 +10,7 @@ import {
 	ThemeIcon,
 	UnstyledButton,
 } from "@mantine/core";
-import { IconFilePlus } from "@tabler/icons-react";
+import { IconFilePlus } from "@/theme/icons";
 import { useState } from "react";
 
 import type { Language } from "@/catalog";

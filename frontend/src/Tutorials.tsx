@@ -2,7 +2,7 @@
 // while building its blocks. Links between pages open in the panel; a tutorial can open its
 // example from the gallery.
 import { ActionIcon, Alert, Button, Card, Group, Text, Tooltip, Typography } from "@mantine/core";
-import { IconExternalLink, IconHandClick, IconList, IconX } from "@tabler/icons-react";
+import { IconExternalLink, IconHandClick, IconList, IconX } from "@/theme/icons";
 import { type MouseEvent, useEffect, useMemo, useRef } from "react";
 
 import type { Language } from "@/catalog";
@@ -108,7 +108,7 @@ export function Tutorials({ language, t, page, height, onNavigate, onOpenExample
 			<Typography
 				ref={content}
 				onClick={followLink}
-				className="s2a-doc"
+				className="emb-doc"
 				style={{ flex: 1, overflowY: "auto", fontSize: "var(--mantine-font-size-sm)", paddingRight: 4 }}
 				// The documentation is bundled with the editor (docs/<language>) and sanitized by renderDoc.
 				dangerouslySetInnerHTML={{ __html: html }}

@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "sound",
-    "colour": "#CF63CF",
+    "colour": "#DA88DC",
     "name": {
       "fr": "Son",
       "en": "Sound"

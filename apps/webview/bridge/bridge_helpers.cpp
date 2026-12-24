@@ -1,6 +1,6 @@
 #include "bridge_helpers.hpp"
 
-#include "s2a/integrity.hpp"
+#include "emboite/integrity.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +9,7 @@
 #include <iostream>
 #include <iterator>
 
-namespace s2a::webview::detail {
+namespace emboite::webview::detail {
 
 bool isProgramFile(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
@@ -31,7 +31,7 @@ bool installVerifiedUpdate(const std::string& url, const std::filesystem::path& 
         return false;
     }
     const std::string fileName = url.substr(slash + 1);
-    const std::filesystem::path installer = folder / "Scratch2Arduino_installer.exe";
+    const std::filesystem::path installer = folder / "Emboite_installer.exe";
     const std::filesystem::path sumsFile = folder / "SHA256SUMS.txt";
     if (!download(url.substr(0, slash + 1) + "SHA256SUMS.txt", sumsFile, smallFile) ||
         !download(url, installer, isProgramFile)) {
@@ -48,7 +48,7 @@ bool verifyInstaller(const std::filesystem::path& installer, const std::filesyst
     std::ifstream in(sumsFile, std::ios::binary);
     const std::string sums((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     if (const auto verified = integrity::verifyFile(installer, sums, fileName); !verified.ok()) {
-        std::cerr << "Scratch2Arduino: the downloaded installer is refused: " << verified.error().detail << '\n';
+        std::cerr << "Emboîte: the downloaded installer is refused: " << verified.error().detail << '\n';
         std::error_code error;
         std::filesystem::remove(installer, error);
         return false;
@@ -99,7 +99,7 @@ std::string base64Encode(std::string_view bytes) {
 }
 
 /// An installer of a release of the project ("https://github.com/Zargith/Scratch2Arduino/releases/
-/// download/v0.11.1/Scratch2Arduino_installer.exe"): the only files the update downloads.
+/// download/v0.11.1/Emboite_installer.exe"): the only files the update downloads.
 bool isReleaseInstaller(const std::string& url) {
     static const std::string kDownloads = "https://github.com/Zargith/Scratch2Arduino/releases/download/";
     if (url.rfind(kDownloads, 0) != 0 || url.size() > 300 || url.size() < 5 ||
@@ -158,7 +158,7 @@ bool hasProjectExtension(const std::filesystem::path& path) {
     std::string extension = path.extension().u8string();
     std::transform(extension.begin(), extension.end(), extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return extension == ".s2a";
+    return extension == ".emboite";
 }
 
 bool isSavableWithoutAsking(const std::filesystem::path& path, bool isRecent) {
@@ -186,4 +186,4 @@ ShutdownWatchdog::~ShutdownWatchdog() {
     thread_.join();
 }
 
-} // namespace s2a::webview::detail
+} // namespace emboite::webview::detail

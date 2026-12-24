@@ -16,16 +16,16 @@ afterEach(() => {
 
 const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
 
-/** What the host answers (s2a_wifi_setup), with the access point fields it always sends. */
+/** What the host answers (emb_wifi_setup), with the access point fields it always sends. */
 function setup(answer: Pick<WifiSetup, "ok" | "message"> & Partial<WifiSetup>): WifiSetup {
-	return { accessPoint: "Scratch2Arduino-1234", accessPointAddress: "192.168.4.1", address: "", ...answer };
+	return { accessPoint: "Emboite-1234", accessPointAddress: "192.168.4.1", address: "", ...answer };
 }
 
 function show(usbPort: string | null, answer: () => Promise<WifiSetup>) {
-	const sent: Parameters<HostFunctions["s2a_wifi_setup"]>[] = [];
+	const sent: Parameters<HostFunctions["emb_wifi_setup"]>[] = [];
 	installHost({
-		s2a_hello: async () => ({ language: "fr", version: "test" }),
-		s2a_wifi_setup: async (...args: Parameters<HostFunctions["s2a_wifi_setup"]>) => {
+		emb_hello: async () => ({ language: "fr", version: "test" }),
+		emb_wifi_setup: async (...args: Parameters<HostFunctions["emb_wifi_setup"]>) => {
 			sent.push(args);
 			return answer();
 		},

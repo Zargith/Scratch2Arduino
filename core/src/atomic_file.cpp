@@ -22,7 +22,7 @@
 #include <unistd.h>
 #endif
 
-namespace s2a::detail {
+namespace emboite::detail {
 
 namespace {
 
@@ -202,4 +202,4 @@ Status writeFileAtomically(const fs::path& requested, std::string_view bytes) {
     return status;
 }
 
-} // namespace s2a::detail
+} // namespace emboite::detail

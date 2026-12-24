@@ -1,6 +1,6 @@
 # Developer guide
 
-How Scratch2Arduino is put together, and the recipes for the most common contributions: a block, a
+How Emboîte is put together, and the recipes for the most common contributions: a block, a
 component, a board, a translation, an example or a tutorial. Read [CONTRIBUTING](../CONTRIBUTING.md)
 first for the setup, conventions and branches, and [Architecture](architecture.md) for the diagrams
 of the parts, folders, classes and flows (Check, Upload, Live, the virtual board, the life of a
@@ -10,11 +10,11 @@ and English.
 ## 1. The big picture
 
 ```
-frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ host)  ──▶  core/ (s2a_core)
-   editor, dialogs, palette            window.s2a_*       binds the calls          all the logic
+frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ host)  ──▶  core/ (emb_core)
+   editor, dialogs, palette            window.emb_*       binds the calls          all the logic
                                                                                        │
                                      arduino-cli (compile, upload) ◀───────────────────┤
-                                     firmware/s2a_live (Live mode) ◀── serial / TCP / Bluetooth
+                                     firmware/emboite_live (Live mode) ◀── serial / TCP / Bluetooth
 ```
 
 - **`frontend/`** is the block editor: React 19 + Mantine (theme copied from `tools-react-components`),
@@ -26,24 +26,24 @@ frontend/ (React + scratch-blocks)  ──bridge──▶  apps/webview (C++ hos
   board, sending edited blocks, step by step) and `useUpdater` (update check and install). They read the
   latest values of the editor through `useEffectEvent` rather than `eslint-disable` comments.
 - **`apps/webview/`** is the native application: a [webview](https://github.com/webview/webview) window
-  that loads the bundle (`src/main.cpp`). The `s2a_*` functions, mirrored by `frontend/src/bridge.ts`,
-  live in the `s2a_bridge` library (`bridge/bridge.cpp`), which only sees the window through
-  `HostWindow` (`bridge/host_window.hpp`): `s2a_bridge_tests` drives it with a fake window, without a
+  that loads the bundle (`src/main.cpp`). The `emb_*` functions, mirrored by `frontend/src/bridge.ts`,
+  live in the `emb_bridge` library (`bridge/bridge.cpp`), which only sees the window through
+  `HostWindow` (`bridge/host_window.hpp`): `emb_bridge_tests` drives it with a fake window, without a
   webview, and checks that every function of `bridge.ts` is bound. Long tasks run on worker threads
   and answer the promise when done.
-- **`core/`** (`s2a_core`, C++17, no GUI) holds everything else and is unit-tested with GoogleTest.
-- **`tools/s2a-cli/`** exposes the core on the command line (`generate`, `compile`, `upload`, `live`,
+- **`core/`** (`emb_core`, C++17, no GUI) holds everything else and is unit-tested with GoogleTest.
+- **`tools/emboite-cli/`** exposes the core on the command line (`generate`, `compile`, `upload`, `live`,
   `wiring`, `ports`, `setup`...): handy to test without the GUI.
-- **`firmware/s2a_live/`** is the Arduino sketch used by Live mode.
+- **`firmware/emboite_live/`** is the Arduino sketch used by Live mode.
 
 The same picture as diagrams, with the classes and the order of the calls:
 [Architecture](architecture.md).
 
-### Core modules (`core/include/s2a`, `core/src`)
+### Core modules (`core/include/emboite`, `core/src`)
 
 | Module | Role |
 |---|---|
-| `project` (+ `archive.cpp`) | Project model, `project.json`, `.s2a` zip read/write, format versioning (projects of older versions, kept in `core/tests/data/old-projects`, must keep opening: add one there when the format changes) |
+| `project` (+ `archive.cpp`) | Project model, `project.json`, `.emboite` zip read/write, format versioning (projects of older versions, kept in `core/tests/data/old-projects`, must keep opening: add one there when the format changes) |
 | `blocks` | Loads `blocks/catalog/*.json` (the block catalog) |
 | `boards` | Loads `resources/boards/*.json` (pins, capabilities, FQBN, drawing) |
 | `validator` | Rules run **only** on Check / Upload / Live; returns localized problems tied to block ids |
@@ -70,24 +70,24 @@ The same picture as diagrams, with the classes and the order of the calls:
 ### What happens on...
 
 - **Check**: the frontend converts the workspace (`frontend/src/project/convert.ts`) and calls
-  `s2a_build` -> `build` runs the `validator`; on problems they come back with block ids (highlighted by
+  `emb_build` -> `build` runs the `validator`; on problems they come back with block ids (highlighted by
   the editor); otherwise `codegen` writes the sketch and `arduino_cli` compiles it; compiler errors go
   through `diagnostics`.
-- **Upload**: the same, then `arduino-cli upload` to the chosen port (`s2a_upload`).
-- **Live**: `s2a_live_start` validates, then `live::Session` connects to the port, checks the firmware
-  greeting (`kHello`, uploads `firmware/s2a_live` when it is missing or older) and runs the
+- **Upload**: the same, then `arduino-cli upload` to the chosen port (`emb_upload`).
+- **Live**: `emb_live_start` validates, then `live::Session` connects to the port, checks the firmware
+  greeting (`kHello`, uploads `firmware/emboite_live` when it is missing or older) and runs the
   `Interpreter`; each edit is validated (`Session::update` returns the first error, and the board keeps
-  its previous blocks) before it is sent (`s2a_live_update`); a command the board refuses (`! D 13`) does
+  its previous blocks) before it is sent (`emb_live_update`); a command the board refuses (`! D 13`) does
   not stop the blocks, the snapshot message tells which one (`LiveLink::takeRefusal`); the frontend polls
-  `s2a_live_state` for the running blocks, variables and sensor values. `LiveLink::request` takes
+  `emb_live_state` for the running blocks, variables and sensor values. `LiveLink::request` takes
   as the answer only a line of the kind its command gets (`ok`, `r <pin> ...` for `R <pin>`...) or
   an error (`! ...`): the late answer of a command that timed out is skipped, not taken for the next one.
 
 ## 2. Build and test
 
 ```bash
-cmake --preset core-only && cmake --build --preset core-only && ctest --preset core-only   # core, bridge, s2a-cli
-ctest --preset core-only -L s2a-cli                                                       # s2a-cli only (exit codes, outputs)
+cmake --preset core-only && cmake --build --preset core-only && ctest --preset core-only   # core, bridge, emboite-cli
+ctest --preset core-only -L emboite-cli                                                       # emboite-cli only (exit codes, outputs)
 cmake --preset debug && cmake --build --preset debug                                      # the app (WebKitGTK 4.1 on Linux)
 
 cd frontend && pnpm install && pnpm test && pnpm dev   # editor in a browser (host calls report they need the app)
@@ -97,12 +97,12 @@ cd frontend && pnpm lint && pnpm typecheck              # ESLint (React hooks ru
 The GoogleTest programs are run once at build time to list their tests (`gtest_discover_tests`), with
 `DISCOVERY_TIMEOUT 60`: the default 5 s made a busy Windows runner fail the build. Keep it on new test targets.
 
-CI fails on any compiler warning (`-DS2A_WARNINGS_AS_ERRORS=ON`, `/WX` with MSVC) and on the clang-tidy checks
+CI fails on any compiler warning (`-DEMBOITE_WARNINGS_AS_ERRORS=ON`, `/WX` with MSVC) and on the clang-tidy checks
 of `tools/ci/clang-tidy-gate.yml` (the bug-finding families: `bugprone-*`, `performance-*`). The wider
 `.clang-tidy` at the root is a guide for editors, not a gate. To run the gate locally (the version CI uses):
 
 ```bash
-cmake -S . -B build/tidy -DS2A_BUILD_WEBVIEW=OFF -DS2A_BUILD_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake -S . -B build/tidy -DEMBOITE_BUILD_WEBVIEW=OFF -DEMBOITE_BUILD_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 pipx run clang-tidy==23.1.4 -p build/tidy --config-file=tools/ci/clang-tidy-gate.yml core/src/live.cpp
 ```
 
@@ -112,7 +112,7 @@ To catch memory errors and undefined behaviour (a time computation that overflow
 was only found this way), run the core tests under the sanitizers from time to time:
 
 ```bash
-cmake -S . -B build/san -DS2A_BUILD_WEBVIEW=OFF -DCMAKE_BUILD_TYPE=Debug \
+cmake -S . -B build/san -DEMBOITE_BUILD_WEBVIEW=OFF -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined" \
   -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
 cmake --build build/san && ctest --test-dir build/san
@@ -124,7 +124,7 @@ Failures that only happen with a board are tested without one: `core/tests/test_
 and macOS (lines cut anywhere, an unplugged board, a path that is not a serial port, a port that refuses any
 later open, other programs included, and is freed when closed: `TIOCEXCL` does not refuse a program that
 opened the port earlier, unlike the share mode 0 of Windows; a driver without `TIOCEXCL` (`ENOTTY` / `EINVAL`)
-keeps a shared port). Where no pseudo-terminal can be made these tests are skipped, unless `S2A_REQUIRE_PTY=1` is set (the Linux CI sets it) which fails them instead, so the serial layer is never skipped silently.
+keeps a shared port). Where no pseudo-terminal can be made these tests are skipped, unless `EMBOITE_REQUIRE_PTY=1` is set (the Linux CI sets it) which fails them instead, so the serial layer is never skipped silently.
 `core/tests/test_arduino_cli_fixtures.cpp` replays real outputs of the pinned arduino-cli
 (`core/tests/data/arduino-cli-1.5.1/`: compile error, missing library or core, sketch too big, missing
 port, port without permission) through the diagnosis to the fr / en message: capture them again when
@@ -132,24 +132,24 @@ arduino-cli is updated (the README of that folder says how).
 
 `core/tests/parity/` checks that Live mode and the uploaded program behave alike: the code of some examples
 is generated at build time and built for the computer with a fake Arduino core (`fake_arduino/`, a virtual
-clock that prints every output change), then `s2a_parity_tests` runs each one next to the Live interpreter,
+clock that prints every output change), then `emb_parity_tests` runs each one next to the Live interpreter,
 both reading the same inputs (`parity_inputs.hpp`), and compares the changes of each pin, buzzer, servo and
-serial line, and when they happen. To check another example, add it to `S2A_PARITY_EXAMPLES` in
+serial line, and when they happen. To check another example, add it to `EMBOITE_PARITY_EXAMPLES` in
 `core/tests/CMakeLists.txt` and a `TEST` in `test_parity.cpp` (the fake core may need the functions it uses).
 
-Rules that both sides must keep (audit #288): a division by zero gives 0 (`s2a_div` in the sketch);
+Rules that both sides must keep (audit #288): a division by zero gives 0 (`emb_div` in the sketch);
 "set pixel" with index 0 lights nothing (only "fill" sends index 0, which the board reads as "all");
 the stepper rpm is rounded, then kept between 1 and 15; an OLED line is a number cut to a whole one and
 kept between 1 and 8 (1 when it is not a number); in Python / JavaScript, `tone`, `noTone` and
 `servoWrite` forget the cached pin mode so that the next write sets it again.
 
-`tools/s2a-cli/tests/` runs `s2a-cli` itself (CTest label `s2a-cli`, a `cmake -P` script, so it works on
+`tools/emboite-cli/tests/` runs `emboite-cli` itself (CTest label `emboite-cli`, a `cmake -P` script, so it works on
 every OS) and checks its exit code (0 done, 1 failed, 2 wrong command line), what goes to stdout and to
-stderr: add one `s2a_cli_test(...)` line per case. These tests need neither arduino-cli nor a board, so
+stderr: add one `emb_cli_test(...)` line per case. These tests need neither arduino-cli nor a board, so
 `compile` and `upload` check the project (and write the sketch) before they look for arduino-cli.
 
-`parse()` (the command line reading) lives in `tools/s2a-cli/options.cpp` and has its own unit tests
-(`tools/s2a-cli/tests/test_options.cpp`, what it keeps in `Options`, not only the exit codes).
+`parse()` (the command line reading) lives in `tools/emboite-cli/options.cpp` and has its own unit tests
+(`tools/emboite-cli/tests/test_options.cpp`, what it keeps in `Options`, not only the exit codes).
 
 The CI job `coverage` builds the bridge tests with `--coverage` and fails under 50% of the lines of
 `apps/webview/bridge/` (55% when it was added, 23% before; the Windows only code, such as the update
@@ -162,7 +162,7 @@ C++ tests follow the same rule: a test that stops a running program waits until 
 Golden tests (`core/tests/test_golden.cpp`) keep the sketch generated for every example (and for
 `all-blocks` on every board) and every call the Live interpreter makes to the board while it runs them, in
 `core/tests/golden/`. A change of the code generator or of the interpreter that changes one byte fails
-them: when the change is wanted, run the tests with `S2A_UPDATE_GOLDEN=1` and commit the new files with it,
+them: when the change is wanted, run the tests with `EMBOITE_UPDATE_GOLDEN=1` and commit the new files with it,
 so that the review shows the difference.
 
 Frontend tests run in jsdom. `frontend/src/test/setup.ts` fills what jsdom lacks; `frontend/src/test/app.tsx`
@@ -173,18 +173,18 @@ the whole editor cannot check a value that comes from a stylesheet; only one edi
 Use `mounted.workspace()` for the Blockly editor of that mount, not the global `Blockly.getMainWorkspace()`.
 Flows of the whole editor go in `App.flows.test.tsx`.
 
-The core-only build downloads `arduino-cli` next to `s2a-cli`
-(`build/core-only/tools/s2a-cli/`), so `s2a-cli compile <project.json> --board uno` compiles locally.
+The core-only build downloads `arduino-cli` next to `emboite-cli`
+(`build/core-only/tools/emboite-cli/`), so `emboite-cli compile <project.json> --board uno` compiles locally.
 CI (`.github/workflows/ci.yml`) builds and tests the three OS with warnings as errors, runs the core tests under
 ASan and UBSan, runs clang-tidy on the core, validates the block catalogs against their JSON schema, checks that the version is only written in
 `CMakeLists.txt` (`tools/ci/version.sh --check`, the script every CI step reads the version with), lints,
 type-checks and tests the frontend, compiles every example and the firmware for every board, and
 builds both installers. The packages are installed where they go: the `.deb` on Ubuntu, the `.rpm` in
 Fedora 44 and openSUSE Tumbleweed containers (`rpm-install` job, after `build`, with the `packages-linux`
-artifact; `tools/ci/rpm-install-test.sh`: files, libraries found by `ldd`, `s2a-cli version`, then removal;
-the Tumbleweed leg is advisory). `Scratch2Arduino_installer.sh` and the `Makefile` run on Ubuntu and
+artifact; `tools/ci/rpm-install-test.sh`: files, libraries found by `ldd`, `emboite-cli version`, then removal;
+the Tumbleweed leg is advisory). `Emboite_installer.sh` and the `Makefile` run on Ubuntu and
 macOS (`install-scripts` job: install, update, uninstall; on macOS with `--no-deps` and `make uninstall`
-removing the whole `.app`), and `Scratch2Arduino_installer.sh --deps-only` runs in Fedora and Arch Linux
+removing the whole `.app`), and `Emboite_installer.sh --deps-only` runs in Fedora and Arch Linux
 containers (`install-deps` job, advisory: the release does not wait for it), so a wrong name in the dnf
 or pacman package list shows in the CI. To keep it fast, it caches the pnpm store, ccache (Linux and macOS builds) and,
 on Linux, the board archives (keyed on the versions in `resources/board-packages.json`: changing one
@@ -214,16 +214,16 @@ The catalog format and its rules are described in [docs/block-catalog.md](block-
 2. **Code generation**: write its handler in `core/src/codegen.cpp` (a `write...` method for a statement,
    a `value...` method for a reporter or a boolean) and add its `type` to `statementHandlers()` or
    `valueHandlers()`; add a test in `core/tests/test_codegen.cpp`. Arduino functions the sketch needs
-   (`s2a_distance`, `s2a_lcd_line`...) live in `resources/sketch-helpers/<name>.inc`: the handler asks for
+   (`emb_distance`, `emb_lcd_line`...) live in `resources/sketch-helpers/<name>.inc`: the handler asks for
    one with `helpers_.insert("<name>")`, a new file is added to `kHelperOrder`. A test checks that each
    file is in a golden sketch (`core/tests/golden/codegen`), and the CI compiles these sketches for every
    board. `digits` and `stepper` repeat code of the Live firmware: change both together.
 3. **Live mode**: the same in the `Interpreter` (`core/src/live.cpp`): a `run...` or `value...` method,
-   declared in `core/include/s2a/live.hpp`, and its `type` in the table. A `run...` method returns
+   declared in `core/include/emboite/live.hpp`, and its `type` in the table. A `run...` method returns
    `false` when the script must wait. The `BlockHandlers` tests fail while a block of the catalog is
    missing from one of the four tables. If the board needs a new command,
-   add it to `firmware/s2a_live/s2a_live.ino` (document it in the header comment), to `LiveLink`, and
-   change `kHello` (`core/include/s2a/live.hpp`) so that older firmware is uploaded again.
+   add it to `firmware/emboite_live/emboite_live.ino` (document it in the header comment), to `LiveLink`, and
+   change `kHello` (`core/include/emboite/live.hpp`) so that older firmware is uploaded again.
 4. **Validation**: if it can be misused (missing input, pin without the capability...), add a rule in
    `core/src/validator.cpp` with French and English messages + hint in `resources/i18n/*.json`, and a
    test in `core/tests/test_validator.cpp`.
@@ -244,10 +244,10 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
    into a message: an exception that left a callback or a thread would close the editor.
 2. Add it to `HostFunctions` and `bridge` in `frontend/src/bridge.ts`. When its answer carries a
    project or a state the editor builds on, check it there (`frontend/src/payloads.ts`).
-3. Test it in `apps/webview/bridge/tests/test_bridge.cpp` (`window_.call("s2a_...", args)`). The
+3. Test it in `apps/webview/bridge/tests/test_bridge.cpp` (`window_.call("emb_...", args)`). The
    contract test fails while a function is in one file and not the other.
    The tests cover the autosave, My blocks, recent projects, a build refused with its faulty blocks (a
-   stand-in file in `S2A_ARDUINO_CLI` is enough, nothing runs) and the shutdown while Live runs. Calls that
+   stand-in file in `EMBOITE_ARDUINO_CLI` is enough, nothing runs) and the shutdown while Live runs. Calls that
    open a dialog or start a board tool are tested on real computers, not with an empty request.
 
 ### Add a component (for the wiring diagram)
@@ -257,7 +257,7 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
    `PIN` or `TRIG_PIN`, or `5V`, `VCC` (the board voltage), `GND`, `SDA`, `SCL` - an optional `via` part such as a resistor, and a
    `short` label for the drawing) - and an optional `note`.
 2. Set `"component": "<id>"` on the catalog blocks that use it.
-3. Check the drawing: `s2a-cli wiring <project.json> --svg out.svg`; extend `core/src/wiring_svg.cpp` if
+3. Check the drawing: `emboite-cli wiring <project.json> --svg out.svg`; extend `core/src/wiring_svg.cpp` if
    the part needs its own picture, and add tests in `core/tests/test_wiring.cpp`. `core/tests/test_wiring_layout.cpp`
    draws every example, and all-blocks on every board, and fails when two parts are drawn on top of each other
    or a shape leaves the picture: use the part in all-blocks so that it is checked there.
@@ -280,14 +280,14 @@ The editor needs no change: the palette, the menus and the tooltips are built fr
    `name` (fr, en), the `platform`, the `version` installed (pinned, so that every computer gets the same
    tools), the `indexUrl` of a core that Arduino does not publish (it becomes
    `ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS`) and an `estimate` in bytes (`download` and `disk`, measured by
-   installing it in an empty folder: `s2a-cli board install <id>` then `s2a-cli board list`). The Windows
-   installer offers it as a task (`installer/windows/board-packages.cmake`), the settings and `s2a-cli
+   installing it in an empty folder: `emboite-cli board install <id>` then `emboite-cli board list`). The Windows
+   installer offers it as a task (`installer/windows/board-packages.cmake`), the settings and `emboite-cli
    board` list it. Only the Arduino AVR package is `shipped`: its archives come with the Windows installer
-   (`-DS2A_BUNDLE_ARDUINO_CORES=arduino:avr`). The `.deb`, `.rpm` and `Scratch2Arduino_installer.sh` builds
+   (`-DEMBOITE_BUNDLE_ARDUINO_CORES=arduino:avr`). The `.deb`, `.rpm` and `Emboite_installer.sh` builds
    do not pass that option and the macOS bundle does not support it: there, the package is downloaded at the
    first Check, Upload or Live.
-3. Make sure `firmware/s2a_live` compiles for it, and add it to the CI compile steps. A new USB vendor goes
-   into the Linux rule `resources/linux/60-scratch2arduino.rules` (a test checks every `usb` vendor is
+3. Make sure `firmware/emboite_live` compiles for it, and add it to the CI compile steps. A new USB vendor goes
+   into the Linux rule `resources/linux/60-emboite.rules` (a test checks every `usb` vendor is
    there), plus a `usb` subsystem line when the upload goes through a USB device that is not a serial port
    (Pico BOOTSEL).
 4. Add tests in `core/tests/test_boards.cpp` and, for a new family, an example project.
@@ -311,7 +311,7 @@ issue first.
 3. Give it a breadboard picture, `wiring.png`, made by `tools/wiring/wiring.py` (Pillow 10.1 or newer:
    `pip install -r tools/wiring/requirements.txt`). Either the core draws it from the blocks (the
    editor's Wiring view): add the id to `CORE_DRAWN` in `tools/wiring/from_core.py`, it needs a built
-   `s2a-cli` and Firefox; or draw it by hand: one function in `wiring.py`, registered in `EXAMPLES`.
+   `emboite-cli` and Firefox; or draw it by hand: one function in `wiring.py`, registered in `EXAMPLES`.
    Then `python3 tools/wiring/wiring.py <id>` writes `wiring.png` (`--list` gives the names, `--out
    <folder>` writes elsewhere). Look at it. Tests: `python3 -m unittest discover -s tools/wiring`
    (every `wiring.png` must come from one of the two). The CI also lints the Python tools: `ruff check tools`
@@ -348,22 +348,22 @@ work". Update both languages in the same pull request.
   cannot take a descriptor of 1024 or more, and a signal is not "no answer") and on the write set on
   Windows, where they also wait on the except set (Winsock reports a refused connect there); each address
   gets its share of the time.
-- **Uninstall leaves nothing of ours**: `cmake/S2AUninstall.cmake.in` removes the installed files, then
-  the folders below the prefix that name Scratch2Arduino once they are empty; shared folders (`bin`,
+- **Uninstall leaves nothing of ours**: `cmake/EmboiteUninstall.cmake.in` removes the installed files, then
+  the folders below the prefix that name Emboîte once they are empty; shared folders (`bin`,
   `share/applications`) always stay. `cmake --install` also installs it with a copy of the manifest
-  (`share/scratch2arduino/uninstall.cmake`, inside the `.app` on macOS; `cmake/S2AInstallUninstaller.cmake.in`),
-  so `make uninstall` and `Scratch2Arduino_installer.sh --uninstall` work once the build folder is deleted.
+  (`share/emboite/uninstall.cmake`, inside the `.app` on macOS; `cmake/EmboiteInstallUninstaller.cmake.in`),
+  so `make uninstall` and `Emboite_installer.sh --uninstall` work once the build folder is deleted.
   Both prefer that installed copy (root-owned after `sudo make install`) to the build folder's files.
   Before removing anything, the script checks every line of its manifest (#315): an absolute path
   strictly below the prefix, without `..`, whose nearest existing folder, links resolved, is still
   below the prefix; one bad line refuses the whole uninstall. `tools/ci/uninstall-guard-test.sh` tests
   it with a fake prefix (CMake only, run by the `install-scripts` CI job on Linux and macOS).
-- **`make` works offline**: plain `make` configures a new build folder with `S2A_BUILD_TESTS=OFF` (no
+- **`make` works offline**: plain `make` configures a new build folder with `EMBOITE_BUILD_TESTS=OFF` (no
   GoogleTest download, pinned by `URL_HASH` when `make test` needs it); `make test` turns it on for that
   folder. Other downloads (webview, file dialogs, arduino-cli) happen once, at the first configure.
 - **A program never crashes the application**: QuickJS has a memory limit and a stack limit (256 KB,
   below the 1 MB of a Windows thread); a test runs endless recursion in Python and JavaScript on a 512 KB
-  thread. pocketpy (Python) is compiled through `core/third_party/s2a_pocketpy.c`, which counts its
+  thread. pocketpy (Python) is compiled through `core/third_party/emb_pocketpy.c`, which counts its
   memory (a garbage collection is asked for every 32 MB more, the program is stopped above 512 MB:
   `text.python_memory`; a list or text repeated or padded past the limit, `[0] * 10**9`,
   `'a'.ljust(10**10)`, `list(range(10**9))`, is refused before it is made, since pocketpy ends the
@@ -381,7 +381,7 @@ work". Update both languages in the same pull request.
   follows at most 100 levels of nesting and keeps expression trees at most 500 deep: deeper, the
   statement stays as a comment to convert by hand.
 - **Live mode leaves the board quiet**: whatever ends a Live run (Stop, Ctrl+C, `SIGTERM`, a closed
-  terminal, an error or an exception), the outputs are reset: `s2a-cli live` holds its `LiveLink` with a
+  terminal, an error or an exception), the outputs are reset: `emboite-cli live` holds its `LiveLink` with a
   guard that calls `reset()` on every return.
 - **Several windows share one user data folder**: each window writes only its own autosave, and changes
   the shared files (recent projects, "My blocks" library) only under `write.lock` (`FolderLock` in
@@ -393,7 +393,7 @@ work". Update both languages in the same pull request.
 - **Never replace a file without asking**: save dialogs go through `chooseSaveFile`
   (`apps/webview/bridge/bridge.cpp`), which asks again when it adds the extension to the typed name.
 - **The page never chooses a file to read or write**: a path sent by the editor is used only when it is a
-  recent project (`s2a_open_recent`, and `s2a_save` for a `.s2a` file, `detail::isSavableWithoutAsking`:
+  recent project (`emb_open_recent`, and `emb_save` for an `.emboite` file, `detail::isSavableWithoutAsking`:
   an absolute path without `.` or `..`); any other file goes through a native dialog, so a bug in the
   page cannot overwrite a file. A project restored from the autosave whose file left the 10 recent
   projects is saved through the dialog the first time.
@@ -426,17 +426,17 @@ work". Update both languages in the same pull request.
   The policy page SignPath asks for is `docs/code-signing-policy.md`. Linux packages and the other files
   are not signed by a key: their build provenance attestation (below) is their proof.
 - **Nothing downloaded runs unchecked**: each release publishes `SHA256SUMS.txt` (release job of
-  `ci.yml`), and the in-app update checks the installer against it (`s2a::integrity::verifyFile`)
+  `ci.yml`), and the in-app update checks the installer against it (`emboite::integrity::verifyFile`)
   in a new temporary folder before Windows runs it as administrator. A source build without Node.js
-  checks the prebuilt frontend archive against the same list (or `-DS2A_FRONTEND_SHA256=<hash>`,
-  `cmake/S2AFrontend.cmake`). That list proves the download is intact, not who made it: the release
+  checks the prebuilt frontend archive against the same list (or `-DEMBOITE_FRONTEND_SHA256=<hash>`,
+  `cmake/EmboiteFrontend.cmake`). That list proves the download is intact, not who made it: the release
   files and `SHA256SUMS.txt` carry a build provenance attestation for that
   (`gh attestation verify <file> -R Zargith/Scratch2Arduino`). The update (#308) also: installs only a release
   strictly newer than the running version (`isNewerRelease`, so a crafted request cannot install an older
-  one), allows one update at a time, only removes `Scratch2Arduino-update*` folders older than a day, holds
+  one), allows one update at a time, only removes `Emboite-update*` folders older than a day, holds
   the installer and the list (no write or delete) and checks them again just before the start, treats a
   refused administrator prompt as "cancelled" (a message, no browser download), and lets the editor close
-  the program with `s2a_quit` after asking again about changes made during the download (the installer
+  the program with `emb_quit` after asking again about changes made during the download (the installer
   waits for the program to close). Still accepted: no signature (#174).
 - **Every downloaded dependency is pinned**: FetchContent archives have a `URL_HASH`, actions are pinned by
   commit SHA (Dependabot updates them), Inno Setup by version, and every board package of
@@ -478,12 +478,12 @@ work". Update both languages in the same pull request.
 - **The project given at start-up** (#309): `startupFileFrom` (`apps/webview/bridge`) takes the first argument that is
   not an option (`--help`, the `-psn_...` of old macOS versions) as an absolute path, and `fileUrl` writes a Windows
   network install (`//server/share/...`) as `file://server/share/...`. On macOS the Info.plist
-  (`apps/webview/macos/Info.plist.in`) declares the `.s2a` document type and `macos_open_files.mm` receives
+  (`apps/webview/macos/Info.plist.in`) declares the `.emboite` document type and `macos_open_files.mm` receives
   the Apple Event of a double click in Finder (registered before the window is created, because the webview library starts the application inside its constructor; a file that arrives before the bridge exists is held until it does).
   The file is kept like the start-up one; when the editor already runs, the host calls `eval` to send it the
-  `s2a-open-file` event and the editor asks for the project (and asks before replacing unsaved changes).
+  `emb-open-file` event and the editor asks for the project (and asks before replacing unsaved changes).
   Not tested on a Mac yet (listed in the README hardware section).
-- **The main window never leaves the page** (#311): every page loaded there gets the `window.s2a_*` bridge. The
+- **The main window never leaves the page** (#311): every page loaded there gets the `window.emb_*` bridge. The
   sanitizer drops the `href` of any link to another site (`frontend/src/sanitize.ts`, so the docs keep no
   clickable external link), and `installNavigationGuard` (`frontend/src/navigationGuard.ts`, started in
   `main.tsx`) cancels a click, a middle click or Enter on a link that is not a fragment of the page. No
@@ -494,13 +494,13 @@ work". Update both languages in the same pull request.
   refuse a C++ file whose `#include` (or `__has_include`) reaches outside the sketch, with an absolute
   path or `..` (`usercode::unsafeIncludeLine`: it also reads `#embed`, `__has_include`, `.incbin`, continued lines and comments, and refuses an operand built by a macro; a careful guard, not a sandbox; `text.unsafe_include`), so that the compiler's messages cannot
   show a file of the computer.
-- **Files the user opens are untrusted**: read JSON with `s2a::detail::parseUntrustedJson`
+- **Files the user opens are untrusted**: read JSON with `emboite::detail::parseUntrustedJson`
   (`core/src/json_input.hpp`, refuses text nested too deep), and read each field with `find` plus a type
   check, never `json::value()`, which throws when a field has another type. What can be repaired is repaired
   rather than refused: a second variable or function with the same id is dropped (the first is kept), a
   thumbnail too large is left out of the saved file. A file a user opens may start with a UTF-8 byte order mark
   (Windows Notepad adds one to `project.json`): `archive.cpp` drops it before parsing.
-- **Saves never leave a half-written file**: write saved files only through `s2a::detail::writeFileAtomically`
+- **Saves never leave a half-written file**: write saved files only through `emboite::detail::writeFileAtomically`
   (`core/src/atomic_file.hpp`: temporary file, `fsync`, rename), never through a plain stream on the final path.
   `project.json` numbers are finite: infinity and NaN are saved as 0 (JSON has no such numbers).
 - **No `std::regex` on text of unknown size**: it recurses once per character in libstdc++ and MSVC, so
@@ -513,7 +513,7 @@ work". Update both languages in the same pull request.
   core `Error` goes through `failWith` / `userErrorFor` (`apps/webview/bridge/bridge.cpp`), which writes
   the detail (path, system message, arduino-cli text) to stderr (for `ProcessFailed`, whose causes the
   child cannot guess, its first line is also shown in parentheses after the message). The bridge language follows
-  `s2a_save_settings` at once (`language_` is atomic), so calls that do not send it answer in the new one.
+  `emb_save_settings` at once (`language_` is atomic), so calls that do not send it answer in the new one.
 - **No call from the editor may end the program**: a synchronous bind goes through `Bridge::bindSync`
   (`apps/webview/bridge/bridge.cpp`), which turns any exception into a rejected promise with a friendly
   message (details on stderr); a call that can take a while (opening a port, starting or stopping Live)
@@ -524,7 +524,7 @@ work". Update both languages in the same pull request.
   (`std::_Exit(1)`, with a message) when the workers are still not joined after 60 s (a download, a Wi-Fi setup or a Bluetooth
   search cannot be cancelled); the user's data is written as it changes. `~Bridge` sets `closing_`, which closes the open file dialogs (each one
   is waited for with `detail::waitForAnswer`, never with a bare `pfd::...::result()`). Once the Live
-  outputs are switched off, it calls `s2a::process::stopAllPrograms()`, which stops the programs started
+  outputs are switched off, it calls `emboite::process::stopAllPrograms()`, which stops the programs started
   by `process::run` (a compile, a query) and makes `run` start no new one; their `Output` has `cancelled`
   set. A `Command` with `mustFinish` (arduino-cli upload, board package or library install, Rosetta
   install) is left to finish: a half-flashed board or a half-installed package would be broken.
@@ -542,14 +542,14 @@ work". Update both languages in the same pull request.
   Wi-Fi address (`getaddrinfo`, which can take 5 to 30 s for a `.local` name) counts in the same time limit:
   `network::detail::resolveBefore` runs it on a helper thread that is left behind at the deadline.
   A board package install is a `mustFinish` command with `Command::cancellable` set and its canceller given:
-  `process::Canceller::cancel()` stops it (the bridge call `s2a_board_package_cancel` does this for the install
+  `process::Canceller::cancel()` stops it (the bridge call `emb_board_package_cancel` does this for the install
   under way; `Bridge::bind` keeps that canceller in `packageCanceller_`), while stopAllPrograms() still leaves it
   alone. `toolchain::installBoardPackage` removes a platform the cancelled install created (nothing was there
   before) and keeps one that was already installed (an update); the bridge answers `cancelled: true`, which the
   editor shows calmly, not as an error.
   `ArduinoCli::installPlatform` runs `core install` with a watch (`runInstallWatched`): a thread measures the bytes
   written under the downloads and `packages` folders every 5 s, fills `InstallProgress` (read by
-  `s2a_board_package_progress`, shown under the Cancel button), relays the user's Cancel to the command, and stops an
+  `emb_board_package_progress`, shown under the Cancel button), relays the user's Cancel to the command, and stops an
   install that wrote nothing for 10 minutes (`timedOut`, diagnosed as a time limit) instead of a fixed 30 minutes.
   `setInstallWatch` shortens both delays for the tests.
 - **No question is left unanswered**: one question at a time in the editor (`frontend/src/promptSlot.ts`):
@@ -558,4 +558,4 @@ work". Update both languages in the same pull request.
   editor that set them.
 - **Text that is not UTF-8 never throws**: JSON written for files or for the editor is dumped with
   `error_handler_t::replace` (a Latin-1 name, board output or compiler text becomes U+FFFD). Environment
-  paths are read with `s2a::process::environmentPath` (UTF-16 on Windows, so an accented user name works).
+  paths are read with `emboite::process::environmentPath` (UTF-16 on Windows, so an accented user name works).

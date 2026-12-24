@@ -188,8 +188,8 @@ export const steps: TourStep[] = [
 		id: "wiring",
 		title: { fr: "Le montage", en: "The wiring" },
 		text: {
-			fr: "Scratch2Arduino dessine le montage à partir de tes blocs. Clique sur le bouton Câblage (la prise) : tu vois où brancher le bouton et la LED avec sa résistance. Tu pourras le refaire avec de vrais composants.",
-			en: "Scratch2Arduino draws the wiring from your blocks. Click the Wiring button (the plug): you see where to plug the button and the LED with its resistor. You can build it with real parts later.",
+			fr: "Emboîte dessine le montage à partir de tes blocs. Clique sur le bouton Câblage (la prise) : tu vois où brancher le bouton et la LED avec sa résistance. Tu pourras le refaire avec de vrais composants.",
+			en: "Emboîte draws the wiring from your blocks. Click the Wiring button (the plug): you see where to plug the button and the LED with its resistor. You can build it with real parts later.",
 		},
 		target: { kind: "label", key: "toolbar.wiring" },
 		done: (context) => context.wiringShown,
@@ -256,8 +256,8 @@ export const steps: TourStep[] = [
 		id: "check",
 		title: { fr: "Vérifier", en: "Check" },
 		text: {
-			fr: "Clique sur Vérifier (la coche verte) : Scratch2Arduino compile tes blocs et ton code C++ ensemble, comme pour une vraie carte. S'il y a une erreur, il te montre le bloc ou la ligne à corriger.",
-			en: "Click Check (the green tick): Scratch2Arduino compiles your blocks and your C++ code together, as for a real board. If there is a mistake, it shows you the block or the line to fix.",
+			fr: "Clique sur Vérifier (la coche verte) : Emboîte compile tes blocs et ton code C++ ensemble, comme pour une vraie carte. S'il y a une erreur, il te montre le bloc ou la ligne à corriger.",
+			en: "Click Check (the green tick): Emboîte compiles your blocks and your C++ code together, as for a real board. If there is a mistake, it shows you the block or the line to fix.",
 		},
 		target: { kind: "label", key: "toolbar.build" },
 		done: (context, _memory, start) => context.checks > start.checks,

@@ -1,6 +1,6 @@
 // Window to create a function or change it: its name and its inputs (numbers given by "call").
 import { ActionIcon, Button, Group, Modal, Stack, Text, TextInput, Tooltip } from "@mantine/core";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconPlus, IconTrash } from "@/theme/icons";
 import { useEffect, useState } from "react";
 
 import { cleanParameterNames, type EditedParameter } from "@/blocks/functions";

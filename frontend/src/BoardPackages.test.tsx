@@ -84,7 +84,7 @@ describe("board packages", () => {
 		const onChanged = vi.fn(async () => undefined);
 		await render(<BoardPackageList language="fr" t={t} packages={[avr, esp32, esp8266]} onChanged={onChanged} />);
 		const text = document.body.textContent ?? "";
-		expect(text).toContain("Fournies avec Scratch2Arduino");
+		expect(text).toContain("Fournies avec Emboîte");
 		expect(text).toContain("Environ 1,9 Go à télécharger, 8 Go sur le disque");
 		expect(text).toContain("Version 3.1.2, 496 Mo sur le disque");
 		// The shipped package has no button.

@@ -1,4 +1,4 @@
-// Thumbnail of a project (thumbnail.png in the .s2a file), shown in the recent projects list.
+// Thumbnail of a project (thumbnail.png in the .emboite file), shown in the recent projects list.
 // Made on Save; any failure gives no thumbnail, never an error.
 import type * as Blockly from "scratch-blocks";
 

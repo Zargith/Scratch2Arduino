@@ -22,17 +22,17 @@ const project = (name: string, ...blocks: Project["scripts"][number]["blocks"]):
 	scripts: [{ x: 40, y: 40, blocks: [{ id: "start", type: "events_when_program_starts" }, ...blocks] }],
 });
 
-/** Titles the editor gave the window: "test.s2a - ..." once the start-up project is shown. */
-function recordTitles(): { titles: string[]; s2a_set_title: NonNullable<HostFunctions["s2a_set_title"]> } {
+/** Titles the editor gave the window: "test.emboite - ..." once the start-up project is shown. */
+function recordTitles(): { titles: string[]; emb_set_title: NonNullable<HostFunctions["emb_set_title"]> } {
 	const titles: string[] = [];
-	return { titles, s2a_set_title: async (title: string) => void titles.push(title) };
+	return { titles, emb_set_title: async (title: string) => void titles.push(title) };
 }
 /**
- * The start-up project (startupProject: /projets/test.s2a) is shown and its start-up checks are over:
+ * The start-up project (startupProject: /projets/test.emboite) is shown and its start-up checks are over:
  * after showOpened the start-up chain (App.tsx) only waits on promises, which settle before React
  * commits the new title. Holds as long as the host answers of that chain do not wait on a timer.
  */
-const startupDone = (titles: string[]) => () => titles.some((title) => title.startsWith("test.s2a"));
+const startupDone = (titles: string[]) => () => titles.some((title) => title.startsWith("test.emboite"));
 
 let mounted: MountedApp | null = null;
 afterEach(async () => {
@@ -45,7 +45,7 @@ describe("App flows", () => {
 	it("shows a message, not a broken editor, when the host sends a damaged project", async () => {
 		installHost({
 			...defaultHost(),
-			s2a_startup_project: async () => ({ path: "/projets/test.s2a", project: { format: "autre" } }) as never,
+			emb_startup_project: async () => ({ path: "/projets/test.emboite", project: { format: "autre" } }) as never,
 		});
 
 		mounted = await mountApp();
@@ -53,7 +53,7 @@ describe("App flows", () => {
 		const shown = () => ["fr", "en"].some((language) => mounted?.text().includes(translate(language as "fr" | "en", "status.host_answer")));
 		await waitUntil(shown, "the message about the answer");
 
-		expect(mounted.text()).toContain("s2a_startup_project");
+		expect(mounted.text()).toContain("emb_startup_project");
 		expect(mounted.errors).toEqual([]);
 	});
 
@@ -61,12 +61,12 @@ describe("App flows", () => {
 		let calls = 0;
 		installHost({
 			...defaultHost(),
-			s2a_startup_project: async (language) => (calls++ === 0 ? null : startupProject(project("Donné", { id: "rep", type: "control_repeat" }))(language)),
+			emb_startup_project: async (language) => (calls++ === 0 ? null : startupProject(project("Donné", { id: "rep", type: "control_repeat" }))(language)),
 		});
 		mounted = await mountApp();
 		await waitUntil(() => calls >= 1, "the first start-up question");
 
-		window.dispatchEvent(new Event("s2a-open-file"));
+		window.dispatchEvent(new Event("emb-open-file"));
 
 		await waitUntil(() => calls >= 2, "the second question, asked by the event");
 		expect(mounted.errors).toEqual([]);
@@ -75,14 +75,14 @@ describe("App flows", () => {
 	// CLAUDE.md: "The interface must not throw errors when the user is building his project, but
 	// only when the user is trying to build/run it."
 	it("says nothing about a broken program until Check, then shows the faulty block", async () => {
-		const builds: Parameters<HostFunctions["s2a_build"]>[] = [];
+		const builds: Parameters<HostFunctions["emb_build"]>[] = [];
 		const outcome: Outcome = { ok: false, message: "Le bloc \"répéter\" est vide.", blockIds: ["rep"] };
 		const shown = recordTitles();
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_startup_project: startupProject(project("Cassé", { id: "rep", type: "control_repeat" })),
-			s2a_build: async (...args: Parameters<HostFunctions["s2a_build"]>) => {
+			emb_set_title: shown.emb_set_title,
+			emb_startup_project: startupProject(project("Cassé", { id: "rep", type: "control_repeat" })),
+			emb_build: async (...args: Parameters<HostFunctions["emb_build"]>) => {
 				builds.push(args);
 				return outcome;
 			},
@@ -112,8 +112,8 @@ describe("App flows", () => {
 		const shown = recordTitles();
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_startup_project: startupProject(project("Clavier", { id: "led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+			emb_set_title: shown.emb_set_title,
+			emb_startup_project: startupProject(project("Clavier", { id: "led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
 		});
 		mounted = await mountApp();
 		await waitUntil(startupDone(shown.titles), "the project shown");
@@ -145,8 +145,8 @@ describe("App flows", () => {
 		const shown = recordTitles();
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_startup_project: startupProject(project("Copie", { id: "led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+			emb_set_title: shown.emb_set_title,
+			emb_startup_project: startupProject(project("Copie", { id: "led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
 		});
 		mounted = await mountApp();
 		await waitUntil(startupDone(shown.titles), "the project shown");
@@ -168,7 +168,7 @@ describe("App flows", () => {
 	it("offers the project that was not saved at start-up and brings it back", async () => {
 		installHost({
 			...defaultHost(),
-			s2a_autosaved: async () => ({
+			emb_autosaved: async () => ({
 				project: project("Robot perdu", { id: "led", type: "pins_builtin_led", fields: { STATE: "ON" } }),
 				path: "",
 				savedAt: 1_764_000_000,
@@ -191,14 +191,14 @@ describe("App flows", () => {
 	it("opens a project from a newer version once the user accepts that part of it may be lost", async () => {
 		const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
 		const openAnyway = vi.fn(async () => ({
-			path: "/projets/futur.s2a",
-			name: "/projets/futur.s2a",
+			path: "/projets/futur.emboite",
+			name: "/projets/futur.emboite",
 			project: project("Futur", { id: "future-led", type: "pins_builtin_led", fields: { STATE: "ON" } }),
 		}));
 		installHost({
 			...defaultHost(),
-			s2a_startup_project: async () => ({ newer: true, name: "/projets/futur.s2a" }),
-			s2a_open_anyway: openAnyway,
+			emb_startup_project: async () => ({ newer: true, name: "/projets/futur.emboite" }),
+			emb_open_anyway: openAnyway,
 		});
 		mounted = await mountApp();
 		await waitUntil(() => mounted!.workspace()?.getBlockById("future-led") != null, "the project opened anyway");
@@ -211,9 +211,9 @@ describe("App flows", () => {
 		const openAnyway = vi.fn();
 		installHost({
 			...defaultHost(),
-			s2a_autosaved: lostCopy,
-			s2a_startup_project: async () => ({ newer: true, name: "/projets/futur.s2a" }),
-			s2a_open_anyway: openAnyway,
+			emb_autosaved: lostCopy,
+			emb_startup_project: async () => ({ newer: true, name: "/projets/futur.emboite" }),
+			emb_open_anyway: openAnyway,
 		});
 		mounted = await mountApp();
 		// Nothing was opened, so the autosave is offered (it is not, over an opened project).
@@ -226,9 +226,9 @@ describe("App flows", () => {
 		vi.spyOn(window, "confirm").mockReturnValue(true);
 		installHost({
 			...defaultHost(),
-			s2a_autosaved: lostCopy,
-			s2a_startup_project: async () => ({ newer: true, name: "/projets/futur.s2a" }),
-			s2a_open_anyway: async () => {
+			emb_autosaved: lostCopy,
+			emb_startup_project: async () => ({ newer: true, name: "/projets/futur.emboite" }),
+			emb_open_anyway: async () => {
 				throw new Error("illisible");
 			},
 		});
@@ -240,8 +240,8 @@ describe("App flows", () => {
 		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 		installHost({
 			...defaultHost(),
-			s2a_autosaved: lostCopy,
-			s2a_startup_project: startupProject(
+			emb_autosaved: lostCopy,
+			emb_startup_project: startupProject(
 				project("Futur", { id: "known-led", type: "pins_builtin_led", fields: { STATE: "ON" } }, { id: "x", type: "block_from_the_future" })
 			),
 		});
@@ -256,9 +256,9 @@ describe("App flows", () => {
 		const shown = recordTitles();
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_autosaved: async () => ({ project: project("Vieille copie"), path: "", savedAt: 1_764_000_000 }),
-			s2a_startup_project: startupProject(project("Ouvert", { id: "opened-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+			emb_set_title: shown.emb_set_title,
+			emb_autosaved: async () => ({ project: project("Vieille copie"), path: "", savedAt: 1_764_000_000 }),
+			emb_startup_project: startupProject(project("Ouvert", { id: "opened-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
 		});
 		mounted = await mountApp();
 		await waitUntil(() => mounted!.workspace()?.getBlockById("opened-led") != null, "the opened project");
@@ -270,12 +270,12 @@ describe("App flows", () => {
 		// Audit #283: the toolbar Open replaced a changed project without asking.
 		const shown = recordTitles();
 		const other = project("Autre", { id: "other-led", type: "pins_builtin_led", fields: { STATE: "OFF" } });
-		const open = vi.fn(async () => ({ path: "/projets/autre.s2a", name: "/projets/autre.s2a", project: other }));
+		const open = vi.fn(async () => ({ path: "/projets/autre.emboite", name: "/projets/autre.emboite", project: other }));
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_open: open,
-			s2a_startup_project: startupProject(project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+			emb_set_title: shown.emb_set_title,
+			emb_open: open,
+			emb_startup_project: startupProject(project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
 		});
 		mounted = await mountApp();
 		await waitUntil(startupDone(shown.titles), "the project shown");
@@ -301,19 +301,19 @@ describe("App flows", () => {
 	it("tells that an opened project brings code (audit #312)", async () => {
 		const shown = recordTitles();
 		const shared = { ...project("Partage"), formatVersion: 2, userCode: { language: "cpp", code: "void f() {}\n" } } as unknown as Project;
-		const open = vi.fn(async () => ({ path: "/projets/partage.s2a", name: "partage.s2a", project: shared }));
+		const open = vi.fn(async () => ({ path: "/projets/partage.emboite", name: "partage.emboite", project: shared }));
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_open: open,
-			s2a_startup_project: startupProject(project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+			emb_set_title: shown.emb_set_title,
+			emb_open: open,
+			emb_startup_project: startupProject(project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
 		});
 		mounted = await mountApp();
 		await waitUntil(startupDone(shown.titles), "the project shown");
 
 		await act(async () => button(t("toolbar.open"))!.click());
 		await waitUntil(() => open.mock.calls.length > 0, "the file asked for");
-		await waitUntil(() => (mounted!.text() ?? "").includes(translate("fr", "status.opened_with_code", { path: "partage.s2a" })), "the code notice");
+		await waitUntil(() => (mounted!.text() ?? "").includes(translate("fr", "status.opened_with_code", { path: "partage.emboite" })), "the code notice");
 	}, 60_000);
 
 	it("keeps the blocks of the project when the language of the host arrives as the editor is replaced", async () => {
@@ -323,16 +323,16 @@ describe("App flows", () => {
 		const hello = new Promise<void>((resolve) => (sayHello = resolve));
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_hello: async () => {
+			emb_set_title: shown.emb_set_title,
+			emb_hello: async () => {
 				await hello;
 				// A few promise turns later: the project is chosen, its editor not yet mounted.
 				for (let turn = 0; turn < 9; turn++) await Promise.resolve();
 				return { language: "fr", version: "test" };
 			},
-			s2a_startup_project: async () => {
+			emb_startup_project: async () => {
 				sayHello();
-				return { path: "/projets/test.s2a", project: project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } }) };
+				return { path: "/projets/test.emboite", project: project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } }) };
 			},
 		});
 		mounted = await mountApp();
@@ -346,12 +346,12 @@ describe("App flows", () => {
 		// Audit #320: the name, board and file of the new project were applied before its blocks failed.
 		const shown = recordTitles();
 		const damaged = { ...project("Abime"), functions: 5 } as unknown as Project; // read only when the blocks are built
-		const open = vi.fn(async () => ({ path: "/projets/abime.s2a", name: "/projets/abime.s2a", project: damaged }));
+		const open = vi.fn(async () => ({ path: "/projets/abime.emboite", name: "/projets/abime.emboite", project: damaged }));
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_open: open,
-			s2a_startup_project: startupProject(project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+			emb_set_title: shown.emb_set_title,
+			emb_open: open,
+			emb_startup_project: startupProject(project("Mien", { id: "mine-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
 		});
 		mounted = await mountApp();
 		await waitUntil(startupDone(shown.titles), "the project shown");
@@ -366,7 +366,7 @@ describe("App flows", () => {
 	}, 60_000);
 
 	it("creates a function from the palette with its inputs", async () => {
-		installHost({ ...defaultHost(), s2a_startup_project: startupProject(project("Fonctions", { id: "fn-led", type: "pins_builtin_led", fields: { STATE: "ON" } })) });
+		installHost({ ...defaultHost(), emb_startup_project: startupProject(project("Fonctions", { id: "fn-led", type: "pins_builtin_led", fields: { STATE: "ON" } })) });
 		mounted = await mountApp();
 		await waitUntil(() => mounted!.workspace()?.getBlockById("fn-led") != null, "the project");
 		const workspace = mounted.workspace()!;
@@ -386,11 +386,11 @@ describe("App flows", () => {
 	}, 60_000);
 
 	it("saves blocks to My blocks under the name typed", async () => {
-		const added: Parameters<HostFunctions["s2a_library_add"]>[] = [];
+		const added: Parameters<HostFunctions["emb_library_add"]>[] = [];
 		installHost({
 			...defaultHost(),
-			s2a_startup_project: startupProject(project("Groupe", { id: "group-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
-			s2a_library_add: async (...args: Parameters<HostFunctions["s2a_library_add"]>) => {
+			emb_startup_project: startupProject(project("Groupe", { id: "group-led", type: "pins_builtin_led", fields: { STATE: "ON" } })),
+			emb_library_add: async (...args: Parameters<HostFunctions["emb_library_add"]>) => {
 				added.push(args);
 				return { id: "g1", name: "Allumer", blocks: args[1] };
 			},
@@ -398,7 +398,7 @@ describe("App flows", () => {
 		mounted = await mountApp();
 		await waitUntil(() => mounted!.workspace()?.getBlockById("group-led") != null, "the project");
 		const block = mounted.workspace()!.getBlockById("group-led") as Blockly.BlockSvg;
-		const item = Blockly.ContextMenuRegistry.registry.getItem("s2a_save_to_library");
+		const item = Blockly.ContextMenuRegistry.registry.getItem("emb_save_to_library");
 		expect(item).not.toBeNull();
 		await act(async () => (item as unknown as { callback: (scope: { block: Blockly.BlockSvg }) => void }).callback({ block }));
 		await waitUntil(() => document.querySelector<HTMLInputElement>("input[data-autofocus]") !== null, "the name prompt");
@@ -445,8 +445,8 @@ describe("App flows", () => {
 		const shown = recordTitles();
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_ports: async () => {
+			emb_set_title: shown.emb_set_title,
+			emb_ports: async () => {
 				detections += 1;
 				throw failure;
 			},
@@ -471,9 +471,9 @@ describe("App flows", () => {
 		const shown = recordTitles();
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_startup_project: startupProject(project("Ports")),
-			s2a_ports: async () => {
+			emb_set_title: shown.emb_set_title,
+			emb_startup_project: startupProject(project("Ports")),
+			emb_ports: async () => {
 				if (working) return [uno];
 				throw failure;
 			},
@@ -495,9 +495,9 @@ describe("App flows", () => {
 		const shown = recordTitles();
 		installHost({
 			...defaultHost(),
-			s2a_set_title: shown.s2a_set_title,
-			s2a_startup_project: startupProject(project("Ports")),
-			s2a_ports: async () => (plugged ? [uno] : []),
+			emb_set_title: shown.emb_set_title,
+			emb_startup_project: startupProject(project("Ports")),
+			emb_ports: async () => (plugged ? [uno] : []),
 		});
 		mounted = await mountApp();
 		await waitUntil(startupDone(shown.titles), "the project shown");

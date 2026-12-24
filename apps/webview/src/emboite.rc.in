@@ -1,0 +1,4 @@
+// Windows resources of emboite.exe (configured by CMake).
+// 32512 is IDI_APPLICATION: Explorer shows this icon for the .exe, and the webview library loads it
+// as the window icon.
+32512 ICON "@EMBOITE_ICON_DIR@/emboite.ico"

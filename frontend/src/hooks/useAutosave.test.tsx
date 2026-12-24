@@ -27,11 +27,11 @@ function mount(warn: (message: string) => void): { autosave: () => Autosave; unm
 describe("useAutosave", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
-		delete (window as { s2a_hello?: unknown }).s2a_hello;
+		delete (window as { emb_hello?: unknown }).emb_hello;
 	});
 
 	it("tells the user when the old backup copy cannot be removed (audit #295)", async () => {
-		(window as { s2a_hello?: unknown }).s2a_hello = () => Promise.resolve("{}");
+		(window as { emb_hello?: unknown }).emb_hello = () => Promise.resolve("{}");
 		vi.spyOn(bridge, "autosaveClear").mockRejectedValue(new Error("locked"));
 		const warn = vi.fn();
 		const view = mount(warn);
@@ -46,7 +46,7 @@ describe("useAutosave", () => {
 	});
 
 	it("stays quiet when the backup copy is removed", async () => {
-		(window as { s2a_hello?: unknown }).s2a_hello = () => Promise.resolve("{}");
+		(window as { emb_hello?: unknown }).emb_hello = () => Promise.resolve("{}");
 		vi.spyOn(bridge, "autosaveClear").mockResolvedValue(undefined as never);
 		const warn = vi.fn();
 		const view = mount(warn);

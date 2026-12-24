@@ -1,6 +1,6 @@
-#include "s2a/boards.hpp"
+#include "emboite/boards.hpp"
 
-#include "s2a/resources.hpp"
+#include "emboite/resources.hpp"
 
 #include <algorithm>
 #include <array>
@@ -10,7 +10,7 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
-namespace s2a {
+namespace emboite {
 
 namespace {
 
@@ -365,4 +365,4 @@ int moduleSerialPort(const Board& board, int rx, int tx) {
     return 0;
 }
 
-} // namespace s2a
+} // namespace emboite

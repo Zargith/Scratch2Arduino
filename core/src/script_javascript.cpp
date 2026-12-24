@@ -1,5 +1,5 @@
 // JavaScript mode: runs the program with QuickJS-ng (https://github.com/quickjs-ng/quickjs).
-#include "s2a/script.hpp"
+#include "emboite/script.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -9,7 +9,7 @@
 #include <memory>
 #include <regex>
 
-namespace s2a::script::detail {
+namespace emboite::script::detail {
 
 namespace {
 
@@ -373,7 +373,7 @@ public:
         }
         JSContext* ctx = engine_.context;
         // A global name, read as an expression: also finds let/const of the script scope.
-        JSValue function = JS_Eval(ctx, name.c_str(), name.size(), "<s2a>", JS_EVAL_TYPE_GLOBAL);
+        JSValue function = JS_Eval(ctx, name.c_str(), name.size(), "<emboite>", JS_EVAL_TYPE_GLOBAL);
         if (JS_IsException(function) || !JS_IsFunction(ctx, function)) {
             JS_FreeValue(ctx, JS_IsException(function) ? JS_GetException(ctx) : function);
             fail({0, tr("validation.usercode_missing", language_, {{"name", name}}), {}});
@@ -400,7 +400,7 @@ public:
         if (failed()) {
             return 0;
         }
-        return number(JS_Eval(engine_.context, name.c_str(), name.size(), "<s2a>", JS_EVAL_TYPE_GLOBAL));
+        return number(JS_Eval(engine_.context, name.c_str(), name.size(), "<emboite>", JS_EVAL_TYPE_GLOBAL));
     }
 
     void set(const std::string& name, double value) override {
@@ -409,10 +409,10 @@ public:
         }
         JSContext* ctx = engine_.context;
         JSValue global = JS_GetGlobalObject(ctx);
-        JS_SetPropertyStr(ctx, global, "__s2a_value", JS_NewFloat64(ctx, value));
+        JS_SetPropertyStr(ctx, global, "__emb_value", JS_NewFloat64(ctx, value));
         JS_FreeValue(ctx, global);
-        const std::string assignment = name + " = __s2a_value";
-        (void)number(JS_Eval(ctx, assignment.c_str(), assignment.size(), "<s2a>", JS_EVAL_TYPE_GLOBAL));
+        const std::string assignment = name + " = __emb_value";
+        (void)number(JS_Eval(ctx, assignment.c_str(), assignment.size(), "<emboite>", JS_EVAL_TYPE_GLOBAL));
     }
 
 private:
@@ -539,4 +539,4 @@ std::optional<ScriptError> runJavaScript(const std::string& code, Api& api, Lang
     return error;
 }
 
-} // namespace s2a::script::detail
+} // namespace emboite::script::detail

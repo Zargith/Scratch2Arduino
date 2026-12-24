@@ -1,5 +1,5 @@
 #include "test_directories.hpp"
-#include "s2a/board_packages.hpp"
+#include "emboite/board_packages.hpp"
 
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -10,13 +10,13 @@
 namespace {
 
 namespace fs = std::filesystem;
-using s2a::process::Command;
-using s2a::process::Output;
-using s2a::toolchain::ArduinoCli;
-using s2a::toolchain::BoardPackages;
-using s2a::toolchain::Directories;
-using s2a::toolchain::HostSystem;
-using s2a::toolchain::InstalledPlatform;
+using emboite::process::Command;
+using emboite::process::Output;
+using emboite::toolchain::ArduinoCli;
+using emboite::toolchain::BoardPackages;
+using emboite::toolchain::Directories;
+using emboite::toolchain::HostSystem;
+using emboite::toolchain::InstalledPlatform;
 
 /// A board index in the form arduino-cli downloads: two versions of a platform, and a tool shared
 /// with another platform. Sizes are strings, as in the real indexes.
@@ -78,7 +78,7 @@ struct Folders {
 TEST(BoardPackages, EveryBoardBelongsToOnePackage) {
     const auto& packages = BoardPackages::builtin();
     ASSERT_FALSE(packages.packages().empty()) << "resources/board-packages.json did not load";
-    for (const auto& board : s2a::BoardDatabase::builtin().boards()) {
+    for (const auto& board : emboite::BoardDatabase::builtin().boards()) {
         const auto* package = packages.forBoard(board);
         ASSERT_NE(package, nullptr) << board.id;
         EXPECT_NE(std::find(package->boards.begin(), package->boards.end(), board.id), package->boards.end());
@@ -115,20 +115,20 @@ TEST(BoardPackages, AdditionalIndexesComeFromThePackages) {
 TEST(BoardPackages, RejectsABoardWithoutPackage) {
     const auto result = BoardPackages::fromJson(
         R"j({"packages": [{"id": "avr", "name": {"fr": "a", "en": "a"}, "platform": "arduino:avr", "shipped": true}]})j",
-        s2a::BoardDatabase::builtin());
+        emboite::BoardDatabase::builtin());
     ASSERT_FALSE(result.ok());
     EXPECT_NE(result.error().detail.find("esp32"), std::string::npos);
 }
 
 TEST(BoardPackages, NeedsExactlyOneShippedPackage) {
     const auto result = BoardPackages::fromJson(
-        R"j({"packages": [{"id": "a", "name": {"fr": "a", "en": "a"}, "platform": "x:y"}]})j", s2a::BoardDatabase{});
+        R"j({"packages": [{"id": "a", "name": {"fr": "a", "en": "a"}, "platform": "x:y"}]})j", emboite::BoardDatabase{});
     EXPECT_FALSE(result.ok());
 }
 
 TEST(BoardPackages, FormatsSizesForPeople) {
-    using s2a::Language;
-    using s2a::toolchain::formatSize;
+    using emboite::Language;
+    using emboite::toolchain::formatSize;
     EXPECT_EQ(formatSize(1'940'000'000, Language::French), "1,9 Go");
     EXPECT_EQ(formatSize(1'940'000'000, Language::English), "1.9 GB");
     EXPECT_EQ(formatSize(8'000'000'000, Language::English), "8 GB");
@@ -139,7 +139,7 @@ TEST(BoardPackages, FormatsSizesForPeople) {
 }
 
 TEST(BoardPackages, DownloadSizeCountsThePlatformAndItsToolsForTheHost) {
-    const Folders folders("s2a-packages-size-test");
+    const Folders folders("emb-packages-size-test");
     // Latest version (1.10.0 > 1.9.0): 1000 + gcc 2 + uploader.
     EXPECT_EQ(downloadSize(folders.directories, "acme:rocket", "", HostSystem::LinuxX64), 1000U + 200U + 20U);
     // No 64-bit Windows gcc: the 32-bit one, as arduino-cli does.
@@ -152,14 +152,14 @@ TEST(BoardPackages, DownloadSizeCountsThePlatformAndItsToolsForTheHost) {
 }
 
 TEST(BoardPackages, DownloadSizeLeavesOutWhatIsAlreadyThere) {
-    const Folders folders("s2a-packages-size-cached-test");
+    const Folders folders("emb-packages-size-cached-test");
     folders.download("rocket-1.10.0.zip");                                               // archive kept
     fs::create_directories(folders.directories.data / "packages/acme/tools/uploader/1"); // tool installed
     EXPECT_EQ(downloadSize(folders.directories, "acme:rocket", "1.10.0", HostSystem::LinuxX64), 200U);
 }
 
 TEST(BoardPackages, DiskUsageAddsTheFoldersAndArchives) {
-    const Folders folders("s2a-packages-disk-test");
+    const Folders folders("emb-packages-disk-test");
     Folders::write(folders.directories.data / "packages/acme/hardware/rocket/1.10.0/platform.txt", std::string(100, 'p'));
     Folders::write(folders.directories.data / "packages/acme/tools/gcc/2/bin/gcc", std::string(300, 'g'));
     Folders::write(folders.directories.data / "packages/acme/tools/gcc/1/bin/gcc", std::string(999, 'o')); // other version
@@ -168,7 +168,7 @@ TEST(BoardPackages, DiskUsageAddsTheFoldersAndArchives) {
 }
 
 TEST(BoardPackages, ArchivesOfARemovedPlatformSkipThoseStillNeeded) {
-    const Folders folders("s2a-packages-archives-test");
+    const Folders folders("emb-packages-archives-test");
     for (const char* name : {"rocket-1.9.0.zip", "rocket-1.10.0.zip", "gcc-1-linux.tar.bz2", "gcc-2-linux.tar.bz2",
                              "uploader-linux.tar.gz", "anvil-3.0.0.zip", "unrelated.zip"}) {
         folders.download(name);
@@ -188,11 +188,11 @@ struct FakeRunner {
     std::vector<Command> commands;
     std::vector<Output> replies;
 
-    s2a::process::Runner runner() {
-        return [this](const Command& command) -> s2a::Result<Output> {
+    emboite::process::Runner runner() {
+        return [this](const Command& command) -> emboite::Result<Output> {
             commands.push_back(command);
             if (replies.empty()) {
-                return s2a::Error{s2a::ErrorCode::ProcessFailed, "no reply"};
+                return emboite::Error{emboite::ErrorCode::ProcessFailed, "no reply"};
             }
             Output reply = replies.front();
             replies.erase(replies.begin());
@@ -226,7 +226,7 @@ TEST(BoardPackages, ListsInstalledPlatforms) {
 }
 
 TEST(BoardPackages, StatesTellWhatIsInstalledAndWhatToDownload) {
-    const Folders folders("s2a-packages-states-test");
+    const Folders folders("emb-packages-states-test");
     FakeRunner fake;
     fake.replies = {reply(std::string(kCoreList))};
     const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
@@ -250,7 +250,7 @@ TEST(BoardPackages, StatesTellWhatIsInstalledAndWhatToDownload) {
 }
 
 TEST(BoardPackages, InstallsThePinnedVersion) {
-    const Folders folders("s2a-packages-install-test");
+    const Folders folders("emb-packages-install-test");
     FakeRunner fake;
     fake.replies = {reply(R"j({"platforms": []})j"), reply("{}"), reply("{}")};
     const ArduinoCli cli(folders.root / "bin" / "arduino-cli", folders.directories, fake.runner());
@@ -273,7 +273,7 @@ Output stopped() {
 
 // Killed by the 30 minute limit on a slow link: the same clean-up, never "installed" (audit #299).
 TEST(BoardPackages, CleansAnInstallThatRanOutOfTime) {
-    const Folders folders("s2a-packages-timeout-test");
+    const Folders folders("emb-packages-timeout-test");
     FakeRunner fake;
     Output late;
     late.exitCode = -1;
@@ -282,7 +282,7 @@ TEST(BoardPackages, CleansAnInstallThatRanOutOfTime) {
     const ArduinoCli cli(folders.root / "bin" / "arduino-cli", folders.directories, fake.runner());
     const auto* esp32 = BoardPackages::builtin().find("esp32");
     ASSERT_NE(esp32, nullptr);
-    const s2a::process::Canceller canceller;
+    const emboite::process::Canceller canceller;
     const auto outcome = installBoardPackage(cli, *esp32, &canceller);
     ASSERT_TRUE(outcome.ok());
     EXPECT_TRUE(outcome.value().timedOut);
@@ -293,13 +293,13 @@ TEST(BoardPackages, CleansAnInstallThatRanOutOfTime) {
 // The user cancels a long download: the install ends at once, and a platform that was not there
 // before is removed, so what was extracted halfway is never shown as installed.
 TEST(BoardPackages, CleansAnInstallTheUserCancelled) {
-    const Folders folders("s2a-packages-cancel-test");
+    const Folders folders("emb-packages-cancel-test");
     FakeRunner fake;
     fake.replies = {reply(R"j({"platforms": []})j"), reply("{}"), stopped(), reply("{}")};
     const ArduinoCli cli(folders.root / "bin" / "arduino-cli", folders.directories, fake.runner());
     const auto* esp32 = BoardPackages::builtin().find("esp32");
     ASSERT_NE(esp32, nullptr);
-    const s2a::process::Canceller canceller;
+    const emboite::process::Canceller canceller;
     const auto outcome = installBoardPackage(cli, *esp32, &canceller);
     ASSERT_TRUE(outcome.ok());
     EXPECT_TRUE(outcome.value().cancelled);
@@ -313,13 +313,13 @@ TEST(BoardPackages, CleansAnInstallTheUserCancelled) {
 }
 
 TEST(BoardPackages, KeepsTheInstalledVersionWhenTheUserCancelsAnUpdate) {
-    const Folders folders("s2a-packages-cancel-update-test");
+    const Folders folders("emb-packages-cancel-update-test");
     FakeRunner fake;
     fake.replies = {reply(std::string(kCoreList)), reply("{}"), stopped()};
     const ArduinoCli cli(folders.root / "bin" / "arduino-cli", folders.directories, fake.runner());
     const auto* esp32 = BoardPackages::builtin().find("esp32");
     ASSERT_NE(esp32, nullptr);
-    const s2a::process::Canceller canceller;
+    const emboite::process::Canceller canceller;
     const auto outcome = installBoardPackage(cli, *esp32, &canceller);
     ASSERT_TRUE(outcome.ok());
     EXPECT_TRUE(outcome.value().cancelled);
@@ -328,7 +328,7 @@ TEST(BoardPackages, KeepsTheInstalledVersionWhenTheUserCancelsAnUpdate) {
 
 // When arduino-cli cannot say what was installed, a cancelled install removes nothing.
 TEST(BoardPackages, RemovesNothingWhenItCannotTellWhatWasInstalled) {
-    const Folders folders("s2a-packages-cancel-unknown-test");
+    const Folders folders("emb-packages-cancel-unknown-test");
     FakeRunner fake;
     Output failed;
     failed.exitCode = 1;
@@ -336,7 +336,7 @@ TEST(BoardPackages, RemovesNothingWhenItCannotTellWhatWasInstalled) {
     const ArduinoCli cli(folders.root / "bin" / "arduino-cli", folders.directories, fake.runner());
     const auto* esp32 = BoardPackages::builtin().find("esp32");
     ASSERT_NE(esp32, nullptr);
-    const s2a::process::Canceller canceller;
+    const emboite::process::Canceller canceller;
     const auto outcome = installBoardPackage(cli, *esp32, &canceller);
     ASSERT_TRUE(outcome.ok());
     EXPECT_TRUE(outcome.value().cancelled);
@@ -344,7 +344,7 @@ TEST(BoardPackages, RemovesNothingWhenItCannotTellWhatWasInstalled) {
 }
 
 TEST(BoardPackages, RemovesAPackageWithArduinoCli) {
-    const Folders folders("s2a-packages-remove-test");
+    const Folders folders("emb-packages-remove-test");
     FakeRunner fake;
     fake.replies = {reply(std::string(kCoreList)), reply("{}")};
     const ArduinoCli cli("arduino-cli", folders.directories, fake.runner());
@@ -388,7 +388,7 @@ constexpr std::string_view kEsp32Listed = R"j({"platforms": [
 
 // Audit #299: arduino-cli lists a core whose install was killed before the tools were extracted.
 TEST(BoardPackages, ToolsInstalledTellsAnInterruptedInstall) {
-    const Folders folders("s2a-packages-tools-test");
+    const Folders folders("emb-packages-tools-test");
     EXPECT_FALSE(toolsInstalled(folders.directories, "acme:rocket", "1.10.0", HostSystem::LinuxX64));
     fs::create_directories(folders.directories.data / "packages/acme/tools/gcc/2"); // an empty folder is not a tool
     Folders::write(folders.directories.data / "packages/acme/tools/uploader/1/bin/up", "x");
@@ -398,14 +398,14 @@ TEST(BoardPackages, ToolsInstalledTellsAnInterruptedInstall) {
 }
 
 TEST(BoardPackages, ToolsInstalledTrustsWhatTheIndexesDoNotDescribe) {
-    const Folders folders("s2a-packages-tools-unknown-test");
+    const Folders folders("emb-packages-tools-unknown-test");
     EXPECT_TRUE(toolsInstalled(folders.directories, "other:board", "1.0.0", HostSystem::LinuxX64));
     // No build of the uploader for this host: nothing to expect on disk for it.
     EXPECT_TRUE(toolsInstalled(folders.directories, "acme:anvil", "3.0.0", HostSystem::LinuxArm64));
 }
 
 TEST(BoardPackages, AnInterruptedInstallIsNotAnInstalledPackage) {
-    const Folders folders("s2a-packages-interrupted-states-test");
+    const Folders folders("emb-packages-interrupted-states-test");
     writeEsp32Index(folders);
     FakeRunner fake;
     fake.replies = {reply(std::string(kEsp32Listed))};
@@ -423,7 +423,7 @@ TEST(BoardPackages, AnInterruptedInstallIsNotAnInstalledPackage) {
 }
 
 TEST(BoardPackages, ACompleteInstallIsShownAsInstalled) {
-    const Folders folders("s2a-packages-complete-states-test");
+    const Folders folders("emb-packages-complete-states-test");
     writeEsp32Index(folders);
     Folders::write(folders.directories.data / "packages/esp32/tools/xtensa/1/bin/gcc", "x");
     FakeRunner fake;
@@ -442,7 +442,7 @@ TEST(BoardPackages, ACompleteInstallIsShownAsInstalled) {
 }
 
 TEST(BoardPackages, PlatformIsNotReadyWithoutItsTools) {
-    const Folders folders("s2a-packages-ready-test");
+    const Folders folders("emb-packages-ready-test");
     writeEsp32Index(folders);
     FakeRunner fake;
     fake.replies = {reply(std::string(kEsp32Listed)), reply(std::string(kEsp32Listed))};
@@ -457,7 +457,7 @@ TEST(BoardPackages, PlatformIsNotReadyWithoutItsTools) {
 }
 
 TEST(BoardPackages, ReadinessOfPlatformsWithoutAnIncompleteInstall) {
-    const Folders folders("s2a-packages-ready-other-test");
+    const Folders folders("emb-packages-ready-other-test");
     writeEsp32Index(folders);
     FakeRunner fake;
     const std::string withRocket = R"j({"platforms": [
@@ -478,7 +478,7 @@ TEST(BoardPackages, ReadinessOfPlatformsWithoutAnIncompleteInstall) {
 }
 
 TEST(BoardPackages, InstallingOverAnInterruptedInstallStartsClean) {
-    const Folders folders("s2a-packages-repair-test");
+    const Folders folders("emb-packages-repair-test");
     writeEsp32Index(folders);
     FakeRunner fake;
     fake.replies = {reply(std::string(kEsp32Listed)), reply("{}"), reply("{}"), reply("{}")};
@@ -495,11 +495,11 @@ TEST(BoardPackages, InstallingOverAnInterruptedInstallStartsClean) {
 
 // Audit #299: the archives are cleaned from the list taken before the removal, not from a second call.
 TEST(BoardPackages, RemovalCleansTheArchivesWithoutAskingTheListAgain) {
-    const Folders folders("s2a-packages-remove-archives-test");
+    const Folders folders("emb-packages-remove-archives-test");
     for (const char* name : {"rocket-1.10.0.zip", "gcc-2-linux.tar.bz2", "uploader-linux.tar.gz", "anvil-3.0.0.zip"}) {
         folders.download(name);
     }
-    s2a::toolchain::BoardPackage rocket;
+    emboite::toolchain::BoardPackage rocket;
     rocket.id = "rocket";
     rocket.platform = "acme:rocket";
     FakeRunner fake;
@@ -519,9 +519,9 @@ TEST(BoardPackages, RemovalCleansTheArchivesWithoutAskingTheListAgain) {
 }
 
 TEST(BoardPackages, RemovalSaysWhenTheArchivesCouldNotBeCleaned) {
-    const Folders folders("s2a-packages-remove-leftovers-test");
+    const Folders folders("emb-packages-remove-leftovers-test");
     folders.download("rocket-1.10.0.zip");
-    s2a::toolchain::BoardPackage rocket;
+    emboite::toolchain::BoardPackage rocket;
     rocket.id = "rocket";
     rocket.platform = "acme:rocket";
     Output failed;

@@ -78,7 +78,7 @@ constexpr long long kReadUs = 1;
 
 int digitalRead(int pin) {
     advance(kReadUs);
-    return s2a::parity::digitalInput(pin, nowMs()) ? HIGH : LOW;
+    return emboite::parity::digitalInput(pin, nowMs()) ? HIGH : LOW;
 }
 
 void analogWrite(int pin, int value) {
@@ -87,7 +87,7 @@ void analogWrite(int pin, int value) {
 
 int analogRead(int pin) {
     advance(kReadUs);
-    return s2a::parity::analogInput(pin, nowMs());
+    return emboite::parity::analogInput(pin, nowMs());
 }
 
 void delay(unsigned long ms) {
@@ -109,7 +109,7 @@ unsigned long micros() {
 // The echo is read at once: in Live the firmware measures it, which the interpreter does not wait for.
 unsigned long pulseIn(int /*pin*/, int /*state*/, unsigned long /*timeout*/) {
     advance(kReadUs);
-    return static_cast<unsigned long>(s2a::parity::distanceInput(nowMs())) * 58UL;
+    return static_cast<unsigned long>(emboite::parity::distanceInput(nowMs())) * 58UL;
 }
 
 void tone(int pin, unsigned int frequency, unsigned long duration) {

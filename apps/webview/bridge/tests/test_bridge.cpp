@@ -3,10 +3,10 @@
 #include "bridge.hpp"
 #include "bridge_helpers.hpp"
 
-#include "s2a/integrity.hpp"
-#include "s2a/process.hpp"
-#include "s2a/userdata.hpp"
-#include "s2a/version.hpp"
+#include "emboite/integrity.hpp"
+#include "emboite/process.hpp"
+#include "emboite/userdata.hpp"
+#include "emboite/version.hpp"
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -32,7 +32,7 @@ namespace {
 
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-using s2a::webview::HostWindow;
+using emboite::webview::HostWindow;
 
 /// The answer to a call: fulfilled (ok) or rejected, with its JSON text.
 struct Answer {
@@ -46,7 +46,7 @@ class ArduinoCliStandIn {
 public:
     explicit ArduinoCliStandIn(const fs::path& file) {
         std::ofstream(file) << "not a program";
-        old_ = s2a::process::environmentPath("S2A_ARDUINO_CLI").u8string(); // getenv warns on Windows
+        old_ = emboite::process::environmentPath("EMBOITE_ARDUINO_CLI").u8string(); // getenv warns on Windows
         set(file.u8string());
     }
     ~ArduinoCliStandIn() { set(old_); }
@@ -56,12 +56,12 @@ public:
 private:
     static void set(const std::string& value) {
 #ifdef _WIN32
-        _putenv_s("S2A_ARDUINO_CLI", value.c_str()); // an empty value removes it
+        _putenv_s("EMBOITE_ARDUINO_CLI", value.c_str()); // an empty value removes it
 #elif defined(__APPLE__) || defined(__linux__)
         if (value.empty()) {
-            unsetenv("S2A_ARDUINO_CLI"); // NOLINT(concurrency-mt-unsafe): no other thread reads it
+            unsetenv("EMBOITE_ARDUINO_CLI"); // NOLINT(concurrency-mt-unsafe): no other thread reads it
         } else {
-            setenv("S2A_ARDUINO_CLI", value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+            setenv("EMBOITE_ARDUINO_CLI", value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
         }
 #endif
     }
@@ -168,15 +168,15 @@ class BridgeTest : public ::testing::Test {
 protected:
     void SetUp() override {
         // Unique per process and test: ctest runs the tests side by side.
-        userDir_ = fs::temp_directory_path() / ("s2a-bridge-test-" + std::to_string(std::random_device{}()) + "-" +
+        userDir_ = fs::temp_directory_path() / ("emb-bridge-test-" + std::to_string(std::random_device{}()) + "-" +
                                                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(userDir_);
 #ifdef _WIN32
-        _putenv_s("S2A_USER_DIR", userDir_.u8string().c_str());
+        _putenv_s("EMBOITE_USER_DIR", userDir_.u8string().c_str());
 #else
-        setenv("S2A_USER_DIR", userDir_.u8string().c_str(), 1); // NOLINT(concurrency-mt-unsafe): before the bridge's threads
+        setenv("EMBOITE_USER_DIR", userDir_.u8string().c_str(), 1); // NOLINT(concurrency-mt-unsafe): before the bridge's threads
 #endif
-        bridge_.emplace(window_, s2a::Language::English);
+        bridge_.emplace(window_, emboite::Language::English);
         bridge_->bind();
     }
     void TearDown() override {
@@ -186,21 +186,21 @@ protected:
     }
 
     static Json blinkProject() {
-        std::ifstream in(fs::path(S2A_EXAMPLES_DIR) / "blink" / "project.json");
+        std::ifstream in(fs::path(EMBOITE_EXAMPLES_DIR) / "blink" / "project.json");
         return Json::parse(in);
     }
 
     FakeWindow window_;
-    std::optional<s2a::webview::Bridge> bridge_;
+    std::optional<emboite::webview::Bridge> bridge_;
     fs::path userDir_;
 };
 
-/// Every s2a_... function that frontend/src/bridge.ts calls.
+/// Every emb_... function that frontend/src/bridge.ts calls.
 std::set<std::string> frontendFunctions() {
-    std::ifstream in(S2A_FRONTEND_BRIDGE_TS);
+    std::ifstream in(EMBOITE_FRONTEND_BRIDGE_TS);
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     std::set<std::string> names;
-    const std::regex pattern(R"(\b(s2a_[a-z0-9_]+)\b)");
+    const std::regex pattern(R"(\b(emb_[a-z0-9_]+)\b)");
     for (auto it = std::sregex_iterator(text.begin(), text.end(), pattern); it != std::sregex_iterator(); ++it) {
         names.insert((*it)[1].str());
     }
@@ -230,8 +230,8 @@ TEST_F(BridgeTest, DestructionWaitsForASlowWorkerAndAnswersIt) {
         script << "#!/bin/sh\ntouch '" << (userDir_ / "cli-started").string() << "'\nsleep 2\necho '[]'\n";
     }
     fs::permissions(fake, fs::perms::owner_all);
-    setenv("S2A_ARDUINO_CLI", fake.u8string().c_str(), 1); // NOLINT(concurrency-mt-unsafe): no other thread of the test calls getenv now
-    const std::string id = window_.start("s2a_ports", Json::array());
+    setenv("EMBOITE_ARDUINO_CLI", fake.u8string().c_str(), 1); // NOLINT(concurrency-mt-unsafe): no other thread of the test calls getenv now
+    const std::string id = window_.start("emb_ports", Json::array());
     // The call runs the fake tool (so the variable was honoured) before the app closes.
     for (int waited = 0; waited < 200 && !fs::exists(userDir_ / "cli-started"); ++waited) {
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
@@ -241,7 +241,7 @@ TEST_F(BridgeTest, DestructionWaitsForASlowWorkerAndAnswersIt) {
     const auto begin = std::chrono::steady_clock::now();
     bridge_.reset();
     const auto waited = std::chrono::steady_clock::now() - begin;
-    unsetenv("S2A_ARDUINO_CLI"); // NOLINT(concurrency-mt-unsafe)
+    unsetenv("EMBOITE_ARDUINO_CLI"); // NOLINT(concurrency-mt-unsafe)
     EXPECT_TRUE(window_.answered(id)) << "a call left without an answer when the app closed";
     EXPECT_LT(waited, std::chrono::seconds(20));
 }
@@ -250,8 +250,8 @@ TEST_F(BridgeTest, DestructionWaitsForASlowWorkerAndAnswersIt) {
 // Audit #326: a request the program cannot read is answered (never thrown, never left waiting).
 // Only a broken request: an empty argument list would open dialogs or start the board tools.
 TEST_F(BridgeTest, AnswersEveryCallWhoseRequestIsNotJson) {
-    // s2a_ports reads nothing from the request and runs arduino-cli at once: tested on real computers.
-    const std::set<std::string> runTheBoardTools = {"s2a_ports"};
+    // emb_ports reads nothing from the request and runs arduino-cli at once: tested on real computers.
+    const std::set<std::string> runTheBoardTools = {"emb_ports"};
     for (const std::string& name : window_.names()) {
         if (runTheBoardTools.count(name) != 0) {
             continue;
@@ -270,32 +270,32 @@ TEST_F(BridgeTest, AnswersEveryCallWhoseRequestIsNotJson) {
 
 // Cancel with no install under way is harmless (the button can be pressed as the install ends).
 TEST_F(BridgeTest, CancelsNothingWhenNoBoardPackageIsBeingInstalled) {
-    const Answer answer = window_.call("s2a_board_package_cancel", Json::array());
+    const Answer answer = window_.call("emb_board_package_cancel", Json::array());
     EXPECT_TRUE(answer.ok) << answer.result;
 }
 
 TEST_F(BridgeTest, SaysHelloWithItsVersion) {
-    const Answer answer = window_.call("s2a_hello", Json::array());
+    const Answer answer = window_.call("emb_hello", Json::array());
     ASSERT_TRUE(answer.ok) << answer.result;
     const Json hello = Json::parse(answer.result);
-    EXPECT_EQ(hello["version"], s2a::version::kString);
+    EXPECT_EQ(hello["version"], emboite::version::kString);
     EXPECT_EQ(hello["language"], "en");
     EXPECT_FALSE(hello["system"].get<std::string>().empty());
 }
 
 TEST_F(BridgeTest, SetsTheWindowTitle) {
-    EXPECT_TRUE(window_.call("s2a_set_title", Json::array({"Robot - Scratch2Arduino"})).ok);
-    EXPECT_EQ(window_.title(), "Robot - Scratch2Arduino");
+    EXPECT_TRUE(window_.call("emb_set_title", Json::array({"Robot - Emboîte"})).ok);
+    EXPECT_EQ(window_.title(), "Robot - Emboîte");
 }
 
 TEST_F(BridgeTest, TreatsAMissingTextAsEmpty) {
     // A number where a text is expected: an empty title, not a crash.
-    EXPECT_TRUE(window_.call("s2a_set_title", Json::array({42})).ok);
+    EXPECT_TRUE(window_.call("emb_set_title", Json::array({42})).ok);
     EXPECT_EQ(window_.title(), "");
 }
 
 TEST_F(BridgeTest, GeneratesTheSketchOfAProject) {
-    const Answer answer = window_.call("s2a_generate", Json::array({blinkProject()}));
+    const Answer answer = window_.call("emb_generate", Json::array({blinkProject()}));
     ASSERT_TRUE(answer.ok) << answer.result;
     const std::string sketch = Json::parse(answer.result).get<std::string>();
     EXPECT_NE(sketch.find("void setup()"), std::string::npos);
@@ -304,20 +304,20 @@ TEST_F(BridgeTest, GeneratesTheSketchOfAProject) {
 
 // A broken project from the editor is refused with a message, never by ending the program.
 TEST_F(BridgeTest, RejectsABrokenProjectWithAMessage) {
-    const Answer missing = window_.call("s2a_generate", Json::array());
+    const Answer missing = window_.call("emb_generate", Json::array());
     EXPECT_FALSE(missing.ok);
     EXPECT_TRUE(Json::parse(missing.result).is_string());
 
-    const Answer broken = window_.call("s2a_generate", Json::array({Json{{"format", "something else"}}}));
+    const Answer broken = window_.call("emb_generate", Json::array({Json{{"format", "something else"}}}));
     EXPECT_FALSE(broken.ok);
     EXPECT_FALSE(Json::parse(broken.result).get<std::string>().empty());
 }
 
 TEST_F(BridgeTest, KeepsTheSettingsItSaves) {
     const Answer saved = window_.call(
-        "s2a_save_settings", Json::array({Json{{"language", "fr"}, {"checkUpdates", false}, {"theme", "dark"}}}));
+        "emb_save_settings", Json::array({Json{{"language", "fr"}, {"checkUpdates", false}, {"theme", "dark"}}}));
     ASSERT_TRUE(saved.ok) << saved.result;
-    const Json settings = Json::parse(window_.call("s2a_settings", Json::array()).result);
+    const Json settings = Json::parse(window_.call("emb_settings", Json::array()).result);
     EXPECT_EQ(settings["language"], "fr");
     EXPECT_EQ(settings["checkUpdates"], false);
     EXPECT_EQ(settings["theme"], "dark");
@@ -327,14 +327,14 @@ TEST_F(BridgeTest, AnswersInTheLanguageJustChosen) {
     // Calls that do not send the language (autosave, ports, library) follow the new setting at
     // once, not after a restart (audit #303).
     for (const std::string language : {"en", "fr", "en"}) {
-        ASSERT_TRUE(window_.call("s2a_save_settings", Json::array({Json{{"language", language}}})).ok);
-        const Json hello = Json::parse(window_.call("s2a_hello", Json::array()).result);
+        ASSERT_TRUE(window_.call("emb_save_settings", Json::array({Json{{"language", language}}})).ok);
+        const Json hello = Json::parse(window_.call("emb_hello", Json::array()).result);
         EXPECT_EQ(hello["language"], language);
     }
 }
 
 TEST_F(BridgeTest, LiveIsStoppedAtFirst) {
-    const Answer answer = window_.call("s2a_live_state", Json::array());
+    const Answer answer = window_.call("emb_live_state", Json::array());
     ASSERT_TRUE(answer.ok);
     EXPECT_EQ(Json::parse(answer.result)["state"], "stopped");
 }
@@ -342,7 +342,7 @@ TEST_F(BridgeTest, LiveIsStoppedAtFirst) {
 TEST_F(BridgeTest, AnswersALiveEditTheBoardRefusesWithTheFaultyBlocks) {
     // On the virtual board: Live runs the blink example; an edit with an empty slot is refused (#285).
     Json blink = blinkProject();
-    const Answer started = window_.call("s2a_live_start", Json::array({blink, "sim:uno", "en"}));
+    const Answer started = window_.call("emb_live_start", Json::array({blink, "sim:uno", "en"}));
     ASSERT_TRUE(started.ok);
     ASSERT_EQ(Json::parse(started.result)["ok"], true) << started.result;
 
@@ -350,7 +350,7 @@ TEST_F(BridgeTest, AnswersALiveEditTheBoardRefusesWithTheFaultyBlocks) {
     Json wait = {{"id", "faulty"}, {"type", "control_wait"}, {"inputs", {{"SECONDS", {{"value", ""}}}}}};
     auto& blocks = broken["scripts"][0]["blocks"];
     blocks.insert(blocks.begin() + 1, wait); // before the forever loop, which nothing follows
-    const Answer refused = window_.call("s2a_live_update", Json::array({broken}));
+    const Answer refused = window_.call("emb_live_update", Json::array({broken}));
     ASSERT_TRUE(refused.ok);
     const Json body = Json::parse(refused.result);
     EXPECT_EQ(body["ok"], false);
@@ -358,54 +358,54 @@ TEST_F(BridgeTest, AnswersALiveEditTheBoardRefusesWithTheFaultyBlocks) {
     ASSERT_TRUE(body["blockIds"].is_array());
     EXPECT_EQ(body["blockIds"], Json::array({"faulty"}));
 
-    const Answer accepted = window_.call("s2a_live_update", Json::array({blink}));
+    const Answer accepted = window_.call("emb_live_update", Json::array({blink}));
     ASSERT_TRUE(accepted.ok);
     EXPECT_EQ(Json::parse(accepted.result)["ok"], true);
-    EXPECT_TRUE(window_.call("s2a_live_stop", Json::array()).ok);
+    EXPECT_TRUE(window_.call("emb_live_stop", Json::array()).ok);
 }
 
 TEST_F(BridgeTest, SettingUpAnotherBoardDoesNotStopTheVirtualBoardsLive) {
     // A Wi-Fi setup over a USB cable needs that port only: Live on the virtual board goes on (#362).
-    const Answer started = window_.call("s2a_live_start", Json::array({blinkProject(), "sim:uno", "en"}));
+    const Answer started = window_.call("emb_live_start", Json::array({blinkProject(), "sim:uno", "en"}));
     ASSERT_TRUE(started.ok);
     ASSERT_EQ(Json::parse(started.result)["ok"], true) << started.result;
 
     const Answer setup = window_.call(
-        "s2a_wifi_setup", Json::array({"/dev/s2a-no-such-port", "home", "secret", "esp32", "en", false}));
+        "emb_wifi_setup", Json::array({"/dev/emb-no-such-port", "home", "secret", "esp32", "en", false}));
     EXPECT_FALSE(setup.ok); // no such port: an answer, not a crash
     // The port is released again: a second try fails the same way, not with "port busy".
     const Answer again = window_.call(
-        "s2a_wifi_setup", Json::array({"/dev/s2a-no-such-port", "home", "secret", "esp32", "en", false}));
+        "emb_wifi_setup", Json::array({"/dev/emb-no-such-port", "home", "secret", "esp32", "en", false}));
     EXPECT_FALSE(again.ok);
     EXPECT_EQ(again.result, setup.result);
 
-    const Answer state = window_.call("s2a_live_state", Json::array());
+    const Answer state = window_.call("emb_live_state", Json::array());
     ASSERT_TRUE(state.ok);
     EXPECT_NE(Json::parse(state.result)["state"], "stopped");
-    EXPECT_TRUE(window_.call("s2a_live_stop", Json::array()).ok);
+    EXPECT_TRUE(window_.call("emb_live_stop", Json::array()).ok);
 }
 
 TEST_F(BridgeTest, OpensNoLinkOutsideTheProject) {
-    const Answer answer = window_.call("s2a_open_url", Json::array({"https://example.com/"}));
+    const Answer answer = window_.call("emb_open_url", Json::array({"https://example.com/"}));
     ASSERT_TRUE(answer.ok);
     EXPECT_EQ(Json::parse(answer.result), false);
 }
 
 TEST_F(BridgeTest, ConvertsCodeBetweenLanguages) {
-    const Answer answer = window_.call("s2a_convert", Json::array({"digitalWrite(13, HIGH);", "cpp", "python"}));
+    const Answer answer = window_.call("emb_convert", Json::array({"digitalWrite(13, HIGH);", "cpp", "python"}));
     ASSERT_TRUE(answer.ok) << answer.result;
     const Json converted = Json::parse(answer.result);
     EXPECT_NE(converted["code"].get<std::string>(), "digitalWrite(13, HIGH);") << converted["code"];
 }
 
 TEST_F(BridgeTest, SavesToARecentProject) {
-    const fs::path file = userDir_ / "robot.s2a";
+    const fs::path file = userDir_ / "robot.emboite";
     bridge_.reset();
-    ASSERT_TRUE(s2a::userdata::Store(userDir_).addRecentProject(file).ok());
-    bridge_.emplace(window_, s2a::Language::English);
+    ASSERT_TRUE(emboite::userdata::Store(userDir_).addRecentProject(file).ok());
+    bridge_.emplace(window_, emboite::Language::English);
     bridge_->bind();
 
-    const Answer saved = window_.call("s2a_save", Json::array({blinkProject(), file.u8string(), "en"}));
+    const Answer saved = window_.call("emb_save", Json::array({blinkProject(), file.u8string(), "en"}));
     ASSERT_TRUE(saved.ok) << saved.result;
     EXPECT_EQ(Json::parse(saved.result).get<std::string>(), file.u8string());
     EXPECT_TRUE(fs::exists(file));
@@ -413,70 +413,70 @@ TEST_F(BridgeTest, SavesToARecentProject) {
 
 // Audit #326: the autosave calls, in the order the editor makes them.
 TEST_F(BridgeTest, KeepsAnAutosaveUntilItIsCleared) {
-    EXPECT_EQ(Json::parse(window_.call("s2a_autosaved", Json::array()).result), nullptr);
+    EXPECT_EQ(Json::parse(window_.call("emb_autosaved", Json::array()).result), nullptr);
 
-    const Answer saved = window_.call("s2a_autosave", Json::array({blinkProject(), ""}));
+    const Answer saved = window_.call("emb_autosave", Json::array({blinkProject(), ""}));
     ASSERT_TRUE(saved.ok) << saved.result;
-    const Json copy = Json::parse(window_.call("s2a_autosaved", Json::array()).result);
+    const Json copy = Json::parse(window_.call("emb_autosaved", Json::array()).result);
     ASSERT_TRUE(copy.is_object());
     EXPECT_EQ(copy["project"]["board"], blinkProject()["board"]);
     EXPECT_EQ(copy["path"], ""); // never saved: no file to go back to
 
-    ASSERT_TRUE(window_.call("s2a_autosave_clear", Json::array()).ok);
-    EXPECT_EQ(Json::parse(window_.call("s2a_autosaved", Json::array()).result), nullptr);
+    ASSERT_TRUE(window_.call("emb_autosave_clear", Json::array()).ok);
+    EXPECT_EQ(Json::parse(window_.call("emb_autosaved", Json::array()).result), nullptr);
 }
 
 // Audit #326: My blocks, add / list / rename / remove.
 TEST_F(BridgeTest, KeepsTheGroupsOfMyBlocksTheChildAdds) {
-    EXPECT_EQ(Json::parse(window_.call("s2a_library", Json::array()).result), Json::array());
+    EXPECT_EQ(Json::parse(window_.call("emb_library", Json::array()).result), Json::array());
 
-    const Answer added = window_.call("s2a_library_add", Json::array({"Blinker", blinkProject()}));
+    const Answer added = window_.call("emb_library_add", Json::array({"Blinker", blinkProject()}));
     ASSERT_TRUE(added.ok) << added.result;
     const std::string id = Json::parse(added.result)["id"];
     ASSERT_FALSE(id.empty());
 
-    Json listed = Json::parse(window_.call("s2a_library", Json::array()).result);
+    Json listed = Json::parse(window_.call("emb_library", Json::array()).result);
     ASSERT_EQ(listed.size(), 1U);
     EXPECT_EQ(listed[0]["name"], "Blinker");
 
-    ASSERT_TRUE(window_.call("s2a_library_rename", Json::array({id, "Flasher"})).ok);
-    listed = Json::parse(window_.call("s2a_library", Json::array()).result);
+    ASSERT_TRUE(window_.call("emb_library_rename", Json::array({id, "Flasher"})).ok);
+    listed = Json::parse(window_.call("emb_library", Json::array()).result);
     EXPECT_EQ(listed[0]["name"], "Flasher");
 
-    ASSERT_TRUE(window_.call("s2a_library_remove", Json::array({id})).ok);
-    EXPECT_EQ(Json::parse(window_.call("s2a_library", Json::array()).result), Json::array());
+    ASSERT_TRUE(window_.call("emb_library_remove", Json::array({id})).ok);
+    EXPECT_EQ(Json::parse(window_.call("emb_library", Json::array()).result), Json::array());
 }
 
 // A group that does not exist is refused with a message, not ignored.
 TEST_F(BridgeTest, RefusesToRenameOrRemoveAGroupThatIsNotThere) {
-    const Answer renamed = window_.call("s2a_library_rename", Json::array({"no-such-group", "x"}));
+    const Answer renamed = window_.call("emb_library_rename", Json::array({"no-such-group", "x"}));
     EXPECT_FALSE(renamed.ok);
     EXPECT_FALSE(Json::parse(renamed.result).get<std::string>().empty());
-    EXPECT_FALSE(window_.call("s2a_library_remove", Json::array({"no-such-group"})).ok);
+    EXPECT_FALSE(window_.call("emb_library_remove", Json::array({"no-such-group"})).ok);
 }
 
 // The recent list answers with what was saved, and the bridge opens it again.
 TEST_F(BridgeTest, ListsTheProjectsItSavedAsRecent) {
-    const fs::path file = userDir_ / "listed.s2a";
+    const fs::path file = userDir_ / "listed.emboite";
     bridge_.reset();
-    ASSERT_TRUE(s2a::userdata::Store(userDir_).addRecentProject(file).ok());
-    bridge_.emplace(window_, s2a::Language::English);
+    ASSERT_TRUE(emboite::userdata::Store(userDir_).addRecentProject(file).ok());
+    bridge_.emplace(window_, emboite::Language::English);
     bridge_->bind();
-    ASSERT_TRUE(window_.call("s2a_save", Json::array({blinkProject(), file.u8string(), "en"})).ok);
+    ASSERT_TRUE(window_.call("emb_save", Json::array({blinkProject(), file.u8string(), "en"})).ok);
 
-    const Json recent = Json::parse(window_.call("s2a_recent", Json::array()).result);
+    const Json recent = Json::parse(window_.call("emb_recent", Json::array()).result);
     ASSERT_TRUE(recent.is_array());
     ASSERT_EQ(recent.size(), 1U);
     EXPECT_EQ(recent[0]["path"], file.u8string());
 
-    const Answer opened = window_.call("s2a_open_recent", Json::array({file.u8string(), "en"}));
+    const Answer opened = window_.call("emb_open_recent", Json::array({file.u8string(), "en"}));
     ASSERT_TRUE(opened.ok) << opened.result;
     EXPECT_EQ(Json::parse(opened.result)["path"], file.u8string());
 }
 
 // A path the child never opened or saved is not opened for the page (audit #177).
 TEST_F(BridgeTest, RefusesToOpenAFileThatIsNotRecent) {
-    const Answer opened = window_.call("s2a_open_recent", Json::array({(userDir_ / "stranger.s2a").u8string(), "en"}));
+    const Answer opened = window_.call("emb_open_recent", Json::array({(userDir_ / "stranger.emboite").u8string(), "en"}));
     EXPECT_FALSE(opened.ok);
     EXPECT_FALSE(Json::parse(opened.result).get<std::string>().empty());
 }
@@ -484,9 +484,9 @@ TEST_F(BridgeTest, RefusesToOpenAFileThatIsNotRecent) {
 // The board tools of Arduino AVR ship with the application: removing them is refused.
 TEST_F(BridgeTest, RefusesToRemoveTheBoardPackageThatShipsWithTheApplication) {
     const ArduinoCliStandIn standIn(userDir_ / "arduino-cli");
-    const Answer removed = window_.call("s2a_board_package_remove", Json::array({"arduino-avr", "en"}));
+    const Answer removed = window_.call("emb_board_package_remove", Json::array({"arduino-avr", "en"}));
     EXPECT_FALSE(removed.ok); // refused, and the cause is told (the editor hides the button anyway)
-    EXPECT_NE(removed.result.find("come with Scratch2Arduino"), std::string::npos) << removed.result;
+    EXPECT_NE(removed.result.find("come with Emboîte"), std::string::npos) << removed.result;
 }
 
 // A project that cannot build is answered with the faulty blocks, with no toolchain needed.
@@ -496,7 +496,7 @@ TEST_F(BridgeTest, AnswersABuildOfAnIncompleteProjectWithTheFaultyBlocks) {
     auto& blocks = project["scripts"][0]["blocks"];
     blocks.insert(blocks.begin() + 1, empty);
     const ArduinoCliStandIn standIn(userDir_ / "arduino-cli"); // the project is checked before any tool runs
-    const Answer built = window_.call("s2a_build", Json::array({project, "en"}));
+    const Answer built = window_.call("emb_build", Json::array({project, "en"}));
     ASSERT_TRUE(built.ok) << built.result;
     const Json body = Json::parse(built.result);
     EXPECT_EQ(body["ok"], false) << built.result;
@@ -506,7 +506,7 @@ TEST_F(BridgeTest, AnswersABuildOfAnIncompleteProjectWithTheFaultyBlocks) {
 
 // Audit #326: closing the window while Live runs (the child quits at once) ends within seconds.
 TEST_F(BridgeTest, ClosesPromptlyWhileLiveRuns) {
-    const Answer started = window_.call("s2a_live_start", Json::array({blinkProject(), "sim:uno", "en"}));
+    const Answer started = window_.call("emb_live_start", Json::array({blinkProject(), "sim:uno", "en"}));
     ASSERT_TRUE(started.ok);
     ASSERT_EQ(Json::parse(started.result)["ok"], true) << started.result;
 
@@ -516,53 +516,54 @@ TEST_F(BridgeTest, ClosesPromptlyWhileLiveRuns) {
 }
 
 // The page names the file to save only for a project it opened or saved (audit #177): any other
-// path, or a file that is not a .s2a project, goes through the save dialog.
+// path, or a file that is not an .emboite project, goes through the save dialog.
 TEST(BridgeHelpers, SavesWithoutAskingOnlyToRecentProjects) {
-    using s2a::webview::detail::isSavableWithoutAsking;
+    using emboite::webview::detail::isSavableWithoutAsking;
     const fs::path home = fs::temp_directory_path(); // absolute on every system
-    EXPECT_TRUE(isSavableWithoutAsking(home / "robot.s2a", true));
-    EXPECT_TRUE(isSavableWithoutAsking(home / "ROBOT.S2A", true));
-    EXPECT_FALSE(isSavableWithoutAsking(home / "robot.s2a", false));
+    EXPECT_TRUE(isSavableWithoutAsking(home / "robot.emboite", true));
+    EXPECT_TRUE(isSavableWithoutAsking(home / "ROBOT.EMBOITE", true));
+    EXPECT_FALSE(isSavableWithoutAsking(home / "robot.emboite", false));
     EXPECT_FALSE(isSavableWithoutAsking(home / ".bashrc", true));
     EXPECT_FALSE(isSavableWithoutAsking(home / "project.json", true));
     EXPECT_FALSE(isSavableWithoutAsking(fs::path{}, true));
     // Matches a recent project as text, but "link/.." may lead elsewhere once links are followed.
-    EXPECT_FALSE(isSavableWithoutAsking(home / "link" / ".." / "robot.s2a", true));
-    EXPECT_FALSE(isSavableWithoutAsking(home / "." / "robot.s2a", true));
-    EXPECT_FALSE(isSavableWithoutAsking(fs::u8path("robot.s2a"), true)); // relative: depends on the folder
+    EXPECT_FALSE(isSavableWithoutAsking(home / "link" / ".." / "robot.emboite", true));
+    EXPECT_FALSE(isSavableWithoutAsking(home / "." / "robot.emboite", true));
+    EXPECT_FALSE(isSavableWithoutAsking(fs::u8path("robot.emboite"), true)); // relative: depends on the folder
 }
 
 TEST(BridgeHelpers, RecognisesProjectFilesWhateverTheCase) {
-    using s2a::webview::detail::hasProjectExtension;
-    EXPECT_TRUE(hasProjectExtension(fs::u8path("robot.s2a")));
-    EXPECT_TRUE(hasProjectExtension(fs::u8path("ROBOT.S2A")));
+    using emboite::webview::detail::hasProjectExtension;
+    EXPECT_TRUE(hasProjectExtension(fs::u8path("robot.emboite")));
+    EXPECT_TRUE(hasProjectExtension(fs::u8path("ROBOT.EMBOITE")));
     EXPECT_FALSE(hasProjectExtension(fs::u8path("project.json")));
-    EXPECT_FALSE(hasProjectExtension(fs::u8path("robot.s2a.txt")));
+    EXPECT_FALSE(hasProjectExtension(fs::u8path("robot.s2a"))); // before 2.0: saved as a new .emboite file
+    EXPECT_FALSE(hasProjectExtension(fs::u8path("robot.emboite.txt")));
 }
 
 TEST(BridgeHelpers, Base64RoundTrip) {
     for (const std::string& bytes : {std::string{}, std::string("a"), std::string("ab"), std::string("abc"),
                                      std::string("\x00\xff\x10 binary", 10)}) {
-        EXPECT_EQ(s2a::webview::detail::base64Decode(s2a::webview::detail::base64Encode(bytes)), bytes);
+        EXPECT_EQ(emboite::webview::detail::base64Decode(emboite::webview::detail::base64Encode(bytes)), bytes);
     }
-    EXPECT_EQ(s2a::webview::detail::base64Encode("Man"), "TWFu");
-    EXPECT_EQ(s2a::webview::detail::base64Decode("data:image/png;base64,TWFu"), "Man");
+    EXPECT_EQ(emboite::webview::detail::base64Encode("Man"), "TWFu");
+    EXPECT_EQ(emboite::webview::detail::base64Decode("data:image/png;base64,TWFu"), "Man");
 }
 
 TEST(BridgeHelpers, DownloadsOnlyTheProjectsInstallers) {
-    using s2a::webview::detail::isReleaseInstaller;
+    using emboite::webview::detail::isReleaseInstaller;
     EXPECT_TRUE(isReleaseInstaller(
-        "https://github.com/Zargith/Scratch2Arduino/releases/download/v1.3.3/Scratch2Arduino_installer.exe"));
+        "https://github.com/Zargith/Scratch2Arduino/releases/download/v1.3.3/Emboite_installer.exe"));
     EXPECT_FALSE(isReleaseInstaller("https://github.com/Zargith/Scratch2Arduino/releases/download/v1.3.3/setup.dmg"));
-    EXPECT_FALSE(isReleaseInstaller("https://evil.example/Scratch2Arduino/releases/download/v1/x.exe"));
+    EXPECT_FALSE(isReleaseInstaller("https://evil.example/Emboite/releases/download/v1/x.exe"));
     EXPECT_FALSE(isReleaseInstaller("https://github.com/Zargith/Scratch2Arduino/releases/download/../../x.exe"));
     EXPECT_FALSE(isReleaseInstaller("https://github.com/Zargith/Scratch2Arduino/releases/download/v1/a b.exe"));
 }
 
 TEST(BridgeHelpers, InstallsOnlyANewerRelease) {
-    using s2a::webview::detail::isNewerRelease;
+    using emboite::webview::detail::isNewerRelease;
     const std::string base = "https://github.com/Zargith/Scratch2Arduino/releases/download/";
-    const std::string file = "/Scratch2Arduino_installer.exe";
+    const std::string file = "/Emboite_installer.exe";
     EXPECT_TRUE(isNewerRelease(base + "v1.3.4" + file, 1, 3, 3));
     EXPECT_TRUE(isNewerRelease(base + "v1.4.0" + file, 1, 3, 9));
     EXPECT_TRUE(isNewerRelease(base + "v2.0.0" + file, 1, 9, 9));
@@ -577,8 +578,8 @@ TEST(BridgeHelpers, InstallsOnlyANewerRelease) {
 
 TEST(BridgeHelpers, KeepsTheFoldersOfARecentUpdate) {
     namespace fs = std::filesystem;
-    using s2a::webview::detail::isOlderThan;
-    const fs::path folder = fs::temp_directory_path() / "s2a-older-than-test";
+    using emboite::webview::detail::isOlderThan;
+    const fs::path folder = fs::temp_directory_path() / "emb-older-than-test";
     fs::create_directories(folder);
     EXPECT_FALSE(isOlderThan(folder, std::chrono::hours(24)));
     fs::last_write_time(folder, fs::file_time_type::clock::now() - std::chrono::hours(48));
@@ -588,7 +589,7 @@ TEST(BridgeHelpers, KeepsTheFoldersOfARecentUpdate) {
 }
 
 TEST(BridgeHelpers, OpensOnlyThePagesOfTheProject) {
-    using s2a::webview::detail::isProjectPage;
+    using emboite::webview::detail::isProjectPage;
     EXPECT_TRUE(isProjectPage("https://github.com/Zargith/Scratch2Arduino/releases/tag/v1.3.3"));
     EXPECT_FALSE(isProjectPage("https://github.com/someone/else"));
     EXPECT_FALSE(isProjectPage("https://github.com/Zargith/Scratch2Arduino/\"; rm -rf ~"));
@@ -618,7 +619,7 @@ struct FakeDialog {
 TEST(BridgeHelpers, EndsTheProgramWhenClosingTakesTooLong) {
     std::atomic<bool> expired{false};
     {
-        const s2a::webview::detail::ShutdownWatchdog watchdog(std::chrono::milliseconds(50), [&expired] { expired = true; });
+        const emboite::webview::detail::ShutdownWatchdog watchdog(std::chrono::milliseconds(50), [&expired] { expired = true; });
         for (int waited = 0; waited < 200 && !expired; ++waited) {
             std::this_thread::sleep_for(std::chrono::milliseconds(25));
         }
@@ -629,7 +630,7 @@ TEST(BridgeHelpers, EndsTheProgramWhenClosingTakesTooLong) {
 TEST(BridgeHelpers, LetsAQuickClosingEndNormally) {
     std::atomic<bool> expired{false};
     {
-        const s2a::webview::detail::ShutdownWatchdog watchdog(std::chrono::seconds(30), [&expired] { expired = true; });
+        const emboite::webview::detail::ShutdownWatchdog watchdog(std::chrono::seconds(30), [&expired] { expired = true; });
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     EXPECT_FALSE(expired);
@@ -638,7 +639,7 @@ TEST(BridgeHelpers, LetsAQuickClosingEndNormally) {
 TEST(BridgeHelpers, WaitsForTheUsersAnswerToADialog) {
     const FakeDialog dialog{3};
     const std::atomic<bool> closing{false};
-    EXPECT_TRUE(s2a::webview::detail::waitForAnswer(dialog, closing));
+    EXPECT_TRUE(emboite::webview::detail::waitForAnswer(dialog, closing));
     EXPECT_FALSE(dialog.killed);
 }
 
@@ -650,7 +651,7 @@ TEST(BridgeHelpers, ClosesADialogWhenTheAppCloses) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         closing = true;
     });
-    EXPECT_FALSE(s2a::webview::detail::waitForAnswer(dialog, closing));
+    EXPECT_FALSE(emboite::webview::detail::waitForAnswer(dialog, closing));
     closer.join();
     EXPECT_TRUE(dialog.killed);
 }
@@ -658,7 +659,7 @@ TEST(BridgeHelpers, ClosesADialogWhenTheAppCloses) {
 TEST(BridgeHelpers, KeepsClosingADialogThatMissedTheFirstKills) {
     const FakeDialog dialog{-1, 3};
     const std::atomic<bool> closing{true};
-    EXPECT_FALSE(s2a::webview::detail::waitForAnswer(dialog, closing));
+    EXPECT_FALSE(emboite::webview::detail::waitForAnswer(dialog, closing));
     EXPECT_EQ(dialog.kills, 3);
 }
 
@@ -674,11 +675,11 @@ struct FakeRelease {
     bool sumsDownloads = true;
     bool installerDownloads = true;
     int started = 0;
-    fs::path folder = fs::temp_directory_path() / ("s2a-update-test-" + std::to_string(std::random_device{}()));
+    fs::path folder = fs::temp_directory_path() / ("emb-update-test-" + std::to_string(std::random_device{}()));
 
     FakeRelease() {
         fs::create_directories(folder);
-        sums = s2a::integrity::sha256Hex(installerBytes) + "  installer.exe\n";
+        sums = emboite::integrity::sha256Hex(installerBytes) + "  installer.exe\n";
     }
     ~FakeRelease() {
         std::error_code error;
@@ -700,7 +701,7 @@ struct FakeRelease {
             ++started;
             return true;
         };
-        return s2a::webview::detail::installVerifiedUpdate(kInstallerUrl, folder, download, start);
+        return emboite::webview::detail::installVerifiedUpdate(kInstallerUrl, folder, download, start);
     }
 };
 
@@ -717,12 +718,12 @@ TEST(BridgeUpdate, RefusesAndDeletesAnInstallerWithAnotherHash) {
     release.sums = std::string(64, '0') + "  installer.exe\n";
     EXPECT_FALSE(release.run());
     EXPECT_EQ(release.started, 0);
-    EXPECT_FALSE(fs::exists(release.folder / "Scratch2Arduino_installer.exe"));
+    EXPECT_FALSE(fs::exists(release.folder / "Emboite_installer.exe"));
 }
 
 TEST(BridgeUpdate, RefusesAnInstallerThatTheReleaseDoesNotList) {
     FakeRelease release;
-    release.sums = s2a::integrity::sha256Hex(release.installerBytes) + "  other.exe\n";
+    release.sums = emboite::integrity::sha256Hex(release.installerBytes) + "  other.exe\n";
     EXPECT_FALSE(release.run());
     EXPECT_EQ(release.started, 0);
 }
@@ -745,21 +746,21 @@ TEST(BridgeUpdate, ReportsAnInstallerThatCannotBeStarted) {
         std::ofstream(target, std::ios::binary) << (isSums ? release.sums : release.installerBytes);
         return accept(target);
     };
-    EXPECT_FALSE(s2a::webview::detail::installVerifiedUpdate(kInstallerUrl, release.folder, download,
+    EXPECT_FALSE(emboite::webview::detail::installVerifiedUpdate(kInstallerUrl, release.folder, download,
                                                              [](const fs::path&) { return false; }));
 }
 
 TEST(BridgeUpdate, RefusesAnAddressWithoutAFileName) {
     FakeRelease release;
     const auto never = [](const std::string&, const fs::path&, bool (*)(const fs::path&)) { return true; };
-    EXPECT_FALSE(s2a::webview::detail::installVerifiedUpdate("no-slash", release.folder, never,
+    EXPECT_FALSE(emboite::webview::detail::installVerifiedUpdate("no-slash", release.folder, never,
                                                              [](const fs::path&) { return true; }));
 }
 
 TEST(BridgeUpdate, RefusesAnErrorPageInPlaceOfTheInstaller) {
     FakeRelease release;
     release.installerBytes = "<html>404</html>";
-    release.sums = s2a::integrity::sha256Hex(release.installerBytes) + "  installer.exe\n";
+    release.sums = emboite::integrity::sha256Hex(release.installerBytes) + "  installer.exe\n";
     EXPECT_FALSE(release.run()); // not a program ("MZ"): the download is not accepted
     EXPECT_EQ(release.started, 0);
 }
@@ -767,31 +768,32 @@ TEST(BridgeUpdate, RefusesAnErrorPageInPlaceOfTheInstaller) {
 // Audit #309: what the program makes of its arguments and of its install path.
 TEST(StartupFile, SkipsOptionsAndMakesThePathAbsolute) {
     namespace fs = std::filesystem;
-    using s2a::webview::startupFileFrom;
+    using emboite::webview::startupFileFrom;
     EXPECT_TRUE(startupFileFrom({}).empty());
     EXPECT_TRUE(startupFileFrom({"--help"}).empty());
     EXPECT_TRUE(startupFileFrom({"-psn_0_12345"}).empty()); // added by old versions of macOS
-    EXPECT_EQ(startupFileFrom({"-psn_0_12345", "projet.s2a"}), fs::absolute("projet.s2a"));
-    EXPECT_EQ(startupFileFrom({"a.s2a", "b.s2a"}), fs::absolute("a.s2a")); // the first one
+    EXPECT_EQ(startupFileFrom({"-psn_0_12345", "projet.emboite"}), fs::absolute("projet.emboite"));
+    EXPECT_EQ(startupFileFrom({"a.emboite", "b.emboite"}), fs::absolute("a.emboite")); // the first one
     EXPECT_TRUE(startupFileFrom({""}).empty());
 }
 
 TEST(FileUrl, KeepsTheServerOfANetworkPath) {
-    using s2a::webview::fileUrlOfGenericPath;
+    using emboite::webview::fileUrlOfGenericPath;
     EXPECT_EQ(fileUrlOfGenericPath("/home/lea/Mon projet/index.html"), "file:///home/lea/Mon%20projet/index.html");
-    EXPECT_EQ(fileUrlOfGenericPath("C:/Program Files/S2A/index.html"), "file:///C:/Program%20Files/S2A/index.html");
+    EXPECT_EQ(fileUrlOfGenericPath("C:/Program Files/EMB/index.html"), "file:///C:/Program%20Files/EMB/index.html");
     // A share of Windows (generic form //server/share/...) is file://server/share/..., not file:////server/...
-    EXPECT_EQ(fileUrlOfGenericPath("//serveur/partage/s2a/index.html"), "file://serveur/partage/s2a/index.html");
+    EXPECT_EQ(fileUrlOfGenericPath("//serveur/partage/emboite/index.html"), "file://serveur/partage/emboite/index.html");
 }
 
-TEST(StartupFile, AFileGivenWhileRunningIsKeptAndTheEditorIsTold) {
+// In the test's folder (BridgeTest): a bridge never touches the user's own settings here.
+TEST_F(BridgeTest, AFileGivenWhileRunningIsKeptAndTheEditorIsTold) {
     FakeWindow window;
-    s2a::webview::Bridge bridge(window, s2a::Language::French);
+    emboite::webview::Bridge bridge(window, emboite::Language::French);
     bridge.bind();
-    bridge.openFileNow("/tmp/projet.s2a");
+    bridge.openFileNow("/tmp/projet.emboite");
     const auto events = window.evaluated();
     ASSERT_EQ(events.size(), 1U);
-    EXPECT_NE(events.front().find("s2a-open-file"), std::string::npos);
+    EXPECT_NE(events.front().find("emb-open-file"), std::string::npos);
 }
 
 } // namespace

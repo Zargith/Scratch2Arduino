@@ -1,4 +1,4 @@
-#include "s2a/integrity.hpp"
+#include "emboite/integrity.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -8,7 +8,7 @@
 namespace {
 
 namespace fs = std::filesystem;
-using namespace s2a::integrity;
+using namespace emboite::integrity;
 
 // Audit 2026-11-24 (#174): the updater ran the downloaded installer without any integrity check.
 TEST(Integrity, HashesLikeSha256) {
@@ -36,7 +36,7 @@ TEST(Integrity, PadsEveryLengthAroundABlock) {
 }
 
 TEST(Integrity, HashesAFile) {
-    const fs::path file = fs::temp_directory_path() / "s2a-integrity-test.bin";
+    const fs::path file = fs::temp_directory_path() / "emb-integrity-test.bin";
     {
         std::ofstream out(file, std::ios::binary);
         out << std::string(200000, 'a') << "abc";
@@ -49,25 +49,25 @@ TEST(Integrity, HashesAFile) {
 }
 
 TEST(Integrity, FindsTheHashOfAFileInSha256Sums) {
-    const std::string sums = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  Scratch2Arduino_installer.exe\n"
-                             "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855 *scratch2arduino_1.3.5_amd64.deb\r\n"
+    const std::string sums = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  Emboite_installer.exe\n"
+                             "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855 *emboite_1.3.5_amd64.deb\r\n"
                              "not a line\n";
-    EXPECT_EQ(expectedHash(sums, "Scratch2Arduino_installer.exe"),
+    EXPECT_EQ(expectedHash(sums, "Emboite_installer.exe"),
               "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-    EXPECT_EQ(expectedHash(sums, "scratch2arduino_1.3.5_amd64.deb"),
+    EXPECT_EQ(expectedHash(sums, "emboite_1.3.5_amd64.deb"),
               "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"); // lower case
     EXPECT_FALSE(expectedHash(sums, "other.exe").has_value());
     EXPECT_FALSE(expectedHash(sums, "installer.exe").has_value()); // whole names only
-    EXPECT_FALSE(expectedHash("abc  Scratch2Arduino_installer.exe\n", "Scratch2Arduino_installer.exe").has_value());
-    EXPECT_FALSE(expectedHash(sums + "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  Scratch2Arduino_installer.exe\n",
-                              "Scratch2Arduino_installer.exe")
+    EXPECT_FALSE(expectedHash("abc  Emboite_installer.exe\n", "Emboite_installer.exe").has_value());
+    EXPECT_FALSE(expectedHash(sums + "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  Emboite_installer.exe\n",
+                              "Emboite_installer.exe")
                      .has_value()); // listed twice with different hashes
     EXPECT_EQ(expectedHash("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  my file.exe\n", "my file.exe"),
               "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 }
 
 TEST(Integrity, VerifiesADownloadAgainstTheList) {
-    const fs::path file = fs::temp_directory_path() / "s2a-integrity-verify.exe";
+    const fs::path file = fs::temp_directory_path() / "emb-integrity-verify.exe";
     {
         std::ofstream out(file, std::ios::binary);
         out << "abc";
@@ -75,10 +75,10 @@ TEST(Integrity, VerifiesADownloadAgainstTheList) {
     const std::string sums = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  good.exe\n"
                              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  tampered.exe\n";
     EXPECT_TRUE(verifyFile(file, sums, "good.exe").ok());
-    EXPECT_EQ(verifyFile(file, sums, "tampered.exe").error().code, s2a::ErrorCode::InvalidArchive);
-    EXPECT_EQ(verifyFile(file, sums, "missing.exe").error().code, s2a::ErrorCode::InvalidFormat);
+    EXPECT_EQ(verifyFile(file, sums, "tampered.exe").error().code, emboite::ErrorCode::InvalidArchive);
+    EXPECT_EQ(verifyFile(file, sums, "missing.exe").error().code, emboite::ErrorCode::InvalidFormat);
     fs::remove(file);
-    EXPECT_EQ(verifyFile(file, sums, "good.exe").error().code, s2a::ErrorCode::ReadFailed);
+    EXPECT_EQ(verifyFile(file, sums, "good.exe").error().code, emboite::ErrorCode::ReadFailed);
 }
 
 } // namespace

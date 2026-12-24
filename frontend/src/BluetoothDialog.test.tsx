@@ -17,7 +17,7 @@ afterEach(() => {
 const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", key, params);
 
 function show(boardId: string, usbPort: string | null, host: Record<string, (...args: never[]) => Promise<unknown>>) {
-	installHost({ s2a_hello: async () => ({ language: "fr", version: "test" }), ...host });
+	installHost({ emb_hello: async () => ({ language: "fr", version: "test" }), ...host });
 	const onChosen = vi.fn();
 	const onClose = vi.fn();
 	const dialog = (props: { opened?: boolean; boardId?: string; usbPort?: string | null } = {}) => (
@@ -37,9 +37,9 @@ function show(boardId: string, usbPort: string | null, host: Record<string, (...
 
 /** A host whose board never runs the Live program, and the calls it got. */
 function withoutFirmware() {
-	const saved: Parameters<HostFunctions["s2a_bluetooth_module"]>[] = [];
+	const saved: Parameters<HostFunctions["emb_bluetooth_module"]>[] = [];
 	const host = {
-		s2a_bluetooth_module: async (...args: Parameters<HostFunctions["s2a_bluetooth_module"]>) => {
+		emb_bluetooth_module: async (...args: Parameters<HostFunctions["emb_bluetooth_module"]>) => {
 			saved.push(args);
 			return { ok: false, needsFirmware: true, message: "Il faut le programme du mode Live." };
 		},
@@ -57,7 +57,7 @@ const robot = { name: "Robot", address: "24:6F:28:AA:BB:CC", port: "bt:24:6F:28:
 // Audit #201: the Bluetooth window had no test.
 describe("BluetoothDialog", () => {
 	it("finds the boards around and gives the chosen one", async () => {
-		const { onChosen, onClose } = show("esp32", null, { s2a_bluetooth_search: async () => ({ ok: true, devices: [robot] }) });
+		const { onChosen, onClose } = show("esp32", null, { emb_bluetooth_search: async () => ({ ok: true, devices: [robot] }) });
 		act(() => button("Chercher les cartes")!.click());
 		await waitUntil(() => document.body.textContent!.includes("24:6F:28:AA:BB:CC"), "the board found");
 		act(() => button("Choisir")!.click());
@@ -66,21 +66,21 @@ describe("BluetoothDialog", () => {
 	});
 
 	it("says when no board answers", async () => {
-		show("esp32", null, { s2a_bluetooth_search: async () => ({ ok: true, devices: [] }) });
+		show("esp32", null, { emb_bluetooth_search: async () => ({ ok: true, devices: [] }) });
 		act(() => button("Chercher les cartes")!.click());
 		await waitUntil(() => document.body.textContent!.includes(t("bluetooth.none")), "the empty result");
 	});
 
 	it("says why a search failed", async () => {
-		show("esp32", null, { s2a_bluetooth_search: async () => ({ ok: false, message: "Le Bluetooth est éteint." }) });
+		show("esp32", null, { emb_bluetooth_search: async () => ({ ok: false, message: "Le Bluetooth est éteint." }) });
 		act(() => button("Chercher les cartes")!.click());
 		await waitUntil(() => document.body.textContent!.includes("Le Bluetooth est éteint."), "the failure");
 	});
 
 	it("saves the HC-05 pins on an Arduino board over USB", async () => {
-		const saved: Parameters<HostFunctions["s2a_bluetooth_module"]>[] = [];
+		const saved: Parameters<HostFunctions["emb_bluetooth_module"]>[] = [];
 		show("uno", "COM3", {
-			s2a_bluetooth_module: async (...args: Parameters<HostFunctions["s2a_bluetooth_module"]>) => {
+			emb_bluetooth_module: async (...args: Parameters<HostFunctions["emb_bluetooth_module"]>) => {
 				saved.push(args);
 				return { ok: true, message: "Module enregistré sur la carte." };
 			},
@@ -92,13 +92,13 @@ describe("BluetoothDialog", () => {
 
 	// Issue #306: the program on the board is never replaced by the Live program without asking.
 	it("asks before sending the Live program, then saves the module again", async () => {
-		const saved: Parameters<HostFunctions["s2a_bluetooth_module"]>[] = [];
+		const saved: Parameters<HostFunctions["emb_bluetooth_module"]>[] = [];
 		const answers = [
 			{ ok: false, needsFirmware: true, message: "La carte Uno ne fait pas encore tourner le programme du mode Live." },
 			{ ok: true, message: "Module enregistré sur la carte." },
 		];
 		show("uno", "COM3", {
-			s2a_bluetooth_module: async (...args: Parameters<HostFunctions["s2a_bluetooth_module"]>) => {
+			emb_bluetooth_module: async (...args: Parameters<HostFunctions["emb_bluetooth_module"]>) => {
 				saved.push(args);
 				return answers.shift()!;
 			},
@@ -118,7 +118,7 @@ describe("BluetoothDialog", () => {
 	it("saves nothing when the Live program is refused", async () => {
 		const saved: unknown[] = [];
 		show("uno", "COM3", {
-			s2a_bluetooth_module: async (...args: never[]) => {
+			emb_bluetooth_module: async (...args: never[]) => {
 				saved.push(args);
 				return { ok: false, needsFirmware: true, message: "Il faut le programme du mode Live." };
 			},

@@ -1,5 +1,5 @@
 // Simulation: the virtual board that runs the blocks in Live mode without any hardware. The core
-// answers like the Live firmware (core/include/s2a/simulator.hpp); this module turns the
+// answers like the Live firmware (core/include/emboite/simulator.hpp); this module turns the
 // components of the project (its wiring plan) and the state of the virtual board into the parts
 // that the Simulator panel draws.
 import type { SimState, WiringPlan } from "@/bridge";

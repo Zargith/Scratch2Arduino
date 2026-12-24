@@ -41,7 +41,7 @@ describe("Wi-Fi ports", () => {
 		expect(rememberAddress("10.0.0.1")).toEqual(["10.0.0.1", "10.0.0.3", "10.0.0.2"]);
 		rememberAddress("10.0.0.4");
 		expect(rememberedAddresses()).toEqual(["10.0.0.4", "10.0.0.1", "10.0.0.3"]);
-		localStorage.setItem("s2a.wifi.addresses", "not json");
+		localStorage.setItem("emb.wifi.addresses", "not json");
 		expect(rememberedAddresses()).toEqual([]);
 	});
 });

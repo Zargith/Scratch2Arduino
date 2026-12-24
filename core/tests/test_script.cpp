@@ -1,5 +1,5 @@
-#include "s2a/i18n.hpp"
-#include "s2a/script.hpp"
+#include "emboite/i18n.hpp"
+#include "emboite/script.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -15,9 +15,9 @@
 
 namespace {
 
-using s2a::Language;
-using s2a::live::PinMode;
-using s2a::project::ProgramLanguage;
+using emboite::Language;
+using emboite::live::PinMode;
+using emboite::project::ProgramLanguage;
 using namespace std::chrono_literals;
 
 /// Waits (at most 10 s) for `condition`: tests start on a signal, not after a fixed delay (#202).
@@ -33,7 +33,7 @@ template <typename Condition> [[nodiscard]] bool waitUntil(Condition condition) 
 }
 
 /// Pins that log what the program does; the clock advances with delay() (no real waiting).
-struct FakePins final : s2a::live::Pins {
+struct FakePins final : emboite::live::Pins {
     std::vector<std::string> log;
     std::map<int, bool> digitalInputs;
     std::map<int, int> analogInputs;
@@ -71,7 +71,7 @@ class Script : public ::testing::TestWithParam<ProgramLanguage> {
 protected:
     void SetUp() override {
         host.pins = &pins;
-        host.board = s2a::BoardDatabase::builtin().find("uno");
+        host.board = emboite::BoardDatabase::builtin().find("uno");
         host.print = [this](const std::string& line) { printed.push_back(line); };
         host.reading = [this](const std::string& label, double value) { readings[label] = value; };
         // delay() moves the clock on; after `budget` ms the program is stopped (endless loops).
@@ -87,8 +87,8 @@ protected:
         host.stop = &stop;
     }
 
-    std::optional<s2a::script::ScriptError> run(const std::string& code, Language language = Language::English) {
-        auto error = s2a::script::run(GetParam(), code, host, language);
+    std::optional<emboite::script::ScriptError> run(const std::string& code, Language language = Language::English) {
+        auto error = emboite::script::run(GetParam(), code, host, language);
         // Waits go in the same log as the pins, in order.
         return error;
     }
@@ -96,7 +96,7 @@ protected:
     [[nodiscard]] bool python() const { return GetParam() == ProgramLanguage::Python; }
 
     FakePins pins;
-    s2a::script::Host host;
+    emboite::script::Host host;
     std::atomic<bool> stop{false};
     std::chrono::milliseconds clock{0};
     std::chrono::milliseconds budget{1'000'000};
@@ -169,7 +169,7 @@ TEST_P(Script, ExplainsMistakesWithTheirLine) {
     ASSERT_TRUE(error);
     EXPECT_EQ(error->line, 3);
     EXPECT_NE(error->message.find("\"led\" est inconnu"), std::string::npos) << error->message;
-    EXPECT_NE(s2a::script::describe(*error, Language::French).find("Ligne 3"), std::string::npos);
+    EXPECT_NE(emboite::script::describe(*error, Language::French).find("Ligne 3"), std::string::npos);
 
     error = run(python() ? "x = 1\ndigitalWrite(99, HIGH)\n" : "let x = 1;\ndigitalWrite(99, HIGH);\n");
     ASSERT_TRUE(error);
@@ -182,9 +182,9 @@ TEST_P(Script, ExplainsMistakesWithTheirLine) {
 }
 
 TEST_P(Script, ChecksTheSyntaxWithoutRunning) {
-    EXPECT_FALSE(s2a::script::check(GetParam(), blink(GetParam()), Language::English));
+    EXPECT_FALSE(emboite::script::check(GetParam(), blink(GetParam()), Language::English));
     const std::string broken = python() ? "x = 1\nif x == 1\n    print(x)\n" : "let x = 1;\nif (x == 1 {\n}\n";
-    const auto error = s2a::script::check(GetParam(), broken, Language::English);
+    const auto error = emboite::script::check(GetParam(), broken, Language::English);
     ASSERT_TRUE(error);
     EXPECT_EQ(error->line, 2) << error->details;
     EXPECT_FALSE(error->message.empty());
@@ -234,7 +234,7 @@ TEST_P(Script, ChecksWhileAProgramRuns) {
     // Checked once the program holds its interpreter (it printed), not after a fixed delay (#202).
     EXPECT_TRUE(waitUntil([&running] { return running.load(); })) << "the program did not start";
     const auto started = std::chrono::steady_clock::now();
-    const auto checked = s2a::script::check(GetParam(), python() ? "x = (\n" : "let x = (;\n", Language::English);
+    const auto checked = emboite::script::check(GetParam(), python() ? "x = (\n" : "let x = (;\n", Language::English);
     const auto waited = std::chrono::steady_clock::now() - started;
     stop = true;
     program.join();
@@ -269,7 +269,7 @@ void onSmallStack(const std::function<void()>& body) {
 // Audit 2026-11-24 (#178): endless recursion must give a friendly error, not overflow the
 // stack of the program's thread and crash the application.
 TEST_P(Script, ReportsEndlessRecursion) {
-    std::optional<s2a::script::ScriptError> error;
+    std::optional<emboite::script::ScriptError> error;
     onSmallStack([this, &error] {
         error = run(python() ? "def f(n):\n    return f(n + 1)\nf(0)\n" : "function f(n) { return f(n + 1); }\nf(0);\n");
     });
@@ -280,8 +280,8 @@ TEST_P(Script, ReportsEndlessRecursion) {
 // Audit 2026-11-24 (#178): printing or comparing data nested very deeply recursed in pocketpy's C
 // code until the application crashed.
 TEST_P(Script, ReportsDataNestedTooDeeply) {
-    std::optional<s2a::script::ScriptError> printing;
-    std::optional<s2a::script::ScriptError> comparing;
+    std::optional<emboite::script::ScriptError> printing;
+    std::optional<emboite::script::ScriptError> comparing;
     onSmallStack([&] {
         printing = run(python() ? "x = []\nfor i in range(200000):\n    x = [x]\nprint(len(str(x)))\n"
                                 : "let x = [];\nfor (let i = 0; i < 200000; i++) { x = [x]; }\nprint(String(x).length);\n");
@@ -297,10 +297,10 @@ TEST_P(Script, ReportsDataNestedTooDeeply) {
 // Audit 2026-11-24 (#178): code nested thousands of times crashed the compiler.
 TEST_P(Script, ReportsCodeNestedTooDeeply) {
     const std::string deep = "x = " + std::string(20000, '[') + std::string(20000, ']') + "\n";
-    std::optional<s2a::script::ScriptError> checked;
-    std::optional<s2a::script::ScriptError> ran;
+    std::optional<emboite::script::ScriptError> checked;
+    std::optional<emboite::script::ScriptError> ran;
     onSmallStack([&] {
-        checked = s2a::script::check(GetParam(), deep, Language::English);
+        checked = emboite::script::check(GetParam(), deep, Language::English);
         ran = run(deep);
     });
     ASSERT_TRUE(checked.has_value());
@@ -330,12 +330,12 @@ TEST_P(Script, StopsALongDelay) {
 TEST(PythonScript, SetsThePinModeAgainAfterATone) {
     FakePins pins;
     std::atomic<bool> stop{false};
-    s2a::script::Host host;
+    emboite::script::Host host;
     host.pins = &pins;
-    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.board = emboite::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
     host.sleep = [](std::chrono::milliseconds) { return true; };
-    const auto error = s2a::script::run(ProgramLanguage::Python,
+    const auto error = emboite::script::run(ProgramLanguage::Python,
                                         "pinMode(9, OUTPUT)\ntone(9, 440, 500)\ndigitalWrite(9, HIGH)\n", host,
                                         Language::English);
     ASSERT_FALSE(error) << error->message << "\n" << error->details;
@@ -346,15 +346,15 @@ TEST(PythonScript, TimeSleepWaitsLikeDelay) {
     FakePins pins;
     std::atomic<bool> stop{false};
     std::vector<long long> waits;
-    s2a::script::Host host;
+    emboite::script::Host host;
     host.pins = &pins;
-    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.board = emboite::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
     host.sleep = [&waits](std::chrono::milliseconds duration) {
         waits.push_back(duration.count());
         return true;
     };
-    const auto error = s2a::script::run(ProgramLanguage::Python, "import time\ntime.sleep(0.5)\n", host, Language::English);
+    const auto error = emboite::script::run(ProgramLanguage::Python, "import time\ntime.sleep(0.5)\n", host, Language::English);
     ASSERT_FALSE(error) << error->message << "\n" << error->details;
     EXPECT_EQ(waits, std::vector<long long>{500});
 }
@@ -366,8 +366,8 @@ TEST_P(Script, LoadsMyCodeForTheBlocks) {
                                       : "print('ready');\nlet speed = 3;\n\nfunction flash(times) {\n"
                                         "  for (let i = 0; i < times; i++) digitalWrite(13, HIGH);\n}\n"
                                         "function half(x) {\n  return x / 2;\n}\n\nfunction broken() {\n  return missing + 1;\n}\n";
-    std::optional<s2a::script::ScriptError> error;
-    auto module = s2a::script::Module::load(GetParam(), code, host, Language::English, error);
+    std::optional<emboite::script::ScriptError> error;
+    auto module = emboite::script::Module::load(GetParam(), code, host, Language::English, error);
     ASSERT_TRUE(module) << (error ? error->message + "\n" + error->details : std::string("no error given"));
     EXPECT_EQ(printed, std::vector<std::string>{"ready"});
     EXPECT_EQ(module->get("speed"), 3);
@@ -388,8 +388,8 @@ TEST_P(Script, LoadsMyCodeForTheBlocks) {
 }
 
 TEST_P(Script, ReportsMyCodeThatFailsAtLoad) {
-    std::optional<s2a::script::ScriptError> error;
-    auto module = s2a::script::Module::load(GetParam(), python() ? "x = 1\ny = nothing\n" : "let x = 1;\nlet y = nothing;\n",
+    std::optional<emboite::script::ScriptError> error;
+    auto module = emboite::script::Module::load(GetParam(), python() ? "x = 1\ny = nothing\n" : "let x = 1;\nlet y = nothing;\n",
                                             host, Language::English, error);
     EXPECT_FALSE(module);
     ASSERT_TRUE(error);
@@ -460,17 +460,17 @@ INSTANTIATE_TEST_SUITE_P(Languages, Script, ::testing::Values(ProgramLanguage::P
 TEST(PythonScript, StopsAProgramThatUsesTooMuchMemory) {
     FakePins pins;
     std::atomic<bool> stop{false};
-    s2a::script::Host host;
+    emboite::script::Host host;
     host.pins = &pins;
-    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.board = emboite::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
-    const auto error = s2a::script::run(ProgramLanguage::Python, "x = []\nwhile True:\n    x.append([0] * 100000)\n",
+    const auto error = emboite::script::run(ProgramLanguage::Python, "x = []\nwhile True:\n    x.append([0] * 100000)\n",
                                         host, Language::English);
     ASSERT_TRUE(error.has_value());
-    EXPECT_EQ(error->message, s2a::tr("text.python_memory", Language::English)) << error->details;
+    EXPECT_EQ(error->message, emboite::tr("text.python_memory", Language::English)) << error->details;
 
     // The next program starts with the whole memory again.
-    const auto next = s2a::script::run(ProgramLanguage::Python, "print(1)\n", host, Language::English);
+    const auto next = emboite::script::run(ProgramLanguage::Python, "print(1)\n", host, Language::English);
     EXPECT_FALSE(next) << next->message;
 }
 
@@ -479,23 +479,23 @@ TEST(PythonScript, StopsAProgramThatUsesTooMuchMemory) {
 TEST(PythonScript, StopsAProgramThatCatchesTheMemoryStop) {
     FakePins pins;
     std::atomic<bool> stop{false};
-    s2a::script::Host host;
+    emboite::script::Host host;
     host.pins = &pins;
-    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.board = emboite::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
-    const auto error = s2a::script::run(
+    const auto error = emboite::script::run(
         ProgramLanguage::Python, "x = []\nwhile True:\n    try:\n        x.append([0] * 100000)\n    except:\n        pass\n",
         host, Language::English);
     ASSERT_TRUE(error.has_value());
-    EXPECT_EQ(error->message, s2a::tr("text.python_memory", Language::English)) << error->details;
+    EXPECT_EQ(error->message, emboite::tr("text.python_memory", Language::English)) << error->details;
 }
 
 TEST(PythonScript, StopsAProgramThatCatchesTheStop) {
     FakePins pins;
     std::atomic<bool> stop{false};
-    s2a::script::Host host;
+    emboite::script::Host host;
     host.pins = &pins;
-    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.board = emboite::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
     // Stop pressed once the program runs (it printed), not after a fixed delay (#202).
     std::atomic<bool> running{false};
@@ -504,7 +504,7 @@ TEST(PythonScript, StopsAProgramThatCatchesTheStop) {
         (void)waitUntil([&running] { return running.load(); });
         stop = true;
     });
-    const auto error = s2a::script::run(ProgramLanguage::Python,
+    const auto error = emboite::script::run(ProgramLanguage::Python,
                                         "print('running')\nwhile True:\n    try:\n        while True:\n"
                                         "            pass\n    except:\n        pass\n",
                                         host, Language::English);
@@ -516,19 +516,19 @@ TEST(PythonScript, StopsAProgramThatCatchesTheStop) {
 TEST(PythonScript, StopsAHugeRepetitionBeforeMakingIt) {
     FakePins pins;
     std::atomic<bool> stop{false};
-    s2a::script::Host host;
+    emboite::script::Host host;
     host.pins = &pins;
-    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.board = emboite::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
     for (const char* code : {"x = [0] * (10 ** 9)\n", "x = 'a' * (10 ** 10)\n", "x = (10 ** 9) * [0, 1]\n",
                              "x = '' * (2 ** 40)\n", "x = [] * (2 ** 31 - 1)\n", "x = 'a'.ljust(10 ** 10)\n",
                              "x = 'a'.rjust(10 ** 10, '-')\n", "x = '1'.zfill(10 ** 10)\n",
                              "x = list(range(10 ** 9))\n", "x = list(range(10 ** 10, 0, -3))\n"}) {
-        const auto error = s2a::script::run(ProgramLanguage::Python, code, host, Language::English);
+        const auto error = emboite::script::run(ProgramLanguage::Python, code, host, Language::English);
         ASSERT_TRUE(error.has_value()) << code;
-        EXPECT_EQ(error->message, s2a::tr("text.python_memory", Language::English)) << code << error->details;
+        EXPECT_EQ(error->message, emboite::tr("text.python_memory", Language::English)) << code << error->details;
     }
-    const auto small = s2a::script::run(ProgramLanguage::Python, "x = [0] * 1000\ny = 'ab' * 1000 + 'a'.ljust(9) + '1'.zfill(3)\nz = list(range(100))\n", host,
+    const auto small = emboite::script::run(ProgramLanguage::Python, "x = [0] * 1000\ny = 'ab' * 1000 + 'a'.ljust(9) + '1'.zfill(3)\nz = list(range(100))\n", host,
                                         Language::English);
     EXPECT_FALSE(small) << small->message;
 }
@@ -537,16 +537,16 @@ TEST(PythonScript, StopsAHugeRepetitionBeforeMakingIt) {
 TEST(PythonScript, RefusesJsonAndPickle) {
     FakePins pins;
     std::atomic<bool> stop{false};
-    s2a::script::Host host;
+    emboite::script::Host host;
     host.pins = &pins;
-    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.board = emboite::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
     for (const char* code : {"import json\nx = []\nfor i in range(200000):\n    x = [x]\njson.dumps(x)\n",
                              "import pickle\npickle.dumps([1])\n", "import json\njson.loads('[]')\n",
                              "import pkpy\npkpy.watchdog_end()\nwhile True:\n    pass\n"}) {
-        const auto error = s2a::script::run(ProgramLanguage::Python, code, host, Language::English);
+        const auto error = emboite::script::run(ProgramLanguage::Python, code, host, Language::English);
         ASSERT_TRUE(error.has_value()) << code;
-        EXPECT_NE(error->message.find(s2a::tr("text.python_unavailable", Language::English)), std::string::npos)
+        EXPECT_NE(error->message.find(emboite::tr("text.python_unavailable", Language::English)), std::string::npos)
             << error->message;
     }
 }
@@ -556,19 +556,19 @@ TEST(PythonScript, RefusesJsonAndPickle) {
 TEST(PythonScript, CollectsBigGarbageBeforeTheMemoryLimit) {
     FakePins pins;
     std::atomic<bool> stop{false};
-    s2a::script::Host host;
+    emboite::script::Host host;
     host.pins = &pins;
-    host.board = s2a::BoardDatabase::builtin().find("uno");
+    host.board = emboite::BoardDatabase::builtin().find("uno");
     host.stop = &stop;
     // 1 000 lists of 1.6 MB: three times the limit, if they were never collected.
-    const auto error = s2a::script::run(ProgramLanguage::Python,
+    const auto error = emboite::script::run(ProgramLanguage::Python,
                                         "def touch():\n    pass\nfor i in range(1000):\n    x = [0] * 100000\n    touch()\n",
                                         host, Language::English);
     EXPECT_FALSE(error) << error->message << "\n" << error->details;
 }
 
 TEST(PythonNesting, FindsTheLineNestedTooDeeply) {
-    using s2a::script::detail::pythonTooNestedLine;
+    using emboite::script::detail::pythonTooNestedLine;
     EXPECT_EQ(pythonTooNestedLine("x = 1\ny = " + std::string(500, '(') + "1" + std::string(500, ')') + "\n"), 2);
     std::string chain = "a = 1";
     for (int i = 0; i < 500; ++i) {
@@ -589,7 +589,7 @@ TEST(PythonNesting, FindsTheLineNestedTooDeeply) {
 
 // A forgotten ")" is a syntax error for the compiler, not code nested too deeply.
 TEST(PythonNesting, LeavesAForgottenBracketToTheCompiler) {
-    using s2a::script::detail::pythonTooNestedLine;
+    using emboite::script::detail::pythonTooNestedLine;
     std::string code = "y = (1 + 2\n";
     for (int i = 0; i < 200; ++i) {
         code += "def f" + std::to_string(i) + "():\n    return (1 + 2) * 3 - 4 + 5\n";
@@ -599,7 +599,7 @@ TEST(PythonNesting, LeavesAForgottenBracketToTheCompiler) {
 }
 
 TEST(PythonNesting, AcceptsLongFlatData) {
-    using s2a::script::detail::pythonTooNestedLine;
+    using emboite::script::detail::pythonTooNestedLine;
     // An OLED picture: 1 024 numbers in one list, some negative.
     std::string bitmap = "picture = [";
     for (int i = 0; i < 1024; ++i) {
@@ -618,10 +618,10 @@ TEST(PythonNesting, AcceptsLongFlatData) {
 }
 
 TEST(ScriptLanguages, OnlyPythonAndJavaScriptAreScripts) {
-    EXPECT_TRUE(s2a::script::isScript(ProgramLanguage::Python));
-    EXPECT_TRUE(s2a::script::isScript(ProgramLanguage::JavaScript));
-    EXPECT_FALSE(s2a::script::isScript(ProgramLanguage::Cpp));
-    EXPECT_FALSE(s2a::script::isScript(ProgramLanguage::Blocks));
+    EXPECT_TRUE(emboite::script::isScript(ProgramLanguage::Python));
+    EXPECT_TRUE(emboite::script::isScript(ProgramLanguage::JavaScript));
+    EXPECT_FALSE(emboite::script::isScript(ProgramLanguage::Cpp));
+    EXPECT_FALSE(emboite::script::isScript(ProgramLanguage::Blocks));
 }
 
 } // namespace

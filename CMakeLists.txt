@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Scratch2Arduino
+project(Emboîte
     VERSION 1.5.0
     DESCRIPTION "Program Arduino boards with Scratch-style blocks"
     HOMEPAGE_URL "https://github.com/Zargith/Scratch2Arduino"
@@ -15,23 +15,28 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-option(S2A_BUILD_WEBVIEW "Build the application (C++ host + system webview)" ON)
-option(S2A_BUILD_CLI "Build the s2a-cli command-line tool" ON)
-option(S2A_BUILD_TESTS "Build the unit tests" ${PROJECT_IS_TOP_LEVEL})
-option(S2A_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
-option(S2A_INSTALL_UDEV_RULES "Linux: install the udev rule giving the logged-in user the boards' serial ports (packages)" OFF)
+option(EMBOITE_BUILD_WEBVIEW "Build the application (C++ host + system webview)" ON)
+option(EMBOITE_BUILD_CLI "Build the emboite-cli command-line tool" ON)
+option(EMBOITE_BUILD_TESTS "Build the unit tests" ${PROJECT_IS_TOP_LEVEL})
+option(EMBOITE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(EMBOITE_INSTALL_UDEV_RULES "Linux: install the udev rule giving the logged-in user the boards' serial ports (packages)" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(GNUInstallDirs)
-include(S2ACompilerWarnings)
-include(S2ADesktopEntry)
-include(S2AEmbedResources)
-include(S2AArduinoCli)
+include(EmboiteCompilerWarnings)
+include(EmboiteDesktopEntry)
+include(EmboiteEmbedResources)
+include(EmboiteArduinoCli)
 
 # Sources are UTF-8 (French strings).
 add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+# Unoptimised frames are large: reading a project nested to the limit (project.cpp) overflows the 1 MB
+# stack of Windows in Debug. 8 MB, as on Linux.
+if(MSVC)
+    add_link_options($<$<CONFIG:Debug>:/STACK:8388608>)
+endif()
 
-if(S2A_BUILD_TESTS)
+if(EMBOITE_BUILD_TESTS)
     enable_testing()
     # Here, not in core/tests: an installed GoogleTest gives imported targets that only this
     # directory and the ones below it see (core and bridge tests both need them).
@@ -54,60 +59,60 @@ endif()
 
 add_subdirectory(core)
 
-if(S2A_BUILD_CLI)
-    add_subdirectory(tools/s2a-cli)
+if(EMBOITE_BUILD_CLI)
+    add_subdirectory(tools/emboite-cli)
 endif()
 
 # The bridge is tested without the webview (core-only builds with tests included).
-if(S2A_BUILD_WEBVIEW OR S2A_BUILD_TESTS)
+if(EMBOITE_BUILD_WEBVIEW OR EMBOITE_BUILD_TESTS)
     add_subdirectory(apps/webview/bridge)
 endif()
 
-if(S2A_BUILD_WEBVIEW)
+if(EMBOITE_BUILD_WEBVIEW)
     add_subdirectory(apps/webview)
 endif()
 
 # Linux desktop integration (application icon).
-if(UNIX AND NOT APPLE AND S2A_BUILD_WEBVIEW)
+if(UNIX AND NOT APPLE AND EMBOITE_BUILD_WEBVIEW)
     foreach(size 16 32 48 64 128 256)
-        install(FILES resources/icons/scratch2arduino-${size}.png
+        install(FILES resources/icons/emboite-${size}.png
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
-                RENAME scratch2arduino.png)
+                RENAME emboite.png)
     endforeach()
-    install(FILES resources/icons/scratch2arduino.png
+    install(FILES resources/icons/emboite.png
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps)
-    if(S2A_INSTALL_UDEV_RULES)
-        install(FILES resources/linux/60-scratch2arduino.rules DESTINATION lib/udev/rules.d)
+    if(EMBOITE_INSTALL_UDEV_RULES)
+        install(FILES resources/linux/60-emboite.rules DESTINATION lib/udev/rules.d)
     endif()
 endif()
 
 # Windows: the Visual C++ runtime DLLs are installed next to the programs, so a computer without
-# Visual Studio runs the prebuilt Scratch2Arduino_installer.exe without installing vc_redist.
-if(MSVC AND (S2A_BUILD_WEBVIEW OR S2A_BUILD_CLI))
+# Visual Studio runs the prebuilt Emboite_installer.exe without installing vc_redist.
+if(MSVC AND (EMBOITE_BUILD_WEBVIEW OR EMBOITE_BUILD_CLI))
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ${CMAKE_INSTALL_BINDIR})
     set(CMAKE_INSTALL_UCRT_LIBRARIES OFF) # part of Windows 10 and 11
     include(InstallRequiredSystemLibraries)
 endif()
 
-# `cmake -P <build>/cmake_uninstall.cmake` (used by `make uninstall` and `Scratch2Arduino_installer.sh --uninstall`).
+# `cmake -P <build>/cmake_uninstall.cmake` (used by `make uninstall` and `Emboite_installer.sh --uninstall`).
 # The same script, installed with a copy of the manifest: it works without the build folder. Inside
-# the app on macOS (removed with it), share/scratch2arduino elsewhere. Both scripts
+# the app on macOS (removed with it), share/emboite elsewhere. Both scripts
 # remove that copy too (the build's manifest does not list it). The last install rule.
-if(APPLE AND S2A_BUILD_WEBVIEW)
-    set(S2A_UNINSTALLER_DIR "Scratch2Arduino.app/Contents/Resources/uninstall")
+if(APPLE AND EMBOITE_BUILD_WEBVIEW)
+    set(EMBOITE_UNINSTALLER_DIR "Emboite.app/Contents/Resources/uninstall")
 else()
-    set(S2A_UNINSTALLER_DIR "${CMAKE_INSTALL_DATADIR}/scratch2arduino")
+    set(EMBOITE_UNINSTALLER_DIR "${CMAKE_INSTALL_DATADIR}/emboite")
 endif()
-set(S2A_UNINSTALL_MANIFEST "${CMAKE_BINARY_DIR}/install_manifest.txt")
-set(S2A_UNINSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
-configure_file(cmake/S2AUninstall.cmake.in "${CMAKE_BINARY_DIR}/cmake_uninstall.cmake" @ONLY)
+set(EMBOITE_UNINSTALL_MANIFEST "${CMAKE_BINARY_DIR}/install_manifest.txt")
+set(EMBOITE_UNINSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
+configure_file(cmake/EmboiteUninstall.cmake.in "${CMAKE_BINARY_DIR}/cmake_uninstall.cmake" @ONLY)
 add_custom_target(uninstall COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_BINARY_DIR}/cmake_uninstall.cmake")
 # The template is copied now: installing must not need the source folder.
-configure_file(cmake/S2AUninstall.cmake.in "${CMAKE_BINARY_DIR}/S2AUninstall.cmake.in" COPYONLY)
-configure_file(cmake/S2AInstallUninstaller.cmake.in "${CMAKE_BINARY_DIR}/install_uninstaller.cmake" @ONLY)
+configure_file(cmake/EmboiteUninstall.cmake.in "${CMAKE_BINARY_DIR}/EmboiteUninstall.cmake.in" COPYONLY)
+configure_file(cmake/EmboiteInstallUninstaller.cmake.in "${CMAKE_BINARY_DIR}/install_uninstaller.cmake" @ONLY)
 install(SCRIPT "${CMAKE_BINARY_DIR}/install_uninstaller.cmake")
 
 # .deb / .rpm (Linux) and .dmg (macOS): `cpack` in the build folder.
-include(S2APackaging)
+include(EmboitePackaging)
 
-message(STATUS "Scratch2Arduino ${PROJECT_VERSION}: app=${S2A_BUILD_WEBVIEW} cli=${S2A_BUILD_CLI} tests=${S2A_BUILD_TESTS}")
+message(STATUS "Emboîte ${PROJECT_VERSION}: app=${EMBOITE_BUILD_WEBVIEW} cli=${EMBOITE_BUILD_CLI} tests=${EMBOITE_BUILD_TESTS}")

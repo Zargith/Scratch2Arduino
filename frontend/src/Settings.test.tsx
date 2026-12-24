@@ -63,7 +63,7 @@ describe("settings window", () => {
 		const report = [...document.querySelectorAll("button")].find((item) => item.textContent === "Signaler un problème");
 		await act(async () => report?.click());
 		const url = new URL(openUrl.mock.calls[0]?.[0] ?? "");
-		expect(url.searchParams.get("body")).toContain("Scratch2Arduino version: 0.9.0");
+		expect(url.searchParams.get("body")).toContain("Emboîte version: 0.9.0");
 		expect(url.searchParams.get("body")).toContain("Board: Arduino Uno");
 		// Audit 2026-11-24 (#190): a link that does not open was silent (a button doing nothing).
 		openUrl.mockRejectedValueOnce("no browser");

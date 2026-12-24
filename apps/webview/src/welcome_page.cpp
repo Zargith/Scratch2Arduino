@@ -1,10 +1,10 @@
 #include "welcome_page.hpp"
 
-#include "s2a/version.hpp"
+#include "emboite/version.hpp"
 
 #include <string_view>
 
-namespace s2a::webview {
+namespace emboite::webview {
 
 namespace {
 
@@ -34,16 +34,16 @@ std::string escapeHtml(std::string_view text) {
 }
 
 constexpr std::string_view kStyle = R"css(
-:root { color-scheme: light dark; --bg: #f4f7fb; --fg: #1f2937; --accent: #00878f; --block: #ff8c1a; }
-@media (prefers-color-scheme: dark) { :root { --bg: #111827; --fg: #e5e7eb; --accent: #2bb7bf; } }
+:root { color-scheme: light dark; --bg: #f4f9fe; --fg: #24304a; --badge: #99c8f8; --on-badge: #24304a; }
+@media (prefers-color-scheme: dark) { :root { --bg: #252c3a; --fg: #eef1f7; } }
 html, body { margin: 0; height: 100%; }
 body { display: flex; align-items: center; justify-content: center; background: var(--bg);
        color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { text-align: center; padding: 2rem; max-width: 36rem; }
-h1 { color: var(--accent); font-size: 2.5rem; margin: 0 0 1rem; }
+h1 { font-size: 2.5rem; margin: 0 0 1rem; }
 p { font-size: 1.15rem; line-height: 1.5; margin: 0 0 1rem; }
-.badge { display: inline-block; padding: .3rem .9rem; border-radius: 999px; background: var(--block);
-         color: #fff; font-weight: 600; }
+.badge { display: inline-block; padding: .3rem .9rem; border-radius: 999px; background: var(--badge);
+         color: var(--on-badge); font-weight: 600; }
 )css";
 
 } // namespace
@@ -69,4 +69,4 @@ std::string welcomePage(Language language, std::string_view message) {
     return html;
 }
 
-} // namespace s2a::webview
+} // namespace emboite::webview

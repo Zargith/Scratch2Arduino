@@ -1,6 +1,6 @@
-# Scratch2Arduino user guide
+# Emboîte user guide
 
-Scratch2Arduino lets you program an Arduino (or ESP32) board with blocks, as in Scratch: you put the
+Emboîte lets you program an Arduino (or ESP32) board with blocks, as in Scratch: you put the
 blocks together, and the board lights LEDs, turns motors, reads sensors...
 This guide presents the whole application. To learn step by step, follow the
 [tutorials](README.md#tutorials) instead, starting with [Blink](tutorials/01-blink.md). They are also in
@@ -19,7 +19,7 @@ reads each new step out).
 
 ## Contents
 
-1. [Install Scratch2Arduino](#1-install-scratch2arduino)
+1. [Install Emboîte](#1-install-emboîte)
 2. [Plug in the board](#2-plug-in-the-board)
 3. [The window](#3-the-window)
 4. [Build a program with blocks](#4-build-a-program-with-blocks)
@@ -35,27 +35,28 @@ reads each new step out).
 14. [Keyboard shortcuts](#14-keyboard-shortcuts)
 15. [Troubleshooting](#15-troubleshooting)
 
-## 1. Install Scratch2Arduino
+## 1. Install Emboîte
 
 Everything is downloaded from the project's [*Releases*](https://github.com/Zargith/Scratch2Arduino/releases)
 page, in the *Assets* part of the latest version.
 
 ### Windows (10 or 11)
 
-1. Download `Scratch2Arduino_installer.exe` and run it.
+1. Download `Emboite_installer.exe` and run it.
 2. If Windows shows "Windows protected your PC", click *More info* then *Run anyway* (the program is not
    signed yet).
 3. Choose the language of the installer (French or English), then the kind of installation: **simple**
    (advised: the usual folder, nothing else to choose) or **advanced** (choose the folder, and the expert
-   option to build Scratch2Arduino on the computer). An update suggests the kind chosen last time. If the
-   chosen folder already holds other files, Scratch2Arduino goes into a `Scratch2Arduino` sub-folder of it,
+   option to build Emboîte on the computer). An update suggests the kind chosen last time. If the
+   chosen folder already holds other files, Emboîte goes into an `Emboite` sub-folder of it,
    so that those files are never touched.
+   Emboîte starts in the language of the installer; you can change it later in the *Settings*.
 
    ![The first window of the installer: choice of the language, English selected (this small window stays in the language of Windows)](../images/en/installer-language.png)
 
    ![The Kind of installation page: simple installation (advised) or advanced](../images/en/installer-type.png)
 
-4. The installer copies Scratch2Arduino, ready to use, with shortcuts on the desktop and in the Start menu.
+4. The installer copies Emboîte, ready to use, with shortcuts on the desktop and in the Start menu.
    It takes about a minute and needs no internet (except on an old Windows 10 without Microsoft WebView2,
    which it then installs). The tools for the Uno, Nano and Mega are included: no download at the first
    upload either, handy for a whole classroom on the same Wi-Fi.
@@ -63,102 +64,103 @@ page, in the *Assets* part of the latest version.
    Raspberry Pi Pico, ESP32, ESP8266) with their size to download and on the disk in a column on the right;
    above the list, the total of the ticked boards and the free room on the disk. Ticked boards are downloaded
    at the end of the installation (Internet needed). When updating, the packages already installed show
-   "already installed", greyed. You can also install them later in Scratch2Arduino (see
+   "already installed", greyed. You can also install them later in Emboîte (see
    [The boards' tools](#the-boards-tools)). Then, in advanced mode only, the expert option to build
-   Scratch2Arduino on the computer, and last the desktop icon.
+   Emboîte on the computer, and last the desktop icon.
 
    ![The Select Additional Tasks page: the optional boards to tick with their size to download and on the disk, then the Create a desktop shortcut box](../images/en/installer-tasks.png)
 
    ![The Ready to Install page: the destination folder and the chosen tasks, before clicking Install](../images/en/installer-ready.png)
 
-6. The last page has a ticked **Launch Scratch2Arduino** box: click *Finish* and Scratch2Arduino opens.
+6. The last page has a ticked **Launch Emboîte** box: click *Finish* and Emboîte opens.
 
-   ![The last page of the installer: the Launch Scratch2Arduino box is ticked, before clicking Finish](../images/en/installer-finish.png)
+   ![The last page of the installer: the Launch Emboîte box is ticked, before clicking Finish](../images/en/installer-finish.png)
 
-To uninstall: *Settings > Apps*, Scratch2Arduino, *Uninstall*. Only the files of Scratch2Arduino are
+To uninstall: *Settings > Apps*, Emboîte, *Uninstall*. Only the files of Emboîte are
 removed: if you installed it in a folder holding other files, they stay. The uninstaller then asks whether to
 also remove the boards and libraries downloaded for you (they can take several GB, ESP32 about 8 GB): the
 default is no, and a silent uninstall keeps them.
+Your settings (language, appearance, updates) are deleted; your projects and *My blocks* stay.
 
 ### macOS
 
 1. Download the `.dmg` for your Mac and open it (Apple menu > *About This Mac* tells the chip or processor):
-   - Apple chip (M1, M2, M3, M4...): `Scratch2Arduino-<version>-macos-arm64.dmg`;
-   - Intel processor: `Scratch2Arduino-<version>-macos-x86_64.dmg`.
-2. Drag **Scratch2Arduino** onto the **Applications** folder, then eject the disk.
+   - Apple chip (M1, M2, M3, M4...): `Emboite-<version>-macos-arm64.dmg`;
+   - Intel processor: `Emboite-<version>-macos-x86_64.dmg`.
+2. Drag **Emboîte** onto the **Applications** folder, then eject the disk.
 3. The first time, macOS says the application comes from an "unidentified developer" (it is not signed by
    Apple yet):
    - macOS 15 (Sequoia) and newer: open *System Settings > Privacy & Security*, scroll down to the message
-     about Scratch2Arduino and click *Open Anyway*, then confirm;
-   - macOS 14 and older: right-click (or Ctrl-click) Scratch2Arduino in Applications, choose *Open*, then
+     about Emboîte and click *Open Anyway*, then confirm;
+   - macOS 14 and older: right-click (or Ctrl-click) Emboîte in Applications, choose *Open*, then
      *Open* in the window that appears.
 
    This is only needed once. If macOS says the application is "damaged", type in the Terminal:
-   `xattr -dr com.apple.quarantine /Applications/Scratch2Arduino.app`
+   `xattr -dr com.apple.quarantine /Applications/Emboite.app`
 4. Genuine Arduino boards are recognised at once. For a board with a CH340 chip (many cheap Nano and ESP32
    boards), install the maker's driver if the board does not show up in the ports.
 5. On a Mac with an Apple chip, the board compilers (made by Arduino for Intel Macs, as for the Arduino IDE)
-   need **Rosetta**, an Apple component. If it is missing, Scratch2Arduino says so at start-up and offers an
+   need **Rosetta**, an Apple component. If it is missing, Emboîte says so at start-up and offers an
    **Install Rosetta** button: macOS asks for your password, then downloads it from Apple (Internet needed,
    only once). In the Terminal, it is: `softwareupdate --install-rosetta --agree-to-license`.
 
-To uninstall: drag Scratch2Arduino from Applications to the Bin.
+To uninstall: drag Emboîte from Applications to the Bin.
 
 ### Linux
 
-**Ubuntu 24.04 or newer, Debian 13, Linux Mint 22**: download `scratch2arduino_<version>_amd64.deb`, then in a
+**Ubuntu 24.04 or newer, Debian 13, Linux Mint 22**: download `emboite_<version>_amd64.deb`, then in a
 terminal, in the download folder:
 
 ```bash
-sudo apt install ./scratch2arduino_*_amd64.deb
+sudo apt install ./emboite_*_amd64.deb
 ```
 
 (Double-clicking the file also opens the Software centre, which can install it.)
 
-**Fedora 44 or newer, openSUSE Tumbleweed**: download `scratch2arduino-<version>-1.x86_64.rpm`, then:
+**Fedora 44 or newer, openSUSE Tumbleweed**: download `emboite-<version>-1.x86_64.rpm`, then:
 
 ```bash
-sudo dnf install ./scratch2arduino-*.x86_64.rpm        # Fedora
-sudo zypper install ./scratch2arduino-*.x86_64.rpm     # openSUSE
+sudo dnf install ./emboite-*.x86_64.rpm        # Fedora
+sudo zypper install ./emboite-*.x86_64.rpm     # openSUSE
 ```
 
-Scratch2Arduino appears in the applications menu (Education or Development category). The package also
+Emboîte appears in the applications menu (Education or Development category). The package also
 installs the right to use the boards' USB ports: nothing else to do, not even the `dialout` group. If a
 board was already plugged in, unplug it and plug it in again.
 
-To uninstall: `sudo apt remove scratch2arduino` (or `sudo dnf remove scratch2arduino`).
+To uninstall: `sudo apt remove emboite` (or `sudo dnf remove emboite`).
 
 **Other distributions (Arch, Manjaro...) or ARM processors (Raspberry Pi)**: install from the
 sources. Download *Source code* (zip or tar.gz), unpack it, then in that folder, in a terminal:
-`./Scratch2Arduino_installer.sh` (or `./Scratch2Arduino_installer.sh --user` to install it for yourself only).
-The script installs what is missing (apt, dnf, pacman or brew), builds and installs Scratch2Arduino.
-To uninstall it: `./Scratch2Arduino_installer.sh --uninstall` (add `--user` if you installed it with `--user`),
+`./Emboite_installer.sh` (or `./Emboite_installer.sh --user` to install it for yourself only).
+The script installs what is missing (apt, dnf, pacman or brew), builds and installs Emboîte.
+To uninstall it: `./Emboite_installer.sh --uninstall` (add `--user` if you installed it with `--user`),
 even if you deleted the build folder.
 The script needs `make` (or `ninja`), and the administrator rights (root or `sudo`) only to install the
 missing packages or to install outside your own folders: without them, it stops and suggests `--user`.
 In that case, on Linux, to be allowed to send programs to the board, type once
 `sudo usermod -aG dialout $USER`, then log out and back in.
 With `--no-deps` the script does not touch the system packages (install them yourself first);
-`--deps-only` only installs them, then stops. `./Scratch2Arduino_installer.sh --help` lists every option.
+`--deps-only` only installs them, then stops. `./Emboite_installer.sh --help` lists every option.
 
 ### Updates
 
-At start-up, Scratch2Arduino looks in the background for a new version and offers it (*Download and
+At start-up, Emboîte looks in the background for a new version and offers it (*Download and
 install*, *What's new* or *Later*: nothing is forced). After *Later*, the *Settings* (gear) still show the
 version found, without checking again; you can also check there, or switch this check off.
 
-- Windows: *Download and install* starts the installer of the new version and closes Scratch2Arduino; if
+- Windows: *Download and install* starts the installer of the new version and closes Emboîte; if
   your project is not saved, a question first offers to save it, ignore the changes or cancel. The button
   turns into a spinner while the installer downloads. If the download fails (proxy, antivirus, filtered
   network), your browser downloads the installer instead: run it once downloaded. Before running it,
-  Scratch2Arduino checks that the downloaded installer is the one published (SHA-256 hash from the
+  Emboîte checks that the downloaded installer is the one published (SHA-256 hash from the
   `SHA256SUMS.txt` list of the release); if not, the browser is used too. Only a newer version is installed.
   To check a file yourself, run `gh attestation verify <file> -R Zargith/Scratch2Arduino`: every file of a
   release carries a proof that the project's CI built it (see the
   [code signing policy](../code-signing-policy.md)).
   If you refuse Windows' administrator question, the update is simply cancelled. If you change your project
-  while the installer downloads, Scratch2Arduino asks again before closing.
-- macOS: *Download* gets the `.dmg` for your Mac in the browser; open it and drag Scratch2Arduino to
+  while the installer downloads, Emboîte asks again before closing.
+- macOS: *Download* gets the `.dmg` for your Mac in the browser; open it and drag Emboîte to
   Applications like the first time.
 - Linux: *Download* opens the release page: download the new `.deb` or `.rpm` and install it like the
   first time: it replaces the older version, your projects and settings are kept. Installed from the
@@ -179,7 +181,7 @@ packages**, downloaded only if you want them (Internet needed that time, then ne
 | ESP32 boards | ESP32 (DevKit) | about 2 GB | about 8 GB |
 
 - In the **Settings** (gear), *More boards* lists them with their size: **Install**, **Update** (a newer
-  version for Scratch2Arduino) or **Remove** to free the space (removing asks first).
+  version for Emboîte) or **Remove** to free the space (removing asks first).
 - In the **Board** list, a board whose package is missing shows "(to install)". Choosing it, opening a project
   made for it, or clicking Check, Upload or Live offers to download its package, with its size. You can say
   *Later*: the board stays chosen, and the **virtual board** already works with it.
@@ -189,12 +191,23 @@ packages**, downloaded only if you want them (Internet needed that time, then ne
 - While a package installs, the number of bytes written to the disk goes up under the button: a slow download is
   not stuck as long as it does. An install that writes nothing for ten minutes is stopped with a message saying
   so (there is no time limit on one that keeps going).
-- Closing Scratch2Arduino while it refreshes the list of boards stops that at once, and no package is installed
+- Closing Emboîte while it refreshes the list of boards stops that at once, and no package is installed
   then (try again later). Once a package is being installed, closing waits for the end of the installation, so
   that the board's tools are never left half installed.
 
-Scratch2Arduino keeps its own copy of those tools: it does not change an Arduino IDE installed on the same
+Emboîte keeps its own copy of those tools: it does not change an Arduino IDE installed on the same
 computer.
+
+### Did you use Scratch2Arduino?
+
+Emboîte is the new name of Scratch2Arduino. Installing it replaces the old version.
+
+- Your settings, recent projects, saved blocks and the boards already downloaded are kept.
+- Your old projects (`.s2a`) and exported blocks (`.s2ablocks`) still open. When you save an old project,
+  Emboîte asks where to create a new `.emboite` file; the old file is not changed.
+- Your projects stay in the `Documents/Scratch2Arduino` folder; new ones go to `Documents/Emboite`.
+- Live mode: the first time, plug the board in with USB to update its small program. Its Wi-Fi network and
+  its Bluetooth name are then `Emboite-xxxx`. Bluetooth boards must be searched for again.
 
 ## 2. Plug in the board
 
@@ -224,7 +237,7 @@ computer.
 - **Panels** (right, when open): the live values of Live mode, the serial monitor.
 - **Status message** (bottom): what is going on ("Checking the program...") and the problems to fix. Each message starts with its state in words and an icon: "Problem", "Done" or "Info". It stays clear of the panels and the tutorials, and its cross button closes it.
 
-![The Scratch2Arduino window with the Blink example: the top bar, the palette of block categories on the left and the program in the workspace](../images/en/editor-blink.png)
+![The Emboîte window with the Blink example: the top bar, the palette of block categories on the left and the program in the workspace](../images/en/editor-blink.png)
 
 The **Settings** (the gear):
 
@@ -232,7 +245,7 @@ The **Settings** (the gear):
 
 The same window with the **dark** appearance, here in Live mode on the virtual board:
 
-![Scratch2Arduino with the dark appearance: the Button and LED example in Live mode, with the virtual board at the bottom of the window](../images/en/dark-live-virtual-board.png)
+![Emboîte with the dark appearance: the Button and LED example in Live mode, with the virtual board at the bottom of the window](../images/en/dark-live-virtual-board.png)
 
 ## 4. Build a program with blocks
 
@@ -318,7 +331,7 @@ Python or JavaScript) shows in the serial monitor panel, which opens by itself a
 `printError()` (and `console.error()` in JavaScript) writes in red, on the error output; the error that
 stops a program also stays there, with its line, after the stop.
 
-**Wiring check**: when Live mode starts, before your blocks, Scratch2Arduino reads for a second the
+**Wiring check**: when Live mode starts, before your blocks, Emboîte reads for a second the
 buttons and sensors they use. When a value looks wrong, a *Check the wiring* card tells what to look at:
 a button always pressed, a pin that "floats" (values changing by themselves: a loose wire or a missing
 resistor), a distance sensor without echo, a DHT sensor that does not answer. *Show the blocks* shows the
@@ -337,7 +350,7 @@ While Live runs, a change in "My code" (Python or JavaScript) is applied too: th
 the blocks start over with it (variables go back to their start values; the board keeps its pins as they are until the blocks change them). A whole program typed in Python or JavaScript runs once from its start, so
 a change in it asks you to stop Live and start it again.
 
-The first time, Scratch2Arduino offers to install a small program on the board, *S2A live*, which listens
+The first time, Emboîte offers to install a small program on the board, *Emboîte live*, which listens
 to the computer's orders (a few seconds): it asks first, because the program already uploaded to the board
 is replaced (you can send it again with **Upload**). **Stop** during this install stops it: the board keeps its
 program if the sending had not started yet. Click **Stop** to leave Live mode: the board's outputs are switched
@@ -371,9 +384,9 @@ The **Serial monitor** button opens a panel showing what the board writes with t
 *write ... to the serial monitor*. Upload your program, then click **Connect** (speed 9600; for a program written in C++, choose the speed of its
 `Serial.begin`: 9600, 19200, 57600 or 115200). A line typed at
 the bottom is sent to the board. During an upload the monitor pauses, then reconnects. In Live mode the
-panel shows what the blocks write. While Scratch2Arduino uses the board's port, other programs that try to
-open it afterwards (Arduino IDE, another serial monitor, a second Scratch2Arduino window) are refused. On Linux
-and macOS, a program that opened the port before Scratch2Arduino may not be refused: close it before connecting.
+panel shows what the blocks write. While Emboîte uses the board's port, other programs that try to
+open it afterwards (Arduino IDE, another serial monitor, a second Emboîte window) are refused. On Linux
+and macOS, a program that opened the port before Emboîte may not be refused: close it before connecting.
 
 ## 9. Wiring diagram
 
@@ -391,7 +404,7 @@ by your blocks**:
 ![The Wiring diagram tab of the Button and LED example: the Arduino Uno board, a breadboard with the push button, the resistor and the LED, and one coloured wire per connection](../images/en/wiring-diagram.png)
 
 **Program written as code**: in expert mode (whole program in C++, Python or JavaScript) and for "My
-code", the diagram is computed from your code. Scratch2Arduino looks for the components in it:
+code", the diagram is computed from your code. Emboîte looks for the components in it:
 `myServo.attach(9)` is a servo on pin 9, `DHT sensor(4, DHT22)` a DHT22 on pin 4, `pinMode(2,
 INPUT_PULLUP)` with `digitalRead(2)` a button, `analogRead(A0)` an analog sensor, `tone(8, ...)` a buzzer,
 `pulseIn()` a distance sensor, `digitalWrite` an LED (or other output)... Pins written as numbers or as
@@ -432,14 +445,14 @@ the number of the call. Outside its function, this block has no number: *Check* 
 
 To keep a group of blocks **for all your projects**: right-click its first block -> **Save to My
 blocks** (the blocks attached below are kept too). The group appears in the *My blocks* category: click
-it to add it to your project. **Manage my blocks** renames, deletes, **exports** (a `.s2ablocks` file)
+it to add it to your project. **Manage my blocks** renames, deletes, **exports** (a `.emblocs` file)
 and **imports** them on another computer.
 
 If your saved groups cannot be read (a damaged file, or groups saved by a newer version of
-Scratch2Arduino), a message says so when the editor starts. Nothing is lost: groups from a newer version
-are left as they are (update Scratch2Arduino to see them), and before a damaged file is replaced, a copy
+Emboîte), a message says so when the editor starts. Nothing is lost: groups from a newer version
+are left as they are (update Emboîte to see them), and before a damaged file is replaced, a copy
 named `library.damaged-....json` is kept in your data folder (the message tells where). If the file is
-only busy (another program is using it), nothing is changed: start Scratch2Arduino again a moment later.
+only busy (another program is using it), nothing is changed: start Emboîte again a moment later.
 
 ![The My blocks category: the Manage my blocks button and the group "Button that lights an LED" that was just saved](../images/en/my-blocks.png)
 
@@ -496,7 +509,7 @@ icon, top right):
    *Remove from the project* takes it off the list.
 4. **Installed** tab: everything installed on the computer, with *Update* and *Uninstall*.
 
-The libraries of the project are saved in the `.s2a` file: on another computer, *Check* installs them by
+The libraries of the project are saved in the `.emboite` file: on another computer, *Check* installs them by
 itself. If your code uses a library that is missing, the *Check* message gives its name and suggests
 libraries that may contain it.
 
@@ -508,23 +521,23 @@ libraries that may contain it.
   Some examples come in several versions, to choose on the card: other parts (I2C or 16-pin screen), or
   another level - **Beginner** (blocks only) or **Advanced** (with "My code"). An opened example is a
   copy: save it to keep your changes.
-- **Save** (Ctrl+S) writes a **`.s2a`** file, stored by default in `Documents/Scratch2Arduino`. That file
+- **Save** (Ctrl+S) writes an **`.emboite`** file, stored by default in `Documents/Emboite`. That file
   holds the whole project: it is what you send to someone, copy to a USB stick or hand in to your teacher.
-  If you type a name without `.s2a` and a project already has that name, Scratch2Arduino asks before
+  If you type a name without `.emboite` and a project already has that name, Emboîte asks before
   replacing it.
   The new file is written beside the old one and replaces it only once it is complete: if the computer
   stops during a save, the previous version stays.
   It is a zip archive: renamed to `.zip`, it shows `project.json` (the blocks) and the code you typed
   ("My code" in `my_code.cpp`, `.py` or `.js`; a program written as text in `program.cpp`, `.py` or `.js`).
-- **Open** reads a `.s2a` back. On Windows, double-clicking a `.s2a` opens it too, and a project can be
-  dropped on the Scratch2Arduino icon. If your project has unsaved changes, Scratch2Arduino first asks
+- **Open** reads an `.emboite` back. On Windows, double-clicking an `.emboite` opens it too, and a project can be
+  dropped on the Emboîte icon. If your project has unsaved changes, Emboîte first asks
   whether you really want to replace it (as for **New** and **Recent projects**).
-  A project made with a newer Scratch2Arduino may hold blocks or settings your version does not know: it
+  A project made with a newer Emboîte may hold blocks or settings your version does not know: it
   warns you that part or all of the project may be lost, and opens it only if you accept. To lose
-  nothing, update Scratch2Arduino instead.
+  nothing, update Emboîte instead.
 - **Recent projects** (the clock) reopens the latest projects, each with a picture of its blocks or code.
 - **Autosave**: every 15 seconds a backup copy is kept. If the application or the computer stops,
-  Scratch2Arduino offers to **recover** the project at the next start. Each window keeps its own copy:
+  Emboîte offers to **recover** the project at the next start. Each window keeps its own copy:
   at start-up, a copy is offered only when the window that made it is closed, so another window still
   open does not see your work. If the copy cannot be written
   (a full disk, for instance), it is tried again, and after several failures a message asks you to
@@ -536,26 +549,26 @@ libraries that may contain it.
 An ESP32 or ESP8266 board can be driven in Live mode **without a cable**:
 
 - **Wi-Fi** (ESP32, ESP8266): start Live mode once over the USB cable. The board then creates its own
-  **S2A-xxxx** network (password `scratch2arduino`): connect the computer to it and choose the port
+  **Emboite-xxxx** network (password `emboite-live`): connect the computer to it and choose the port
   **Wi-Fi - the board's network**. To choose another password (so that nobody nearby can drive your
   robot), put the **board's Wi-Fi password** block (Phone family) under "when the program starts", with
-  8 to 63 letters, digits or signs (no accents), and start Live once over USB: Scratch2Arduino first asks
+  8 to 63 letters, digits or signs (no accents), and start Live once over USB: Emboîte first asks
   you to confirm, then the board takes it (a project without this block never changes the board's
   password). Then
-  connect the computer to "S2A-..." with that password. In Python or JavaScript, write
+  connect the computer to "Emboite-..." with that password. In Python or JavaScript, write
   `boardWifiPassword("...")`. The Live mode over Bluetooth uses it too. The password is saved in the
   project: someone you give the project to can read it. The **Wi-Fi** button can also make it join the home or school network
-  (the computer then keeps its Internet). If the board does not run the Live program yet, Scratch2Arduino first asks
+  (the computer then keeps its Internet). If the board does not run the Live program yet, Emboîte first asks
   whether it may send it (the program already on the board is replaced); **Cancel** sends nothing.
 - **Bluetooth** (ESP32): start Live mode once over the USB cable, then **Bluetooth** button -> **Look for
-  boards** -> choose your "S2A-..." board. On a Mac, first connect "S2A-..." in *System Settings > Bluetooth*.
+  boards** -> choose your "Emboite-..." board. On a Mac, first connect "Emboite-..." in *System Settings > Bluetooth*.
 - **HC-05 / HC-06 Bluetooth module** (Uno, Nano, Mega): an Arduino board has no Bluetooth, but an HC-05
   or HC-06 module gives it one for the Live mode. **Bluetooth** button:
   1. Wire the module: VCC to 5V, GND to GND, **TXD** of the module to the pin that receives (10 by
      default), **RXD** of the module to the pin that sends (11 by default) through a voltage divider
      (1 kΩ between the pin and RXD, 2 kΩ between RXD and GND), as RXD only takes 3.3 V.
   2. With the board plugged in over USB, choose the pins and click **Save on the board**: the board
-     remembers the pins. If it does not run the Live program yet, Scratch2Arduino first asks whether it
+     remembers the pins. If it does not run the Live program yet, Emboîte first asks whether it
      may send it (the program already on the board is replaced); **Cancel** leaves the board as it is.
   3. In the computer's Bluetooth settings, pair "HC-05" (or "HC-06") with the code **1234** (or 0000),
      then **Look for boards** -> choose your module. On a Mac, then choose the port "Bluetooth - HC-05"
@@ -610,21 +623,21 @@ click in it), then:
 
 | What happens | What to do |
 |---|---|
-| The port list is empty | Click *Look for plugged-in boards*: if the boards cannot be looked for, a message tells why (nothing is shown at start-up). Try another cable (some carry no data) or another USB port. On Linux, check the `dialout` group ([install](#1-install-scratch2arduino)). "Compatible" boards with a CH340 chip sometimes need a driver on Windows and macOS. |
+| The port list is empty | Click *Look for plugged-in boards*: if the boards cannot be looked for, a message tells why (nothing is shown at start-up). Try another cable (some carry no data) or another USB port. On Linux, check the `dialout` group ([install](#1-install-emboîte)). "Compatible" boards with a CH340 chip sometimes need a driver on Windows and macOS. |
 | "This board's tools need Rosetta" (Mac with an Apple chip) | Click *Install Rosetta* in the notice (or type `softwareupdate --install-rosetta --agree-to-license` in the Terminal), then try again. |
 | macOS: the port list shows `/dev/cu.debug-console` or `Bluetooth-Incoming-Port` | These ports belong to macOS, not to a board: update to 1.3.2 or newer, which hides them. With no board plugged in, choose *Virtual board*. |
 | "The board's port cannot be used" | Another program uses the board: close the Arduino IDE or another serial monitor, then try again. |
-| "The board's port is already used by another program or another Scratch2Arduino window" | Close the Arduino IDE, the other serial monitor or the other Scratch2Arduino window (or stop its Live mode and its serial monitor), then try again. If it appears when opening the serial monitor, stop the Live mode of this window first. |
+| "The board's port is already used by another program or another Emboîte window" | Close the Arduino IDE, the other serial monitor or the other Emboîte window (or stop its Live mode and its serial monitor), then try again. If it appears when opening the serial monitor, stop the Live mode of this window first. |
 | "A Python program is already running in Live mode" (Check) | Stop the Live mode (Stop button), then check again. |
 | "This program uses too much memory" (Python) | A list or a text grows without end in a loop: empty it, or keep only its last values. |
 | "This line is nested too deeply" (Python) | Split the line into several lines, with variables for the inner parts. |
-| "This module is not available in Scratch2Arduino" (Python) | `json` and `pickle` cannot be used: keep your values in lists and variables. |
-| "Scratch2Arduino cannot open its window" at start-up | On Windows, install Microsoft Edge WebView2 (the link is in the message), then start again. On Linux, install the WebKitGTK package (`libwebkit2gtk-4.1`). |
+| "This module is not available in Emboîte" (Python) | `json` and `pickle` cannot be used: keep your values in lists and variables. |
+| "Emboîte cannot open its window" at start-up | On Windows, install Microsoft Edge WebView2 (the link is in the message), then start again. On Linux, install the WebKitGTK package (`libwebkit2gtk-4.1`). |
 | "The board does not answer" | Unplug the board, plug it back in, choose its port again, then try again. Check that the right board is chosen (Uno, Nano...). |
 | "The computer's Bluetooth is off or missing" | Switch Bluetooth on in the computer's settings (or plug in a Bluetooth adapter), then click *Look for boards* again. |
 | "Bluetooth needs the bluez package" (Linux) | Install it (`sudo apt install bluez`), then try again. |
-| "The board cannot be reached over Bluetooth" | The board must be on, close to the computer and running the Live program (name S2A-...); an HC-05 / HC-06 module must first be paired with the computer. |
-| "The board's address cannot be found on the network" (Wi-Fi) | The message comes within 5 seconds at most. Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network "S2A-..."). |
+| "The board cannot be reached over Bluetooth" | The board must be on, close to the computer and running the Live program (name Emboite-...); an HC-05 / HC-06 module must first be paired with the computer. |
+| "The board's address cannot be found on the network" (Wi-Fi) | The message comes within 5 seconds at most. Check the address, and that the computer is on the same Wi-Fi network as the board (or on its own network "Emboite-..."). |
 | "The connection with the board was lost" (Wi-Fi, Bluetooth) | The board went off or too far away: check it, then start the Live mode again. |
 | "The board refused a command (D 13)..." (Live) | The blocks keep running, but the board does not do what the block says: the pin of that block does not exist on this board, or it is reserved. Change the pin of the block. |
 | "Your changes are not sent to the board yet: ..." (Live) | The blocks you just changed cannot run yet (for example an empty slot or a pin the board does not have). They are shown in the editor, and the board keeps running the previous blocks until you fix them. |
@@ -633,7 +646,7 @@ click in it), then:
 | An LED does not light | It may be the wrong way round, or without a resistor (it may have burnt out). Try it with the block *set pin ... to HIGH* alone. |
 | The buzzer plays only one sound | Use a **passive** buzzer to play notes; an active buzzer only makes one sound. |
 | The LCD screen stays blank | Turn the small contrast potentiometer (on the back of the I2C module, or the one wired to V0 for a 16-pin screen). |
-| Saving the project fails | Check that the folder exists and that the disk has room, then save again, in the same folder or another one. The file saved before is not changed by a failed save. To see the exact reason (full disk, protected folder, file open elsewhere), start Scratch2Arduino from a terminal: it is written there. |
+| Saving the project fails | Check that the folder exists and that the disk has room, then save again, in the same folder or another one. The file saved before is not changed by a failed save. To see the exact reason (full disk, protected folder, file open elsewhere), start Emboîte from a terminal: it is written there. |
 | The browser does not open ("Download", "Report a problem") | A message says so. Open your browser yourself and go to github.com/Zargith/Scratch2Arduino. On Linux, install `xdg-utils` so that links open. |
 | A message says your settings could not be saved | Your personal folder is write-protected: the settings work until you close the app, then come back as before. Ask an adult to check the folder rights. |
 | "Oops, the editor stopped" | Click *Start again*: your saved projects are not touched. If it happens again, send the details shown to the developers (see [contributing](../../CONTRIBUTING.md)). |

@@ -1,7 +1,7 @@
 // Simulation: the virtual board drawn beside the blocks in Live mode on the "sim:" port. Outputs
 // (LEDs, screens, servos, sounds...) follow the blocks; buttons and sliders change its inputs.
 import { ActionIcon, Button, Card, Group, Slider, Stack, Text, TextInput, Tooltip } from "@mantine/core";
-import { IconCpu, IconPropeller, IconSend, IconVolume, IconVolumeOff } from "@tabler/icons-react";
+import { IconCpu, IconPropeller, IconSend, IconVolume, IconVolumeOff } from "@/theme/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { SimInput, SimState, WiringPlan } from "@/bridge";
@@ -86,7 +86,7 @@ function Led({ level, size = 22, label }: { level: number; size?: number; label:
 		<div
 			role="img"
 			aria-label={label}
-			className="s2a-sim-led"
+			className="emb-sim-led"
 			style={{
 				width: size,
 				height: size,
@@ -134,7 +134,7 @@ function InputSlider(props: {
 
 function Screen({ lines, kind }: { lines: string[]; kind: "lcd" | "oled" }) {
 	return (
-		<div className={`s2a-sim-screen s2a-sim-${kind}`}>
+		<div className={`emb-sim-screen emb-sim-${kind}`}>
 			{lines.map((line, index) => (
 				<div key={index}>{line.padEnd(16, " ")}</div>
 			))}
@@ -149,8 +149,8 @@ function Servo({ angle, label }: { angle: number; label: string }) {
 	return (
 		<svg width={60} height={34} role="img" aria-label={label}>
 			<path d="M 4 30 A 26 26 0 0 1 56 30" fill="none" stroke="var(--mantine-color-gray-5)" strokeWidth={2} />
-			<line x1={30} y1={30} x2={x} y2={y} stroke="var(--mantine-color-blue-6)" strokeWidth={4} strokeLinecap="round" />
-			<circle cx={30} cy={30} r={4} fill="var(--mantine-color-blue-8)" />
+			<line x1={30} y1={30} x2={x} y2={y} stroke="var(--mantine-color-blue-text)" strokeWidth={4} strokeLinecap="round" />
+			<circle cx={30} cy={30} r={4} fill="var(--mantine-color-blue-text)" />
 		</svg>
 	);
 }
@@ -166,7 +166,7 @@ function Stepper({ angle, label }: { angle: number; label: string }) {
 				y1={17}
 				x2={17 + 12 * Math.cos(radians)}
 				y2={17 + 12 * Math.sin(radians)}
-				stroke="var(--mantine-color-orange-6)"
+				stroke="var(--mantine-color-orange-text)"
 				strokeWidth={4}
 				strokeLinecap="round"
 			/>
@@ -182,7 +182,7 @@ function PinState({ pin, label }: { pin: BoardPin; label: string }) {
 			return <Led level={pin.level} size={12} label={label} />;
 		case "tone":
 			return pin.frequency > 0 ? (
-				<IconVolume size={14} color="var(--mantine-color-orange-6)" aria-label={label} />
+				<IconVolume size={14} color="var(--mantine-color-orange-text)" aria-label={label} />
 			) : (
 				<IconVolumeOff size={14} color="var(--mantine-color-gray-5)" aria-label={label} />
 			);
@@ -207,7 +207,7 @@ function PinState({ pin, label }: { pin: BoardPin; label: string }) {
 					aria-label={label}
 					style={{ width: 22, height: 6, borderRadius: 3, background: "var(--mantine-color-gray-3)", overflow: "hidden", marginBlock: 3 }}
 				>
-					<span style={{ display: "block", height: "100%", width: `${(pin.value * 100) / 1023}%`, background: "var(--mantine-color-blue-6)" }} />
+					<span style={{ display: "block", height: "100%", width: `${(pin.value * 100) / 1023}%`, background: "var(--mantine-color-blue-text)" }} />
 				</span>
 			);
 	}
@@ -299,7 +299,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 					<div
 						role="img"
 						aria-label={`${part.name}, ${t(lit > 0 ? "sim.led_on" : "sim.led_off")}`}
-						className="s2a-sim-led"
+						className="emb-sim-led"
 						style={{
 							background: lit > 0 ? `rgb(${red}, ${green}, ${blue})` : "var(--mantine-color-gray-3)",
 							boxShadow: lit > 0 ? `0 0 10px rgb(${red}, ${green}, ${blue})` : undefined,
@@ -390,7 +390,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 					<Group gap={6} wrap="nowrap">
 						<IconPropeller
 							size={22}
-							className={part.speed === 0 ? undefined : part.speed > 0 ? "s2a-sim-spin" : "s2a-sim-spin-back"}
+							className={part.speed === 0 ? undefined : part.speed > 0 ? "emb-sim-spin" : "emb-sim-spin-back"}
 							style={duration ? { animationDuration: duration } : undefined}
 						/>
 						<Text size="sm">
@@ -409,7 +409,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 						{part.colors.map(([red, green, blue], index) => (
 							<div
 								key={index}
-								className="s2a-sim-pixel"
+								className="emb-sim-pixel"
 								style={{ background: red + green + blue > 0 ? `rgb(${red}, ${green}, ${blue})` : undefined }}
 							/>
 						))}
@@ -417,7 +417,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 				);
 			case "matrix":
 				return (
-					<div className="s2a-sim-matrix" role="img" aria-label={`${part.name}, ${t("sim.matrix_lit", { count: String(part.rows.reduce((total, row) => total + bitCount(row), 0)) })}`}>
+					<div className="emb-sim-matrix" role="img" aria-label={`${part.name}, ${t("sim.matrix_lit", { count: String(part.rows.reduce((total, row) => total + bitCount(row), 0)) })}`}>
 						{part.rows.flatMap((row, y) =>
 							Array.from({ length: 8 }, (_, x) => (
 								<div key={`${y}-${x}`} className={(row >> (7 - x)) & 1 ? "on" : undefined} />
@@ -524,7 +524,7 @@ export function Simulator({ plan, state, phone, t, onInput, maxHeight = "calc(60
 					<Stack gap={4}>
 						<Text size="sm">{t("sim.phone")}</Text>
 						{(state?.phone ?? []).slice(-3).map((line, index) => (
-							<Text key={index} size="sm" className="s2a-sim-bubble">
+							<Text key={index} size="sm" className="emb-sim-bubble">
 								{line}
 							</Text>
 						))}

@@ -1,6 +1,6 @@
-#include "s2a/blocks.hpp"
+#include "emboite/blocks.hpp"
 
-#include "s2a/resources.hpp"
+#include "emboite/resources.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -8,7 +8,7 @@
 #include <nlohmann/json.hpp>
 #include <set>
 
-namespace s2a {
+namespace emboite {
 
 namespace {
 
@@ -395,4 +395,4 @@ std::vector<const BlockDefinition*> BlockCatalog::blocksIn(std::string_view cate
     return result;
 }
 
-} // namespace s2a
+} // namespace emboite
