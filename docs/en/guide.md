@@ -80,6 +80,7 @@ To uninstall: *Settings > Apps*, Emboîte, *Uninstall*. Only the files of Emboî
 removed: if you installed it in a folder holding other files, they stay. The uninstaller then asks whether to
 also remove the boards and libraries downloaded for you (they can take several GB, ESP32 about 8 GB): the
 default is no, and a silent uninstall keeps them.
+Your settings (language, appearance, updates) are deleted; your projects and *My blocks* stay.
 
 ### macOS
 

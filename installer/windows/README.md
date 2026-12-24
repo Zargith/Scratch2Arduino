@@ -81,7 +81,8 @@ installed programs or to the update check (#317).
 6. creates the Start-menu (and optional desktop) shortcuts, opens `.emboite` projects with Emboîte
    (double-click, or a file dropped on the icon), and an uninstaller. The uninstaller removes only what
    Emboîte creates (`bin`, `src`, `build`, `tools`, logs...) and the folder itself when it is then
-   empty (`[UninstallDelete]`); then it asks, default no, whether to remove the downloaded boards
+   empty (`[UninstallDelete]`); it deletes the settings file of the account that runs it
+   (`%APPDATA%\Emboite\settings.json`, not the projects or the saved blocks); then it asks, default no, whether to remove the downloaded boards
    (`%LOCALAPPDATA%\Emboite\arduino`, `CurUninstallStepChanged`; a silent uninstall keeps them, audit #313; the folder is the one of the account that runs the uninstaller, shown in the question). The installation folder never holds other files (see the
    advanced mode above); `[InstallDelete]` only cleans an earlier installation (`OverPreviousInstall`).
 

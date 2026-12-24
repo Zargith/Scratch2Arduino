@@ -696,6 +696,9 @@ var
 begin
   if CurUninstallStep <> usPostUninstall then
     Exit;
+  // The settings (language, appearance, updates) do not outlive the program: a reinstall starts from
+  // the installer's choices. Projects and saved blocks stay, and an update does not come here.
+  DeleteFile(ExpandConstant('{userappdata}\Emboite\settings.json'));
   Boards := ArduinoFolderIn(ExpandConstant('{localappdata}'));
   if UninstallSilent() or not DirExists(Boards) then
     Exit;
