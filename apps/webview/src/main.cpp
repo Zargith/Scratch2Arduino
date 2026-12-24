@@ -79,7 +79,8 @@ void tellCannotStart(emboite::Language language, const std::string& details) {
 }
 
 int run(const std::filesystem::path& startupFile) {
-    const emboite::Language language = emboite::detectSystemLanguage();
+    // The installer's language, else the system's; the one chosen in the settings wins over both (Bridge).
+    const emboite::Language language = emboite::installerLanguage().value_or(emboite::detectSystemLanguage());
     try {
         const std::string title = emboite::tr("app.title", language);
 

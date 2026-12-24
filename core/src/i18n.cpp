@@ -80,6 +80,23 @@ Language detectSystemLanguage() {
 #endif
 }
 
+std::optional<Language> installerLanguage() {
+#ifdef _WIN32
+    char code[3] = {};
+    DWORD size = sizeof(code);
+    if (RegGetValueA(HKEY_LOCAL_MACHINE, "Software\\Emboite", "Language", RRF_RT_REG_SZ, nullptr, code, &size) ==
+        ERROR_SUCCESS) {
+        const std::string_view written(code);
+        for (const Language language : kLanguages) {
+            if (written == languageCode(language)) {
+                return language;
+            }
+        }
+    }
+#endif
+    return std::nullopt;
+}
+
 std::string_view languageCode(Language language) noexcept {
     return language == Language::English ? "en" : "fr";
 }

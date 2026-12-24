@@ -48,6 +48,7 @@ dans la partie *Assets* de la dernière version.
 3. Choisis la langue de l'installeur (français ou anglais), puis le type d'installation : **simple**
    (conseillée : le dossier habituel, rien d'autre à choisir) ou **avancée** (choix du dossier, et option pour
    experts pour compiler Emboîte sur l'ordinateur). Une mise à jour propose le type choisi la dernière fois.
+   Emboîte démarre dans la langue de l'installeur ; elle se change ensuite dans les *Paramètres*.
    Si le dossier choisi contient déjà d'autres fichiers, Emboîte s'installe dans un sous-dossier
    `Emboite`, pour ne jamais toucher à ces fichiers.
 
@@ -80,7 +81,7 @@ d'Emboîte sont supprimés : si tu l'as installé dans un dossier qui contenait 
 ils restent.
 Le désinstalleur te demande ensuite s'il doit aussi supprimer les cartes et bibliothèques téléchargées pour toi
 (plusieurs Go possibles, ESP32 environ 8 Go) : la réponse par défaut est non, et une désinstallation silencieuse
-les garde.
+les garde. Tes réglages (langue, apparence, mises à jour) sont effacés ; tes projets et *Mes blocs* restent.
 
 ### macOS
 

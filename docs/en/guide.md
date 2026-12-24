@@ -50,6 +50,7 @@ page, in the *Assets* part of the latest version.
    option to build Emboîte on the computer). An update suggests the kind chosen last time. If the
    chosen folder already holds other files, Emboîte goes into an `Emboite` sub-folder of it,
    so that those files are never touched.
+   Emboîte starts in the language of the installer; you can change it later in the *Settings*.
 
    ![The first window of the installer: choice of the language, English selected (this small window stays in the language of Windows)](../images/en/installer-language.png)
 
@@ -79,6 +80,7 @@ To uninstall: *Settings > Apps*, Emboîte, *Uninstall*. Only the files of Emboî
 removed: if you installed it in a folder holding other files, they stay. The uninstaller then asks whether to
 also remove the boards and libraries downloaded for you (they can take several GB, ESP32 about 8 GB): the
 default is no, and a silent uninstall keeps them.
+Your settings (language, appearance, updates) are deleted; your projects and *My blocks* stay.
 
 ### macOS
 

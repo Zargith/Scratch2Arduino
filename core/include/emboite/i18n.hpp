@@ -5,6 +5,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -25,6 +26,10 @@ inline constexpr std::array<Language, 2> kLanguages{Language::French, Language::
 /// Detects the user's language: LC_ALL, LC_MESSAGES then LANG on POSIX systems,
 /// the user UI language on Windows. Falls back to the default language.
 [[nodiscard]] Language detectSystemLanguage();
+
+/// The language chosen in the Windows installer, which writes it in HKLM\Software\Emboite. Empty
+/// without it: another system, a build run from the sources, an unknown value.
+[[nodiscard]] std::optional<Language> installerLanguage();
 
 /// ISO 639-1 code of a language ("fr", "en"), also the name of its catalog file.
 [[nodiscard]] std::string_view languageCode(Language language) noexcept;
