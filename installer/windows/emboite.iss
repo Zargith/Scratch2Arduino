@@ -225,6 +225,10 @@ Root: HKA; Subkey: "Software\Classes\Emboite.Project"; ValueType: string; ValueN
 Root: HKA; Subkey: "Software\Classes\Emboite.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\bin\emboite.exe,0"
 Root: HKA; Subkey: "Software\Classes\Emboite.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\bin\emboite.exe"" ""%1"""
 
+; The language of the installer is the one the program starts in (installerLanguage, core/src/i18n.cpp).
+Root: HKLM; Subkey: "Software\Emboite"; ValueType: string; ValueName: "Language"; ValueData: "fr"; Languages: french; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKLM; Subkey: "Software\Emboite"; ValueType: string; ValueName: "Language"; ValueData: "en"; Languages: english; Flags: uninsdeletevalue uninsdeletekeyifempty
+
 [UninstallDelete]
 ; Files produced by the CMake build are not tracked by Inno Setup: only the folders and files
 ; Emboîte creates are removed, never the whole folder (audit #171). {app} is always a

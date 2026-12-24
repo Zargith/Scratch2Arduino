@@ -2,6 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 
 using emboite::Language;
@@ -134,5 +141,47 @@ TEST(DefaultTranslator, GivesTheNetworkAdviceInTheUsersLanguage) {
     const std::string bluetooth = emboite::tr(emboite::errorMessageKey(ErrorCode::BluetoothFailed), Language::English);
     EXPECT_EQ(bluetooth.find("Wi-Fi"), std::string::npos);
 }
+
+#ifdef _WIN32
+/// HKEY_LOCAL_MACHINE redirected to an empty key of the current user: the real one is never read or written.
+class InstallerLanguage : public ::testing::Test {
+protected:
+    static constexpr const wchar_t* kSandbox = L"Software\\EmboiteTests\\InstallerLanguage";
+
+    void SetUp() override {
+        RegDeleteTreeW(HKEY_CURRENT_USER, kSandbox);
+        ASSERT_EQ(RegCreateKeyExW(HKEY_CURRENT_USER, kSandbox, 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &sandbox_, nullptr),
+                  ERROR_SUCCESS);
+        ASSERT_EQ(RegOverridePredefKey(HKEY_LOCAL_MACHINE, sandbox_), ERROR_SUCCESS);
+    }
+    void TearDown() override {
+        RegOverridePredefKey(HKEY_LOCAL_MACHINE, nullptr);
+        RegCloseKey(sandbox_);
+        RegDeleteTreeW(HKEY_CURRENT_USER, kSandbox);
+    }
+    static void write(const wchar_t* code) {
+        const auto bytes = static_cast<DWORD>((wcslen(code) + 1) * sizeof(wchar_t));
+        ASSERT_EQ(RegSetKeyValueW(HKEY_LOCAL_MACHINE, L"Software\\Emboite", L"Language", REG_SZ, code, bytes), ERROR_SUCCESS);
+    }
+
+private:
+    HKEY sandbox_ = nullptr;
+};
+
+TEST_F(InstallerLanguage, IsTheOneTheInstallerWrote) {
+    write(L"en");
+    EXPECT_EQ(emboite::installerLanguage(), Language::English);
+    write(L"fr");
+    EXPECT_EQ(emboite::installerLanguage(), Language::French);
+}
+
+TEST_F(InstallerLanguage, IsUnknownWithoutAnInstallerOrWithAStrangeValue) {
+    EXPECT_FALSE(emboite::installerLanguage().has_value());
+    write(L"de");
+    EXPECT_FALSE(emboite::installerLanguage().has_value());
+    write(L"");
+    EXPECT_FALSE(emboite::installerLanguage().has_value());
+}
+#endif
 
 } // namespace

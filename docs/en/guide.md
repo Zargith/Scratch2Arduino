@@ -50,6 +50,7 @@ page, in the *Assets* part of the latest version.
    option to build Emboîte on the computer). An update suggests the kind chosen last time. If the
    chosen folder already holds other files, Emboîte goes into an `Emboite` sub-folder of it,
    so that those files are never touched.
+   Emboîte starts in the language of the installer; you can change it later in the *Settings*.
 
    ![The first window of the installer: choice of the language, English selected (this small window stays in the language of Windows)](../images/en/installer-language.png)
 
