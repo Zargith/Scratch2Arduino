@@ -648,7 +648,21 @@ jobs:
         run: |
           deps=()
           if [ "$RUNNER_OS" = macOS ]; then deps=(--no-deps); fi
+          # A Scratch2Arduino to remove, whose uninstaller takes arduino-cli away: it must come back.
+          if [ "$RUNNER_OS" = macOS ]; then
+            prefix="$HOME/Applications"
+            cli="$prefix/Emboite.app/Contents/MacOS/arduino-cli"
+            old="$prefix/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake"
+          else
+            prefix="$HOME/.local"
+            cli="$prefix/bin/arduino-cli"
+            old="$prefix/share/scratch2arduino/uninstall.cmake"
+          fi
+          mkdir -p "$(dirname "$old")"
+          printf 'file(REMOVE "%s" "%s")\n' "$cli" "$old" > "$old"
           ./Emboite_installer.sh --user --yes ${deps[@]+"${deps[@]}"} | tee second-run.log
+          test ! -e "$old" || { echo "::error::the old version was not removed"; exit 1; }
+          test -x "$cli" || { echo "::error::arduino-cli was lost with the old version"; exit 1; }
           grep -q "Previous build found\|Compilation précédente trouvée" second-run.log
           if [ "$RUNNER_OS" = Linux ]; then
             grep -q "Dependencies already installed\|Dépendances déjà installées" second-run.log

@@ -47,18 +47,22 @@ test:
 # install/uninstall never rebuild, so `sudo make install` does not create root-owned build files.
 install:
 	@test -f "$(BUILD_DIR)/CMakeCache.txt" || { echo "Run 'make' first."; exit 1; }
-# A trial install first: the previous version is removed only once the new one is known to install.
+# The room first (300 MB), then the new version, then the removal of 1.x and the install again: both
+# have files at the same place (arduino-cli). A DESTDIR (packaging) skips the check and the removal.
 	@[ -z "$(DESTDIR)" ] || exit 0; \
-	prefix="$$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$(BUILD_DIR)/CMakeCache.txt")"; \
+	probe="$$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$(BUILD_DIR)/CMakeCache.txt")"; \
+	while [ ! -e "$$probe" ]; do probe="$$(dirname "$$probe")"; done; \
+	free="$$(df -Pk "$$probe" | awk 'NR == 2 { print $$4 }')"; \
+	[ "$$free" -ge 307200 ] || { echo "Not enough room: 300 MB needed, $$((free / 1024)) MB free. Nothing was changed."; exit 1; }
+	$(CMAKE) --install "$(BUILD_DIR)" --config $(BUILD_TYPE)
+	@[ -z "$(DESTDIR)" ] || exit 0; \
+	prefix="$$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$(BUILD_DIR)/CMakeCache.txt")"; removed=""; \
 	for old in "$$prefix/share/scratch2arduino/uninstall.cmake" \
 	    "$$prefix/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake"; do \
 	    [ -f "$$old" ] || continue; \
-	    trial="$$(mktemp -d)"; \
-	    DESTDIR="$$trial" $(CMAKE) --install "$(BUILD_DIR)" --config $(BUILD_TYPE) > /dev/null; status=$$?; \
-	    rm -rf "$$trial"; [ $$status -eq 0 ] || exit $$status; \
-	    echo "Removing the previous version (Scratch2Arduino)"; $(CMAKE) -P "$$old" || exit 1; \
-	done
-	$(CMAKE) --install "$(BUILD_DIR)" --config $(BUILD_TYPE)
+	    echo "Removing the previous version (Scratch2Arduino)"; $(CMAKE) -P "$$old" || exit 1; removed=1; \
+	done; \
+	[ -z "$$removed" ] || $(CMAKE) --install "$(BUILD_DIR)" --config $(BUILD_TYPE)
 
 # The copy installed with the program first: written by `make install` in the prefix (owned by root
 # after `sudo make install`), it is safer than the build folder's files, which the user can edit.

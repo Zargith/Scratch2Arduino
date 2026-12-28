@@ -247,15 +247,29 @@ cmake "${cmake_args[@]}"
 step "Compilation" "Building"
 cmake --build "$BUILD_DIR" --parallel "$jobs"
 
+# An installation takes about 70 MB, and the previous version stays until the new one is there.
+NEEDED_MB=300
+probe="$PREFIX"
+while [ ! -e "$probe" ]; do probe="$(dirname "$probe")"; done
+free_mb=$(($(df -Pk "$probe" | awk 'NR == 2 { print $4 }') / 1024))
+[ "$free_mb" -ge "$NEEDED_MB" ] ||
+    fail "Pas assez de place dans $PREFIX : $NEEDED_MB Mo nécessaires, $free_mb Mo libres. Rien n'a été modifié." \
+        "Not enough room in $PREFIX: $NEEDED_MB MB needed, $free_mb MB free. Nothing was changed."
+
+step "Installation dans $PREFIX" "Installing into $PREFIX"
+as_prefix_owner cmake --install "$BUILD_DIR"
+
+# The previous version goes once the new one is installed, then the install is done again: both have
+# files at the same place (arduino-cli), which removing the old one takes away.
+removed=0
 for old in "${OLD_UNINSTALLERS[@]}"; do
     if [ -f "$old" ]; then
         step "Suppression de l'ancienne version (Scratch2Arduino)" "Removing the previous version (Scratch2Arduino)"
         as_prefix_owner cmake -P "$old"
+        removed=1
     fi
 done
-
-step "Installation dans $PREFIX" "Installing into $PREFIX"
-as_prefix_owner cmake --install "$BUILD_DIR"
+if [ "$removed" -eq 1 ]; then as_prefix_owner cmake --install "$BUILD_DIR"; fi
 # Keep the build tree owned by the user even after a sudo install.
 if [ -f "$BUILD_DIR/install_manifest.txt" ] && [ ! -O "$BUILD_DIR/install_manifest.txt" ] && [ -n "$SUDO" ]; then
     ${SUDO} chown "$(id -u):$(id -g)" "$BUILD_DIR/install_manifest.txt"
