@@ -41,6 +41,8 @@ constexpr const char* kRecentFile = "recent.json";
 constexpr const char* kSettingsFile = "settings.json";
 /// Left once the files of the old folder were copied (adoptPreviousData).
 constexpr const char* kAdoptedMark = "copied-from-scratch2arduino.txt";
+/// Written before the first copy: found without the mark above, an earlier copy was incomplete.
+constexpr const char* kAdoptingMark = "copying-from-scratch2arduino.txt";
 /// Autosave files: "autosave-<owner>.emboite" and its ".json" (the old single slot "autosave.s2a" has no owner).
 constexpr const char* kAutosavePrefix = "autosave";
 constexpr std::uintmax_t kMaxAutosaveSize = std::uintmax_t{256} * 1024 * 1024;
@@ -295,12 +297,16 @@ void adoptPreviousData(const fs::path& previous, const fs::path& current) {
     if (error) {
         return;
     }
+    // A retry leaves the autosaves: one dismissed since the first copy would be offered again.
+    const bool retry = fs::exists(current / kAdoptingMark, error);
+    std::ofstream(current / kAdoptingMark) << "Copying the files of the Scratch2Arduino folder.\n";
     bool complete = true;
     fs::directory_iterator it(previous, error);
     for (const fs::directory_iterator end; !error && it != end; it.increment(error)) {
         std::error_code failure;
         const fs::path target = current / it->path().filename();
-        if (!it->is_regular_file(failure) || fs::exists(target, failure)) {
+        if (!it->is_regular_file(failure) || fs::exists(target, failure) ||
+            (retry && it->path().filename().u8string().rfind("autosave", 0) == 0)) {
             continue;
         }
         // Under another name first: a copy cut short never looks like the file. One per process, for two windows.

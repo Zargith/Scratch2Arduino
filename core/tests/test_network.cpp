@@ -170,7 +170,7 @@ TEST(Bluetooth, KnowsTheNamesOfTheModules) {
     for (const char* name : {"HC-05", "HC-06", "hc05", "DSD TECH HC-05", "linvor", "H-C-2010-06-01", "BT05", "JDY-31-SPP"}) {
         EXPECT_TRUE(emboite::network::isModuleName(name)) << name;
     }
-    for (const char* name : {"Emboite-1A2B", "Headphones", "HC", ""}) {
+    for (const char* name : {"Emboite-1A2B", "S2A-1A2B", "Headphones", "HC", ""}) {
         EXPECT_FALSE(emboite::network::isModuleName(name)) << name;
     }
 }

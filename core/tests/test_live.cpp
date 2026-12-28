@@ -1579,6 +1579,25 @@ TEST(Session, AsksBeforeUploadingTheFirmware) {
     EXPECT_NE(session.snapshot().message.find("Uno"), std::string::npos) << session.snapshot().message;
 }
 
+// A board flashed by 1.5.0 greets with the old name: it is not taken for the current firmware.
+TEST(Session, AsksBeforeReplacingTheFirmwareOfTheOldName) {
+    auto old = std::make_shared<FakeFirmware>();
+    old->pending.assign({"S2A 11"});
+    old->silent = true;
+    int flashes = 0;
+    Session session(
+        blink(), uno(), "/dev/ttyACM0", emboite::Language::English,
+        [&](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(old));
+        },
+        [&flashes](std::string&, const emboite::process::Canceller&) {
+            ++flashes;
+            return emboite::success();
+        });
+    ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::NeedsFirmware; }, 140));
+    EXPECT_EQ(flashes, 0);
+}
+
 TEST(Session, RefusesBlocksWithMistakes) {
     Block condition = block("if", "control_if");
     bool opened = false;

@@ -47,6 +47,12 @@ test:
 # install/uninstall never rebuild, so `sudo make install` does not create root-owned build files.
 install:
 	@test -f "$(BUILD_DIR)/CMakeCache.txt" || { echo "Run 'make' first."; exit 1; }
+	@prefix="$(if $(PREFIX),$(abspath $(PREFIX)))"; \
+	[ -n "$$prefix" ] || prefix="$$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$(BUILD_DIR)/CMakeCache.txt")"; \
+	for old in "$$prefix/share/scratch2arduino/uninstall.cmake" \
+	    "$$prefix/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake"; do \
+	    if [ -f "$$old" ]; then echo "Removing the previous version (Scratch2Arduino)"; $(CMAKE) -P "$$old" || exit 1; fi; \
+	done
 	$(CMAKE) --install "$(BUILD_DIR)" --config $(BUILD_TYPE)
 
 # The copy installed with the program first: written by `make install` in the prefix (owned by root
