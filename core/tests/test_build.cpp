@@ -79,7 +79,8 @@ Project blink() {
 class Build : public ::testing::Test {
 protected:
     void SetUp() override {
-        options.workDirectory = fs::temp_directory_path() / ("emb-build-test-" + std::to_string(::testing::UnitTest::GetInstance()->random_seed()));
+        // A folder of its own: ctest runs each test in a process, several at once.
+        options.workDirectory = fs::temp_directory_path() / ("emb-build-test-" + emboite::project::newId());
         fs::remove_all(options.workDirectory);
     }
     void TearDown() override { fs::remove_all(options.workDirectory); }

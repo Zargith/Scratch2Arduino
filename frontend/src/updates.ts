@@ -2,7 +2,6 @@
 // so the list of releases is read (not "latest", which skips them). Never throws on a missing
 // network: the caller just shows that the check could not be done.
 
-export const repositoryUrl = "https://github.com/Zargith/Scratch2Arduino";
 const releasesApi = "https://api.github.com/repos/Zargith/Scratch2Arduino/releases?per_page=20";
 
 export interface Release {
