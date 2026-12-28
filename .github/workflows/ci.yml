@@ -1084,7 +1084,7 @@ jobs:
 
   release:
     name: Release (main)
-    # Publishes vX.Y.Z (version from CMakeLists.txt) once every other job of a push to main passed.
+    # Publishes vX.Y.Z (version from CMakeLists.txt) once the jobs it needs passed on a push to main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [build, data, sanitizers, coverage, clang-tidy, frontend, windows-installer]
     runs-on: ubuntu-24.04
