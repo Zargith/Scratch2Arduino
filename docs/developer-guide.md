@@ -178,7 +178,9 @@ The core-only build downloads `arduino-cli` next to `emboite-cli`
 CI (`.github/workflows/ci.yml`) builds and tests the three OS with warnings as errors, runs the core tests under
 ASan and UBSan, runs clang-tidy on the core, validates the block catalogs against their JSON schema, checks that the version is only written in
 `CMakeLists.txt` (`tools/ci/version.sh --check`, the script every CI step reads the version with), lints,
-type-checks and tests the frontend, compiles every example and the firmware for every board, and
+type-checks and tests the frontend, compiles every example and the firmware for every board (`boards` job:
+three legs side by side on Linux, by board family; macOS and Windows compile Blink and the firmware for the
+Uno only), and
 builds both installers. The packages are installed where they go: the `.deb` on Ubuntu, the `.rpm` in
 Fedora 44 and openSUSE Tumbleweed containers (`rpm-install` job, after `build`, with the `packages-linux`
 artifact; `tools/ci/rpm-install-test.sh`: files, libraries found by `ldd`, `emboite-cli version`, then removal;
