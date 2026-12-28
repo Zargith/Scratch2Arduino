@@ -661,7 +661,11 @@ TEST(UserData, RemembersAFileNameThatIsNotUtf8) {
 
 TEST(UserData, DefaultDirectoryIsNamedAfterTheProgram) {
     const fs::path dir = emboite::userdata::defaultDirectory();
-    EXPECT_FALSE(dir.empty());
+#if defined(_WIN32) || defined(__APPLE__)
+    EXPECT_EQ(dir.filename(), "Emboite");
+#else
+    EXPECT_EQ(dir.filename(), "emboite");
+#endif
 }
 
 } // namespace
