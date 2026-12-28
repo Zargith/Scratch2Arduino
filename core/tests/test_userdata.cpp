@@ -53,8 +53,12 @@ TEST(UserData, CopiesTheFilesOfTheOldFolderOnce) {
     write(previous / "library.json", "old library");
     write(previous / "arduino" / "data" / "big.bin", "boards");
     write(current / "library.json", "new library");
+    write(previous / "recent.json", "recent");
+    write(previous / "autosave-123.s2a", "autosave of a window"); // 1.5.0 kept one per window
 
     emboite::userdata::adoptPreviousData(previous, current);
+    EXPECT_TRUE(fs::exists(current / "recent.json"));
+    EXPECT_TRUE(fs::exists(current / "autosave-123.s2a"));
     EXPECT_EQ(Store(current).settings().theme, "dark");
     std::ifstream kept(current / "library.json");
     EXPECT_EQ(std::string(std::istreambuf_iterator<char>(kept), {}), "new library"); // never written over
@@ -65,6 +69,40 @@ TEST(UserData, CopiesTheFilesOfTheOldFolderOnce) {
     fs::remove(current / "settings.json");
     emboite::userdata::adoptPreviousData(previous, current);
     EXPECT_FALSE(fs::exists(current / "settings.json"));
+}
+
+TEST(UserData, ARetriedCopyDoesNotBringADismissedAutosaveBack) {
+    const TempDir dir;
+    const fs::path previous = dir.path() / "Scratch2Arduino";
+    const fs::path current = dir.path() / "Emboite";
+    write(previous / "library.json", "old library");
+    write(previous / "autosave-123.s2a", "autosave");
+    // A folder where the library is first copied to: that copy fails.
+    const fs::path blocked = current / ("library.json.partial-" + std::to_string(Store::currentProcessId()));
+    fs::create_directories(blocked / "kept");
+
+    emboite::userdata::adoptPreviousData(previous, current);
+    ASSERT_TRUE(fs::exists(current / "autosave-123.s2a"));
+    fs::remove(current / "autosave-123.s2a");
+    fs::remove_all(blocked);
+    emboite::userdata::adoptPreviousData(previous, current);
+    EXPECT_TRUE(fs::exists(current / "library.json"));
+    EXPECT_FALSE(fs::exists(current / "autosave-123.s2a"));
+}
+
+TEST(UserData, AnAutosaveThatCouldNotBeCopiedIsTriedAgain) {
+    const TempDir dir;
+    const fs::path previous = dir.path() / "Scratch2Arduino";
+    const fs::path current = dir.path() / "Emboite";
+    write(previous / "autosave-123.s2a", "autosave");
+    const fs::path blocked = current / ("autosave-123.s2a.partial-" + std::to_string(Store::currentProcessId()));
+    fs::create_directories(blocked / "kept");
+
+    emboite::userdata::adoptPreviousData(previous, current);
+    ASSERT_FALSE(fs::exists(current / "autosave-123.s2a"));
+    fs::remove_all(blocked);
+    emboite::userdata::adoptPreviousData(previous, current);
+    EXPECT_TRUE(fs::exists(current / "autosave-123.s2a"));
 }
 
 TEST(UserData, NoOldFolderCreatesNothing) {
@@ -661,7 +699,11 @@ TEST(UserData, RemembersAFileNameThatIsNotUtf8) {
 
 TEST(UserData, DefaultDirectoryIsNamedAfterTheProgram) {
     const fs::path dir = emboite::userdata::defaultDirectory();
-    EXPECT_FALSE(dir.empty());
+#if defined(_WIN32) || defined(__APPLE__)
+    EXPECT_EQ(dir.filename(), "Emboite");
+#else
+    EXPECT_EQ(dir.filename(), "emboite");
+#endif
 }
 
 } // namespace

@@ -22,7 +22,8 @@ A week before:
    add every student account to the `dialout` group.
 2. **Download the board tools while online**, so that the workshop then works offline: on each computer,
    with the account used during the workshop, run `emboite-cli setup` (installed next to the application; on
-   Windows: `& "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" setup` in PowerShell). Or upload the
+   Windows: `& "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" setup` in PowerShell, with `Scratch2Arduino` instead of
+   `Emboite` on a computer updated from the old name). Or upload the
    *Blink* example once to each type of board used. The tools are stored in the user's folder: repeat it
    for each account. The Windows installer ships the Uno, Nano and Mega tools (on macOS and Linux, `emboite-cli setup` downloads them); for ESP32 boards (tutorial 8),
    also run `emboite-cli board install esp32` (about 2 GB to download, 8 GB on the disk), or tick *ESP32

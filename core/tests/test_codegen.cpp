@@ -668,7 +668,7 @@ TEST(Codegen, RunsSeveralScriptsSideBySide) {
 
 TEST(Codegen, KeepsTheClassicFormForASingleScript) {
     const auto source = generate(blink()).source;
-    EXPECT_EQ(source.find("EMBOITE_"), std::string::npos);
+    EXPECT_EQ(source.find("EMB_"), std::string::npos);
     EXPECT_NE(source.find("void loop() {\n  digitalWrite(LED_BUILTIN, HIGH);"), std::string::npos);
 }
 

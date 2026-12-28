@@ -252,7 +252,9 @@ void removeOldUpdateFolders(const fs::path& temp) {
     std::error_code error;
     for (fs::directory_iterator it(temp, error), end; !error && it != end; it.increment(error)) {
         const std::string name = it->path().filename().u8string();
-        if (name.rfind("Emboite-update", 0) == 0 && detail::isOlderThan(it->path(), kKeepRecent)) {
+        // "Scratch2Arduino-update": left by the updater of 1.x.
+        const bool ours = name.rfind("Emboite-update", 0) == 0 || name.rfind("Scratch2Arduino-update", 0) == 0;
+        if (ours && detail::isOlderThan(it->path(), kKeepRecent)) {
             std::error_code ignored;
             fs::remove_all(it->path(), ignored);
         }

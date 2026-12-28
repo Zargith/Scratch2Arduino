@@ -382,6 +382,13 @@
 .scratch-renderer .blocklyDropdownField image:last-child {
 	filter: brightness(0);
 }
+/* The opened menus of those blocks take their colour: black writing and tick there too. */
+.blocklyDropDownDiv .blocklyMenuItemContent {
+	color: #000000 !important;
+}
+.blocklyDropDownDiv .blocklyMenuItemCheckbox {
+	filter: brightness(0);
+}
 /* Everything Blockly writes uses the font of the interface; the blocks themselves are measured with it (blocksTheme). */
 .scratch-renderer .blocklyText,
 .blocklyFlyoutLabelText,

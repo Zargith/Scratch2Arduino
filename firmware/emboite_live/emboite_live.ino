@@ -714,7 +714,7 @@ void startWifi() {
     WiFi.begin(name.c_str(), password.c_str());
   }
   String host = accessPoint;
-  host.toLowerCase(); // emb-xxxx.local
+  host.toLowerCase(); // emboite-xxxx.local
   if (MDNS.begin(host.c_str())) {
     MDNS.addService("emboite", "tcp", kTcpPort);
   }

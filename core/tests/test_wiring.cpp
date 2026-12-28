@@ -442,6 +442,15 @@ TEST(CodeWiring, FindsTheComponentsOfTheCodeOfTheBlocks) {
     std::sort(fromBlocks.begin(), fromBlocks.end());
     std::sort(fromCode.begin(), fromCode.end());
     EXPECT_EQ(fromCode, fromBlocks);
+
+    // A program saved by 1.5.0 names the same helpers s2a_.
+    std::string saved = emboite::codegen::generate(project).source;
+    for (std::size_t at = saved.find("emb_"); at != std::string::npos; at = saved.find("emb_", at)) {
+        saved.replace(at, 4, "s2a_");
+    }
+    auto fromSaved = summary(emboite::wiring::plan(textProject(ProgramLanguage::Cpp, saved), Language::English));
+    std::sort(fromSaved.begin(), fromSaved.end());
+    EXPECT_EQ(fromSaved, fromBlocks);
 }
 
 } // namespace

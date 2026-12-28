@@ -16,9 +16,7 @@
 include_guard(GLOBAL)
 
 set(EMBOITE_FRONTEND_DIST "" CACHE PATH "Prebuilt frontend folder (with index.html); empty = build it or download it")
-set(EMBOITE_FRONTEND_URL
-    "https://github.com/Zargith/Scratch2Arduino/releases/download/v${PROJECT_VERSION}/emboite-frontend-${PROJECT_VERSION}.zip"
-    CACHE STRING "Prebuilt frontend archive used when Node.js is not installed")
+set(EMBOITE_FRONTEND_URL "" CACHE STRING "Prebuilt frontend archive used when Node.js is not installed; empty = the one of this version's release")
 set(EMBOITE_FRONTEND_SHA256 "" CACHE STRING "SHA-256 of the archive at EMBOITE_FRONTEND_URL; empty = read from the release's SHA256SUMS.txt")
 
 # Stops the configuration when the prebuilt archive cannot be used, with what to do instead.
@@ -115,6 +113,13 @@ else()
         add_custom_target(emb_frontend)
         message(STATUS "Frontend: prebuilt in the source tree (frontend/dist)")
     else()
+        # Named after the version, both of them: a build folder kept across an update must not serve the
+        # editor of the previous one, which the new application cannot talk to.
+        set(_emb_frontend_output "${CMAKE_BINARY_DIR}/frontend-dist-${PROJECT_VERSION}")
+        if(NOT EMBOITE_FRONTEND_URL)
+            set(EMBOITE_FRONTEND_URL
+                "https://github.com/Zargith/Scratch2Arduino/releases/download/v${PROJECT_VERSION}/emboite-frontend-${PROJECT_VERSION}.zip")
+        endif()
         set(_emb_archive "${CMAKE_BINARY_DIR}/emboite-frontend-${PROJECT_VERSION}.zip")
         if(NOT EXISTS "${_emb_frontend_output}/index.html")
             _emb_frontend_expected_hash(_emb_hash)

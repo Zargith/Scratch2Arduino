@@ -24,7 +24,7 @@ installed programs or to the update check (#317).
    - **simple** (default): the usual folder (`Program Files\Emboite`), no folder page;
    - **advanced**: the folder page (except for an update, which stays in its folder) and the expert option
      below. An installation built from the sources before 1.3.0 counts as advanced. A chosen folder that
-     already holds other files gets an `Emboîte` sub-folder (`NextButtonClick`), and a silent install
+     already holds other files gets an `Emboite` sub-folder (`NextButtonClick`), and a silent install
      with `/DIR=` into such a folder is refused (`PrepareToInstall`): `{app}` is always a folder of its own,
      so `[InstallDelete]` and `[UninstallDelete]` never touch other files (audit #282).
 

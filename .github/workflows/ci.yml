@@ -648,7 +648,16 @@ jobs:
         run: |
           deps=()
           if [ "$RUNNER_OS" = macOS ]; then deps=(--no-deps); fi
+          # A Scratch2Arduino to remove: its uninstaller must be run.
+          if [ "$RUNNER_OS" = macOS ]; then
+            old="$HOME/Applications/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake"
+          else
+            old="$HOME/.local/share/scratch2arduino/uninstall.cmake"
+          fi
+          mkdir -p "$(dirname "$old")"
+          printf 'file(REMOVE "%s")\n' "$old" > "$old"
           ./Emboite_installer.sh --user --yes ${deps[@]+"${deps[@]}"} | tee second-run.log
+          test ! -e "$old" || { echo "::error::the old version was not removed"; exit 1; }
           grep -q "Previous build found\|Compilation précédente trouvée" second-run.log
           if [ "$RUNNER_OS" = Linux ]; then
             grep -q "Dependencies already installed\|Dépendances déjà installées" second-run.log
@@ -1084,7 +1093,7 @@ jobs:
 
   release:
     name: Release (main)
-    # Publishes vX.Y.Z (version from CMakeLists.txt) once every other job of a push to main passed.
+    # Publishes vX.Y.Z (version from CMakeLists.txt) once the jobs it needs passed on a push to main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [build, data, sanitizers, coverage, clang-tidy, frontend, windows-installer]
     runs-on: ubuntu-24.04

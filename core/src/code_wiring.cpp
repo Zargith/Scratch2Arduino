@@ -73,6 +73,11 @@ std::string blankCommentsAndStrings(const std::string& code) {
     return out;
 }
 
+/// A helper of the generated code, also as 1.5.0 named it (s2a_) in a program saved by that version.
+bool isHelper(const std::string& name, const std::string& helper) {
+    return name == "emb_" + helper || name == "s2a_" + helper;
+}
+
 std::string trim(const std::string& text) {
     const auto first = text.find_first_not_of(" \t\r\n");
     if (first == std::string::npos) {
@@ -313,7 +318,7 @@ project::Script componentsInCode(std::string_view source, project::ProgramLangua
             if (rx && tx) {
                 finder.add(call.line, "phone_module", {{"RX_PIN", *rx}, {"TX_PIN", *tx}});
             }
-        } else if ((type == "LedControl" || call.name == "emb_matrix_init") && a.size() >= 3) {
+        } else if ((type == "LedControl" || isHelper(call.name, "matrix_init")) && a.size() >= 3) {
             const auto din = pinAt(0), clk = pinAt(1), cs = pinAt(2);
             if (din && clk && cs) {
                 finder.add(call.line, "lights_matrix_show", {{"DIN_PIN", *din}, {"CLK_PIN", *clk}, {"CS_PIN", *cs}});
@@ -326,11 +331,11 @@ project::Script componentsInCode(std::string_view source, project::ProgramLangua
             if (const auto p = pinAt(0)) {
                 finder.add(call.line, "motors_servo_write", {{"PIN", *p}});
             }
-        } else if (call.name == "tone" || call.name == "noTone" || call.name == "emb_tone" || call.name == "emb_quiet") {
+        } else if (call.name == "tone" || call.name == "noTone" || isHelper(call.name, "tone") || isHelper(call.name, "quiet")) {
             if (const auto p = pinAt(0)) {
                 finder.add(call.line, "sound_play_tone", {{"PIN", *p}});
             }
-        } else if (call.name == "emb_distance") {
+        } else if (isHelper(call.name, "distance")) {
             const auto trig = pinAt(0), echo = pinAt(1);
             if (trig && echo) {
                 finder.add(call.line, "sensors_distance", {{"TRIG_PIN", *trig}, {"ECHO_PIN", *echo}});
@@ -339,7 +344,7 @@ project::Script componentsInCode(std::string_view source, project::ProgramLangua
             if (const auto echo = pinAt(0); echo && lastWritten && *lastWritten != *echo) {
                 finder.add(call.line, "sensors_distance", {{"TRIG_PIN", *lastWritten}, {"ECHO_PIN", *echo}});
             }
-        } else if (call.name == "emb_motor") {
+        } else if (isHelper(call.name, "motor")) {
             const auto en = pinAt(0), in1 = pinAt(1), in2 = pinAt(2);
             if (en && in1 && in2) {
                 finder.add(call.line, "motors_dc_run", {{"EN_PIN", *en}, {"IN1_PIN", *in1}, {"IN2_PIN", *in2}});

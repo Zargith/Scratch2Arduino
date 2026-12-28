@@ -52,8 +52,10 @@ export const theme = createTheme({
 	},
 });
 
-const colourVariables = (scheme: "light" | "dark"): Record<string, string> =>
-	Object.fromEntries(
+const colourVariables = (scheme: "light" | "dark"): Record<string, string> => ({
+	// Links: Mantine would take the pale fill, unreadable on white.
+	"--mantine-color-anchor": colourUses[scheme].blue.text,
+	...Object.fromEntries(
 		Object.entries(colourUses[scheme]).flatMap(([name, use]) => [
 			[`--mantine-color-${name}-filled`, use.filled],
 			[`--mantine-color-${name}-filled-hover`, use.hover],
@@ -64,7 +66,8 @@ const colourVariables = (scheme: "light" | "dark"): Record<string, string> =>
 			[`--mantine-color-${name}-text`, use.text],
 			[`--mantine-color-${name}-outline`, use.text],
 		])
-	);
+	),
+});
 
 /** The surfaces are the brand's own (theme/brand.css), in both appearances. */
 const surfaceVariables = {

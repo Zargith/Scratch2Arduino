@@ -179,12 +179,6 @@ Type: files; Name: "{autoprograms}\Scratch2Arduino\Scratch2Arduino (webview).lnk
 Type: files; Name: "{autoprograms}\Scratch2Arduino\Scratch2Arduino (native).lnk"
 Type: files; Name: "{autodesktop}\Scratch2Arduino (webview).lnk"
 Type: files; Name: "{autodesktop}\Scratch2Arduino (native).lnk"
-; Before 2.0 the program was named Scratch2Arduino: its programs and shortcuts. An update stays in
-; its folder (UsePreviousAppDir).
-Type: files; Name: "{app}\bin\scratch2arduino.exe"
-Type: files; Name: "{app}\bin\s2a-cli.exe"
-Type: files; Name: "{autodesktop}\Scratch2Arduino.lnk"
-Type: filesandordirs; Name: "{autoprograms}\Scratch2Arduino"
 ; Leftover of an interrupted update.
 Type: filesandordirs; Name: "{app}\staging"
 ; Prebuilt over an installation built from the sources: its sources and build tree (several GB)
@@ -400,12 +394,23 @@ begin
   end;
 end;
 
-// A folder of an earlier Emboîte installation (the program or its uninstaller is there).
+// The folder Windows records for this AppId: where an earlier installation is, even a broken one.
+function IsRecordedFolder(const Dir: String): Boolean;
+var
+  Recorded: String;
+begin
+  Result := RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5640ABA3-0554-4DD2-9C29-429857852E2F}_is1',
+              'Inno Setup: App Path', Recorded) and
+            (CompareText(RemoveBackslashUnlessRoot(Recorded), RemoveBackslashUnlessRoot(Dir)) = 0);
+end;
+
+// A folder of an earlier Emboîte installation (the program is there, or Windows records it). Not any
+// folder with an uninstaller: that would be the folder of any program installed by Inno Setup.
 function IsEmboiteFolder(const Dir: String): Boolean;
 begin
   Result := FileExists(AddBackslash(Dir) + 'bin\emboite.exe') or
             FileExists(AddBackslash(Dir) + 'bin\scratch2arduino.exe') or // before 2.0
-            FileExists(AddBackslash(Dir) + 'unins000.exe');
+            IsRecordedFolder(Dir);
 end;
 
 // The installer and the uninstaller delete folders with common names (bin, src, tools...) in
@@ -1214,12 +1219,26 @@ begin
   end;
 end;
 
+// Before 2.0 the program was named Scratch2Arduino: its programs and shortcuts (an update stays in its
+// folder, UsePreviousAppDir). Removed only once the new program is there: a cancelled or failed update
+// keeps them (the editor replaced by [InstallDelete] comes back by running an installer again).
+procedure RemoveOldProgram();
+begin
+  if not FileExists(ExpandConstant('{app}\bin\emboite.exe')) then
+    exit;
+  DeleteFile(ExpandConstant('{app}\bin\scratch2arduino.exe'));
+  DeleteFile(ExpandConstant('{app}\bin\s2a-cli.exe'));
+  DeleteFile(ExpandConstant('{autodesktop}\Scratch2Arduino.lnk'));
+  DelTree(ExpandConstant('{autoprograms}\Scratch2Arduino'), True, True, True);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
     if not BuildFromSource() then
       InstallWebView2();
+    RemoveOldProgram(); // before the board downloads, which can last long
     InstallBoards();
   end;
 end;

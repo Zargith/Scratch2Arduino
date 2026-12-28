@@ -170,7 +170,7 @@ TEST(Bluetooth, KnowsTheNamesOfTheModules) {
     for (const char* name : {"HC-05", "HC-06", "hc05", "DSD TECH HC-05", "linvor", "H-C-2010-06-01", "BT05", "JDY-31-SPP"}) {
         EXPECT_TRUE(emboite::network::isModuleName(name)) << name;
     }
-    for (const char* name : {"Emboite-1A2B", "Headphones", "HC", ""}) {
+    for (const char* name : {"Emboite-1A2B", "S2A-1A2B", "Headphones", "HC", ""}) {
         EXPECT_FALSE(emboite::network::isModuleName(name)) << name;
     }
 }
@@ -182,9 +182,10 @@ TEST(Bluetooth, KeepsTheBoardsListedByBluetoothctl) {
                                "\x1b[0;94m[bluetooth]\x1b[0m# Device a4:cf:12:01:02:03 Emboite-0203 \r\n"
                                "Device 24:6F:28:AA:BB:CC Emboite-BBCC\n"
                                "Device 77:88:99:AA:BB:CC\n"
+                               "Device 30:AE:A4:00:11:22 S2A-1122\n" // a firmware sent before 2.0
                                "garbage\n";
     const std::vector<BluetoothDevice> expected{{"Emboite-BBCC", "24:6F:28:AA:BB:CC"}, {"HC-05", "98:D3:31:F5:12:34"},
-                                                {"Emboite-0203", "A4:CF:12:01:02:03"}};
+                                                {"Emboite-0203", "A4:CF:12:01:02:03"}, {"S2A-1122", "30:AE:A4:00:11:22"}};
     EXPECT_EQ(emboite::network::parseBluetoothctlDevices(output), expected);
     EXPECT_TRUE(emboite::network::parseBluetoothctlDevices("").empty());
 }
