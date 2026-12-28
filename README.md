@@ -81,7 +81,7 @@ editor with the same look as the other tools.
                           └──────────┬──────────┘
                           ┌──────────▼──────────┐
                           │  core/ (emb_core)   │
-                          │  project model .emboite │
+                          │ project (.emboite)  │
                           │  block catalog      │
                           │  validator          │
                           │  code generator     │
@@ -94,7 +94,7 @@ editor with the same look as the other tools.
                           ┌──────────▼──────────┐
                           │ Arduino board       │
                           │ user sketch, or     │
-                          │ Emboîte live firmware   │
+                          │ Emboîte firmware    │
                           └─────────────────────┘
 ```
 
@@ -110,7 +110,7 @@ Emboite/
 ├── CMakeLists.txt          # top-level build, option EMBOITE_BUILD_WEBVIEW (ON by default; OFF builds the core only)
 ├── CMakePresets.json
 ├── Makefile                # Linux/macOS convenience wrapper around CMake
-├── Emboite_installer.sh              # Linux/macOS one-command installer
+├── Emboite_installer.sh    # Linux/macOS one-command installer
 ├── cmake/                  # CMake modules and toolchain helpers
 ├── core/                   # emb_core: shared C++17 library + unit tests
 ├── blocks/                 # block catalog (JSON, fr/en labels) and its JSON schema
@@ -118,7 +118,7 @@ Emboite/
 │   └── webview/            # the application: C++ host embedding the web UI
 ├── frontend/               # block editor UI: scratch-blocks + React (built with pnpm)
 ├── firmware/               # Emboîte live firmware for Arduino / ESP boards
-├── tools/emboite-cli/          # command-line access to the toolchain
+├── tools/emboite-cli/      # command-line access to the toolchain
 ├── installer/
 │   └── windows/            # Emboite_installer.exe script (Inno Setup, emboite.iss)
 ├── resources/              # boards, translations (fr/en), Arduino helpers of the sketches, icons, Linux .desktop template
