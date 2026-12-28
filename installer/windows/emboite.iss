@@ -1209,8 +1209,8 @@ begin
 end;
 
 // Before 2.0 the program was named Scratch2Arduino: its programs and shortcuts (an update stays in its
-// folder, UsePreviousAppDir). Removed only once the new program is there, so that a cancelled or failed
-// update leaves the old one working.
+// folder, UsePreviousAppDir). Removed only once the new program is there: a cancelled or failed update
+// keeps them (the editor replaced by [InstallDelete] comes back by running an installer again).
 procedure RemoveOldProgram();
 begin
   if not FileExists(ExpandConstant('{app}\bin\emboite.exe')) then
@@ -1227,7 +1227,7 @@ begin
   begin
     if not BuildFromSource() then
       InstallWebView2();
+    RemoveOldProgram(); // before the board downloads, which can last long
     InstallBoards();
-    RemoveOldProgram();
   end;
 end;
