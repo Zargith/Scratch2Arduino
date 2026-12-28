@@ -31,7 +31,7 @@
     "bluetooth_off": "The computer's Bluetooth is off or missing. Switch it on (or plug in a Bluetooth adapter), then try again.",
     "bluetooth_tool_missing": "Bluetooth needs the bluez package (it gives the bluetoothctl command). Install it, for example with: sudo apt install bluez, then try again.",
     "bluetooth_unsupported": "This computer cannot open Bluetooth connections. Connect the board with the USB cable instead.",
-    "wrong_board_password": "The board has another Wi-Fi password than this project. Put the \"board's Wi-Fi password\" block in the project with the right password, or plug the board in with USB and start the Live mode once: it then takes the project's one (emboite without the block).",
+    "wrong_board_password": "The board has another Wi-Fi password than this project. Put the \"board's Wi-Fi password\" block in the project with the right password, or plug the board in with USB and start the Live mode once: it then takes the project's one (emboite-live without the block).",
     "rosetta_missing": "This board's tools need Rosetta, an Apple component for Macs with an Apple chip (M1, M2, M3, M4). Click \"Install Rosetta\" (macOS asks for your password), then try again.",
     "tool_wrong_cpu": "This board's tools do not exist for this computer's processor. Try another board or another computer.",
     "library_too_new": "The groups of My blocks were saved by a newer version of Emboîte. Update Emboîte to see them and save new ones."

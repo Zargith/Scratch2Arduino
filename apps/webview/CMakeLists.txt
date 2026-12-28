@@ -77,7 +77,7 @@ emb_set_warnings(emboite)
 
 if(APPLE)
     # Emboite.app in the Applications folder (the file systems of macOS ignore the case: an
-    # older emboite.app is the same folder and is updated in place).
+    # emboite.app is the same folder and is updated in place).
     set_target_properties(emboite PROPERTIES OUTPUT_NAME "Emboite")
 endif()
 if(APPLE)

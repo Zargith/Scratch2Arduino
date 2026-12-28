@@ -1133,7 +1133,7 @@ def main(argv: list[str]) -> int:
             draw(name, target)
         else:
             try:
-                from_core.render(name, target, from_core.find_emb_cli(options.emb_cli),
+                from_core.render(name, target, from_core.find_emb_cli(options.emboite_cli),
                                  from_core.find_firefox(options.firefox))
             except from_core.ToolMissing as missing:
                 print(f"{name}: {missing}", file=sys.stderr)

@@ -31,7 +31,7 @@
     "bluetooth_off": "Le Bluetooth de l'ordinateur est éteint ou absent. Allume-le (ou branche un adaptateur Bluetooth), puis réessaie.",
     "bluetooth_tool_missing": "Le Bluetooth a besoin du paquet bluez (il donne la commande bluetoothctl). Installe-le, par exemple avec : sudo apt install bluez, puis réessaie.",
     "bluetooth_unsupported": "Cet ordinateur ne peut pas ouvrir de connexion Bluetooth. Branche plutôt la carte avec le câble USB.",
-    "wrong_board_password": "La carte a un autre mot de passe Wi-Fi que celui de ce projet. Mets dans le projet le bloc \"mot de passe du Wi-Fi de la carte\" avec le bon mot de passe, ou branche la carte en USB et lance le mode Live une fois : elle prend alors celui du projet (emboite sans le bloc).",
+    "wrong_board_password": "La carte a un autre mot de passe Wi-Fi que celui de ce projet. Mets dans le projet le bloc \"mot de passe du Wi-Fi de la carte\" avec le bon mot de passe, ou branche la carte en USB et lance le mode Live une fois : elle prend alors celui du projet (emboite-live sans le bloc).",
     "rosetta_missing": "Les outils de cette carte ont besoin de Rosetta, un composant d'Apple pour les Mac à puce Apple (M1, M2, M3, M4). Clique sur \"Installer Rosetta\" (macOS demande ton mot de passe), puis réessaie.",
     "tool_wrong_cpu": "Les outils de cette carte n'existent pas pour le processeur de cet ordinateur. Essaie avec une autre carte ou un autre ordinateur.",
     "library_too_new": "Les groupes de Mes blocs ont été enregistrés par une version plus récente d'Emboîte. Mets à jour Emboîte pour les voir et en enregistrer de nouveaux."
