@@ -4,13 +4,15 @@
 - installer Emboîte remplace l'ancienne version. **Sur macOS avec le `.dmg`, supprime toi-même l'ancienne application Scratch2Arduino** (l'ancienne version annonce à tort que la nouvelle la remplace) ;
 - tes réglages, projets récents, blocs enregistrés et cartes déjà téléchargées sont repris ;
 - tes anciens projets (`.s2a`) et blocs exportés (`.s2ablocks`) s'ouvrent toujours ; les enregistrements créent des fichiers `.emboite` sans modifier les anciens ;
-- mode Live : branche chaque carte en USB une fois pour mettre à jour son petit programme. Les cartes sans fil s'appellent ensuite `Emboite-xxxx` : cherche-les de nouveau.
+- mode Live : branche chaque carte en USB une fois pour mettre à jour son petit programme. Les cartes sans fil s'appellent ensuite `Emboite-xxxx` : cherche-les de nouveau (une adresse Wi-Fi saisie à la main est à retaper) ;
+- « Mon code » qui appelle une fonction générée (`s2a_wait`...) doit l'appeler `emb_wait`... ; les variables d'environnement `S2A_…` deviennent `EMBOITE_…`.
 
 🇬🇧 If you used Scratch2Arduino:
 - installing Emboîte replaces the old version. **On macOS with the `.dmg`, delete the old Scratch2Arduino application yourself** (the old version wrongly says the new one replaces it);
 - your settings, recent projects, saved blocks and the boards already downloaded are kept;
 - your old projects (`.s2a`) and exported blocks (`.s2ablocks`) still open; saving creates `.emboite` files and leaves the old ones unchanged;
-- Live mode: plug each board in with USB once to update its small program. Wireless boards are then named `Emboite-xxxx`: search for them again.
+- Live mode: plug each board in with USB once to update its small program. Wireless boards are then named `Emboite-xxxx`: search for them again (a Wi-Fi address typed by hand has to be typed again);
+- "My code" calling a generated function (`s2a_wait`...) must now call `emb_wait`...; the `S2A_…` environment variables are now `EMBOITE_…`.
 
 ## Installer / Install
 

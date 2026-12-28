@@ -274,7 +274,8 @@ without uploading again. Variables are printed when they change, and what the bl
 monitor is printed after `> `.
 
 On Windows the installer does not add Emboîte to the `PATH`: call it with its full path, for example
-in PowerShell `& "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" ports`.
+in PowerShell `& "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" ports`
+(a computer updated from Scratch2Arduino keeps the folder `$env:ProgramFiles\Scratch2Arduino`).
 
 Messages are in the system language; `--lang en` or `--lang fr` forces one, `--verbose` shows the raw tool output.
 Options also take the `--board=uno` form, and `--` ends the options (a file name starting with `-` comes after it).

@@ -25,7 +25,8 @@ Une semaine avant :
 2. **Télécharge les outils des cartes avec Internet**, pour que l'atelier marche ensuite hors ligne : sur
    chaque ordinateur, avec le compte qui servira pendant l'atelier, lance `emboite-cli setup` (outil installé
    à côté de l'application ; sous Windows :
-   `& "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" setup` dans PowerShell). Ou téléverse une fois
+   `& "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" setup` dans PowerShell, avec `Scratch2Arduino` à la place
+   d'`Emboite` sur un ordinateur mis à jour depuis l'ancien nom). Ou téléverse une fois
    l'exemple *Clignotant* sur chaque type de carte utilisé. Les outils sont rangés dans le dossier de
    l'utilisateur : refais-le pour chaque compte. L'installeur Windows fournit les outils des Uno, Nano et
    Mega (sur macOS et Linux, `emboite-cli setup` les télécharge) ; pour les cartes ESP32 (tutoriel 8), lance aussi `emboite-cli board install esp32` (environ
