@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(Emboîte
-    VERSION 1.5.0
+    VERSION 2.0.0
     DESCRIPTION "Program Arduino boards with Scratch-style blocks"
     HOMEPAGE_URL "https://github.com/Zargith/Scratch2Arduino"
     LANGUAGES C CXX)
