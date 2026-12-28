@@ -576,6 +576,24 @@ TEST(BridgeHelpers, InstallsOnlyANewerRelease) {
     EXPECT_FALSE(isNewerRelease("https://example.org/v9.0.0/x.exe", 1, 3, 3));
 }
 
+// The repository is to be renamed "Emboite": a 2.0 installation must still update itself afterwards.
+TEST(BridgeHelpers, AcceptsBothNamesOfTheRepository) {
+    using emboite::webview::detail::isNewerRelease;
+    using emboite::webview::detail::isProjectPage;
+    using emboite::webview::detail::isReleaseInstaller;
+    for (const std::string repository :
+         {"https://github.com/Zargith/Scratch2Arduino/", "https://github.com/Zargith/Emboite/"}) {
+        const std::string installer = repository + "releases/download/v2.0.1/Emboite_installer.exe";
+        EXPECT_TRUE(isReleaseInstaller(installer));
+        EXPECT_TRUE(isNewerRelease(installer, 2, 0, 0));
+        EXPECT_FALSE(isNewerRelease(installer, 2, 0, 1));
+        EXPECT_TRUE(isProjectPage(repository + "releases/tag/v2.0.1"));
+    }
+    EXPECT_FALSE(isReleaseInstaller("https://github.com/Zargith/EmboiteX/releases/download/v9.0.0/x.exe"));
+    EXPECT_FALSE(isReleaseInstaller("https://github.com/someone/Emboite/releases/download/v9.0.0/x.exe"));
+    EXPECT_FALSE(isProjectPage("https://github.com/Zargith/Emboite-other/"));
+}
+
 TEST(BridgeHelpers, KeepsTheFoldersOfARecentUpdate) {
     namespace fs = std::filesystem;
     using emboite::webview::detail::isOlderThan;
