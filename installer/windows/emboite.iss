@@ -394,12 +394,23 @@ begin
   end;
 end;
 
-// A folder of an earlier Emboîte installation (the program or its uninstaller is there).
+// The folder Windows records for this AppId: where an earlier installation is, even a broken one.
+function IsRecordedFolder(const Dir: String): Boolean;
+var
+  Recorded: String;
+begin
+  Result := RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5640ABA3-0554-4DD2-9C29-429857852E2F}_is1',
+              'Inno Setup: App Path', Recorded) and
+            (CompareText(RemoveBackslashUnlessRoot(Recorded), RemoveBackslashUnlessRoot(Dir)) = 0);
+end;
+
+// A folder of an earlier Emboîte installation (the program is there, or Windows records it). Not any
+// folder with an uninstaller: that would be the folder of any program installed by Inno Setup.
 function IsEmboiteFolder(const Dir: String): Boolean;
 begin
   Result := FileExists(AddBackslash(Dir) + 'bin\emboite.exe') or
             FileExists(AddBackslash(Dir) + 'bin\scratch2arduino.exe') or // before 2.0
-            FileExists(AddBackslash(Dir) + 'unins000.exe');
+            IsRecordedFolder(Dir);
 end;
 
 // The installer and the uninstaller delete folders with common names (bin, src, tools...) in
