@@ -572,10 +572,13 @@ bool validPin(long pin) {
 
 #if defined(EMB_WIFI)
 // The home network, kept on the board: Preferences (ESP32) or EEPROM (ESP8266).
+// The name used up to 1.5.0 stays: renaming it would lose the home network and the password saved on an ESP32.
+const char* const kPreferences = "s2a";
+
 void saveNetwork(const String& name, const String& password) {
 #if defined(ARDUINO_ARCH_ESP32)
   Preferences settings;
-  settings.begin("emboite", false);
+  settings.begin(kPreferences, false);
   settings.putString("ssid", name);
   settings.putString("password", password);
   settings.end();
@@ -595,7 +598,7 @@ void saveNetwork(const String& name, const String& password) {
 void loadNetwork(String& name, String& password) {
 #if defined(ARDUINO_ARCH_ESP32)
   Preferences settings;
-  settings.begin("emboite", true);
+  settings.begin(kPreferences, true);
   name = settings.getString("ssid", "");
   password = settings.getString("password", "");
   settings.end();
@@ -620,7 +623,7 @@ void loadBoardPassword() {
   String password;
 #if defined(ARDUINO_ARCH_ESP32)
   Preferences settings;
-  settings.begin("emboite", true);
+  settings.begin(kPreferences, true);
   password = settings.getString("appassword", "");
   settings.end();
 #else
@@ -650,7 +653,7 @@ bool setBoardPassword(const char* text) {
   }
 #if defined(ARDUINO_ARCH_ESP32)
   Preferences settings;
-  settings.begin("emboite", false);
+  settings.begin(kPreferences, false);
   settings.putString("appassword", text);
   settings.end();
 #else
