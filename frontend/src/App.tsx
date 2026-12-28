@@ -1382,7 +1382,7 @@ export function App() {
 
 	return (
 		<HoverNames t={t}>
-			<AppShell {...shellProps} padding={0} style={shellVariables} data-view={view}>
+			<AppShell {...shellProps} padding={0} style={shellVariables}>
 				<Shell slots={slots} label={t("toolbar.label")} title={t("app.title")} />
 
 				<AppShell.Main style={{ position: "relative", height: "100dvh" }}>

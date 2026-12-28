@@ -43,7 +43,7 @@ export const shellInsets = { top: 122, right: 0, bottom: 0, left: 0 } as const;
 /** Window width (px) above which Live, Check and Upload show their name beside their icon. */
 export const labelsAbove = 1200;
 
-export const shellProps: Pick<AppShellProps, "header" | "navbar" | "aside" | "footer"> = {
+export const shellProps: Pick<AppShellProps, "header"> = {
 	header: { height: shellInsets.top },
 };
 
