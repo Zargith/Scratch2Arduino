@@ -90,6 +90,21 @@ TEST(UserData, ARetriedCopyDoesNotBringADismissedAutosaveBack) {
     EXPECT_FALSE(fs::exists(current / "autosave-123.s2a"));
 }
 
+TEST(UserData, AnAutosaveThatCouldNotBeCopiedIsTriedAgain) {
+    const TempDir dir;
+    const fs::path previous = dir.path() / "Scratch2Arduino";
+    const fs::path current = dir.path() / "Emboite";
+    write(previous / "autosave-123.s2a", "autosave");
+    const fs::path blocked = current / ("autosave-123.s2a.partial-" + std::to_string(Store::currentProcessId()));
+    fs::create_directories(blocked / "kept");
+
+    emboite::userdata::adoptPreviousData(previous, current);
+    ASSERT_FALSE(fs::exists(current / "autosave-123.s2a"));
+    fs::remove_all(blocked);
+    emboite::userdata::adoptPreviousData(previous, current);
+    EXPECT_TRUE(fs::exists(current / "autosave-123.s2a"));
+}
+
 TEST(UserData, NoOldFolderCreatesNothing) {
     const TempDir dir;
     emboite::userdata::adoptPreviousData(dir.path() / "Scratch2Arduino", dir.path() / "Emboite");

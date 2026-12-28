@@ -41,8 +41,9 @@ constexpr const char* kRecentFile = "recent.json";
 constexpr const char* kSettingsFile = "settings.json";
 /// Left once the files of the old folder were copied (adoptPreviousData).
 constexpr const char* kAdoptedMark = "copied-from-scratch2arduino.txt";
-/// Written before the first copy: found without the mark above, an earlier copy was incomplete.
-constexpr const char* kAdoptingMark = "copying-from-scratch2arduino.txt";
+/// Written once every autosave is copied: while another file keeps being retried, one that was
+/// dismissed since is not copied again.
+constexpr const char* kAutosavesMark = "autosaves-copied-from-scratch2arduino.txt";
 /// Autosave files: "autosave-<owner>.emboite" and its ".json" (the old single slot "autosave.s2a" has no owner).
 constexpr const char* kAutosavePrefix = "autosave";
 constexpr std::uintmax_t kMaxAutosaveSize = std::uintmax_t{256} * 1024 * 1024;
@@ -297,16 +298,15 @@ void adoptPreviousData(const fs::path& previous, const fs::path& current) {
     if (error) {
         return;
     }
-    // A retry leaves the autosaves: one dismissed since the first copy would be offered again.
-    const bool retry = fs::exists(current / kAdoptingMark, error);
-    std::ofstream(current / kAdoptingMark) << "Copying the files of the Scratch2Arduino folder.\n";
+    const bool autosavesDone = fs::exists(current / kAutosavesMark, error);
+    bool autosavesComplete = true;
     bool complete = true;
     fs::directory_iterator it(previous, error);
     for (const fs::directory_iterator end; !error && it != end; it.increment(error)) {
         std::error_code failure;
         const fs::path target = current / it->path().filename();
-        if (!it->is_regular_file(failure) || fs::exists(target, failure) ||
-            (retry && it->path().filename().u8string().rfind("autosave", 0) == 0)) {
+        const bool autosave = it->path().filename().u8string().rfind("autosave", 0) == 0;
+        if (!it->is_regular_file(failure) || fs::exists(target, failure) || (autosave && autosavesDone)) {
             continue;
         }
         // Under another name first: a copy cut short never looks like the file. One per process, for two windows.
@@ -320,7 +320,11 @@ void adoptPreviousData(const fs::path& previous, const fs::path& current) {
             std::cerr << "Emboîte: cannot copy " << it->path().filename().u8string() << ": " << failure.message() << '\n';
             fs::remove(partial, failure);
             complete = false;
+            autosavesComplete = autosavesComplete && !autosave;
         }
+    }
+    if (autosavesComplete && !error) {
+        std::ofstream(current / kAutosavesMark) << "The autosaves of the Scratch2Arduino folder were copied here.\n";
     }
     if (complete && !error) {
         std::ofstream(mark) << "The files of the Scratch2Arduino folder were copied here.\n";

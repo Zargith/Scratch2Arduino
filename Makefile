@@ -47,11 +47,16 @@ test:
 # install/uninstall never rebuild, so `sudo make install` does not create root-owned build files.
 install:
 	@test -f "$(BUILD_DIR)/CMakeCache.txt" || { echo "Run 'make' first."; exit 1; }
-	@prefix="$(if $(PREFIX),$(abspath $(PREFIX)))"; \
-	[ -n "$$prefix" ] || prefix="$$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$(BUILD_DIR)/CMakeCache.txt")"; \
+# A trial install first: the previous version is removed only once the new one is known to install.
+	@[ -z "$(DESTDIR)" ] || exit 0; \
+	prefix="$$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$(BUILD_DIR)/CMakeCache.txt")"; \
 	for old in "$$prefix/share/scratch2arduino/uninstall.cmake" \
 	    "$$prefix/Scratch2Arduino.app/Contents/Resources/uninstall/uninstall.cmake"; do \
-	    if [ -f "$$old" ]; then echo "Removing the previous version (Scratch2Arduino)"; $(CMAKE) -P "$$old" || exit 1; fi; \
+	    [ -f "$$old" ] || continue; \
+	    trial="$$(mktemp -d)"; \
+	    DESTDIR="$$trial" $(CMAKE) --install "$(BUILD_DIR)" --config $(BUILD_TYPE) > /dev/null; status=$$?; \
+	    rm -rf "$$trial"; [ $$status -eq 0 ] || exit $$status; \
+	    echo "Removing the previous version (Scratch2Arduino)"; $(CMAKE) -P "$$old" || exit 1; \
 	done
 	$(CMAKE) --install "$(BUILD_DIR)" --config $(BUILD_TYPE)
 

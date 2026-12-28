@@ -794,6 +794,7 @@ struct FakeFirmware final : emboite::serial::LineTransport {
     std::deque<std::string> pending{std::string(emboite::live::kHello)};
     std::vector<std::string> received;
     bool silent = false;
+    std::string greeting{emboite::live::kHello}; ///< Answer to "?".
     std::string joined; ///< Address on the home network ("" while not joined).
     std::string phoneSays; ///< Next message of the phone ("" for none).
     std::string module = "-"; ///< HC-05 / HC-06 module settings: "<rx> <tx> <baud>", "-" for none.
@@ -814,7 +815,7 @@ struct FakeFirmware final : emboite::serial::LineTransport {
         if (!usb && !unlocked && command != "?" && command != "Z") {
             pending.emplace_back("! locked"); // as bluetoothAccepted() in the firmware
         } else if (command == "?") {
-            pending.emplace_back(emboite::live::kHello);
+            pending.push_back(greeting);
         } else if (command == "D" && pin == refusedPin) {
             pending.push_back("! " + std::string(line));
         } else if (command == "R") {
@@ -1582,8 +1583,8 @@ TEST(Session, AsksBeforeUploadingTheFirmware) {
 // A board flashed by 1.5.0 greets with the old name: it is not taken for the current firmware.
 TEST(Session, AsksBeforeReplacingTheFirmwareOfTheOldName) {
     auto old = std::make_shared<FakeFirmware>();
-    old->pending.assign({"S2A 11"});
-    old->silent = true;
+    old->greeting = "S2A 11"; // as 1.5.0's firmware answers
+    old->pending.assign({old->greeting});
     int flashes = 0;
     Session session(
         blink(), uno(), "/dev/ttyACM0", emboite::Language::English,
