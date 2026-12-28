@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { withContentSecurityPolicy } from "./csp";
 
-const page = (body: string) => `<!doctype html><html><head><meta charset="UTF-8" /><title>S2A</title></head><body>${body}</body></html>`;
+const page = (body: string) => `<!doctype html><html><head><meta charset="UTF-8" /><title>EMB</title></head><body>${body}</body></html>`;
 const sha = (text: string) => `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
 
 function policyOf(html: string): string {

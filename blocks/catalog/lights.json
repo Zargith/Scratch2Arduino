@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "lights",
-    "colour": "#E6A100",
+    "colour": "#E4C152",
     "name": {
       "fr": "Lumières",
       "en": "Lights"

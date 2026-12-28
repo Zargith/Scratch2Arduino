@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "variables",
-    "colour": "#FF8C1A",
+    "colour": "#FD9B68",
     "name": { "fr": "Variables", "en": "Variables" },
     "order": 50
   },

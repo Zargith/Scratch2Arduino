@@ -1,6 +1,6 @@
-#include "s2a/userdata.hpp"
-#include "s2a/codegen.hpp"
-#include "s2a/project.hpp"
+#include "emboite/userdata.hpp"
+#include "emboite/codegen.hpp"
+#include "emboite/project.hpp"
 
 #include <algorithm>
 
@@ -15,11 +15,11 @@
 namespace {
 
 namespace fs = std::filesystem;
-using s2a::userdata::Store;
+using emboite::userdata::Store;
 
 class TempDir {
 public:
-    TempDir() : path_(fs::temp_directory_path() / ("s2a-userdata-" + s2a::project::newId())) {}
+    TempDir() : path_(fs::temp_directory_path() / ("emb-userdata-" + emboite::project::newId())) {}
     TempDir(const TempDir&) = delete;
     TempDir& operator=(const TempDir&) = delete;
     TempDir(TempDir&&) = delete;
@@ -44,32 +44,75 @@ void write(const fs::path& path, const std::string& content) {
     std::ofstream(path, std::ios::binary) << content;
 }
 
+// Before 2.0 the program was named Scratch2Arduino, and so was its folder.
+TEST(UserData, CopiesTheFilesOfTheOldFolderOnce) {
+    const TempDir dir;
+    const fs::path previous = dir.path() / "Scratch2Arduino";
+    const fs::path current = dir.path() / "Emboite";
+    write(previous / "settings.json", R"({"language": "en", "theme": "dark"})");
+    write(previous / "library.json", "old library");
+    write(previous / "arduino" / "data" / "big.bin", "boards");
+    write(current / "library.json", "new library");
+
+    emboite::userdata::adoptPreviousData(previous, current);
+    EXPECT_EQ(Store(current).settings().theme, "dark");
+    std::ifstream kept(current / "library.json");
+    EXPECT_EQ(std::string(std::istreambuf_iterator<char>(kept), {}), "new library"); // never written over
+    EXPECT_FALSE(fs::exists(current / "arduino")); // several GB: used where they are
+    EXPECT_TRUE(fs::exists(previous / "settings.json"));
+
+    // Only once: a file removed since does not come back.
+    fs::remove(current / "settings.json");
+    emboite::userdata::adoptPreviousData(previous, current);
+    EXPECT_FALSE(fs::exists(current / "settings.json"));
+}
+
+TEST(UserData, NoOldFolderCreatesNothing) {
+    const TempDir dir;
+    emboite::userdata::adoptPreviousData(dir.path() / "Scratch2Arduino", dir.path() / "Emboite");
+    EXPECT_FALSE(fs::exists(dir.path() / "Emboite"));
+}
+
+TEST(UserData, RestoresAndClearsAnAutosaveOfTheOldName) {
+    const TempDir dir;
+    emboite::project::Project project;
+    project.name = "ancien";
+    fs::create_directories(dir.path());
+    ASSERT_TRUE(emboite::project::save(project, dir.path() / "autosave.s2a").ok());
+    const Store store(dir.path());
+    const auto restored = store.autosaved();
+    ASSERT_TRUE(restored.has_value());
+    EXPECT_EQ(restored->project.name, "ancien");
+    EXPECT_TRUE(store.clearAutosave().ok());
+    EXPECT_FALSE(fs::exists(dir.path() / "autosave.s2a"));
+}
+
 TEST(UserData, EmptyFolderHasNothing) {
     const TempDir dir;
     const Store store(dir.path() / "data"); // does not exist yet
     EXPECT_TRUE(store.recentProjects().empty());
     EXPECT_FALSE(store.autosaved().has_value());
-    EXPECT_FALSE(store.isRecentProject(dir.path() / "a.s2a"));
+    EXPECT_FALSE(store.isRecentProject(dir.path() / "a.emboite"));
     EXPECT_TRUE(store.clearAutosave().ok()); // nothing to remove: no error
 }
 
 TEST(UserData, RecentProjectsNewestFirstWithoutDuplicates) {
     const TempDir dir;
     Store store(dir.path() / "data");
-    const fs::path a = dir.path() / "a.s2a";
-    const fs::path b = dir.path() / "b été.s2a"; // non-ASCII on purpose
+    const fs::path a = dir.path() / "a.emboite";
+    const fs::path b = dir.path() / "b été.emboite"; // non-ASCII on purpose
     touch(a);
     touch(b);
     ASSERT_TRUE(store.addRecentProject(a).ok());
     ASSERT_TRUE(store.addRecentProject(b).ok());
-    ASSERT_TRUE(store.addRecentProject(dir.path() / "." / "a.s2a").ok()); // same file, other spelling
+    ASSERT_TRUE(store.addRecentProject(dir.path() / "." / "a.emboite").ok()); // same file, other spelling
 
     const auto recent = store.recentProjects();
     ASSERT_EQ(recent.size(), 2U);
     EXPECT_EQ(recent[0], a.lexically_normal());
     EXPECT_EQ(recent[1], b.lexically_normal());
     EXPECT_TRUE(store.isRecentProject(b));
-    EXPECT_FALSE(store.isRecentProject(dir.path() / "other.s2a"));
+    EXPECT_FALSE(store.isRecentProject(dir.path() / "other.emboite"));
 
     // Read again by another store (next start of the program).
     EXPECT_EQ(Store(dir.path() / "data").recentProjects(), recent);
@@ -83,36 +126,36 @@ TEST(UserData, KeepsAnUnreadableRecentListAsideBeforeWritingANewOne) {
         std::ofstream(dir.path() / "recent.json") << "{ this is not json";
     }
     Store store(dir.path());
-    ASSERT_TRUE(store.addRecentProject(dir.path() / "a.s2a").ok());
+    ASSERT_TRUE(store.addRecentProject(dir.path() / "a.emboite").ok());
     EXPECT_TRUE(fs::exists(dir.path() / "recent.json.bad"));
     std::ifstream kept(dir.path() / "recent.json.bad");
     const std::string bytes{std::istreambuf_iterator<char>(kept), std::istreambuf_iterator<char>()};
     EXPECT_EQ(bytes, "{ this is not json");
-    EXPECT_TRUE(store.isRecentProject(dir.path() / "a.s2a"));
+    EXPECT_TRUE(store.isRecentProject(dir.path() / "a.emboite"));
 }
 
 TEST(UserData, RecentProjectsAreCappedAndSkipMissingFiles) {
     const TempDir dir;
     Store store(dir.path());
     for (std::size_t i = 0; i < Store::kMaxRecent + 3; ++i) {
-        const fs::path file = dir.path() / ("p" + std::to_string(i) + ".s2a");
+        const fs::path file = dir.path() / ("p" + std::to_string(i) + ".emboite");
         touch(file);
         ASSERT_TRUE(store.addRecentProject(file).ok());
     }
     auto recent = store.recentProjects();
     ASSERT_EQ(recent.size(), Store::kMaxRecent);
-    EXPECT_EQ(recent.front().filename(), fs::path("p12.s2a"));
+    EXPECT_EQ(recent.front().filename(), fs::path("p12.emboite"));
 
-    fs::remove(dir.path() / "p12.s2a");
+    fs::remove(dir.path() / "p12.emboite");
     recent = store.recentProjects();
     EXPECT_EQ(recent.size(), Store::kMaxRecent - 1);
-    EXPECT_EQ(recent.front().filename(), fs::path("p11.s2a"));
+    EXPECT_EQ(recent.front().filename(), fs::path("p11.emboite"));
 }
 
 TEST(UserData, DamagedFilesAreIgnored) {
     const TempDir dir;
     write(dir.path() / "recent.json", "{ not json");
-    write(dir.path() / "autosave.s2a", "garbage");
+    write(dir.path() / "autosave.emboite", "garbage");
     Store store(dir.path());
     EXPECT_TRUE(store.recentProjects().empty());
     EXPECT_FALSE(store.autosaved().has_value());
@@ -121,7 +164,7 @@ TEST(UserData, DamagedFilesAreIgnored) {
     EXPECT_TRUE(store.recentProjects().empty());
 
     // A damaged list is replaced by the next addition.
-    const fs::path a = dir.path() / "a.s2a";
+    const fs::path a = dir.path() / "a.emboite";
     touch(a);
     ASSERT_TRUE(store.addRecentProject(a).ok());
     EXPECT_EQ(store.recentProjects().size(), 1U);
@@ -130,15 +173,15 @@ TEST(UserData, DamagedFilesAreIgnored) {
 TEST(UserData, AutosaveRoundTripAndClear) {
     const TempDir dir;
     Store store(dir.path() / "data");
-    s2a::project::Project project = s2a::project::newProject(s2a::Language::French);
+    emboite::project::Project project = emboite::project::newProject(emboite::Language::French);
     project.name = "Mon robot";
     project.variables.push_back({"v1", "vitesse", 2});
 
-    ASSERT_TRUE(store.autosave(project, dir.path() / "robot.s2a").ok());
+    ASSERT_TRUE(store.autosave(project, dir.path() / "robot.emboite").ok());
     auto restored = store.autosaved();
     ASSERT_TRUE(restored.has_value());
-    EXPECT_EQ(s2a::project::toJson(restored->project), s2a::project::toJson(project));
-    EXPECT_EQ(restored->originalPath, (dir.path() / "robot.s2a").lexically_normal());
+    EXPECT_EQ(emboite::project::toJson(restored->project), emboite::project::toJson(project));
+    EXPECT_EQ(restored->originalPath, (dir.path() / "robot.emboite").lexically_normal());
     EXPECT_GT(restored->savedAt, 0);
 
     // A never saved project has no original path.
@@ -157,7 +200,7 @@ TEST(UserData, TwoWindowsAddingToTheLibraryLoseNothing) {
     const auto addMany = [&dir](int count) {
         Store window(dir.path()); // its own Store, as another window has
         for (int i = 0; i < count; ++i) {
-            ASSERT_TRUE(window.addToLibrary("g" + std::to_string(i), s2a::project::newProject(s2a::Language::French)).ok());
+            ASSERT_TRUE(window.addToLibrary("g" + std::to_string(i), emboite::project::newProject(emboite::Language::French)).ok());
         }
     };
     std::thread first([&] { addMany(15); });
@@ -171,7 +214,7 @@ TEST(UserData, TwoWindowsAddingToTheLibraryLoseNothing) {
 constexpr long kDeadWindow = 2147480000; // no process has such an id
 TEST(UserData, ARunningWindowsAutosaveIsNotOfferedNorCleared) {
     const TempDir dir;
-    s2a::project::Project project = s2a::project::newProject(s2a::Language::French);
+    emboite::project::Project project = emboite::project::newProject(emboite::Language::French);
     project.name = "Fenetre A";
     // The owner is this very process: it counts as another window that is still open.
     Store windowA(dir.path(), Store::currentProcessId());
@@ -185,46 +228,46 @@ TEST(UserData, ARunningWindowsAutosaveIsNotOfferedNorCleared) {
 
 TEST(UserData, TheAutosaveOfAClosedWindowIsOfferedAndThenCleared) {
     const TempDir dir;
-    s2a::project::Project project = s2a::project::newProject(s2a::Language::French);
+    emboite::project::Project project = emboite::project::newProject(emboite::Language::French);
     project.name = "Plantage";
     Store crashed(dir.path(), kDeadWindow);
-    ASSERT_TRUE(crashed.autosave(project, dir.path() / "robot.s2a").ok());
+    ASSERT_TRUE(crashed.autosave(project, dir.path() / "robot.emboite").ok());
 
     Store next(dir.path(), Store::currentProcessId());
     const auto restored = next.autosaved();
     ASSERT_TRUE(restored.has_value());
     EXPECT_EQ(restored->project.name, "Plantage");
-    EXPECT_EQ(restored->originalPath, (dir.path() / "robot.s2a").lexically_normal());
+    EXPECT_EQ(restored->originalPath, (dir.path() / "robot.emboite").lexically_normal());
     EXPECT_TRUE(next.clearAutosave().ok());
     EXPECT_FALSE(next.autosaved().has_value());
 }
 
 TEST(UserData, ANewAutosaveIsNeverTiedToThePathOfAnOlderOne) {
     const TempDir dir;
-    s2a::project::Project first = s2a::project::newProject(s2a::Language::French);
+    emboite::project::Project first = emboite::project::newProject(emboite::Language::French);
     first.name = "Ancien";
     Store crashed(dir.path(), kDeadWindow);
-    ASSERT_TRUE(crashed.autosave(first, dir.path() / "ancien.s2a").ok());
+    ASSERT_TRUE(crashed.autosave(first, dir.path() / "ancien.emboite").ok());
     // The crash: the project file of a newer project was written, the info was not.
-    s2a::project::Project second = s2a::project::newProject(s2a::Language::French);
+    emboite::project::Project second = emboite::project::newProject(emboite::Language::French);
     second.name = "Nouveau";
-    ASSERT_TRUE(s2a::project::save(second, dir.path() / ("autosave-" + std::to_string(kDeadWindow) + ".s2a")).ok());
+    ASSERT_TRUE(emboite::project::save(second, dir.path() / ("autosave-" + std::to_string(kDeadWindow) + ".emboite")).ok());
 
     const auto restored = Store(dir.path(), Store::currentProcessId()).autosaved();
     ASSERT_TRUE(restored.has_value());
     EXPECT_EQ(restored->project.name, "Nouveau");
-    EXPECT_TRUE(restored->originalPath.empty()); // saving would not overwrite ancien.s2a
+    EXPECT_TRUE(restored->originalPath.empty()); // saving would not overwrite ancien.emboite
 }
 
 #if defined(_WIN32) || defined(__APPLE__)
 TEST(UserData, RecentPathsDifferingOnlyByCaseAreOneFile) {
     const TempDir dir;
     Store store(dir.path());
-    const fs::path file = dir.path() / "Robot.s2a";
+    const fs::path file = dir.path() / "Robot.emboite";
     touch(file);
     ASSERT_TRUE(store.addRecentProject(file).ok());
-    EXPECT_TRUE(store.isRecentProject(dir.path() / "ROBOT.S2A"));
-    ASSERT_TRUE(store.addRecentProject(dir.path() / "robot.s2a").ok());
+    EXPECT_TRUE(store.isRecentProject(dir.path() / "ROBOT.EMBOITE"));
+    ASSERT_TRUE(store.addRecentProject(dir.path() / "robot.emboite").ok());
     EXPECT_EQ(store.recentProjects().size(), 1U);
 }
 #endif
@@ -232,8 +275,8 @@ TEST(UserData, RecentPathsDifferingOnlyByCaseAreOneFile) {
 TEST(UserData, WriteFileAtomicallyReplacesContent) {
     const TempDir dir;
     const fs::path file = dir.path() / "sub" / "file.txt";
-    ASSERT_TRUE(s2a::userdata::writeFileAtomically(file, "one").ok());
-    ASSERT_TRUE(s2a::userdata::writeFileAtomically(file, "two").ok());
+    ASSERT_TRUE(emboite::userdata::writeFileAtomically(file, "one").ok());
+    ASSERT_TRUE(emboite::userdata::writeFileAtomically(file, "two").ok());
     std::ifstream in(file);
     std::string content;
     in >> content;
@@ -242,17 +285,17 @@ TEST(UserData, WriteFileAtomicallyReplacesContent) {
 }
 
 /// A group: "set score to 0" then "call flash" (uses a variable and a function).
-s2a::project::Project group() {
-    s2a::project::Project blocks;
+emboite::project::Project group() {
+    emboite::project::Project blocks;
     blocks.name = "groupe";
     blocks.variables.push_back({"v1", "score", 0});
     blocks.functions.push_back({"f1", "flash", {}});
-    s2a::project::Block set;
+    emboite::project::Block set;
     set.id = "b1";
     set.type = "variables_set";
     set.fields["VARIABLE"] = "v1";
     set.inputs["VALUE"].value = "0";
-    s2a::project::Block call;
+    emboite::project::Block call;
     call.id = "b2";
     call.type = "functions_call";
     call.fields["FUNCTION"] = "f1";
@@ -260,7 +303,7 @@ s2a::project::Project group() {
     return blocks;
 }
 
-// Audit #328: save a group, use it in a project, save and reopen the .s2a, generate the same sketch.
+// Audit #328: save a group, use it in a project, save and reopen the .emboite, generate the same sketch.
 TEST(UserData, ASavedGroupUsedInAProjectSurvivesSavingAndReopening) {
     const TempDir dir;
     Store store(dir.path() / "data");
@@ -269,23 +312,23 @@ TEST(UserData, ASavedGroupUsedInAProjectSurvivesSavingAndReopening) {
     ASSERT_EQ(groups.size(), 1U);
 
     // What the editor does when a group is dropped on a project: its parts join the project.
-    s2a::project::Project project = s2a::project::newProject(s2a::Language::English);
-    const s2a::project::Project& taken = groups[0].blocks;
+    emboite::project::Project project = emboite::project::newProject(emboite::Language::English);
+    const emboite::project::Project& taken = groups[0].blocks;
     project.variables.insert(project.variables.end(), taken.variables.begin(), taken.variables.end());
     project.functions.insert(project.functions.end(), taken.functions.begin(), taken.functions.end());
-    s2a::project::Block hat;
+    emboite::project::Block hat;
     hat.id = "hat";
     hat.type = "events_when_program_starts";
-    s2a::project::Script script = taken.scripts[0];
+    emboite::project::Script script = taken.scripts[0];
     script.blocks.insert(script.blocks.begin(), hat);
     project.scripts.push_back(script);
 
-    const auto bytes = s2a::project::toArchive(project);
+    const auto bytes = emboite::project::toArchive(project);
     ASSERT_TRUE(bytes.ok());
-    const auto reopened = s2a::project::fromArchive(bytes.value());
+    const auto reopened = emboite::project::fromArchive(bytes.value());
     ASSERT_TRUE(reopened.ok());
-    EXPECT_EQ(s2a::codegen::generate(reopened.value()).source, s2a::codegen::generate(project).source);
-    EXPECT_NE(s2a::codegen::generate(project).source.find("score"), std::string::npos);
+    EXPECT_EQ(emboite::codegen::generate(reopened.value()).source, emboite::codegen::generate(project).source);
+    EXPECT_NE(emboite::codegen::generate(project).source.find("score"), std::string::npos);
 }
 
 // A group from another computer with block types this version does not know is kept as it is:
@@ -293,7 +336,7 @@ TEST(UserData, ASavedGroupUsedInAProjectSurvivesSavingAndReopening) {
 TEST(UserData, ImportingAGroupWithUnknownBlockTypesKeepsItsBlocks) {
     const TempDir dir;
     Store source(dir.path() / "source");
-    s2a::project::Project strange = group();
+    emboite::project::Project strange = group();
     strange.scripts[0].blocks[0].type = "from_a_newer_version";
     ASSERT_TRUE(source.addToLibrary("Nouveau", strange).ok());
     const fs::path file = dir.path() / "groups.json";
@@ -324,7 +367,7 @@ TEST(UserData, LibraryAddRenameRemove) {
     auto groups = Store(dir.path() / "data").library();
     ASSERT_EQ(groups.size(), 2U);
     EXPECT_EQ(groups[0].name, "Remise à zéro");
-    EXPECT_EQ(s2a::project::toJson(groups[0].blocks), s2a::project::toJson(group()));
+    EXPECT_EQ(emboite::project::toJson(groups[0].blocks), emboite::project::toJson(group()));
 
     ASSERT_TRUE(store.renameInLibrary(second.value().id, "Clignoter").ok());
     EXPECT_EQ(store.library()[1].name, "Clignoter");
@@ -333,8 +376,8 @@ TEST(UserData, LibraryAddRenameRemove) {
     ASSERT_EQ(groups.size(), 1U);
     EXPECT_EQ(groups[0].name, "Clignoter");
 
-    EXPECT_EQ(store.renameInLibrary("missing", "x").error().code, s2a::ErrorCode::FileNotFound);
-    EXPECT_EQ(store.removeFromLibrary("missing").error().code, s2a::ErrorCode::FileNotFound);
+    EXPECT_EQ(store.renameInLibrary("missing", "x").error().code, emboite::ErrorCode::FileNotFound);
+    EXPECT_EQ(store.removeFromLibrary("missing").error().code, emboite::ErrorCode::FileNotFound);
 }
 
 TEST(UserData, LibraryNamesAreShortened) {
@@ -355,7 +398,7 @@ TEST(UserData, LibrarySurvivesExportAndImport) {
     Store home(dir.path() / "home");
     ASSERT_TRUE(home.addToLibrary("Remise à zéro", group()).ok());
     ASSERT_TRUE(home.addToLibrary("Clignoter", group()).ok());
-    const fs::path file = dir.path() / "mes blocs.s2ablocks";
+    const fs::path file = dir.path() / "mes blocs.emblocs";
     ASSERT_TRUE(home.exportLibrary(file).ok());
 
     // Another computer, which already has a group with the same name.
@@ -368,7 +411,7 @@ TEST(UserData, LibrarySurvivesExportAndImport) {
     ASSERT_EQ(groups.size(), 3U);
     EXPECT_EQ(groups[1].name, "Remise à zéro");
     EXPECT_EQ(groups[2].name, "Clignoter (2)");
-    EXPECT_EQ(s2a::project::toJson(groups[1].blocks), s2a::project::toJson(group()));
+    EXPECT_EQ(emboite::project::toJson(groups[1].blocks), emboite::project::toJson(group()));
     EXPECT_NE(groups[1].id, home.library()[0].id); // new ids
 
     // Importing twice keeps adding, with other names.
@@ -379,20 +422,20 @@ TEST(UserData, LibrarySurvivesExportAndImport) {
 TEST(UserData, LibraryImportRejectsOtherFiles) {
     const TempDir dir;
     Store store(dir.path());
-    write(dir.path() / "bad.s2ablocks", "{ nope");
-    EXPECT_EQ(store.importLibrary(dir.path() / "bad.s2ablocks").error().code, s2a::ErrorCode::InvalidJson);
-    write(dir.path() / "project.s2ablocks", R"({"format": "scratch2arduino-project", "groups": []})");
-    EXPECT_EQ(store.importLibrary(dir.path() / "project.s2ablocks").error().code, s2a::ErrorCode::InvalidFormat);
-    write(dir.path() / "future.s2ablocks", R"({"format": "scratch2arduino-blocks", "formatVersion": 99, "groups": []})");
-    EXPECT_EQ(store.importLibrary(dir.path() / "future.s2ablocks").error().code, s2a::ErrorCode::UnsupportedVersion);
-    EXPECT_EQ(store.importLibrary(dir.path() / "missing.s2ablocks").error().code, s2a::ErrorCode::FileNotFound);
+    write(dir.path() / "bad.emblocs", "{ nope");
+    EXPECT_EQ(store.importLibrary(dir.path() / "bad.emblocs").error().code, emboite::ErrorCode::InvalidJson);
+    write(dir.path() / "project.emblocs", R"({"format": "scratch2arduino-project", "groups": []})");
+    EXPECT_EQ(store.importLibrary(dir.path() / "project.emblocs").error().code, emboite::ErrorCode::InvalidFormat);
+    write(dir.path() / "future.emblocs", R"({"format": "scratch2arduino-blocks", "formatVersion": 99, "groups": []})");
+    EXPECT_EQ(store.importLibrary(dir.path() / "future.emblocs").error().code, emboite::ErrorCode::UnsupportedVersion);
+    EXPECT_EQ(store.importLibrary(dir.path() / "missing.emblocs").error().code, emboite::ErrorCode::FileNotFound);
 
     // A damaged group is skipped, the others are kept.
-    const std::string valid = s2a::userdata::libraryToJson({{"g1", "ok", group()}});
+    const std::string valid = emboite::userdata::libraryToJson({{"g1", "ok", group()}});
     std::string mixed = valid;
     mixed.replace(mixed.find("\"groups\": ["), 11, R"("groups": [{"name": "broken", "blocks": 3},)");
-    write(dir.path() / "mixed.s2ablocks", mixed);
-    auto imported = store.importLibrary(dir.path() / "mixed.s2ablocks");
+    write(dir.path() / "mixed.emblocs", mixed);
+    auto imported = store.importLibrary(dir.path() / "mixed.emblocs");
     ASSERT_TRUE(imported.ok());
     EXPECT_EQ(imported.value(), 1U);
     EXPECT_TRUE(store.library().size() == 1U && store.library()[0].name == "ok");
@@ -403,19 +446,19 @@ TEST(UserData, LibraryImportRejectsOtherFiles) {
 TEST(UserData, LibraryWithWronglyTypedFieldsDoesNotThrow) {
     const TempDir dir;
     Store store(dir.path());
-    write(dir.path() / "text-version.s2ablocks", R"({"format": "scratch2arduino-blocks", "formatVersion": "1", "groups": []})");
-    auto imported = store.importLibrary(dir.path() / "text-version.s2ablocks");
+    write(dir.path() / "text-version.emblocs", R"({"format": "scratch2arduino-blocks", "formatVersion": "1", "groups": []})");
+    auto imported = store.importLibrary(dir.path() / "text-version.emblocs");
     ASSERT_FALSE(imported.ok());
-    EXPECT_EQ(imported.error().code, s2a::ErrorCode::UnsupportedVersion);
-    write(dir.path() / "number-format.s2ablocks", R"({"format": 5, "formatVersion": 1, "groups": []})");
-    EXPECT_EQ(store.importLibrary(dir.path() / "number-format.s2ablocks").error().code, s2a::ErrorCode::InvalidFormat);
+    EXPECT_EQ(imported.error().code, emboite::ErrorCode::UnsupportedVersion);
+    write(dir.path() / "number-format.emblocs", R"({"format": 5, "formatVersion": 1, "groups": []})");
+    EXPECT_EQ(store.importLibrary(dir.path() / "number-format.emblocs").error().code, emboite::ErrorCode::InvalidFormat);
 
     // Wrongly typed name and id: the group is kept with a fresh id and an empty name.
-    std::string odd = s2a::userdata::libraryToJson({{"g1", "ok", group()}});
+    std::string odd = emboite::userdata::libraryToJson({{"g1", "ok", group()}});
     odd.replace(odd.find("\"id\": \"g1\""), 10, R"("id": 12)");
     odd.replace(odd.find("\"name\": \"ok\""), 12, R"("name": 5)");
     write(dir.path() / "library.json", odd);
-    std::vector<s2a::userdata::SavedBlocks> library;
+    std::vector<emboite::userdata::SavedBlocks> library;
     ASSERT_NO_THROW(library = store.library());
     ASSERT_EQ(library.size(), 1U);
     EXPECT_FALSE(library[0].id.empty());
@@ -429,8 +472,8 @@ TEST(UserData, LibraryNestedTooDeepIsRefused) {
     const std::size_t depth = 200000;
     const std::string deep = R"({"format": "scratch2arduino-blocks", "formatVersion": 1, "groups": [{"blocks": )" +
                              std::string(depth, '[') + std::string(depth, ']') + "}]}";
-    write(dir.path() / "deep.s2ablocks", deep);
-    EXPECT_EQ(store.importLibrary(dir.path() / "deep.s2ablocks").error().code, s2a::ErrorCode::InvalidJson);
+    write(dir.path() / "deep.emblocs", deep);
+    EXPECT_EQ(store.importLibrary(dir.path() / "deep.emblocs").error().code, emboite::ErrorCode::InvalidJson);
     write(dir.path() / "library.json", deep);
     EXPECT_TRUE(store.library().empty());
 }
@@ -474,10 +517,10 @@ std::string contentOf(const fs::path& path) {
 TEST(UserData, ReportsAnUnreadableLibrary) {
     const TempDir dir;
     const Store store(dir.path());
-    EXPECT_EQ(store.readLibrary().problem, s2a::userdata::LibraryProblem::None);
+    EXPECT_EQ(store.readLibrary().problem, emboite::userdata::LibraryProblem::None);
     write(dir.path() / "library.json", "{ damaged");
     const auto contents = store.readLibrary();
-    EXPECT_EQ(contents.problem, s2a::userdata::LibraryProblem::Unreadable);
+    EXPECT_EQ(contents.problem, emboite::userdata::LibraryProblem::Unreadable);
     EXPECT_TRUE(contents.groups.empty());
 }
 
@@ -486,22 +529,22 @@ TEST(UserData, ReportsAnUnreadableLibrary) {
 TEST(UserData, NeverOverwritesALibraryFromANewerVersion) {
     const TempDir dir;
     Store store(dir.path());
-    std::string future = s2a::userdata::libraryToJson({{"g1", "old", group()}});
+    std::string future = emboite::userdata::libraryToJson({{"g1", "old", group()}});
     future.replace(future.find("\"formatVersion\": 1"), 18, "\"formatVersion\": 99");
     write(dir.path() / "library.json", future);
 
     const auto contents = store.readLibrary();
-    EXPECT_EQ(contents.problem, s2a::userdata::LibraryProblem::NewerVersion);
+    EXPECT_EQ(contents.problem, emboite::userdata::LibraryProblem::NewerVersion);
     EXPECT_TRUE(contents.groups.empty());
 
     const auto added = store.addToLibrary("new", group());
     ASSERT_FALSE(added.ok());
-    EXPECT_EQ(added.error().code, s2a::ErrorCode::LibraryTooNew);
-    const fs::path file = dir.path() / "other.s2ablocks";
+    EXPECT_EQ(added.error().code, emboite::ErrorCode::LibraryTooNew);
+    const fs::path file = dir.path() / "other.emblocs";
     ASSERT_TRUE(Store(dir.path() / "other").exportLibrary(file).ok());
     const auto imported = store.importLibrary(file);
     ASSERT_FALSE(imported.ok());
-    EXPECT_EQ(imported.error().code, s2a::ErrorCode::LibraryTooNew);
+    EXPECT_EQ(imported.error().code, emboite::ErrorCode::LibraryTooNew);
 
     EXPECT_EQ(contentOf(dir.path() / "library.json"), future);
     EXPECT_TRUE(damagedCopies(dir.path()).empty());
@@ -512,12 +555,12 @@ TEST(UserData, NeverOverwritesALibraryFromANewerVersion) {
 TEST(UserData, KeepsACopyBeforeDroppingADamagedGroup) {
     const TempDir dir;
     Store store(dir.path());
-    std::string mixed = s2a::userdata::libraryToJson({{"g1", "ok", group()}});
+    std::string mixed = emboite::userdata::libraryToJson({{"g1", "ok", group()}});
     mixed.replace(mixed.find("\"groups\": ["), 11, R"("groups": [{"id": "g0", "name": "broken", "blocks": 3},)");
     write(dir.path() / "library.json", mixed);
 
     const auto contents = store.readLibrary();
-    EXPECT_EQ(contents.problem, s2a::userdata::LibraryProblem::DamagedGroups);
+    EXPECT_EQ(contents.problem, emboite::userdata::LibraryProblem::DamagedGroups);
     EXPECT_EQ(contents.skippedGroups, 1U);
     ASSERT_EQ(contents.groups.size(), 1U);
     EXPECT_EQ(contents.groups[0].name, "ok");
@@ -526,7 +569,7 @@ TEST(UserData, KeepsACopyBeforeDroppingADamagedGroup) {
     const auto copies = damagedCopies(dir.path());
     ASSERT_EQ(copies.size(), 1U);
     EXPECT_EQ(contentOf(copies[0]), mixed);
-    EXPECT_EQ(store.readLibrary().problem, s2a::userdata::LibraryProblem::None);
+    EXPECT_EQ(store.readLibrary().problem, emboite::userdata::LibraryProblem::None);
     EXPECT_EQ(store.library()[0].name, "renamed");
 }
 
@@ -551,13 +594,13 @@ TEST(UserData, NeverReplacesALibraryThatCannotBeOpened) {
     const TempDir dir;
     Store store(dir.path());
     fs::create_directories(dir.path() / "library.json"); // exists, but cannot be read as a file
-    EXPECT_EQ(store.readLibrary().problem, s2a::userdata::LibraryProblem::CannotOpen);
+    EXPECT_EQ(store.readLibrary().problem, emboite::userdata::LibraryProblem::CannotOpen);
     const auto added = store.addToLibrary("new", group());
     ASSERT_FALSE(added.ok());
-    EXPECT_EQ(added.error().code, s2a::ErrorCode::ReadFailed);
-    const auto exported = store.exportLibrary(dir.path() / "out.s2ablocks");
+    EXPECT_EQ(added.error().code, emboite::ErrorCode::ReadFailed);
+    const auto exported = store.exportLibrary(dir.path() / "out.emblocs");
     ASSERT_FALSE(exported.ok());
-    EXPECT_EQ(exported.error().code, s2a::ErrorCode::ReadFailed);
+    EXPECT_EQ(exported.error().code, emboite::ErrorCode::ReadFailed);
     EXPECT_TRUE(fs::is_directory(dir.path() / "library.json"));
     EXPECT_TRUE(damagedCopies(dir.path()).empty());
 }
@@ -566,58 +609,58 @@ TEST(UserData, NeverReplacesALibraryThatCannotBeOpened) {
 TEST(UserData, ExportRefusesALibraryItCannotRead) {
     const TempDir dir;
     const Store store(dir.path());
-    const fs::path out = dir.path() / "out.s2ablocks";
+    const fs::path out = dir.path() / "out.emblocs";
 
     write(dir.path() / "library.json", "{ damaged");
     auto exported = store.exportLibrary(out);
     ASSERT_FALSE(exported.ok());
-    EXPECT_EQ(exported.error().code, s2a::ErrorCode::ReadFailed);
+    EXPECT_EQ(exported.error().code, emboite::ErrorCode::ReadFailed);
     EXPECT_FALSE(fs::exists(out));
 
-    std::string future = s2a::userdata::libraryToJson({{"g1", "old", group()}});
+    std::string future = emboite::userdata::libraryToJson({{"g1", "old", group()}});
     future.replace(future.find("\"formatVersion\": 1"), 18, "\"formatVersion\": 99");
     write(dir.path() / "library.json", future);
     exported = store.exportLibrary(out);
     ASSERT_FALSE(exported.ok());
-    EXPECT_EQ(exported.error().code, s2a::ErrorCode::LibraryTooNew);
+    EXPECT_EQ(exported.error().code, emboite::ErrorCode::LibraryTooNew);
     EXPECT_FALSE(fs::exists(out));
 
     // With damaged groups, the readable ones are exported.
-    std::string mixed = s2a::userdata::libraryToJson({{"g1", "ok", group()}});
+    std::string mixed = emboite::userdata::libraryToJson({{"g1", "ok", group()}});
     mixed.replace(mixed.find("\"groups\": ["), 11, R"("groups": [{"id": "g0", "blocks": 3},)");
     write(dir.path() / "library.json", mixed);
     ASSERT_TRUE(store.exportLibrary(out).ok());
-    const auto groups = s2a::userdata::libraryFromJson(contentOf(out));
+    const auto groups = emboite::userdata::libraryFromJson(contentOf(out));
     ASSERT_TRUE(groups.ok());
     ASSERT_EQ(groups.value().size(), 1U);
     EXPECT_EQ(groups.value()[0].name, "ok");
 }
 
 TEST(UserData, EveryLibraryProblemHasAMessage) {
-    using s2a::userdata::LibraryProblem;
+    using emboite::userdata::LibraryProblem;
     for (const LibraryProblem problem :
          {LibraryProblem::Unreadable, LibraryProblem::CannotOpen, LibraryProblem::NewerVersion,
           LibraryProblem::DamagedGroups}) {
-        const std::string key(s2a::userdata::libraryProblemKey(problem));
+        const std::string key(emboite::userdata::libraryProblemKey(problem));
         ASSERT_FALSE(key.empty());
-        for (const s2a::Language language : s2a::kLanguages) {
-            EXPECT_TRUE(s2a::defaultTranslator().has(key, language)) << key;
+        for (const emboite::Language language : emboite::kLanguages) {
+            EXPECT_TRUE(emboite::defaultTranslator().has(key, language)) << key;
         }
     }
-    EXPECT_TRUE(s2a::userdata::libraryProblemKey(LibraryProblem::None).empty());
+    EXPECT_TRUE(emboite::userdata::libraryProblemKey(LibraryProblem::None).empty());
 }
 
 // Audit 2026-11-24 (#187): a file name in Latin-1 (Linux) threw out of the recent projects.
 TEST(UserData, RemembersAFileNameThatIsNotUtf8) {
     const TempDir dir;
     Store store(dir.path());
-    const fs::path file = dir.path() / std::string("caf\xe9.s2a");
+    const fs::path file = dir.path() / std::string("caf\xe9.emboite");
     touch(file);
     EXPECT_NO_THROW((void)store.addRecentProject(file));
 }
 
 TEST(UserData, DefaultDirectoryIsNamedAfterTheProgram) {
-    const fs::path dir = s2a::userdata::defaultDirectory();
+    const fs::path dir = emboite::userdata::defaultDirectory();
     EXPECT_FALSE(dir.empty());
 }
 
@@ -626,11 +669,11 @@ TEST(UserData, DefaultDirectoryIsNamedAfterTheProgram) {
 TEST(UserData, SettingsHaveDefaultsAndAreSaved) {
     const TempDir dir;
     const Store store(dir.path() / "data");
-    const s2a::userdata::Settings defaults = store.settings();
+    const emboite::userdata::Settings defaults = store.settings();
     EXPECT_EQ(defaults.language, "");
     EXPECT_TRUE(defaults.checkUpdates);
 
-    s2a::userdata::Settings chosen;
+    emboite::userdata::Settings chosen;
     chosen.language = "en";
     chosen.checkUpdates = false;
     chosen.theme = "dark";
@@ -649,7 +692,7 @@ TEST(UserData, DamagedSettingsGiveTheDefaults) {
     fs::create_directories(dir.path());
     std::ofstream(dir.path() / "settings.json") << R"({"language": 3, "checkUpdates": "no"})";
     const Store store(dir.path());
-    EXPECT_EQ(store.settings(), s2a::userdata::Settings{});
+    EXPECT_EQ(store.settings(), emboite::userdata::Settings{});
     std::ofstream(dir.path() / "settings.json") << "not json";
-    EXPECT_EQ(store.settings(), s2a::userdata::Settings{});
+    EXPECT_EQ(store.settings(), emboite::userdata::Settings{});
 }

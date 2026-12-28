@@ -3,14 +3,14 @@
 // examples/projects/all-blocks as CI compiles it for a board (tools/ci/all-blocks-for-board.py, same
 // rules): used by test_examples.cpp (validity) and test_wiring_layout.cpp (diagrams).
 
-#include "s2a/boards.hpp"
-#include "s2a/project.hpp"
+#include "emboite/boards.hpp"
+#include "emboite/project.hpp"
 
 #include <algorithm>
 #include <map>
 #include <string>
 
-namespace s2a::test {
+namespace emboite::test {
 
 using project::Block;
 using project::Project;
@@ -85,7 +85,7 @@ enum class Part { Main, Phone };
 /// One part of all-blocks as CI compiles it for a board (tools/ci/all-blocks-for-board.py, same rules):
 /// Main is every script but the one with the phone blocks, Phone that script alone (too big for the
 /// Leonardo in one sketch); the Pico and the ESP boards get their own pin names.
-inline Project allBlocksFor(const Project& allBlocks, const s2a::Board& board, Part part) {
+inline Project allBlocksFor(const Project& allBlocks, const emboite::Board& board, Part part) {
     Project adapted = allBlocks;
     adapted.boardId = board.id;
     const auto usesPhone = [](const Script& script) {
@@ -120,4 +120,4 @@ inline Project allBlocksFor(const Project& allBlocks, const s2a::Board& board, P
     return adapted;
 }
 
-} // namespace s2a::test
+} // namespace emboite::test

@@ -67,7 +67,7 @@ const finished = "Tous les blocs ont été exécutés.";
 describe("useLiveSession", () => {
 	it("asks before the project's Wi-Fi password is saved on the board", async () => {
 		installHost({
-			s2a_live_state: async () => ({ state: "needs_password", message: "Ce projet enregistre un mot de passe." }),
+			emb_live_state: async () => ({ state: "needs_password", message: "Ce projet enregistre un mot de passe." }),
 		});
 		const onNeedsPassword = vi.fn();
 		const handle = createRef<LiveSession>() as RefObject<LiveSession | null>;
@@ -82,11 +82,11 @@ describe("useLiveSession", () => {
 	it("does not open the Live status again after an edit", async () => {
 		let polls = 0;
 		installHost({
-			s2a_live_state: async () => {
+			emb_live_state: async () => {
 				polls += 1;
 				return { state: "running", message: running };
 			},
-			s2a_live_update: async () => ({ ok: true }),
+			emb_live_update: async () => ({ ok: true }),
 		});
 		const status = { inform: vi.fn(), refresh: vi.fn() };
 		const handle = createRef<LiveSession>() as RefObject<LiveSession | null>;
@@ -109,7 +109,7 @@ describe("useLiveSession", () => {
 		const answers = [running, running, finished, finished, running];
 		let polls = 0;
 		installHost({
-			s2a_live_state: async () => {
+			emb_live_state: async () => {
 				const message = answers[Math.min(polls, answers.length - 1)];
 				polls += 1;
 				return { state: message === finished ? "finished" : "running", message };
@@ -130,11 +130,11 @@ describe("useLiveSession", () => {
 		let accepted = false;
 		let polls = 0;
 		installHost({
-			s2a_live_state: async () => {
+			emb_live_state: async () => {
 				polls += 1;
 				return { state: "running", message: running };
 			},
-			s2a_live_update: async () => (accepted ? { ok: true } : { ok: false, message: "bloc incomplet" }),
+			emb_live_update: async () => (accepted ? { ok: true } : { ok: false, message: "bloc incomplet" }),
 		});
 		const status = { inform: vi.fn(), refresh: vi.fn() };
 		const handle = createRef<LiveSession>() as RefObject<LiveSession | null>;
@@ -159,7 +159,7 @@ describe("useLiveSession", () => {
 	it("reads the variable names without saving the whole workspace at each poll", async () => {
 		let polls = 0;
 		installHost({
-			s2a_live_state: async () => {
+			emb_live_state: async () => {
 				polls += 1;
 				return { state: "running", variables: { v1: polls } };
 			},
@@ -194,8 +194,8 @@ describe("useLiveSession", () => {
 	// Audit #321: the button said "paused" (Next block enabled) while the board still ran.
 	it("goes back to running when the board refuses to pause", async () => {
 		installHost({
-			s2a_live_state: async () => ({ state: "running", message: running }),
-			s2a_live_pause: async () => {
+			emb_live_state: async () => ({ state: "running", message: running }),
+			emb_live_pause: async () => {
 				throw "La carte ne répond plus.";
 			},
 		});

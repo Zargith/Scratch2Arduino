@@ -1,4 +1,4 @@
-#include "s2a/usercode.hpp"
+#include "emboite/usercode.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace s2a::usercode {
+namespace emboite::usercode {
 
 namespace {
 
@@ -916,4 +916,4 @@ bool usesUserCode(const project::Project& project) {
     return used;
 }
 
-} // namespace s2a::usercode
+} // namespace emboite::usercode

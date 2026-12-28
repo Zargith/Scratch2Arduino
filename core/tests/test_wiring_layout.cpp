@@ -3,10 +3,10 @@
 // part over the board or the breadboard (drawn outside the parts), wires crossing parts, and the glow
 // of the lights (only seen when they shine on the virtual board).
 #include "all_blocks_for_board.hpp"
-#include "s2a/blocks.hpp"
-#include "s2a/boards.hpp"
-#include "s2a/project.hpp"
-#include "s2a/wiring.hpp"
+#include "emboite/blocks.hpp"
+#include "emboite/boards.hpp"
+#include "emboite/project.hpp"
+#include "emboite/wiring.hpp"
 
 #include <gtest/gtest.h>
 
@@ -161,22 +161,22 @@ void expectReadable(const std::string& name, const std::string& svg) {
 }
 
 /// The diagram of a project, checked; every component of it must be found in the drawing.
-void expectReadable(const std::string& name, const s2a::project::Project& project) {
-    const s2a::Board* board = s2a::BoardDatabase::builtin().find(project.boardId);
+void expectReadable(const std::string& name, const emboite::project::Project& project) {
+    const emboite::Board* board = emboite::BoardDatabase::builtin().find(project.boardId);
     ASSERT_NE(board, nullptr) << name << ": board " << project.boardId;
-    const auto plan = s2a::wiring::plan(project, s2a::BlockCatalog::builtin(), *board, s2a::Language::English);
-    const std::string svg = s2a::wiring::svg(plan, *board, project.name);
+    const auto plan = emboite::wiring::plan(project, emboite::BlockCatalog::builtin(), *board, emboite::Language::English);
+    const std::string svg = emboite::wiring::svg(plan, *board, project.name);
     expectReadable(name, svg);
     EXPECT_GE(read(svg).parts.size(), plan.components.size()) << name << ": parts missing from the drawing";
 }
 
 TEST(WiringLayout, NoPartOverlapsAnotherAndNothingLeavesThePictureInAnyExample) {
     std::size_t checked = 0;
-    for (const auto& entry : fs::directory_iterator(S2A_EXAMPLES_DIR)) {
+    for (const auto& entry : fs::directory_iterator(EMBOITE_EXAMPLES_DIR)) {
         if (!fs::exists(entry.path() / "project.json")) {
             continue; // not a project folder
         }
-        const auto project = s2a::project::load(entry.path() / "project.json");
+        const auto project = emboite::project::load(entry.path() / "project.json");
         ASSERT_TRUE(project.ok()) << entry.path();
         expectReadable(entry.path().filename().string(), project.value());
         ++checked;
@@ -203,10 +203,10 @@ TEST(WiringLayout, SeesPartsOnTopOfEachOtherAndShapesOutOfThePicture) {
 // all-blocks has a component of each kind: drawn on every board (with its pins, as CI compiles it),
 // the busiest diagram there is.
 TEST(WiringLayout, AComponentOfEachKindGivesAReadableDiagramOnEveryBoard) {
-    const auto project = s2a::project::load(fs::path(S2A_EXAMPLES_DIR) / "all-blocks" / "project.json");
+    const auto project = emboite::project::load(fs::path(EMBOITE_EXAMPLES_DIR) / "all-blocks" / "project.json");
     ASSERT_TRUE(project.ok());
-    for (const s2a::Board& board : s2a::BoardDatabase::builtin().boards()) {
-        const auto onBoard = s2a::test::allBlocksFor(project.value(), board, s2a::test::Part::Main);
+    for (const emboite::Board& board : emboite::BoardDatabase::builtin().boards()) {
+        const auto onBoard = emboite::test::allBlocksFor(project.value(), board, emboite::test::Part::Main);
         expectReadable("all-blocks on " + board.id, onBoard);
     }
 }

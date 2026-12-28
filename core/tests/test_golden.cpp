@@ -2,17 +2,17 @@
 // every board), and every call the Live interpreter makes to the board while it runs them, compared
 // with files made before the block handlers moved to a shared table. A refactor must not change
 // one byte of them. To write them again (only for a deliberate change of the output):
-//   S2A_UPDATE_GOLDEN=1 ctest --test-dir build -R Golden
+//   EMBOITE_UPDATE_GOLDEN=1 ctest --test-dir build -R Golden
 #include "all_blocks_for_board.hpp"
 #include "parity_inputs.hpp"
-#include "s2a/blocks.hpp"
-#include "s2a/boards.hpp"
-#include "s2a/codegen.hpp"
-#include "s2a/live.hpp"
-#include "s2a/process.hpp"
-#include "s2a/project.hpp"
-#include "s2a/script.hpp"
-#include "s2a/usercode.hpp"
+#include "emboite/blocks.hpp"
+#include "emboite/boards.hpp"
+#include "emboite/codegen.hpp"
+#include "emboite/live.hpp"
+#include "emboite/process.hpp"
+#include "emboite/project.hpp"
+#include "emboite/script.hpp"
+#include "emboite/usercode.hpp"
 
 #include <gtest/gtest.h>
 
@@ -32,8 +32,8 @@
 namespace {
 
 namespace fs = std::filesystem;
-using s2a::project::Project;
-using s2a::test::Part;
+using emboite::project::Project;
+using emboite::test::Part;
 
 constexpr long long kLiveMs = 6000; ///< Live run of each project, in steps of 1 ms.
 constexpr std::uint32_t kSeed = 199;
@@ -47,12 +47,12 @@ const std::vector<std::string>& goldenBoards() {
 }
 
 bool updating() {
-    return s2a::process::environmentPath("S2A_UPDATE_GOLDEN") == "1";
+    return emboite::process::environmentPath("EMBOITE_UPDATE_GOLDEN") == "1";
 }
 
 /// CI compares, it never writes: an update there would make the tests pass without checking.
 bool onCi() {
-    return !s2a::process::environmentPath("CI").empty();
+    return !emboite::process::environmentPath("CI").empty();
 }
 
 std::string readFile(const fs::path& path) {
@@ -62,16 +62,16 @@ std::string readFile(const fs::path& path) {
     return content.str();
 }
 
-/// Compares `actual` with the golden file `name` (or writes it with S2A_UPDATE_GOLDEN=1).
+/// Compares `actual` with the golden file `name` (or writes it with EMBOITE_UPDATE_GOLDEN=1).
 void expectGolden(const std::string& name, const std::string& actual) {
-    const fs::path path = fs::path(S2A_GOLDEN_DIR) / name;
+    const fs::path path = fs::path(EMBOITE_GOLDEN_DIR) / name;
     if (updating()) {
-        ASSERT_FALSE(onCi()) << "S2A_UPDATE_GOLDEN=1 is for a developer's machine, not for CI";
+        ASSERT_FALSE(onCi()) << "EMBOITE_UPDATE_GOLDEN=1 is for a developer's machine, not for CI";
         fs::create_directories(path.parent_path());
         std::ofstream(path, std::ios::binary) << actual;
         return;
     }
-    ASSERT_TRUE(fs::exists(path)) << path.u8string() << " is missing: run the tests with S2A_UPDATE_GOLDEN=1";
+    ASSERT_TRUE(fs::exists(path)) << path.u8string() << " is missing: run the tests with EMBOITE_UPDATE_GOLDEN=1";
     const std::string expected = readFile(path);
     if (expected == actual) {
         return;
@@ -102,26 +102,26 @@ void expectGolden(const std::string& name, const std::string& actual) {
 std::vector<std::pair<std::string, Project>> goldenProjects() {
     std::vector<std::pair<std::string, Project>> projects;
     std::vector<fs::path> folders;
-    for (const auto& entry : fs::directory_iterator(S2A_EXAMPLES_DIR)) {
+    for (const auto& entry : fs::directory_iterator(EMBOITE_EXAMPLES_DIR)) {
         if (entry.path().filename() != "all-blocks" && fs::exists(entry.path() / "project.json")) {
             folders.push_back(entry.path());
         }
     }
     std::sort(folders.begin(), folders.end());
     for (const fs::path& folder : folders) {
-        auto loaded = s2a::project::load(folder / "project.json");
+        auto loaded = emboite::project::load(folder / "project.json");
         EXPECT_TRUE(loaded.ok()) << folder.u8string();
         if (loaded.ok()) {
             projects.emplace_back(folder.filename().u8string(), loaded.value());
         }
     }
-    const auto allBlocks = s2a::project::load(fs::path(S2A_EXAMPLES_DIR) / "all-blocks" / "project.json");
+    const auto allBlocks = emboite::project::load(fs::path(EMBOITE_EXAMPLES_DIR) / "all-blocks" / "project.json");
     EXPECT_TRUE(allBlocks.ok());
     if (!allBlocks.ok()) {
         return projects;
     }
     for (const std::string& id : goldenBoards()) {
-        const s2a::Board* board = s2a::BoardDatabase::builtin().find(id);
+        const emboite::Board* board = emboite::BoardDatabase::builtin().find(id);
         EXPECT_NE(board, nullptr) << id;
         if (board == nullptr) {
             continue;
@@ -137,14 +137,14 @@ std::vector<std::pair<std::string, Project>> goldenProjects() {
 
 /// The project as Build compiles it: Python or JavaScript "My code" converted to C++ (build.cpp).
 Project asBuilt(const Project& project) {
-    const bool convert = project.language == s2a::project::ProgramLanguage::Blocks && project.userCode &&
-                         s2a::script::isScript(project.userCode->language) && s2a::usercode::usesUserCode(project);
-    return convert ? s2a::codegen::withCppUserCode(project) : project;
+    const bool convert = project.language == emboite::project::ProgramLanguage::Blocks && project.userCode &&
+                         emboite::script::isScript(project.userCode->language) && emboite::usercode::usesUserCode(project);
+    return convert ? emboite::codegen::withCppUserCode(project) : project;
 }
 
 /// Every call of the interpreter to the board, grouped by millisecond: "<ms>: <call>; <call>".
 /// Consecutive milliseconds with the same calls are written once: "<first>-<last> x<count>: ...".
-struct LoggingPins final : s2a::live::Pins {
+struct LoggingPins final : emboite::live::Pins {
     std::ostringstream log;
     long long now = 0;
     std::string group;      ///< Calls of the millisecond `groupMs`.
@@ -193,7 +193,7 @@ struct LoggingPins final : s2a::live::Pins {
                std::to_string(values[3]);
     }
 
-    void setMode(int pin, s2a::live::PinMode mode) override {
+    void setMode(int pin, emboite::live::PinMode mode) override {
         line("mode " + std::to_string(pin) + " " + std::to_string(static_cast<int>(mode)));
     }
     void digitalWrite(int pin, bool high) override {
@@ -202,8 +202,8 @@ struct LoggingPins final : s2a::live::Pins {
     void analogWrite(int pin, int value) override {
         line("analog " + std::to_string(pin) + " " + std::to_string(value));
     }
-    bool digitalRead(int pin) override { return s2a::parity::digitalInput(pin, now); }
-    int analogRead(int pin) override { return s2a::parity::analogInput(pin, now); }
+    bool digitalRead(int pin) override { return emboite::parity::digitalInput(pin, now); }
+    int analogRead(int pin) override { return emboite::parity::analogInput(pin, now); }
     void tone(int pin, int frequency, int ms) override {
         line("tone " + std::to_string(pin) + " " + std::to_string(frequency) + " " + std::to_string(ms));
     }
@@ -219,7 +219,7 @@ struct LoggingPins final : s2a::live::Pins {
     }
     double distance(int trig, int echo) override {
         line("distance " + std::to_string(trig) + " " + std::to_string(echo));
-        return s2a::parity::distanceInput(now);
+        return emboite::parity::distanceInput(now);
     }
     std::optional<std::pair<double, double>> dht(int pin, int model) override {
         line("dht " + std::to_string(pin) + " " + std::to_string(model));
@@ -254,9 +254,9 @@ struct LoggingPins final : s2a::live::Pins {
 };
 
 std::string liveLog(const Project& project) {
-    const s2a::Board& board = *s2a::BoardDatabase::builtin().find(project.boardId);
+    const emboite::Board& board = *emboite::BoardDatabase::builtin().find(project.boardId);
     LoggingPins pins;
-    s2a::live::Interpreter interpreter(project, s2a::BlockCatalog::builtin(), board, pins);
+    emboite::live::Interpreter interpreter(project, emboite::BlockCatalog::builtin(), board, pins);
     interpreter.seedRandom(kSeed);
     for (long long ms = 0; ms <= kLiveMs && !interpreter.finished(); ++ms) {
         pins.now = ms;
@@ -274,8 +274,8 @@ TEST(Golden, GeneratedSketchesDoNotChange) {
     EXPECT_GE(projects.size(), 30U);
     for (const auto& [name, project] : projects) {
         const Project built = asBuilt(project);
-        const auto sketch = s2a::codegen::generate(built, s2a::BlockCatalog::builtin(),
-                                                   s2a::BoardDatabase::builtin().find(built.boardId));
+        const auto sketch = emboite::codegen::generate(built, emboite::BlockCatalog::builtin(),
+                                                   emboite::BoardDatabase::builtin().find(built.boardId));
         expectGolden("codegen/" + name + ".ino", sketch.source);
         std::string lines;
         for (const auto& [id, line] : sketch.blockLines) {
@@ -301,7 +301,7 @@ TEST(Golden, EveryFileBelongsToAProject) {
         expected.insert("live/" + name + ".trace");
     }
     for (const char* folder : {"codegen", "live"}) {
-        const fs::path directory = fs::path(S2A_GOLDEN_DIR) / folder;
+        const fs::path directory = fs::path(EMBOITE_GOLDEN_DIR) / folder;
         if (!fs::exists(directory)) {
             continue;
         }

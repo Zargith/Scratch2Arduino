@@ -4,7 +4,7 @@
 // generated sketch built with the fake Arduino core. Functions of the time only, so both read
 // the same values at the same moment.
 
-namespace s2a::parity {
+namespace emboite::parity {
 
 /// Level of a digital input pin at `ms`: changes every 700 ms, pins out of step.
 inline bool digitalInput(int pin, long long ms) {
@@ -22,4 +22,4 @@ inline int distanceInput(long long ms) {
     return ((ms + 125) / 1500) % 2 == 0 ? 10 : 50;
 }
 
-} // namespace s2a::parity
+} // namespace emboite::parity

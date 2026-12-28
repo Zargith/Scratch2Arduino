@@ -29,9 +29,9 @@ const plan: WiringPlan = {
 describe("project wiring window", () => {
 	it("shows the components, their pins and the warnings computed by the core", async () => {
 		const host = window as unknown as Record<string, unknown>;
-		host.s2a_hello = async () => ({ language: "en", version: "test" });
+		host.emb_hello = async () => ({ language: "en", version: "test" });
 		const asked = vi.fn(async () => plan);
-		host.s2a_wiring = asked;
+		host.emb_wiring = asked;
 		const shown = vi.fn();
 		const t = (key: MessageKey, params?: Record<string, string>) => translate("en", key, params);
 
@@ -77,7 +77,7 @@ describe("project wiring window", () => {
 
 	it("opens an example on its hand-drawn layout, other projects on the drawn diagram", async () => {
 		const host = window as unknown as Record<string, unknown>;
-		host.s2a_wiring = async () => plan;
+		host.emb_wiring = async () => plan;
 		const t = (key: MessageKey, params?: Record<string, string>) => translate("en", key, params);
 		const example = examples.find((candidate) => candidate.id === "blink");
 		expect(example).toBeDefined();

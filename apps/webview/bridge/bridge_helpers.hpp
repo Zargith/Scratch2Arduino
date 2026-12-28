@@ -12,7 +12,7 @@
 #include <thread>
 
 /// Pure helpers of the bridge, apart so that the tests can call them (audit #197).
-namespace s2a::webview::detail {
+namespace emboite::webview::detail {
 
 /// Bytes of a base64 text (a "data:...;base64," prefix is skipped); invalid characters are ignored.
 [[nodiscard]] std::string base64Decode(std::string_view text);
@@ -50,10 +50,11 @@ using InstallerStarter = std::function<bool(const std::filesystem::path& install
 /// A page of the project's repository: the only links the editor may open in the browser.
 [[nodiscard]] bool isProjectPage(const std::string& url);
 
-/// A project file: extension .s2a, in any case ("ROBOT.S2A" from an old FAT drive).
+/// A project file: extension .emboite, in any case ("ROBOT.EMBOITE" from an old FAT drive).
+/// A .s2a file (before 2.0) opens like the others, but is not one: it is saved as a new .emboite file.
 [[nodiscard]] bool hasProjectExtension(const std::filesystem::path& path);
 
-/// A .s2a file the page may save to without a dialog: one of the recent projects (`isRecent`),
+/// An .emboite file the page may save to without a dialog: one of the recent projects (`isRecent`),
 /// which it opened or saved before (audit #177: the page never picks any other file to write).
 /// The path must be absolute, without "." or ".." (the recent list compares paths as text, while
 /// "link/.." leads elsewhere once the system follows the link).
@@ -94,4 +95,4 @@ template <typename Dialog> [[nodiscard]] bool waitForAnswer(const Dialog& dialog
     return !closing.load();
 }
 
-} // namespace s2a::webview::detail
+} // namespace emboite::webview::detail

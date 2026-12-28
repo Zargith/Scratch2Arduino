@@ -1,0 +1,13 @@
+# emb_install_desktop_entry(<target> NAME <name>)
+# Installs a freedesktop .desktop launcher for <target> (Linux only).
+function(emb_install_desktop_entry target)
+    if(NOT UNIX OR APPLE)
+        return()
+    endif()
+    cmake_parse_arguments(ARG "" "NAME" "" ${ARGN})
+    set(EMBOITE_DESKTOP_NAME "${ARG_NAME}")
+    set(EMBOITE_DESKTOP_EXEC "${CMAKE_INSTALL_FULL_BINDIR}/${target}")
+    set(output "${CMAKE_CURRENT_BINARY_DIR}/${target}.desktop")
+    configure_file("${PROJECT_SOURCE_DIR}/resources/linux/emboite.desktop.in" "${output}" @ONLY)
+    install(FILES "${output}" DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+endfunction()

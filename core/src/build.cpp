@@ -1,12 +1,12 @@
-#include "s2a/build.hpp"
+#include "emboite/build.hpp"
 
-#include "s2a/blocks.hpp"
-#include "s2a/board_packages.hpp"
-#include "s2a/codegen.hpp"
-#include "s2a/diagnostics.hpp"
-#include "s2a/script.hpp"
-#include "s2a/usercode.hpp"
-#include "s2a/validator.hpp"
+#include "emboite/blocks.hpp"
+#include "emboite/board_packages.hpp"
+#include "emboite/codegen.hpp"
+#include "emboite/diagnostics.hpp"
+#include "emboite/script.hpp"
+#include "emboite/usercode.hpp"
+#include "emboite/validator.hpp"
 
 #include <algorithm>
 #include <string>
@@ -14,7 +14,7 @@
 #include <fstream>
 #include <map>
 
-namespace s2a::toolchain {
+namespace emboite::toolchain {
 
 namespace {
 
@@ -486,4 +486,4 @@ BuildResult buildProject(const ArduinoCli& cli, const project::Project& input, L
     return result;
 }
 
-} // namespace s2a::toolchain
+} // namespace emboite::toolchain

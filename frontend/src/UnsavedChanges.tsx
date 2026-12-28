@@ -1,4 +1,4 @@
-// Asked before Scratch2Arduino closes (update install) while the project has unsaved changes.
+// Asked before Emboîte closes (update install) while the project has unsaved changes.
 import { Button, Group, Modal, Text } from "@mantine/core";
 
 import type { MessageKey } from "@/i18n";

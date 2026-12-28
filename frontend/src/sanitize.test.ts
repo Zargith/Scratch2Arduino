@@ -90,7 +90,7 @@ describe("safeSvg", () => {
 		expect(root.querySelector("radialGradient")?.id).toBe("glow");
 	});
 
-	it("keeps a whole diagram drawn by the core (s2a-cli wiring examples/projects/all-blocks --svg)", () => {
+	it("keeps a whole diagram drawn by the core (emboite-cli wiring examples/projects/all-blocks --svg)", () => {
 		expect(shape(safeSvg(diagramOfAllBlocks))).toEqual(shape(diagramOfAllBlocks));
 	});
 

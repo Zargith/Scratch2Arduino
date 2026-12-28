@@ -1,10 +1,10 @@
-"""Wiring pictures drawn by the core (`s2a-cli wiring --svg`), turned into a PNG by Firefox.
+"""Wiring pictures drawn by the core (`emboite-cli wiring --svg`), turned into a PNG by Firefox.
 
 The core draws the diagram of any project from its blocks (the "Wiring" view of the editor). The
 examples added since the core draws them have no hand-made function in wiring.py: their picture
 is that SVG, laid on the same 1600 x 1000 page as the others and drawn twice as big.
 
-Needs a built s2a-cli (`cmake --build build/<preset>`) and Firefox (its headless screenshot).
+Needs a built emboite-cli (`cmake --build build/<preset>`) and Firefox (its headless screenshot).
 """
 
 from __future__ import annotations
@@ -33,25 +33,25 @@ FIREFOX_CANDIDATES = (
 
 
 class ToolMissing(RuntimeError):
-    """s2a-cli or Firefox cannot be found or failed: the message says what to do."""
+    """emboite-cli or Firefox cannot be found or failed: the message says what to do."""
 
 
 # Single-config builds (Makefiles, Ninja) and multi-config ones (Visual Studio: Release/, Debug/).
-S2A_CLI_PATTERNS = ("build/*/tools/s2a-cli/s2a-cli", "build/*/tools/s2a-cli/s2a-cli.exe",
-                    "build/*/tools/s2a-cli/*/s2a-cli", "build/*/tools/s2a-cli/*/s2a-cli.exe")
+EMBOITE_CLI_PATTERNS = ("build/*/tools/emboite-cli/emboite-cli", "build/*/tools/emboite-cli/emboite-cli.exe",
+                    "build/*/tools/emboite-cli/*/emboite-cli", "build/*/tools/emboite-cli/*/emboite-cli.exe")
 
 
-def find_s2a_cli(given: str | None = None) -> Path:
-    """The s2a-cli given, else the newest one built in build/, else the one on the PATH."""
+def find_emb_cli(given: str | None = None) -> Path:
+    """The emboite-cli given, else the newest one built in build/, else the one on the PATH."""
     if given:
         return Path(given)
-    built = [p for pattern in S2A_CLI_PATTERNS for p in ROOT.glob(pattern) if p.is_file() and os.access(p, os.X_OK)]
+    built = [p for pattern in EMBOITE_CLI_PATTERNS for p in ROOT.glob(pattern) if p.is_file() and os.access(p, os.X_OK)]
     if built:
         return max(built, key=lambda p: p.stat().st_mtime)
-    on_path = shutil.which("s2a-cli")
+    on_path = shutil.which("emboite-cli")
     if on_path:
         return Path(on_path)
-    raise ToolMissing("s2a-cli not found: build it (cmake --build build/<preset>) or pass --s2a-cli <path>")
+    raise ToolMissing("emboite-cli not found: build it (cmake --build build/<preset>) or pass --emboite-cli <path>")
 
 
 def find_firefox(given: str | None = None) -> Path:
@@ -89,14 +89,14 @@ def page(svg: Path) -> str:
     )
 
 
-def render(name: str, output: Path, s2a_cli: Path, firefox: Path) -> None:
+def render(name: str, output: Path, emb_cli: Path, firefox: Path) -> None:
     """Writes the core drawing of example `name` to `output` (PNG, 3200 x 2000, palette)."""
     project = ROOT / "examples" / "projects" / name / "project.json"
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         svg, shot, profile = work / "wiring.svg", work / "shot.png", work / "profile"
         # In French, like the examples and the other pictures: the same picture on every computer.
-        run([str(s2a_cli), "wiring", str(project), "--svg", str(svg), "--lang", "fr"], 60)
+        run([str(emb_cli), "wiring", str(project), "--svg", str(svg), "--lang", "fr"], 60)
         (work / "page.html").write_text(page(svg), encoding="utf-8")
         # Its own profile: works while another Firefox is open, and leaves the user's untouched.
         profile.mkdir()

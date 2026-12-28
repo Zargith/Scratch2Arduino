@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "mycode",
-    "colour": "#0FBD8C",
+    "colour": "#7ACFA8",
     "name": { "fr": "Mon code", "en": "My code" },
     "order": 65
   },

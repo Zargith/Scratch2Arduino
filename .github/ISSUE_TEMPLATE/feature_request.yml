@@ -22,5 +22,5 @@ body:
   - type: input
     id: version
     attributes:
-      label: "Version de Scratch2Arduino / Scratch2Arduino version"
+      label: "Version d'Emboîte / Emboîte version"
       placeholder: "0.13.0"

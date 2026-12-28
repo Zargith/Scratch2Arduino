@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Merci de nous aider à améliorer Scratch2Arduino ! Tu peux écrire en français ou en anglais.
-        Thank you for helping to improve Scratch2Arduino! You can write in French or in English.
+        Merci de nous aider à améliorer Emboîte ! Tu peux écrire en français ou en anglais.
+        Thank you for helping to improve Emboîte! You can write in French or in English.
   - type: textarea
     id: what-happened
     attributes:
@@ -18,7 +18,7 @@ body:
     id: steps
     attributes:
       label: "Comment le refaire / How to make it happen again"
-      description: "Les étapes, une par ligne. Tu peux joindre ton projet .s2a (glisse-le ici). / The steps, one per line. You can attach your .s2a project (drop it here)."
+      description: "Les étapes, une par ligne. Tu peux joindre ton projet .emboite (glisse-le ici). / The steps, one per line. You can attach your .emboite project (drop it here)."
       placeholder: |
         1. Ouvrir l'exemple Feu tricolore / Open the Traffic light example
         2. Cliquer sur Live / Click Live
@@ -30,7 +30,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: "Version de Scratch2Arduino / Scratch2Arduino version"
+      label: "Version d'Emboîte / Emboîte version"
       description: "Dans Paramètres (roue dentée). / In Settings (gear button)."
       placeholder: "0.13.0"
     validations:

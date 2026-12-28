@@ -1,8 +1,8 @@
-#include "s2a/codegen.hpp"
-#include "s2a/convert.hpp"
-#include "s2a/resources.hpp"
+#include "emboite/codegen.hpp"
+#include "emboite/convert.hpp"
+#include "emboite/resources.hpp"
 
-#include "s2a/usercode.hpp"
+#include "emboite/usercode.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,7 +18,7 @@
 #include <string_view>
 #include <vector>
 
-namespace s2a::codegen {
+namespace emboite::codegen {
 
 namespace {
 
@@ -111,7 +111,7 @@ public:
             variables_[variable.id] = name;
         }
         for (const project::Function& function : project.functions) {
-            const std::string base = "s2a_function_" + identifier(function.name);
+            const std::string base = "emb_function_" + identifier(function.name);
             std::string name = base;
             for (int suffix = 2; used.count(name) != 0; ++suffix) {
                 name = base + "_" + std::to_string(suffix);
@@ -388,7 +388,7 @@ private:
 
     std::string valueOperatorsDivide(const Block& block) { // 1 / 2 is 0.5, as in Scratch, not 0
         helpers_.insert("div"); // a division by zero gives 0, as in Live (not inf or NaN)
-        return "s2a_div(" + number(block, "NUM1") + ", " + number(block, "NUM2") + ")";
+        return "emb_div(" + number(block, "NUM1") + ", " + number(block, "NUM2") + ")";
     }
 
     std::string valueOperatorsLt(const Block& block) {
@@ -417,12 +417,12 @@ private:
 
     std::string valueOperatorsRandom(const Block& block) {
         helpers_.insert("random");
-        return "s2a_random(" + number(block, "FROM") + ", " + number(block, "TO") + ")";
+        return "emb_random(" + number(block, "FROM") + ", " + number(block, "TO") + ")";
     }
 
     std::string valueOperatorsMap(const Block& block) {
         helpers_.insert("map");
-        return "s2a_map(" + number(block, "VALUE") + ", " + number(block, "FROM_LOW") + ", " +
+        return "emb_map(" + number(block, "VALUE") + ", " + number(block, "FROM_LOW") + ", " +
                number(block, "FROM_HIGH") + ", " + number(block, "TO_LOW") + ", " +
                number(block, "TO_HIGH") + ")";
     }
@@ -473,7 +473,7 @@ private:
     std::string valueSensorsDistance(const Block& block) {
         helpers_.insert("distance");
         const std::string trig = pin(block, "TRIG_PIN", PinMode::Output);
-        return "s2a_distance(" + trig + ", " + pin(block, "ECHO_PIN", PinMode::Input) + ")";
+        return "emb_distance(" + trig + ", " + pin(block, "ECHO_PIN", PinMode::Input) + ")";
     }
 
     std::string valueSoundNote(const Block& block) {
@@ -482,25 +482,25 @@ private:
 
     std::string valuePhoneReceived(const Block& block) {
         phone();
-        return "s2a_phone_received(" + phoneText(block, "MESSAGE") + ")";
+        return "emb_phone_received(" + phoneText(block, "MESSAGE") + ")";
     }
 
     std::string valuePhoneNumber(const Block& /*block*/) {
         phone();
-        return "s2a_phone_number()";
+        return "emb_phone_number()";
     }
 
     std::string valueDht(const Block& block) {
         const std::string& type = block.type;
         const std::string label = pinLabel(block, "PIN");
-        const std::string sensor = "s2a_dht_" + label;
+        const std::string sensor = "emb_dht_" + label;
         const std::string model = field(block, "MODEL") == "DHT22" ? "DHT22" : "DHT11";
         if (dhtSensors_.insert(label).second) { // the first block gives the model of a pin
             use("DHT.h", "DHT " + sensor + "(" + label + ", " + model + ");", sensor + ".begin();", label);
             globals_.push_back("double " + sensor + "_last[2]; // last good temperature and humidity");
         }
         helpers_.insert("dht");
-        return "s2a_dht_read(" + sensor + ", " + sensor + "_last, " +
+        return "emb_dht_read(" + sensor + ", " + sensor + "_last, " +
                (type == "sensors_humidity" ? "true" : "false") + ")";
     }
 
@@ -593,15 +593,15 @@ private:
             const Pin* txPin = board_->findPin(tx);
             const int port = rxPin != nullptr && txPin != nullptr ? moduleSerialPort(*board_, rxPin->number, txPin->number) : 0;
             if (port > 0) { // a serial port of the Mega
-                use("Arduino.h", "HardwareSerial& s2a_phone = Serial" + std::to_string(port) + ";", "s2a_phone.begin(9600);");
+                use("Arduino.h", "HardwareSerial& emb_phone = Serial" + std::to_string(port) + ";", "emb_phone.begin(9600);");
             } else {
-                use("SoftwareSerial.h", "SoftwareSerial s2a_phone(" + rx + ", " + tx + ");", "s2a_phone.begin(9600);");
+                use("SoftwareSerial.h", "SoftwareSerial emb_phone(" + rx + ", " + tx + ");", "emb_phone.begin(9600);");
             }
             ownedPins_.insert(rx);
             ownedPins_.insert(tx);
             return;
         }
-        use("BluetoothSerial.h", "BluetoothSerial s2a_phone;", "s2a_phone_begin();");
+        use("BluetoothSerial.h", "BluetoothSerial emb_phone;", "emb_phone_begin();");
         includes_.insert("esp_mac.h"); // esp_read_mac, for the name of the board
         helpers_.insert("phone_esp32");
     }
@@ -627,7 +627,7 @@ private:
     std::string phoneText(const Block& block, const std::string& name) {
         const auto input = block.inputs.find(name);
         if (input != block.inputs.end() && input->second.block) {
-            return "s2a_text(" + expression(*input->second.block) + ")";
+            return "emb_text(" + expression(*input->second.block) + ")";
         }
         const std::string text = input != block.inputs.end() ? input->second.value : defaultValue(block, name);
         return "String(" + stringLiteral(text) + ")";
@@ -639,7 +639,7 @@ private:
         const auto input = block.inputs.find(name);
         if (input != block.inputs.end() && input->second.block) {
             helpers_.insert("text");
-            return "s2a_text(" + expression(*input->second.block) + ")";
+            return "emb_text(" + expression(*input->second.block) + ")";
         }
         const std::string text = input != block.inputs.end() ? input->second.value : defaultValue(block, name);
         return "F(" + stringLiteral(asciiText(text)) + ")";
@@ -661,7 +661,7 @@ private:
 
     std::string strip(const Block& block) {
         const std::string label = pinLabel(block, "PIN");
-        const std::string name = "s2a_strip_" + label;
+        const std::string name = "emb_strip_" + label;
         const auto count = literal(block, "COUNT");
         const int pixels = count ? std::clamp(static_cast<int>(*count), 1, 100) : 8;
         auto& known = stripLengths_[label];
@@ -675,11 +675,11 @@ private:
         const std::string din = pin(block, "DIN_PIN", PinMode::Output);
         const std::string clk = pin(block, "CLK_PIN", PinMode::Output);
         const std::string cs = pin(block, "CS_PIN", PinMode::Output);
-        const std::string rows = "s2a_matrix_" + din + "_" + clk + "_" + cs;
+        const std::string rows = "emb_matrix_" + din + "_" + clk + "_" + cs;
         helpers_.insert("matrix");
         if (std::find(matrices_.begin(), matrices_.end(), rows) == matrices_.end()) {
             matrices_.push_back(rows);
-            matrixInits_.push_back("s2a_matrix_init(" + din + ", " + clk + ", " + cs + ");");
+            matrixInits_.push_back("emb_matrix_init(" + din + ", " + clk + ", " + cs + ");");
         }
         return din + ", " + clk + ", " + cs + ", " + rows;
     }
@@ -709,7 +709,7 @@ private:
     }
 
     /// Pin of a buzzer block. A pin only used by buzzers is left alone until a sound starts
-    /// (tone() sets it) and released when it stops (see s2a_quiet).
+    /// (tone() sets it) and released when it stops (see emb_quiet).
     std::string buzzerPin(const Block& block) {
         const std::string label = pinLabel(block, "PIN");
         return sharedPins_.count(label) != 0 ? pin(block, "PIN", PinMode::Output) : label;
@@ -720,7 +720,7 @@ private:
             return "noTone(" + target + ");";
         }
         helpers_.insert("quiet");
-        return "s2a_quiet(" + target + ");";
+        return "emb_quiet(" + target + ");";
     }
 
     [[nodiscard]] bool esp32() const { return board_ != nullptr && board_->architecture == "esp32"; }
@@ -736,7 +736,7 @@ private:
     /// LCD screen with 16 pins (no I2C module), driven in 4-bit mode: one object per wiring.
     std::string parallelLcd(const Block& block) {
         std::string pins;
-        std::string name = "s2a_lcd16";
+        std::string name = "emb_lcd16";
         for (const char* arg : {"RS_PIN", "E_PIN", "D4_PIN", "D5_PIN", "D6_PIN", "D7_PIN"}) {
             const std::string label = pinLabel(block, arg);
             pins += (pins.empty() ? "" : ", ") + label;
@@ -751,10 +751,10 @@ private:
 
     void wait(Body& body, const std::string& seconds, int depth) {
         if (tasks_) {
-            body.add(depth, "S2A_WAIT(task, " + seconds + ");");
+            body.add(depth, "EMB_WAIT(task, " + seconds + ");");
         } else {
             helpers_.insert("wait");
-            body.add(depth, "s2a_wait(" + seconds + ");");
+            body.add(depth, "emb_wait(" + seconds + ");");
         }
     }
 
@@ -871,7 +871,7 @@ private:
         const auto input = block.inputs.find("VALUE");
         if (input != block.inputs.end() && input->second.block) {
             helpers_.insert("print");
-            body.add(depth, "s2a_print(" + expression(*input->second.block) + ");");
+            body.add(depth, "emb_print(" + expression(*input->second.block) + ");");
         } else {
             const std::string text = input != block.inputs.end() ? input->second.value : defaultValue(block, "VALUE");
             body.add(depth, text.empty() ? std::string("Serial.println();")
@@ -881,7 +881,7 @@ private:
 
     void writePhoneSend(Body& body, const Block& block, int depth) {
         phone();
-        body.add(depth, "s2a_phone.println(" + phoneText(block, "VALUE") + ");");
+        body.add(depth, "emb_phone.println(" + phoneText(block, "VALUE") + ");");
     }
 
     void writePhoneModule(Body& body, const Block& block, int depth) {
@@ -891,7 +891,7 @@ private:
     }
 
     void writePhoneWifiPassword(Body& body, const Block& /*block*/, int depth) {
-        // Used by the Live mode only (the board's own network of the S2A live firmware): an
+        // Used by the Live mode only (the board's own network of the Emboîte live firmware): an
         // uploaded program makes no network, and its password stays out of the sketch.
         body.add(depth, "// Board's Wi-Fi password: used by the Live mode only");
     }
@@ -927,7 +927,7 @@ private:
         const std::string& type = block.type;
         helpers_.insert("tone");
         const std::string target = buzzerPin(block);
-        body.add(depth, "s2a_tone(" + target + ", " + number(block, "FREQUENCY") + ");");
+        body.add(depth, "emb_tone(" + target + ", " + number(block, "FREQUENCY") + ");");
         if (type == "sound_play_tone") {
             wait(body, number(block, "SECONDS"), depth);
             body.add(depth, silence(target));
@@ -941,12 +941,12 @@ private:
     void writeLcd(Body& body, const Block& block, int depth) {
         const std::string& type = block.type;
         helpers_.insert("lcd");
-        use("LiquidCrystal_I2C.h", "LiquidCrystal_I2C* s2a_lcd = nullptr;", "s2a_lcd_begin();");
+        use("LiquidCrystal_I2C.h", "LiquidCrystal_I2C* emb_lcd = nullptr;", "emb_lcd_begin();");
         includes_.insert("Wire.h");
         if (type == "display_lcd_clear") {
-            body.add(depth, "s2a_lcd->clear();");
+            body.add(depth, "emb_lcd->clear();");
         } else {
-            body.add(depth, "s2a_lcd_line(" + std::string(field(block, "LINE") == "2" ? "2" : "1") + ", " +
+            body.add(depth, "emb_lcd_line(" + std::string(field(block, "LINE") == "2" ? "2" : "1") + ", " +
                                 displayText(block, "TEXT") + ");");
         }
     }
@@ -958,7 +958,7 @@ private:
             body.add(depth, screen + ".clear();");
         } else {
             helpers_.insert("lcd16");
-            body.add(depth, "s2a_lcd16_line(" + screen + ", " + (field(block, "LINE") == "2" ? "2" : "1") + ", " +
+            body.add(depth, "emb_lcd16_line(" + screen + ", " + (field(block, "LINE") == "2" ? "2" : "1") + ", " +
                                 displayText(block, "TEXT") + ");");
         }
     }
@@ -966,12 +966,12 @@ private:
     void writeOled(Body& body, const Block& block, int depth) {
         const std::string& type = block.type;
         helpers_.insert("oled");
-        use("U8x8lib.h", "U8X8_SSD1306_128X64_NONAME_HW_I2C s2a_oled(U8X8_PIN_NONE);",
-            "s2a_oled.begin();\n  s2a_oled.setFont(u8x8_font_chroma48medium8_r);");
+        use("U8x8lib.h", "U8X8_SSD1306_128X64_NONAME_HW_I2C emb_oled(U8X8_PIN_NONE);",
+            "emb_oled.begin();\n  emb_oled.setFont(u8x8_font_chroma48medium8_r);");
         if (type == "display_oled_clear") {
-            body.add(depth, "s2a_oled.clear();");
+            body.add(depth, "emb_oled.clear();");
         } else {
-            body.add(depth, "s2a_oled_line(" + std::to_string(oledLineNumber(field(block, "LINE"))) + ", " +
+            body.add(depth, "emb_oled_line(" + std::to_string(oledLineNumber(field(block, "LINE"))) + ", " +
                                 displayText(block, "TEXT") + ");");
         }
     }
@@ -986,7 +986,7 @@ private:
             body.add(depth, name + ".fill(" + colour + ");");
         } else {
             helpers_.insert("pixel");
-            body.add(depth, "s2a_pixel(" + name + ", " + number(block, "INDEX") + ", " + colour + ");");
+            body.add(depth, "emb_pixel(" + name + ", " + number(block, "INDEX") + ", " + colour + ");");
         }
         body.add(depth, name + ".show();");
     }
@@ -1002,19 +1002,19 @@ private:
         }
         body.add(depth, "{");
         body.add(depth + 1, "static const byte image[8] = {" + bytes + "};");
-        body.add(depth + 1, "s2a_matrix_image(" + target + ", image);");
+        body.add(depth + 1, "emb_matrix_image(" + target + ", image);");
         body.add(depth, "}");
     }
 
     void writeLightsMatrixDot(Body& body, const Block& block, int depth) {
         const std::string target = matrix(block);
-        body.add(depth, "s2a_matrix_dot(" + target + ", " + number(block, "X") + ", " + number(block, "Y") + ", " +
+        body.add(depth, "emb_matrix_dot(" + target + ", " + number(block, "X") + ", " + number(block, "Y") + ", " +
                             (field(block, "STATE") == "OFF" ? "false" : "true") + ");");
     }
 
     void writeMotorsServoWrite(Body& body, const Block& block, int depth) {
         const std::string label = pinLabel(block, "PIN");
-        const std::string servo = "s2a_servo_" + label;
+        const std::string servo = "emb_servo_" + label;
         use(esp32() ? "ESP32Servo.h" : "Servo.h", "Servo " + servo + ";", servo + ".attach(" + label + ");", label);
         body.add(depth, servo + ".write(constrain((int)(" + number(block, "ANGLE") + "), 0, 180));");
     }
@@ -1027,7 +1027,7 @@ private:
         const std::string in2 = pin(block, "IN2_PIN", PinMode::Output);
         const bool run = type == "motors_dc_run";
         const char* direction = !run ? "0" : (field(block, "DIRECTION") == "BACKWARD" ? "-1" : "1");
-        body.add(depth, "s2a_motor(" + en + ", " + in1 + ", " + in2 + ", " + direction + ", " +
+        body.add(depth, "emb_motor(" + en + ", " + in1 + ", " + in2 + ", " + direction + ", " +
                             (run ? number(block, "SPEED") : std::string("0")) + ");");
     }
 
@@ -1036,11 +1036,11 @@ private:
         helpers_.insert("digits");
         const std::string clk = pinLabel(block, "CLK_PIN");
         const std::string dio = pinLabel(block, "DIO_PIN");
-        ownedPins_.insert(clk); // set by s2a_tm_show at each use
+        ownedPins_.insert(clk); // set by emb_tm_show at each use
         ownedPins_.insert(dio);
         body.add(depth, type == "display_digits_clear"
-                            ? "s2a_tm_show(" + clk + ", " + dio + ", false, 0);"
-                            : "s2a_tm_show(" + clk + ", " + dio + ", true, lround(" + number(block, "VALUE") + "));");
+                            ? "emb_tm_show(" + clk + ", " + dio + ", false, 0);"
+                            : "emb_tm_show(" + clk + ", " + dio + ", true, lround(" + number(block, "VALUE") + "));");
     }
 
     void writeMotorsStepperTurn(Body& body, const Block& block, int depth) {
@@ -1049,12 +1049,12 @@ private:
         for (const char* coil : {"IN1_PIN", "IN2_PIN", "IN3_PIN", "IN4_PIN"}) {
             pins += pin(block, coil, PinMode::Output) + ", ";
         }
-        body.add(depth, "s2a_stepper(" + pins + number(block, "DEGREES") + ", " + number(block, "RPM") + ");");
+        body.add(depth, "emb_stepper(" + pins + number(block, "DEGREES") + ", " + number(block, "RPM") + ");");
     }
 
     void writeControlWaitUntil(Body& body, const Block& block, int depth) {
         if (tasks_) {
-            body.add(depth, "S2A_WAIT_UNTIL(task, " + condition(block, "CONDITION") + ");");
+            body.add(depth, "EMB_WAIT_UNTIL(task, " + condition(block, "CONDITION") + ");");
         } else {
             body.add(depth, "while (!" + parenthesized(condition(block, "CONDITION")) + ") {");
             body.add(depth + 1, "delay(1);");
@@ -1064,12 +1064,12 @@ private:
 
     void writeControlRepeat(Body& body, const Block& block, int depth) {
         // In a task the counter must outlive the function, which returns at each wait.
-        const std::string counter = (tasks_ ? "s2a_i" : "i") + std::to_string(++counters_);
+        const std::string counter = (tasks_ ? "emb_i" : "i") + std::to_string(++counters_);
         body.add(depth, std::string("for (") + (tasks_ ? "" : "long ") + counter + " = 0; " + counter +
                             " < (long)(" + number(block, "TIMES") + "); ++" + counter + ") {");
         statements(body, block, "SUBSTACK", depth + 1);
         if (tasks_) {
-            body.add(depth + 1, "S2A_YIELD(task);");
+            body.add(depth + 1, "EMB_YIELD(task);");
         }
         body.add(depth, "}");
     }
@@ -1077,7 +1077,7 @@ private:
     void writeControlForever(Body& body, const Block& block, int depth) {
         body.add(depth, "for (;;) {");
         statements(body, block, "SUBSTACK", depth + 1);
-        body.add(depth + 1, tasks_ ? "S2A_YIELD(task);" : "yield();");
+        body.add(depth + 1, tasks_ ? "EMB_YIELD(task);" : "yield();");
         body.add(depth, "}");
     }
 
@@ -1119,7 +1119,7 @@ private:
             body.add(depth, "{ // " + oneLine(functionName(id)));
             Scope scope;
             for (std::size_t i = 0; i < parameters.size(); ++i) {
-                const std::string global = "s2a_" + parameters[i].second + "_" + std::to_string(++argumentGlobals_);
+                const std::string global = "emb_" + parameters[i].second + "_" + std::to_string(++argumentGlobals_);
                 argumentDeclarations_.push_back("double " + global + " = 0; // input \"" +
                                                 oneLine(parameters[i].first) + "\" of " + oneLine(functionName(id)));
                 body.add(depth + 1, global + " = " + arguments[i] + ";");
@@ -1147,7 +1147,7 @@ private:
         if (found != nullptr && !found->readOnly) {
             if (found->text) { // a String: the number written as text, like the serial monitor does
                 helpers_.insert("text");
-                body.add(depth, found->name + " = s2a_text(" + number(block, "VALUE") + ");");
+                body.add(depth, found->name + " = emb_text(" + number(block, "VALUE") + ");");
             } else {
                 body.add(depth, found->name + " = " + number(block, "VALUE") + ";");
             }
@@ -1169,7 +1169,7 @@ private:
     static void appendHelper(std::vector<std::string>& out, const std::string& name) {
         const auto text = resources::find("resources/sketch-helpers/" + name + ".inc");
         if (!text) { // only when a file is missing from the build: the compiler says which one
-            out.push_back("#error \"Scratch2Arduino: helper " + name + " missing\"");
+            out.push_back("#error \"Emboîte: helper " + name + " missing\"");
             out.emplace_back("");
             return;
         }
@@ -1185,7 +1185,7 @@ private:
 
     Sketch assemble() const {
         std::vector<std::string> out;
-        out.push_back("// Scratch2Arduino: " + oneLine(project_.name));
+        out.push_back("// Emboîte: " + oneLine(project_.name));
         if (board_ != nullptr) {
             out.push_back("// " + board_->name);
         }
@@ -1209,7 +1209,7 @@ private:
         }
         std::vector<std::string> globals = globals_;
         for (const auto& [label, pixels] : stripLengths_) {
-            globals.push_back(std::string("Adafruit_NeoPixel s2a_strip_").append(label).append("(") + std::to_string(pixels) + ", " + label +
+            globals.push_back(std::string("Adafruit_NeoPixel emb_strip_").append(label).append("(") + std::to_string(pixels) + ", " + label +
                               ", NEO_GRB + NEO_KHZ800);");
         }
         for (const std::string& rows : matrices_) {
@@ -1258,19 +1258,19 @@ private:
             if (counters_ > 0) {
                 std::string declaration = "long";
                 for (int i = 1; i <= counters_; ++i) {
-                    declaration += (i == 1 ? " s2a_i" : ", s2a_i") + std::to_string(i);
+                    declaration += (i == 1 ? " emb_i" : ", emb_i") + std::to_string(i);
                 }
                 out.push_back(declaration + ";");
                 out.emplace_back("");
             }
             for (std::size_t i = 0; i < tasks_bodies_.size(); ++i) {
                 const std::string number = std::to_string(i + 1);
-                out.push_back("S2ATask s2a_task" + number + ";");
-                out.push_back("void s2a_script" + number + "() {");
-                out.push_back(std::string(kIndent) + "S2ATask* const task = &s2a_task" + number + ";");
-                out.push_back(std::string(kIndent) + "S2A_START(task);");
+                out.push_back("EmbTask emb_task" + number + ";");
+                out.push_back("void emb_script" + number + "() {");
+                out.push_back(std::string(kIndent) + "EmbTask* const task = &emb_task" + number + ";");
+                out.push_back(std::string(kIndent) + "EMB_START(task);");
                 append(out, sketch, tasks_bodies_[i]);
-                out.push_back(std::string(kIndent) + "S2A_END(task);");
+                out.push_back(std::string(kIndent) + "EMB_END(task);");
                 out.emplace_back("}");
                 out.emplace_back("");
             }
@@ -1286,7 +1286,7 @@ private:
         }
         std::vector<std::string> inits = inits_;
         for (const auto& [label, pixels] : stripLengths_) {
-            const std::string name = "s2a_strip_" + label;
+            const std::string name = "emb_strip_" + label;
             inits.push_back(name + ".begin();");
             inits.push_back(name + ".setBrightness(64); // full brightness dazzles and draws too much current");
             inits.push_back(name + ".show();");
@@ -1307,7 +1307,7 @@ private:
         out.emplace_back("void loop() {");
         append(out, sketch, loop_);
         for (std::size_t i = 0; i < tasks_bodies_.size(); ++i) {
-            out.push_back(std::string(kIndent) + "s2a_script" + std::to_string(i + 1) + "();");
+            out.push_back(std::string(kIndent) + "emb_script" + std::to_string(i + 1) + "();");
         }
         out.emplace_back("}");
 
@@ -1538,4 +1538,4 @@ std::string singleFileSketch(const project::Project& project) {
     return source;
 }
 
-} // namespace s2a::codegen
+} // namespace emboite::codegen

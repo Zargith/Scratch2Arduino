@@ -1,11 +1,11 @@
 #pragma once
 
-#include "s2a/arduino_cli.hpp"
-#include "s2a/i18n.hpp"
-#include "s2a/live.hpp"
-#include "s2a/serial.hpp"
-#include "s2a/simulator.hpp"
-#include "s2a/userdata.hpp"
+#include "emboite/arduino_cli.hpp"
+#include "emboite/i18n.hpp"
+#include "emboite/live.hpp"
+#include "emboite/serial.hpp"
+#include "emboite/simulator.hpp"
+#include "emboite/userdata.hpp"
 
 #include <atomic>
 #include <condition_variable>
@@ -23,7 +23,7 @@
 
 #include "host_window.hpp"
 
-namespace s2a::webview {
+namespace emboite::webview {
 
 /// JavaScript functions offered to the frontend (frontend/src/bridge.ts). Slow calls
 /// (dialogs, arduino-cli) run on worker threads and resolve their promise when done.
@@ -41,19 +41,19 @@ public:
 
     void bind();
 
-    /// Project given to the program (file dropped on its icon, double-clicked .s2a file):
+    /// Project given to the program (file dropped on its icon, double-clicked .emboite file):
     /// the editor opens it once it has started.
     void setStartupFile(std::filesystem::path path) { startupFile_ = std::move(path); }
 
     /// A project the system gives to the program while it runs (Finder, macOS): kept like the
-    /// start-up one, and the editor is told with the "s2a-open-file" event, so that it asks for it
+    /// start-up one, and the editor is told with the "emb-open-file" event, so that it asks for it
     /// (audit #309). Called on the UI thread.
     void openFileNow(std::filesystem::path path);
 
 private:
     /// What "open" returns to the editor for the project at `path`; adds it to the recent projects.
     /// A project made with a newer version gives {"newer": true, "name": ...} unless `acceptNewer`:
-    /// the editor asks the user, then calls s2a_open_anyway (audit #188).
+    /// the editor asks the user, then calls emb_open_anyway (audit #188).
     [[nodiscard]] std::string openedJson(const std::filesystem::path& path, Language language, bool acceptNewer = false);
 
     std::filesystem::path startupFile_;
@@ -76,7 +76,7 @@ private:
     std::thread portThread_;
 
     HostWindow& window_;
-    std::atomic<Language> language_; ///< Changed by s2a_save_settings while worker threads read it.
+    std::atomic<Language> language_; ///< Changed by emb_save_settings while worker threads read it.
     struct Worker {
         std::thread thread;
         std::shared_ptr<std::atomic<bool>> done;
@@ -120,7 +120,7 @@ private:
     std::mutex monitorMutex_;
     std::unique_ptr<serial::Monitor> monitor_; ///< Serial monitor, when open.
     std::mutex monitorStateMutex_;
-    std::string monitorState_ = R"({"open":false})"; ///< Last answer of s2a_monitor_state, for when a send holds monitorMutex_.
+    std::string monitorState_ = R"({"open":false})"; ///< Last answer of emb_monitor_state, for when a send holds monitorMutex_.
     std::mutex userMutex_;
     userdata::Store user_; ///< Recent projects and autosave (guarded by userMutex_).
     /// Order of the calls that replace the autosave (autosave, clear, save): each call takes a
@@ -128,7 +128,7 @@ private:
     /// is dropped, so a slow worker never brings back an autosave that was cleared (audit #295).
     std::atomic<unsigned long> autosaveTicket_{0};
     unsigned long autosaveApplied_ = 0; ///< Guarded by userMutex_.
-    /// The last project found to come from a newer version: the only file s2a_open_anyway opens,
+    /// The last project found to come from a newer version: the only file emb_open_anyway opens,
     /// so the page cannot make the program read another one (guarded by userMutex_).
     std::filesystem::path newerFile_;
     /// Library manager: one arduino-cli library command at a time; the list of the registry is
@@ -136,11 +136,11 @@ private:
     std::mutex librariesMutex_;
     bool libraryIndexReady_ = false; ///< Guarded by librariesMutex_.
     std::mutex packagesMutex_; ///< One board package installed or removed at a time.
-    /// The installs under way or waiting for packagesMutex_, all stopped by s2a_board_package_cancel.
+    /// The installs under way or waiting for packagesMutex_, all stopped by emb_board_package_cancel.
     /// Guarded by packageCancelMutex_ (never held while installing).
     std::mutex packageCancelMutex_;
     std::vector<std::shared_ptr<process::Canceller>> packageCancellers_;
-    /// Bytes written by the install under way (read by s2a_board_package_progress), reset by each install.
+    /// Bytes written by the install under way (read by emb_board_package_progress), reset by each install.
     toolchain::InstallProgress packageProgress_;
 
     /// Frees the board's port for an upload or the Live mode.
@@ -175,4 +175,4 @@ private:
 /// file:// URL of a local file; a Windows network path (//server/share/...) gives file://server/share/...
 [[nodiscard]] std::string fileUrl(const std::filesystem::path& file);
 
-} // namespace s2a::webview
+} // namespace emboite::webview

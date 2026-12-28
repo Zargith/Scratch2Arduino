@@ -1,5 +1,5 @@
 import { Alert, Button, Code, Divider, Group, Modal, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
-import { IconWifi } from "@tabler/icons-react";
+import { IconWifi } from "@/theme/icons";
 import { useEffect, useState } from "react";
 
 import { bridge, type WifiSetup } from "@/bridge";

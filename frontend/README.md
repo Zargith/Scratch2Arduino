@@ -1,10 +1,10 @@
 # frontend (block editor)
 
 The block editor shown inside the application: a React and TypeScript app that embeds scratch-blocks
-(Blockly), the Scratch2Arduino dialogs, the simulator and the code views. It is built with Vite into one
+(Blockly), the Emboîte dialogs, the simulator and the code views. It is built with Vite into one
 offline `index.html`, which the webview host (`apps/webview`) loads from its own resources. The editor
 never talks to the network: all the work is done by the C++ program through the bridge
-(`window.s2a_*` calls, typed in `src/bridge.ts`).
+(`window.emb_*` calls, typed in `src/bridge.ts`).
 
 For the flows (Check, Upload, Live) and the bridge threads see
 [docs/architecture.md](../docs/architecture.md#11-the-editor-frontend). For the recipes (add a block,
@@ -15,7 +15,7 @@ translate, add an example) see [docs/developer-guide.md](../docs/developer-guide
 | Path | Role |
 |---|---|
 | `src/main.tsx`, `src/App.tsx` | entry point, layout, toolbar and dialogs |
-| `src/bridge.ts`, `src/payloads.ts` | the only door to the host: typed `s2a_*` calls, and the check of the answers |
+| `src/bridge.ts`, `src/payloads.ts` | the only door to the host: typed `emb_*` calls, and the check of the answers |
 | `src/hooks/` | `useProjectIO` (open, save), `useAutosave` (copy every 15 s), `useLiveSession` (Live, step by step), `useUpdater` |
 | `src/blocks/` | Blockly block definitions (`definitions.ts`), My blocks functions (`functions.ts`), My code blocks |
 | `src/project/convert.ts` | the Blockly workspace to `project.json`, and back |
@@ -34,7 +34,7 @@ editor against a fake host.
 ## Commands
 
 The versions come from `package.json` (`packageManager` is pnpm 10). The CMake build of the application
-runs these itself when pnpm is found (`cmake/S2AFrontend.cmake`); otherwise it uses a prebuilt archive.
+runs these itself when pnpm is found (`cmake/EmboiteFrontend.cmake`); otherwise it uses a prebuilt archive.
 
 ```bash
 cd frontend
@@ -51,7 +51,7 @@ The CI job `frontend` runs the type check, the lint, the unit tests and the buil
 
 ## Rules that matter here
 
-- Only `src/bridge.ts` calls `window.s2a_*`. A test checks that every function it declares is bound in
+- Only `src/bridge.ts` calls `window.emb_*`. A test checks that every function it declares is bound in
   the C++ bridge (`apps/webview/bridge/tests/test_bridge.cpp`).
 - The editor does not show errors while the child builds blocks: problems come back from Check with
   block ids, and the editor highlights those blocks.

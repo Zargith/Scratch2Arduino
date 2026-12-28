@@ -1,4 +1,4 @@
-#include "s2a/version.hpp"
+#include "emboite/version.hpp"
 
 #include <gtest/gtest.h>
 #include <string>
@@ -6,14 +6,14 @@
 namespace {
 
 TEST(Version, MatchesComponents) {
-    const std::string expected = std::to_string(s2a::version::kMajor) + "." +
-                                 std::to_string(s2a::version::kMinor) + "." +
-                                 std::to_string(s2a::version::kPatch);
-    EXPECT_EQ(expected, s2a::version::kString);
+    const std::string expected = std::to_string(emboite::version::kMajor) + "." +
+                                 std::to_string(emboite::version::kMinor) + "." +
+                                 std::to_string(emboite::version::kPatch);
+    EXPECT_EQ(expected, emboite::version::kString);
 }
 
 TEST(Version, HasAppName) {
-    EXPECT_STREQ(s2a::version::kAppName, "Scratch2Arduino");
+    EXPECT_STREQ(emboite::version::kAppName, "Emboîte");
 }
 
 } // namespace

@@ -1,6 +1,6 @@
 # Teacher and workshop kit
 
-This kit helps you introduce programming and electronics with Scratch2Arduino, in class (ages 10-18),
+This kit helps you introduce programming and electronics with Emboîte, in class (ages 10-18),
 in a club or in a workshop (makerspace, library). It follows the [8 tutorials](README.md#tutorials):
 each session matches a tutorial, which students can follow on their own.
 
@@ -18,16 +18,16 @@ each session matches a tutorial, which students can follow on their own.
 
 A week before:
 
-1. **Install Scratch2Arduino** on every computer ([guide](guide.md#1-install-scratch2arduino)). On Linux,
+1. **Install Emboîte** on every computer ([guide](guide.md#1-install-emboîte)). On Linux,
    add every student account to the `dialout` group.
 2. **Download the board tools while online**, so that the workshop then works offline: on each computer,
-   with the account used during the workshop, run `s2a-cli setup` (installed next to the application; on
-   Windows: `& "$env:ProgramFiles\Scratch2Arduino\bin\s2a-cli.exe" setup` in PowerShell). Or upload the
+   with the account used during the workshop, run `emboite-cli setup` (installed next to the application; on
+   Windows: `& "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" setup` in PowerShell). Or upload the
    *Blink* example once to each type of board used. The tools are stored in the user's folder: repeat it
-   for each account. The Windows installer ships the Uno, Nano and Mega tools (on macOS and Linux, `s2a-cli setup` downloads them); for ESP32 boards (tutorial 8),
-   also run `s2a-cli board install esp32` (about 2 GB to download, 8 GB on the disk), or tick *ESP32
-   boards* in the Windows installer, or install them in the *Settings* of Scratch2Arduino.
-3. **Test every kit**: plug the board in, `s2a-cli ports` (or the *Port* menu) must show it; open
+   for each account. The Windows installer ships the Uno, Nano and Mega tools (on macOS and Linux, `emboite-cli setup` downloads them); for ESP32 boards (tutorial 8),
+   also run `emboite-cli board install esp32` (about 2 GB to download, 8 GB on the disk), or tick *ESP32
+   boards* in the Windows installer, or install them in the *Settings* of Emboîte.
+3. **Test every kit**: plug the board in, `emboite-cli ports` (or the *Port* menu) must show it; open
    *New -> Blink*, click *Upload*; the **L** LED blinks.
 4. **Prepare numbered boxes** (one per pair) with the parts of the session, plus spare USB cables, LEDs
    and resistors.
@@ -85,7 +85,7 @@ with wheels, a chassis with a caster (or cardboard), 4 x AA battery holder + bat
 | 10 min | Wiring | Pairs wire **with the board unplugged** from the diagram; the facilitator checks each circuit |
 | 40 min | Program | Students follow the tutorial. Encourage **Live mode** to try things, then *Upload* |
 | 20 min | Challenges | The tutorial's challenges, as they choose; the fastest help the others |
-| 10 min | Wrap-up | Wrap-up questions (below), save the project (`.s2a`) |
+| 10 min | Wrap-up | Wrap-up questions (below), save the project (`.emboite`) |
 
 ## Sessions
 
@@ -136,7 +136,7 @@ with wheels, a chassis with a caster (or cardboard), 4 x AA battery holder + bat
 
 - **Skills**: read a diagram and wire it; describe what a program does before running it; fix an error
   from the message shown; change a program to meet a challenge.
-- **Evidence**: each pair saves its project (`.s2a`) and hands it in (USB stick, school platform); the
+- **Evidence**: each pair saves its project (`.emboite`) and hands it in (USB stick, school platform); the
   file reopens identically on another computer.
 - **Simple scale**: *done with help* / *done alone* / *improved (challenge met)* / *explained to another
   pair*.
@@ -148,7 +148,7 @@ with wheels, a chassis with a caster (or cardboard), 4 x AA battery holder + bat
 - Loose blocks are **greyed out** and ignored: no need to delete everything to try something.
 - Errors only appear on *Check*, *Upload* or *Live*, with an explanation and the block highlighted: let
   the student read the message before stepping in.
-- **My blocks** lets you hand out a piece of program: the teacher exports it (`.s2ablocks`), students
+- **My blocks** lets you hand out a piece of program: the teacher exports it (`.emblocs`), students
   import it.
 - The **serial monitor** and the **Live** panel make sensor values visible: ideal for "how much?"
   questions.

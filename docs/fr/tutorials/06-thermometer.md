@@ -29,7 +29,7 @@ quand le programme démarre
 ```
 
 Le bloc est dans la famille **Écrans**. L'écran a 2 lignes de 16 caractères. Les accents ne s'affichent
-pas (l'écran ne les connaît pas) : Scratch2Arduino les enlève.
+pas (l'écran ne les connaît pas) : Emboîte les enlève.
 
 **Téléverse** : si l'écran reste vide ou tout bleu, tourne le petit potentiomètre bleu à l'arrière du
 module (le **contraste**).

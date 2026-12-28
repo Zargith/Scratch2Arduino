@@ -1,9 +1,9 @@
-#include "s2a/rosetta.hpp"
+#include "emboite/rosetta.hpp"
 
 #include <chrono>
 #include <string>
 
-namespace s2a::rosetta {
+namespace emboite::rosetta {
 
 bool missing(const process::Runner& runner, toolchain::HostSystem host) {
     if (host != toolchain::HostSystem::MacArm64) {
@@ -56,4 +56,4 @@ std::string_view messageKey(InstallResult result) noexcept {
     return "rosetta.failed";
 }
 
-} // namespace s2a::rosetta
+} // namespace emboite::rosetta

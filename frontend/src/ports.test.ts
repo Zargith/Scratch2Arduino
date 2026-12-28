@@ -11,7 +11,7 @@ describe("port and board after a detection", () => {
 	it("keeps a port still plugged in, and Wi-Fi, Bluetooth or the virtual board", () => {
 		expect(choosePort(uno.address, [uno, nano])).toEqual({ port: uno.address, lost: null });
 		expect(choosePort("wifi:192.168.4.1", [])).toEqual({ port: "wifi:192.168.4.1", lost: null });
-		expect(choosePort("bt:S2A-1", [uno])).toEqual({ port: "bt:S2A-1", lost: null });
+		expect(choosePort("bt:Emboite-1", [uno])).toEqual({ port: "bt:Emboite-1", lost: null });
 		expect(choosePort(SIM_PORT, [])).toEqual({ port: SIM_PORT, lost: null });
 	});
 
@@ -40,7 +40,7 @@ describe("port and board after a detection", () => {
 	});
 
 	it("keeps the board for a Wi-Fi, Bluetooth or virtual port", () => {
-		for (const port of ["wifi:192.168.4.1", "bt:S2A-1", SIM_PORT, null]) {
+		for (const port of ["wifi:192.168.4.1", "bt:Emboite-1", SIM_PORT, null]) {
 			expect(detectedBoard("esp32", [uno], port)).toEqual({ boardId: "esp32", replaced: null });
 		}
 	});

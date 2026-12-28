@@ -21,7 +21,7 @@ const project: Project = {
 	variables: [],
 	scripts: [{ x: 40, y: 40, blocks: [{ id: "start", type: "events_when_program_starts" }] }],
 };
-const installer = "https://example.invalid/Scratch2Arduino-9.9.9-setup.exe";
+const installer = "https://example.invalid/Emboite-9.9.9-setup.exe";
 
 let mounted: MountedApp | null = null;
 afterEach(async () => {
@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 /** A Windows host with an update to 9.9.9 and a project at a known path; `save` answers Save. */
-async function mountWithChanges(save: HostFunctions["s2a_save"]) {
+async function mountWithChanges(save: HostFunctions["emb_save"]) {
 	const titles: string[] = [];
 	const install = vi.fn(async () => true);
 	const quit = vi.fn(async () => true);
@@ -47,15 +47,15 @@ async function mountWithChanges(save: HostFunctions["s2a_save"]) {
 	);
 	installHost({
 		...defaultHost(),
-		s2a_hello: async () => ({ language: "fr", version: "1.0.0", system: "windows" }),
-		s2a_settings: async () => ({ language: "fr", checkUpdates: true, theme: "light" }),
-		s2a_set_title: async (title: string) => {
+		emb_hello: async () => ({ language: "fr", version: "1.0.0", system: "windows" }),
+		emb_settings: async () => ({ language: "fr", checkUpdates: true, theme: "light" }),
+		emb_set_title: async (title: string) => {
 			titles.push(title);
 		},
-		s2a_startup_project: startupProject(project),
-		s2a_save: save,
-		s2a_install_update: install,
-		s2a_quit: quit,
+		emb_startup_project: startupProject(project),
+		emb_save: save,
+		emb_install_update: install,
+		emb_quit: quit,
 	});
 	mounted = await mountApp();
 	await waitUntil(() => button(t("settings.install_update")) !== undefined, "the update notice");
@@ -74,7 +74,7 @@ const dialogButton = (key: MessageKey) =>
 
 describe("update with unsaved work", () => {
 	it("asks once for two clicks, and Cancel keeps the program open", async () => {
-		const save = vi.fn(async () => "/projets/test.s2a");
+		const save = vi.fn(async () => "/projets/test.emboite");
 		const { install, titles, workspace } = await mountWithChanges(save);
 
 		await act(async () => button(t("settings.install_update"))!.click());
@@ -95,7 +95,7 @@ describe("update with unsaved work", () => {
 		const order: string[] = [];
 		const save = vi.fn(async () => {
 			order.push("save");
-			return "/projets/test.s2a";
+			return "/projets/test.emboite";
 		});
 		const { install, quit } = await mountWithChanges(save);
 		install.mockImplementation(async () => {

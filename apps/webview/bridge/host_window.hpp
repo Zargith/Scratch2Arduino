@@ -3,7 +3,7 @@
 #include <functional>
 #include <string>
 
-namespace s2a::webview {
+namespace emboite::webview {
 
 /// What the bridge needs from the window: the webview in the application, a fake one in the tests
 /// (audit #197). Calls can come from any thread, as webview allows for resolve() and dispatch().
@@ -32,4 +32,4 @@ public:
     virtual void terminate() = 0;
 };
 
-} // namespace s2a::webview
+} // namespace emboite::webview

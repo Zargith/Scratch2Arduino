@@ -1,4 +1,4 @@
-#include "s2a/integrity.hpp"
+#include "emboite/integrity.hpp"
 
 #include <array>
 #include <cctype>
@@ -6,7 +6,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace s2a::integrity {
+namespace emboite::integrity {
 
 namespace {
 
@@ -184,4 +184,4 @@ Status verifyFile(const std::filesystem::path& file, std::string_view sums, std:
     return success();
 }
 
-} // namespace s2a::integrity
+} // namespace emboite::integrity

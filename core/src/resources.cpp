@@ -1,8 +1,8 @@
-#include "s2a/resources.hpp"
+#include "emboite/resources.hpp"
 
 #include <algorithm>
 
-namespace s2a::resources {
+namespace emboite::resources {
 
 const std::vector<Resource>& all() {
     static const std::vector<Resource> sorted = [] {
@@ -35,4 +35,4 @@ std::vector<Resource> list(std::string_view prefix) {
     return matches;
 }
 
-} // namespace s2a::resources
+} // namespace emboite::resources

@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "pins",
-    "colour": "#00878F",
+    "colour": "#4CA9AF",
     "name": { "fr": "Broches", "en": "Pins" },
     "order": 30
   },

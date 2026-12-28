@@ -9,7 +9,7 @@
 ## 1. Get the board ready
 
 1. Plug the board into the computer with the USB cable. A small green "ON" LED lights up on the board.
-2. Start **Scratch2Arduino**.
+2. Start **Emboîte**.
 3. In the top bar, choose the **Board**: *Arduino Uno*.
 4. Choose your board's **Port**. If the list is empty, click the button with the circular arrow
    (*Look for plugged-in boards*).
@@ -44,7 +44,7 @@ forever
 
 ## 3. Send it to the board
 
-1. Click **Check** (green): Scratch2Arduino checks your program. If something is missing, the status message
+1. Click **Check** (green): Emboîte checks your program. If something is missing, the status message
    at the bottom tells you what to fix and the block concerned is highlighted.
 2. Click **Upload** (orange). The first time takes a while: the board's tools are downloaded (Internet
    needed).
@@ -55,7 +55,7 @@ own. It stays in the board until the next upload.
 
 ## 4. Try Live mode
 
-1. Click **Live** (blue). The first time, a small program, *S2A live*, is installed on the board.
+1. Click **Live** (blue). The first time, a small program, *Emboîte live*, is installed on the board.
 2. The running blocks glow. Change the first **1** to **0.2**: the LED blinks faster, **at once**,
    without uploading.
 3. Click **Stop** to leave Live mode.
@@ -65,7 +65,7 @@ to work on its own, you need to **upload**.
 
 ## 5. Save your project
 
-Click **Save** (or Ctrl+S) and name the file: it is stored in `Documents/Scratch2Arduino`. Switch
+Click **Save** (or Ctrl+S) and name the file: it is stored in `Documents/Emboite`. Switch
 to the **Code** view (at the top, next to *Blocks*) to discover the Arduino code made from your blocks.
 
 ## Advanced version: with code

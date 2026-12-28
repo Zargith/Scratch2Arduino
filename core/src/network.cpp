@@ -1,6 +1,6 @@
-#include "s2a/network.hpp"
+#include "emboite/network.hpp"
 
-#include "s2a/process.hpp"
+#include "emboite/process.hpp"
 
 #include <algorithm>
 #include <array>
@@ -39,7 +39,7 @@
 #include <unistd.h>
 #endif
 
-namespace s2a::network {
+namespace emboite::network {
 
 namespace {
 
@@ -178,7 +178,7 @@ void startLookup(const std::shared_ptr<Lookup>& lookup, const std::string& host,
     }).detach();
 }
 
-/// getaddrinfo() before `deadline`: a name such as s2a-1234.local (mDNS) can block 5 to 30 s with
+/// getaddrinfo() before `deadline`: a name such as emboite-1234.local (mDNS) can block 5 to 30 s with
 /// no way to cancel it, so it runs on a helper thread that is left behind when time is up
 /// (audit #302). Null with `failure` set when nothing was found in time.
 std::shared_ptr<Lookup> resolveBefore(const std::string& host, int port, Clock::time_point deadline,
@@ -243,7 +243,8 @@ std::array<std::uint8_t, 6> addressBytes(const std::string& address) {
 }
 
 bool isBoardName(std::string_view name) {
-    return name.substr(0, kBoardNamePrefix.size()) == kBoardNamePrefix || isModuleName(name);
+    return name.substr(0, kBoardNamePrefix.size()) == kBoardNamePrefix ||
+           name.substr(0, kPreviousBoardNamePrefix.size()) == kPreviousBoardNamePrefix || isModuleName(name);
 }
 
 #ifdef _WIN32
@@ -316,10 +317,11 @@ bool isModuleName(std::string_view name) {
 }
 
 bool isWireless(std::string_view port) {
-    // A board or module paired on macOS is a serial port named after it: /dev/cu.S2A-1A2B, /dev/cu.HC-05.
+    // A board or module paired on macOS is a serial port named after it: /dev/cu.Emboite-1A2B, /dev/cu.HC-05.
     const auto slash = port.rfind('/');
     return wifiAddress(port).has_value() || bluetoothAddress(port).has_value() ||
            port.find(kBoardNamePrefix) != std::string_view::npos ||
+           port.find(kPreviousBoardNamePrefix) != std::string_view::npos ||
            (slash != std::string_view::npos && isModuleName(port.substr(slash + 1)));
 }
 
@@ -656,4 +658,4 @@ Result<std::optional<std::string>> SocketConnection::readLine(std::chrono::milli
     }
 }
 
-} // namespace s2a::network
+} // namespace emboite::network

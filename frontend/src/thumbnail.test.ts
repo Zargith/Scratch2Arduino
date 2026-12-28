@@ -65,8 +65,8 @@ describe("thumbnail", () => {
 	});
 
 	it("is sent to the host with the project on save", async () => {
-		const save = vi.fn(async () => "/projets/a.s2a");
-		(window as unknown as Record<string, unknown>).s2a_save = save;
+		const save = vi.fn(async () => "/projets/a.emboite");
+		(window as unknown as Record<string, unknown>).emb_save = save;
 		await bridge.save({} as never, "", "fr", "data:image/png;base64,AAAA");
 		await bridge.save({} as never, "", "fr");
 		expect(save.mock.calls).toEqual([

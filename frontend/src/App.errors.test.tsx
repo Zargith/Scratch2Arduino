@@ -33,8 +33,8 @@ describe("App error messages", () => {
 		installHost({
 			...defaultHost(),
 			// Not a first start (it would open the tutorial and replace the status).
-			s2a_recent: async () => [{ path: "/projets/a.s2a", name: "a" }],
-			s2a_library: async () => {
+			emb_recent: async () => [{ path: "/projets/a.emboite", name: "a" }],
+			emb_library: async () => {
 				throw "Le fichier est abîmé.";
 			},
 		});
@@ -51,7 +51,7 @@ describe("App error messages", () => {
 	it("keeps the blocks view and tells why when the code cannot be made", async () => {
 		installHost({
 			...defaultHost(),
-			s2a_generate: async () => {
+			emb_generate: async () => {
 				throw "Un bloc est incomplet.";
 			},
 		});

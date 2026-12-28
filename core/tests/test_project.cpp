@@ -1,4 +1,4 @@
-#include "s2a/project.hpp"
+#include "emboite/project.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -16,8 +16,8 @@
 namespace {
 
 namespace fs = std::filesystem;
-using namespace s2a::project;
-using s2a::ErrorCode;
+using namespace emboite::project;
+using emboite::ErrorCode;
 
 Block block(std::string id, std::string type) {
     Block result;
@@ -60,7 +60,7 @@ Project blink() {
 /// A unique, empty directory removed at the end of the test.
 class TempDir {
 public:
-    TempDir() : path_(fs::temp_directory_path() / ("s2a-test-" + newId())) { fs::create_directories(path_); }
+    TempDir() : path_(fs::temp_directory_path() / ("emb-test-" + newId())) { fs::create_directories(path_); }
     TempDir(const TempDir&) = delete;
     TempDir& operator=(const TempDir&) = delete;
     TempDir(TempDir&&) = delete;
@@ -113,13 +113,13 @@ std::optional<std::string> entryOf(const std::string& bytes, const std::string& 
 // --- Model -------------------------------------------------------------------------------
 
 TEST(NewProject, HasAStartBlockAndTheDefaultBoard) {
-    const Project french = newProject(s2a::Language::French);
+    const Project french = newProject(emboite::Language::French);
     EXPECT_EQ(french.name, "Mon projet");
     EXPECT_EQ(french.boardId, "uno");
     ASSERT_EQ(french.scripts.size(), 1U);
     ASSERT_EQ(french.scripts[0].blocks.size(), 1U);
     EXPECT_EQ(french.scripts[0].blocks[0].type, "events_when_program_starts");
-    EXPECT_EQ(newProject(s2a::Language::English).name, "My project");
+    EXPECT_EQ(newProject(emboite::Language::English).name, "My project");
 }
 
 TEST(NewId, IsRandomAndAlphanumeric) {
@@ -156,7 +156,7 @@ TEST(ProjectJson, RefusesJsonNestedTooDeep) {
     const auto parsed = fromJson(R"({"format": "scratch2arduino-project", "formatVersion": 1, "x": )" +
                                  std::string(depth, '[') + std::string(depth, ']') + "}");
     ASSERT_FALSE(parsed.ok());
-    EXPECT_EQ(parsed.error().code, s2a::ErrorCode::InvalidJson);
+    EXPECT_EQ(parsed.error().code, emboite::ErrorCode::InvalidJson);
 }
 
 // Audit 2026-11-24 (#187): json::dump() threw on text that is not UTF-8 (a Latin-1 name or code
@@ -404,7 +404,7 @@ TEST(Archive, ReportsAMissingCodeFile) {
 // loading ignores it. It is left out instead: the project is what matters.
 TEST(Archive, LeavesOutAThumbnailTooLarge) {
     Project project = blink();
-    project.thumbnail = std::string(s2a::project::kMaxThumbnailSize + 1, 'x');
+    project.thumbnail = std::string(emboite::project::kMaxThumbnailSize + 1, 'x');
     const auto bytes = toArchive(project);
     ASSERT_TRUE(bytes.ok()) << bytes.error().detail;
     EXPECT_FALSE(entryOf(bytes.value(), "thumbnail.png"));
@@ -447,11 +447,11 @@ TEST(ProjectFile, ReadsOnlyTheThumbnail) {
     const TempDir dir;
     Project project = blink();
     project.thumbnail = "png bytes";
-    ASSERT_TRUE(save(project, dir.path() / "a.s2a").ok());
-    ASSERT_TRUE(save(blink(), dir.path() / "b.s2a").ok());
-    EXPECT_EQ(thumbnailOf(dir.path() / "a.s2a"), "png bytes");
-    EXPECT_EQ(thumbnailOf(dir.path() / "b.s2a"), "");
-    EXPECT_EQ(thumbnailOf(dir.path() / "missing.s2a"), "");
+    ASSERT_TRUE(save(project, dir.path() / "a.emboite").ok());
+    ASSERT_TRUE(save(blink(), dir.path() / "b.emboite").ok());
+    EXPECT_EQ(thumbnailOf(dir.path() / "a.emboite"), "png bytes");
+    EXPECT_EQ(thumbnailOf(dir.path() / "b.emboite"), "");
+    EXPECT_EQ(thumbnailOf(dir.path() / "missing.emboite"), "");
 }
 
 TEST(CodeFileName, FollowsTheLanguage) {
@@ -557,7 +557,7 @@ TEST(ProjectJson, RejectsAbsurdNesting) {
     EXPECT_NE(parsed.error().detail.find("nested too deeply"), std::string::npos);
 }
 
-// --- .s2a archives -------------------------------------------------------------------------
+// --- .emboite archives -------------------------------------------------------------------------
 
 TEST(Archive, SaveLoadSaveIsByteForByteIdentical) {
     Project project = blink();
@@ -603,7 +603,7 @@ TEST(Archive, RefusesToSaveWhatCouldNotBeReopened) {
 
     // save() fails before touching an existing file.
     const TempDir dir;
-    const fs::path path = dir.path() / "existing.s2a";
+    const fs::path path = dir.path() / "existing.emboite";
     ASSERT_TRUE(save(blink(), path).ok());
     EXPECT_EQ(save(project, path).error().code, ErrorCode::WriteFailed);
     EXPECT_TRUE(load(path).ok());
@@ -619,7 +619,7 @@ TEST(Archive, RejectsUnsafeAssetNames) {
 
 TEST(ProjectFile, SavesAndLoadsWithUnicodePaths) {
     const TempDir dir;
-    const fs::path path = dir.path() / fs::u8path("projet été ✓.s2a");
+    const fs::path path = dir.path() / fs::u8path("projet été ✓.emboite");
     ASSERT_TRUE(save(blink(), path).ok());
     EXPECT_FALSE(fs::exists(fs::path(path).concat(".tmp")));
     const auto loaded = load(path);
@@ -635,16 +635,16 @@ TEST(ProjectFile, SavesAndLoadsWithUnicodePaths) {
 
 TEST(ProjectFile, ReportsMissingAndUnwritableFiles) {
     const TempDir dir;
-    EXPECT_EQ(load(dir.path() / "missing.s2a").error().code, ErrorCode::FileNotFound);
-    EXPECT_EQ(save(blink(), dir.path() / "no-such-dir" / "p.s2a").error().code, ErrorCode::WriteFailed);
+    EXPECT_EQ(load(dir.path() / "missing.emboite").error().code, ErrorCode::FileNotFound);
+    EXPECT_EQ(save(blink(), dir.path() / "no-such-dir" / "p.emboite").error().code, ErrorCode::WriteFailed);
 
-    const fs::path garbage = dir.path() / "garbage.s2a";
+    const fs::path garbage = dir.path() / "garbage.emboite";
     std::ofstream(garbage) << "garbage";
     EXPECT_EQ(load(garbage).error().code, ErrorCode::InvalidArchive);
 }
 
 TEST(ProjectFile, OpensABareProjectJson) {
-    const auto path = fs::temp_directory_path() / "s2a-bare-project.json";
+    const auto path = fs::temp_directory_path() / "emb-bare-project.json";
     {
         std::ofstream file(path, std::ios::binary);
         file << toJson(blink());
@@ -701,8 +701,8 @@ TEST(ProjectFile, OpensAProjectJsonWithAByteOrderMark) {
 #ifndef _WIN32
 TEST(ProjectFile, SavingKeepsThePermissionsAndTheSymbolicLink) {
     TempDir directory;
-    const fs::path target = directory.path() / "real.s2a";
-    const fs::path link = directory.path() / "link.s2a";
+    const fs::path target = directory.path() / "real.emboite";
+    const fs::path link = directory.path() / "link.emboite";
     ASSERT_TRUE(save(blink(), target).ok());
     fs::permissions(target, fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
     fs::create_symlink(target, link);
@@ -723,18 +723,18 @@ TEST(ProjectFile, SavingKeepsThePermissionsAndTheSymbolicLink) {
 
 TEST(ProjectFile, SavingThroughALinkToAFileNotCreatedYetKeepsTheLink) {
     TempDir directory;
-    const fs::path link = directory.path() / "link.s2a";
-    fs::create_symlink("later.s2a", link); // relative and dangling
+    const fs::path link = directory.path() / "link.emboite";
+    fs::create_symlink("later.emboite", link); // relative and dangling
     ASSERT_TRUE(save(blink(), link).ok());
     EXPECT_TRUE(fs::is_symlink(link));
-    EXPECT_TRUE(fs::is_regular_file(directory.path() / "later.s2a"));
+    EXPECT_TRUE(fs::is_regular_file(directory.path() / "later.emboite"));
     EXPECT_TRUE(load(link).ok());
 }
 #endif
 
 TEST(ProjectFile, SavingIntoAMissingFolderCreatesNothing) {
     TempDir directory;
-    EXPECT_EQ(save(blink(), directory.path() / "missing" / "p.s2a").error().code, ErrorCode::WriteFailed);
+    EXPECT_EQ(save(blink(), directory.path() / "missing" / "p.emboite").error().code, ErrorCode::WriteFailed);
     EXPECT_FALSE(fs::exists(directory.path() / "missing"));
 }
 
@@ -742,7 +742,7 @@ TEST(ProjectFile, SavedNonFiniteNumbersReopenFromTheFile) {
     TempDir directory;
     Project project = blink();
     project.variables[0].initialValue = std::numeric_limits<double>::infinity();
-    const fs::path path = directory.path() / "p.s2a";
+    const fs::path path = directory.path() / "p.emboite";
     ASSERT_TRUE(save(project, path).ok());
     const auto reopened = load(path);
     ASSERT_TRUE(reopened.ok()) << reopened.error().detail;
@@ -766,7 +766,7 @@ std::string contentsOf(const fs::path& path) {
 
 TEST(ProjectFile, SavingOntoAFolderFailsAndLeavesNoTemporaryFile) {
     TempDir directory;
-    const fs::path target = directory.path() / "p.s2a";
+    const fs::path target = directory.path() / "p.emboite";
     fs::create_directory(target);
     EXPECT_EQ(save(blink(), target).error().code, ErrorCode::WriteFailed);
     EXPECT_TRUE(fs::is_directory(target));
@@ -780,7 +780,7 @@ TEST(ProjectFile, SavingIntoAReadOnlyFolderKeepsTheOriginal) {
         GTEST_SKIP() << "root writes anywhere";
     }
     TempDir directory;
-    const fs::path path = directory.path() / "p.s2a";
+    const fs::path path = directory.path() / "p.emboite";
     ASSERT_TRUE(save(blink(), path).ok());
     const std::string before = contentsOf(path);
     // Gives the folder back its rights at the end, whatever happens, so that it can be removed.

@@ -1,7 +1,7 @@
 // Card of the interactive tutorial: the current step, a ring around what to use, and the Next
 // button that turns on once the step sees that it is done.
 import { ActionIcon, Badge, Button, Group, Paper, Progress, Stack, Text, Title, VisuallyHidden, Tooltip } from "@mantine/core";
-import { IconCheck, IconChevronDown, IconChevronUp, IconLock, IconX } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconChevronUp, IconLock, IconX } from "@/theme/icons";
 import { useEffect, useRef, useState } from "react";
 
 import { catalog, type Language } from "@/catalog";
@@ -104,10 +104,10 @@ export function Tour({ language, context, step, onStep, onAction, locked = false
 
 	return (
 		<>
-			{ring && <div className="s2a-tour-ring" style={{ left: ring.left - 6, top: ring.top - 6, width: ring.width + 12, height: ring.height + 12 }} />}
+			{ring && <div className="emb-tour-ring" style={{ left: ring.left - 6, top: ring.top - 6, width: ring.width + 12, height: ring.height + 12 }} />}
 			<Paper
 				ref={card}
-				className="s2a-tour-card"
+				className="emb-tour-card"
 				shadow="lg"
 				radius="md"
 				p="md"

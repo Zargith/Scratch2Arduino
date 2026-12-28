@@ -8,7 +8,7 @@
 // bottom one) to its own horizontal lane, goes along it to the column of its target, then
 // straight to it. Lanes are ordered so that the horizontal part of a wire does not cross the
 // vertical part of another one near the board; no two wires share a segment.
-#include "s2a/wiring.hpp"
+#include "emboite/wiring.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +19,7 @@
 #include <utility>
 #include <sstream>
 
-namespace s2a::wiring {
+namespace emboite::wiring {
 
 namespace {
 
@@ -138,7 +138,7 @@ std::string partKey(const Component& component) {
 /// The halo of a light (an LED of the diagram, lit by the virtual board): invisible in a picture.
 void halo(Svg& svg, double x, double y, double r, const std::string& colour) {
     svg.mark(R"(data-sim="halo" style="color:)" + colour + R"(" opacity="0")");
-    svg.circle(x, y, r, "url(#s2a-glow)");
+    svg.circle(x, y, r, "url(#emb-glow)");
 }
 
 // Wire colours, as in most kits: red for +, black for GND, bright colours for signals.
@@ -370,7 +370,7 @@ void moduleBody(Svg& svg, const std::string& kind, Point at, double w, double /*
         svg.rect(at.x + 14, at.y + 14, w - 28, 66, "#1B5E20", {}, 4);
         svg.rect(at.x + 22, at.y + 22, w - 44, 50, "#9CCC65", {}, 2);
         svg.mark(R"(data-sim="line" data-row="1" xml:space="preserve")");
-        svg.text({at.x + 30, at.y + 42}, "Scratch2Arduino", 15, "#1B5E20", "start", true);
+        svg.text({at.x + 30, at.y + 42}, "Emboîte", 15, "#1B5E20", "start", true);
         svg.mark(R"(data-sim="line" data-row="2" xml:space="preserve")");
         svg.text({at.x + 30, at.y + 64}, "21", 15, "#1B5E20", "start", true);
         svg.text({at.x + w - 14, at.y + 96}, kind == "lcd16" ? "LCD 16x2" : "LCD 16x2 I2C", 10, "#FFFFFF", "end",
@@ -582,7 +582,7 @@ public:
             << R"(" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif">)" << '\n'
             << R"(<rect width="100%" height="100%" fill="#ECEFF1"/>)" << '\n'
             // The glow of the lights when the virtual board runs (their colour comes from `color`).
-            << R"(<defs><radialGradient id="s2a-glow"><stop offset="0%" stop-color="currentColor" stop-opacity="0.95"/>)"
+            << R"(<defs><radialGradient id="emb-glow"><stop offset="0%" stop-color="currentColor" stop-opacity="0.95"/>)"
             << R"(<stop offset="100%" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>)" << '\n';
         Svg head;
         head.text({30, 40}, title_, 24, "#263238", "start", true);
@@ -1148,4 +1148,4 @@ std::string svg(const Plan& plan, const Board& board, const std::string& title) 
     return Diagram(plan, board, title).render();
 }
 
-} // namespace s2a::wiring
+} // namespace emboite::wiring

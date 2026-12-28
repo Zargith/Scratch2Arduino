@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="resources/icons/scratch2arduino.png" alt="Scratch2Arduino logo" width="160">
+  <img src="resources/icons/emboite.png" alt="Emboîte logo" width="160">
 </p>
 
-# Scratch2Arduino
+# Emboîte
 
 > Program real Arduino boards with Scratch-style blocks - no coding experience required.
 
@@ -12,7 +12,7 @@
 
 ## Overview
 
-Scratch2Arduino is a cross-platform desktop application (Windows, Linux, macOS) that lets young people and beginners build interactive electronics projects by snapping together visual code blocks, just like in Scratch. Projects are compiled and uploaded to an Arduino board in one click, or driven live from the computer for instant feedback.
+Emboîte is a cross-platform desktop application (Windows, Linux, macOS) that lets young people and beginners build interactive electronics projects by snapping together visual code blocks, just like in Scratch. Projects are compiled and uploaded to an Arduino board in one click, or driven live from the computer for instant feedback.
 
 It bridges the gap between visual programming and physical computing: LEDs blink, motors spin and sensors report values as soon as the blocks are placed.
 
@@ -36,7 +36,7 @@ It bridges the gap between visual programming and physical computing: LEDs blink
 | Debugging | Serial monitor, live variable/sensor view with graphs, block highlighting, friendly build errors pointing to the block or the line |
 | Wireless | Live mode over Wi-Fi and Bluetooth (ESP32, ESP8266) or through an HC-05 / HC-06 module (Uno, Nano, Mega); Phone blocks talking to a Bluetooth terminal app |
 | Reuse | Functions with inputs; save groups of blocks to **My blocks** and reuse them in any project |
-| Projects | Save, export and re-import projects as a single `.s2a` file; gallery of example projects (beginner and advanced levels); autosave and recovery (one copy per open window) |
+| Projects | Save, export and re-import projects as a single `.emboite` file; gallery of example projects (beginner and advanced levels); autosave and recovery (one copy per open window) |
 | Libraries | **Arduino libraries** window: search, install, update the libraries of the Arduino registry, saved with the project |
 | Learning | User guide, 8 step-by-step tutorials, an interactive tutorial inside the editor and a teacher / workshop kit, in French and English |
 | Settings | French (default) or English, light or dark appearance, check for new versions, *Report a problem* |
@@ -62,7 +62,7 @@ More screenshots, in English and in French, are in the user guide ([English](doc
 
 ## How it is built
 
-Scratch2Arduino is a **native C++ application embedding the system webview** (WebKitGTK on Linux,
+Emboîte is a **native C++ application embedding the system webview** (WebKitGTK on Linux,
 WKWebView on macOS, WebView2 on Windows). The block editor - [scratch-blocks](https://github.com/scratchfoundation/scratch-blocks)
 (Blockly 12) with the `tools-react-components` theme (React + Mantine) - is bundled **offline** inside the
 application: no server, no browser, no internet needed. All the logic (projects, blocks, code generation,
@@ -80,8 +80,8 @@ editor with the same look as the other tools.
                           │ blocks + React UI   │
                           └──────────┬──────────┘
                           ┌──────────▼──────────┐
-                          │  core/ (s2a_core)   │
-                          │  project model .s2a │
+                          │  core/ (emb_core)   │
+                          │  project model .emboite │
                           │  block catalog      │
                           │  validator          │
                           │  code generator     │
@@ -94,33 +94,33 @@ editor with the same look as the other tools.
                           ┌──────────▼──────────┐
                           │ Arduino board       │
                           │ user sketch, or     │
-                          │ S2A live firmware   │
+                          │ Emboîte live firmware   │
                           └─────────────────────┘
 ```
 
 - **Upload mode**: blocks -> validated -> Arduino C++ -> compiled and uploaded with the bundled `arduino-cli`. The board runs on its own.
-- **Live mode**: a small *S2A live* firmware (Firmata-like) is flashed once, after the user agrees; the computer then drives the pins in real time and streams sensor values back.
+- **Live mode**: a small *Emboîte live* firmware (Firmata-like) is flashed once, after the user agrees; the computer then drives the pins in real time and streams sensor values back.
 
 Diagrams of the parts, the core modules, the main classes and the flows (Check, Upload, Live, the virtual board, the life of a block, CI, installation): [docs/architecture.md](docs/architecture.md).
 
 ## Repository layout
 
 ```
-Scratch2Arduino/
-├── CMakeLists.txt          # top-level build, option S2A_BUILD_WEBVIEW (ON by default; OFF builds the core only)
+Emboite/
+├── CMakeLists.txt          # top-level build, option EMBOITE_BUILD_WEBVIEW (ON by default; OFF builds the core only)
 ├── CMakePresets.json
 ├── Makefile                # Linux/macOS convenience wrapper around CMake
-├── Scratch2Arduino_installer.sh              # Linux/macOS one-command installer
+├── Emboite_installer.sh              # Linux/macOS one-command installer
 ├── cmake/                  # CMake modules and toolchain helpers
-├── core/                   # s2a_core: shared C++17 library + unit tests
+├── core/                   # emb_core: shared C++17 library + unit tests
 ├── blocks/                 # block catalog (JSON, fr/en labels) and its JSON schema
 ├── apps/
 │   └── webview/            # the application: C++ host embedding the web UI
 ├── frontend/               # block editor UI: scratch-blocks + React (built with pnpm)
-├── firmware/               # S2A live firmware for Arduino / ESP boards
-├── tools/s2a-cli/          # command-line access to the toolchain
+├── firmware/               # Emboîte live firmware for Arduino / ESP boards
+├── tools/emboite-cli/          # command-line access to the toolchain
 ├── installer/
-│   └── windows/            # Scratch2Arduino_installer.exe script (Inno Setup, scratch2arduino.iss)
+│   └── windows/            # Emboite_installer.exe script (Inno Setup, emboite.iss)
 ├── resources/              # boards, translations (fr/en), Arduino helpers of the sketches, icons, Linux .desktop template
 ├── examples/               # sketches (Blink); example projects with their wiring diagrams
 └── docs/                   # user guide, tutorials and teacher kit (fr, en), roadmap, developer guide, architecture
@@ -137,18 +137,18 @@ system (step by step, with troubleshooting: part 1 of the [guide](docs/en/guide.
 
 | System | File | How |
 |---|---|---|
-| Windows 10 / 11 | `Scratch2Arduino_installer.exe` | run it (*More info > Run anyway*: not signed yet) |
-| macOS, Apple chip (M1 to M4) | `Scratch2Arduino-<version>-macos-arm64.dmg` | drag the app to Applications; first time: *System Settings > Privacy & Security > Open Anyway* (signed ad hoc, not by Apple); the board compilers need Rosetta, the app offers to install it |
-| macOS, Intel processor | `Scratch2Arduino-<version>-macos-x86_64.dmg` | same as above (no Rosetta needed) |
-| Ubuntu 24.04+, Debian 13, Mint 22 | `scratch2arduino_<version>_amd64.deb` | `sudo apt install ./scratch2arduino_*_amd64.deb` |
-| Fedora 44+, openSUSE Tumbleweed | `scratch2arduino-<version>-1.x86_64.rpm` | `sudo dnf install ./scratch2arduino-*.rpm` |
-| Others (Arch, Raspberry Pi...) | *Source code* | `./Scratch2Arduino_installer.sh` (below) |
+| Windows 10 / 11 | `Emboite_installer.exe` | run it (*More info > Run anyway*: not signed yet) |
+| macOS, Apple chip (M1 to M4) | `Emboite-<version>-macos-arm64.dmg` | drag the app to Applications; first time: *System Settings > Privacy & Security > Open Anyway* (signed ad hoc, not by Apple); the board compilers need Rosetta, the app offers to install it |
+| macOS, Intel processor | `Emboite-<version>-macos-x86_64.dmg` | same as above (no Rosetta needed) |
+| Ubuntu 24.04+, Debian 13, Mint 22 | `emboite_<version>_amd64.deb` | `sudo apt install ./emboite_*_amd64.deb` |
+| Fedora 44+, openSUSE Tumbleweed | `emboite-<version>-1.x86_64.rpm` | `sudo dnf install ./emboite-*.rpm` |
+| Others (Arch, Raspberry Pi...) | *Source code* | `./Emboite_installer.sh` (below) |
 
-The Linux packages install in `/usr` with a menu entry and a udev rule (`/usr/lib/udev/rules.d/60-scratch2arduino.rules`)
+The Linux packages install in `/usr` with a menu entry and a udev rule (`/usr/lib/udev/rules.d/60-emboite.rules`)
 that gives the logged-in user the serial ports of Arduino, CH340, CP210x, FTDI, Espressif and Raspberry Pi Pico boards: no `dialout`
-group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/S2APackaging.cmake`) before attaching them to the
+group needed. CI makes them with CPack (`cpack` in the build folder, `cmake/EmboitePackaging.cmake`) before attaching them to the
 release: it installs the `.deb` on Ubuntu and the `.rpm` on Fedora 44 and openSUSE Tumbleweed, in containers (files,
-menu entry, udev rule, libraries found, `s2a-cli`, then removes them), and mounts each `.dmg` to check the
+menu entry, udev rule, libraries found, `emboite-cli`, then removes them), and mounts each `.dmg` to check the
 application inside (files, signature, processor) without installing it.
 
 **Checking a download**: every release file carries a build provenance attestation made by the CI
@@ -158,17 +158,17 @@ the SignPath Foundation, and what is prepared.
 
 ### Windows
 
-**`Scratch2Arduino_installer.exe`** (built by CI, artifact `installer-windows`) installs Scratch2Arduino **prebuilt** by the CI (programs, Visual C++ runtime, block editor, arduino-cli and the Arduino AVR core for Uno / Nano / Mega / Leonardo / Micro, so nothing is downloaded on each computer of a classroom), plus Start-menu and desktop shortcuts and an uninstaller. It first asks for its language (French or English), then for a **simple** (advised) or **advanced** installation (choice of the folder, expert option). Optional **board packages** (Nano Every, Uno R4, Raspberry Pi Pico, ESP32, ESP8266) can be ticked on the tasks page, each with its size: they are downloaded at the end of the installation; on an update, those already installed show as such, greyed. An expert option builds Scratch2Arduino on the computer instead (installs CMake and the Visual Studio C++ compiler if needed). Details: [`installer/windows/README.md`](installer/windows/README.md).
+**`Emboite_installer.exe`** (built by CI, artifact `installer-windows`) installs Emboîte **prebuilt** by the CI (programs, Visual C++ runtime, block editor, arduino-cli and the Arduino AVR core for Uno / Nano / Mega / Leonardo / Micro, so nothing is downloaded on each computer of a classroom), plus Start-menu and desktop shortcuts and an uninstaller. It first asks for its language (French or English), then for a **simple** (advised) or **advanced** installation (choice of the folder, expert option). Optional **board packages** (Nano Every, Uno R4, Raspberry Pi Pico, ESP32, ESP8266) can be ticked on the tasks page, each with its size: they are downloaded at the end of the installation; on an update, those already installed show as such, greyed. An expert option builds Emboîte on the computer instead (installs CMake and the Visual Studio C++ compiler if needed). Details: [`installer/windows/README.md`](installer/windows/README.md).
 
 ### Linux and macOS from the sources
 
 ```bash
-./Scratch2Arduino_installer.sh            # installs missing dependencies (apt / dnf / pacman / brew), builds and installs
-./Scratch2Arduino_installer.sh --user     # same, for the current user only (~/.local)
-./Scratch2Arduino_installer.sh --boards esp32,esp8266   # also download optional board packages
-./Scratch2Arduino_installer.sh --uninstall   # works without the build folder (add --user if installed with it)
-./Scratch2Arduino_installer.sh --no-deps     # do not touch the system packages (they are installed already)
-./Scratch2Arduino_installer.sh --deps-only   # only install the system packages, then stop (no build)
+./Emboite_installer.sh            # installs missing dependencies (apt / dnf / pacman / brew), builds and installs
+./Emboite_installer.sh --user     # same, for the current user only (~/.local)
+./Emboite_installer.sh --boards esp32,esp8266   # also download optional board packages
+./Emboite_installer.sh --uninstall   # works without the build folder (add --user if installed with it)
+./Emboite_installer.sh --no-deps     # do not touch the system packages (they are installed already)
+./Emboite_installer.sh --deps-only   # only install the system packages, then stop (no build)
 
 # or, with the dependencies already installed:
 make && sudo make install
@@ -197,7 +197,7 @@ Prerequisites:
 - Block editor (`frontend/`): Node.js 20.19+ (or 22.13+, for Vite 8 and ESLint 10) and pnpm (`corepack enable`) to build it; without them
   the build downloads the prebuilt editor published with the release of the same version and checks
   it against the release's `SHA256SUMS.txt` (a version not released yet, as on `dev`, needs Node.js),
-  or point `-DS2A_FRONTEND_DIST=<folder>` at a prebuilt one. On Linux, `zenity` (or `kdialog`) shows the
+  or point `-DEMBOITE_FRONTEND_DIST=<folder>` at a prebuilt one. On Linux, `zenity` (or `kdialog`) shows the
   open/save dialogs.
 - `arduino-cli` is downloaded by the build
 
@@ -213,8 +213,8 @@ cmake --preset core-only && cmake --build --preset core-only   # core + tests, n
 ### Board packages
 
 The Windows installer ships the Arduino AVR boards (Uno, Nano, Mega, Leonardo, Micro): they work without the Internet
-from the start. The `.deb`, `.rpm`, `.dmg` and `Scratch2Arduino_installer.sh` installations do not ship them: their tools are
-downloaded at the first Check, Upload or Live (Internet needed once, then never again), or beforehand with `s2a-cli setup`.
+from the start. The `.deb`, `.rpm`, `.dmg` and `Emboite_installer.sh` installations do not ship them: their tools are
+downloaded at the first Check, Upload or Live (Internet needed once, then never again), or beforehand with `emboite-cli setup`.
 The other board families are **optional packages** ([`resources/board-packages.json`](resources/board-packages.json)), each
 one an `arduino-cli` platform at a fixed version:
 
@@ -228,12 +228,12 @@ one an `arduino-cli` platform at a fixed version:
 
 They are installed:
 
-- in the Windows installer (tasks page, "More boards"), or with `Scratch2Arduino_installer.sh --boards`;
+- in the Windows installer (tasks page, "More boards"), or with `Emboite_installer.sh --boards`;
 - in the application: **Settings > More boards** (install, update, remove, with the sizes);
 - when a board whose package is missing is chosen (the board list shows it "(to install)"), when a project
   using it is opened, or before Check, Upload or Live: the application offers to download it. The virtual
   board works without the package;
-- with `s2a-cli board install <package>`.
+- with `emboite-cli board install <package>`.
 
 The size to download is read from the board indexes of `arduino-cli` (the estimate above until they are
 downloaded). Removing a package also removes its downloaded archives.
@@ -244,37 +244,37 @@ an update keeps the version already installed. Closing the application still wai
 runs, the bytes written to the disk are shown, and an install that writes nothing for ten minutes is stopped (a slow
 download that keeps going is never cut).
 
-### Check the toolchain with `s2a-cli`
+### Check the toolchain with `emboite-cli`
 
-`s2a-cli` is installed next to the application. It uses the same bundled `arduino-cli` and the same
+`emboite-cli` is installed next to the application. It uses the same bundled `arduino-cli` and the same
 friendly messages, and is handy to check a classroom computer before a workshop:
 
 ```bash
-s2a-cli boards                                        # supported boards
-s2a-cli ports                                         # plugged-in boards (port and board name)
-s2a-cli setup                                         # install the tools of the Arduino AVR boards (Uno, Nano, Mega), Internet needed outside the Windows installer
-s2a-cli board list                                    # board packages: installed or not, size to download / on the disk
-s2a-cli board install esp32                           # download an optional board package (Internet needed)
-s2a-cli board remove esp32                            # remove it and its downloaded archives
-s2a-cli compile examples/sketches/blink --board uno
-s2a-cli upload examples/sketches/blink --board uno --port /dev/ttyACM0   # COM3 on Windows
+emboite-cli boards                                        # supported boards
+emboite-cli ports                                         # plugged-in boards (port and board name)
+emboite-cli setup                                         # install the tools of the Arduino AVR boards (Uno, Nano, Mega), Internet needed outside the Windows installer
+emboite-cli board list                                    # board packages: installed or not, size to download / on the disk
+emboite-cli board install esp32                           # download an optional board package (Internet needed)
+emboite-cli board remove esp32                            # remove it and its downloaded archives
+emboite-cli compile examples/sketches/blink --board uno
+emboite-cli upload examples/sketches/blink --board uno --port /dev/ttyACM0   # COM3 on Windows
 
-s2a-cli generate examples/projects/blink/project.json # Arduino code made from a block project
-s2a-cli convert my_code.py --to cpp                   # rewrite a .ino/.cpp, .py or .js program in another language
-s2a-cli compile examples/projects/blink/project.json  # .s2a projects too; the board comes from the project
-s2a-cli live examples/projects/blink/project.json --port /dev/ttyACM0   # Live mode (Ctrl+C stops)
+emboite-cli generate examples/projects/blink/project.json # Arduino code made from a block project
+emboite-cli convert my_code.py --to cpp                   # rewrite a .ino/.cpp, .py or .js program in another language
+emboite-cli compile examples/projects/blink/project.json  # .emboite projects too; the board comes from the project
+emboite-cli live examples/projects/blink/project.json --port /dev/ttyACM0   # Live mode (Ctrl+C stops)
 ```
 
 The same commands take projects written as text: `compile` and `upload` a C++ project, `generate` prints its
 code, and `live` runs a Python or JavaScript project.
 
-**Live mode** runs the blocks on the computer and drives the board through the small *S2A live*
-firmware (`firmware/s2a_live`, sent automatically the first time): a change in the blocks takes effect
+**Live mode** runs the blocks on the computer and drives the board through the small *Emboîte live*
+firmware (`firmware/emboite_live`, sent automatically the first time): a change in the blocks takes effect
 without uploading again. Variables are printed when they change, and what the blocks write to the serial
 monitor is printed after `> `.
 
-On Windows the installer does not add Scratch2Arduino to the `PATH`: call it with its full path, for example
-in PowerShell `& "$env:ProgramFiles\Scratch2Arduino\bin\s2a-cli.exe" ports`.
+On Windows the installer does not add Emboîte to the `PATH`: call it with its full path, for example
+in PowerShell `& "$env:ProgramFiles\Emboite\bin\emboite-cli.exe" ports`.
 
 Messages are in the system language; `--lang en` or `--lang fr` forces one, `--verbose` shows the raw tool output.
 Options also take the `--board=uno` form, and `--` ends the options (a file name starting with `-` comes after it).
@@ -283,13 +283,13 @@ is unknown, mistake in the blocks, compilation, upload, file that cannot be writ
 line (unknown command or option, missing or wrong option value, missing argument, unknown `--board`), with the
 usage on the error output. `compile` and `upload` check the blocks first, as the application does. Live mode
 turns the board's outputs off when it stops, whether by Ctrl+C, the end of `--seconds`, an error, or the
-terminal being closed. Details: [tools/s2a-cli](tools/s2a-cli/README.md).
-Scratch2Arduino keeps its own copy of the Arduino cores and libraries (in `~/.local/share/Scratch2Arduino`,
-`~/Library/Application Support/Scratch2Arduino` or `%LOCALAPPDATA%\Scratch2Arduino`), so it never changes an
+terminal being closed. Details: [tools/emboite-cli](tools/emboite-cli/README.md).
+Emboîte keeps its own copy of the Arduino cores and libraries (in `~/.local/share/Emboite`,
+`~/Library/Application Support/Emboite` or `%LOCALAPPDATA%\Emboite`), so it never changes an
 Arduino IDE installed on the same computer.
 The recent projects, the autosaved copies (one per open window) and the **My blocks** groups are kept in the
-user data folder: `%APPDATA%\Scratch2Arduino` on Windows, `~/Library/Application Support/Scratch2Arduino` on
-macOS, `~/.config/scratch2arduino` on Linux (the `S2A_USER_DIR` environment variable changes it).
+user data folder: `%APPDATA%\Emboite` on Windows, `~/Library/Application Support/Emboite` on
+macOS, `~/.config/emboite` on Linux (the `EMBOITE_USER_DIR` environment variable changes it).
 
 On Linux, uploading needs access to the serial port: `sudo usermod -aG dialout $USER`, then log out and back in.
 
@@ -301,15 +301,15 @@ little C++ code translated into Python, and checks each step by itself. The bloc
 locked, so that a wrong move cannot break what is already right (*Back* unlocks them).
 
 1. Plug in an Arduino Uno with a USB cable.
-2. Start **Scratch2Arduino**, pick your board and port in the top bar (the refresh button looks for plugged-in boards).
+2. Start **Emboîte**, pick your board and port in the top bar (the refresh button looks for plugged-in boards).
 3. Under **when the program starts**, drag **forever**, then inside it **turn the built-in LED on**, **wait 1 seconds**, **turn the built-in LED off**, **wait 1 seconds**.
 4. Click **Check** to compile, then **Upload**. The on-board LED blinks!
-5. **Save** writes a `.s2a` project (in `Documents/Scratch2Arduino` by default); the **Code** view (at the top, next to *Blocks*) displays the Arduino code made from the blocks.
+5. **Save** writes an `.emboite` project (in `Documents/Emboite` by default); the **Code** view (at the top, next to *Blocks*) displays the Arduino code made from the blocks.
 
 ### Opening a project
 
-**Open** in the top bar, or drop a project (`.s2a`, or a `project.json` of the examples) on the
-Scratch2Arduino icon or shortcut: the program starts with it. On Windows, double-clicking a `.s2a` file
+**Open** in the top bar, or drop a project (`.emboite`, or a `project.json` of the examples) on the
+Emboîte icon or shortcut: the program starts with it. On Windows, double-clicking an `.emboite` file
 opens it too. (On macOS, dropping on the Dock icon is not supported yet: use **Open**.)
 
 ### Keyboard shortcuts
@@ -332,13 +332,13 @@ M (move) and Esc; press / in the block area for the full list ([guide](docs/en/g
 ### Live mode
 
 Click **Live**: the blocks run on the computer and drive the board through the
-*S2A live* firmware, installed automatically the first time. The running scripts glow, the variables and
+*Emboîte live* firmware, installed automatically the first time. The running scripts glow, the variables and
 the sensors read by the blocks are shown on the right with a graph of their last 30 seconds, and any change
 to the blocks takes effect at once, without uploading. Click **Stop** to end it (the outputs are switched
 off). Use **Upload** to make the board run the program on its own.
 
 Without any board, choose the **Virtual board (no hardware)** port and click **Live**: the blocks run on
-a board drawn beside them (core `sim::VirtualBoard`, which answers like the *S2A live* firmware). Its
+a board drawn beside them (core `sim::VirtualBoard`, which answers like the *Emboîte live* firmware). Its
 outputs follow the blocks, and its buttons, potentiometers and sensors are changed with the mouse.
 
 ### Writing the program as text: C++, Python, JavaScript
@@ -376,13 +376,13 @@ while True:
 
 A project written as text keeps its blocks: going back to the blocks finds them as they were (the typed code is
 deleted, after a confirmation). Such projects are saved in format version 2, which older versions of
-Scratch2Arduino refuse with a message asking to update instead of opening them empty.
+Emboîte refuse with a message asking to update instead of opening them empty.
 
 #### Live mode over Wi-Fi (ESP32, ESP8266)
 
-With an ESP32 or an ESP8266, the Live mode also works without the cable. Start it once over USB: the *S2A live*
-firmware is installed with Wi-Fi. The board then creates its own network **S2A-xxxx** (password
-`scratch2arduino`, or the one of the **board's Wi-Fi password** block: when the project has that block,
+With an ESP32 or an ESP8266, the Live mode also works without the cable. Start it once over USB: the *Emboîte live*
+firmware is installed with Wi-Fi. The board then creates its own network **Emboite-xxxx** (password
+`emboite-live`, or the one of the **board's Wi-Fi password** block: when the project has that block,
 Live asks for a confirmation before the board takes the password over USB; a project without it never
 changes the board's password): connect the computer to it and choose **Wi-Fi - the board's network** in the port
 list. Over Wi-Fi the app gives that password before driving the board, and the board never lets a
@@ -393,12 +393,12 @@ with the cable. If the computer goes away, the board switches its outputs off.
 
 #### Live mode over Bluetooth (ESP32)
 
-The same *S2A live* firmware is also a Bluetooth serial device named **S2A-xxxx** (no pairing code).
+The same *Emboîte live* firmware is also a Bluetooth serial device named **Emboite-xxxx** (no pairing code).
 Open the **Bluetooth** button (shown for an ESP32), click **Look for boards** and choose yours: it is
-added to the port list as **Bluetooth - S2A-xxxx**. On Linux the search uses `bluetoothctl` (BlueZ); on
-Windows the board is reached directly by its address. On macOS, pair **S2A-xxxx** in System Settings >
-Bluetooth, then refresh the ports: the board appears as **Bluetooth - S2A-xxxx**. From the command line:
-`s2a-cli bluetooth` lists the boards around, then `s2a-cli live <project> --port bt:<address>`.
+added to the port list as **Bluetooth - Emboite-xxxx**. On Linux the search uses `bluetoothctl` (BlueZ); on
+Windows the board is reached directly by its address. On macOS, pair **Emboite-xxxx** in System Settings >
+Bluetooth, then refresh the ports: the board appears as **Bluetooth - Emboite-xxxx**. From the command line:
+`emboite-cli bluetooth` lists the boards around, then `emboite-cli live <project> --port bt:<address>`.
 The example **Wireless weather station** exists in a Wi-Fi and a Bluetooth version.
 
 ### Components
@@ -413,7 +413,7 @@ the wiring:
 | Sound | play a frequency (or a note) for some seconds on a buzzer, start and stop a buzzer |
 | Motors | servo angle (0 to 180°), DC motor through an H-bridge (L298N, L293D...) forward/backward at 0-100 %, stop, 28BYJ-48 stepper motor (ULN2003 board) turned by an angle at 1-15 turns a minute |
 | Screens | write a text or a value on a line of a 16x2 LCD - with an I2C module (address 0x27 or 0x3F, found automatically) or with 16 pins (RS, E, D4-D7 on the chosen pins, contrast set with a potentiometer on V0) - or of an I2C SSD1306 OLED, clear them (accents are removed: the screens cannot show them); a whole number (-999 to 9999) on a TM1637 4-digit display |
-| Phone (ESP32, or a board with an HC-05 / HC-06 module) | the phone sent a message (true once, capital letters and accents ignored), number received from the phone, send a text or a value to the phone - over Bluetooth, with a terminal app on the phone ("Serial Bluetooth Terminal"...) connected to the board "S2A-xxxx" or to the module |
+| Phone (ESP32, or a board with an HC-05 / HC-06 module) | the phone sent a message (true once, capital letters and accents ignored), number received from the phone, send a text or a value to the phone - over Bluetooth, with a terminal app on the phone ("Serial Bluetooth Terminal"...) connected to the board "Emboite-xxxx" or to the module |
 
 They work in upload and Live modes. Libraries they need (*Servo*, *DHT sensor library*, *LiquidCrystal I2C*,
 *U8g2*, *Adafruit NeoPixel*) are downloaded automatically the first time. Example projects, each with a
@@ -441,7 +441,7 @@ warnings for a pin used by two components, an I2C screen whose SDA/SCL pin drive
 more current than a USB port gives. **Show the blocks** highlights the blocks concerned. An example opens
 on its hand-drawn breadboard layout (the drawn diagram and the table are the next tabs). The
 parts are described in [`resources/components.json`](resources/components.json); each block of the
-catalog names its part (`"component"`). From the command line: `s2a-cli wiring <project> [--svg diagram.svg]`. Each board file has a
+catalog names its part (`"component"`). From the command line: `emboite-cli wiring <project> [--svg diagram.svg]`. Each board file has a
 `drawing` (size, colour, headers in the order printed on the board) used for the diagram.
 
 ### Functions
@@ -460,7 +460,7 @@ A function can have up to 4 **inputs**: numbers given by each call (for instance
 input blocks inside the function. The *call* block gets one slot per input (one line each when there are
 several), and the Functions category lists an input block for each input, to use inside its function only
 (Check explains it otherwise). They are saved in `project.json` as `functions[].parameters`, and become C++
-parameters (`void s2a_function_biper(double arg_fois, double arg_duree)`).
+parameters (`void emb_function_biper(double arg_fois, double arg_duree)`).
 
 ### Serial monitor
 
@@ -469,10 +469,10 @@ The **serial monitor** button (top bar) opens a panel showing what the board wri
 the speed of the generated code). A line typed at the bottom is sent to the board. Uploading pauses the
 monitor and reconnects it afterwards; in Live mode the panel shows what the blocks write. While the monitor
 or Live mode uses the port, other programs that try to open it afterwards (the Arduino IDE, another serial
-monitor, a second Scratch2Arduino window) are refused instead of sharing the board's bytes. When another
-program already holds the port, Scratch2Arduino shows a clear "port already used" message. On Windows the
+monitor, a second Emboîte window) are refused instead of sharing the board's bytes. When another
+program already holds the port, Emboîte shows a clear "port already used" message. On Windows the
 port is always opened for one program at a time; on Linux and macOS a program that opened the port before
-Scratch2Arduino without asking for exclusive use is not refused, so close it first. Some adapters (and
+Emboîte without asking for exclusive use is not refused, so close it first. Some adapters (and
 Bluetooth `rfcomm` ports) cannot be kept exclusive: they still work, shared as before.
 
 ### Working on the block editor
@@ -485,12 +485,12 @@ pnpm test       # unit tests (vitest, jsdom)
 pnpm build      # dist/index.html + dist/media, what the app loads
 ```
 
-The app looks for the editor next to its executable (`frontend/`), in `share/scratch2arduino/frontend`
-once installed, or in the folder given by the `S2A_FRONTEND_DIR` environment variable.
+The app looks for the editor next to its executable (`frontend/`), in `share/emboite/frontend`
+once installed, or in the folder given by the `EMBOITE_FRONTEND_DIR` environment variable.
 
 ## Project files
 
-A project is a single **`.s2a`** file (a zip archive) containing `project.json` (blocks, board, variables, format version, version of Scratch2Arduino that saved it), the code typed by the user in its own files (`my_code.cpp`, `.py` or `.js` for "My code" beside the blocks, `program.cpp`, `.py` or `.js` for a program written as text), a `thumbnail.png` shown in the recent projects list, and any assets under `assets/`. It can be exported, shared and re-imported. Saving the same project twice gives identical bytes. A save is written to a temporary file, flushed to the disk, then renamed over the old file: a crash or a power cut during a save leaves the previous file intact. A symbolic link to a project stays a link, and the file keeps its permissions (on Linux and macOS). Infinite or NaN numbers are saved as 0, and a project that an older version saved with such a number (as `null`) still opens. A `project.json` saved by Windows Notepad (with its byte order mark) opens too. A project this version cannot read entirely (a newer format version, a top-level part of `project.json` it does not know, or blocks it does not know) is never read silently: the editor warns that part or all of it may be lost and opens it only if the user accepts. Saved **My blocks** live in the user's data folder (`library.json`, next to the recent projects list and the autosaved copy of the project being edited) and can be exported to a `.s2ablocks` file and imported on another computer. A library the editor cannot read entirely is never shown empty without a word: a notice at start-up tells the user, a library saved by a newer version is never written over, a library that cannot be opened at the moment (locked by another program) is read again once, then left untouched, a damaged one (unreadable, or with groups that do not load) is copied aside as `library.damaged-<seconds>.json` before the next change rewrites it, and a library that cannot be read is never exported as an empty file. That folder is `%APPDATA%\Scratch2Arduino` on Windows, `~/Library/Application Support/Scratch2Arduino` on macOS and `~/.config/scratch2arduino` on Linux (`S2A_USER_DIR` replaces it).
+A project is a single **`.emboite`** file (a zip archive) containing `project.json` (blocks, board, variables, format version, version of Emboîte that saved it), the code typed by the user in its own files (`my_code.cpp`, `.py` or `.js` for "My code" beside the blocks, `program.cpp`, `.py` or `.js` for a program written as text), a `thumbnail.png` shown in the recent projects list, and any assets under `assets/`. It can be exported, shared and re-imported. Saving the same project twice gives identical bytes. A save is written to a temporary file, flushed to the disk, then renamed over the old file: a crash or a power cut during a save leaves the previous file intact. A symbolic link to a project stays a link, and the file keeps its permissions (on Linux and macOS). Infinite or NaN numbers are saved as 0, and a project that an older version saved with such a number (as `null`) still opens. A `project.json` saved by Windows Notepad (with its byte order mark) opens too. A project this version cannot read entirely (a newer format version, a top-level part of `project.json` it does not know, or blocks it does not know) is never read silently: the editor warns that part or all of it may be lost and opens it only if the user accepts. Saved **My blocks** live in the user's data folder (`library.json`, next to the recent projects list and the autosaved copy of the project being edited) and can be exported to a `.emblocs` file and imported on another computer. A library the editor cannot read entirely is never shown empty without a word: a notice at start-up tells the user, a library saved by a newer version is never written over, a library that cannot be opened at the moment (locked by another program) is read again once, then left untouched, a damaged one (unreadable, or with groups that do not load) is copied aside as `library.damaged-<seconds>.json` before the next change rewrites it, and a library that cannot be read is never exported as an empty file. That folder is `%APPDATA%\Emboite` on Windows, `~/Library/Application Support/Emboite` on macOS and `~/.config/emboite` on Linux (`EMBOITE_USER_DIR` replaces it).
 
 ```json
 {
@@ -546,7 +546,7 @@ or tell us it works):
   (Leonardo, Micro, Nano Every, Uno R4 Minima / WiFi, Raspberry Pi Pico / Pico W: upload and Live over USB);
 - Linux and macOS with a real board (serial ports, drivers, Bluetooth pairing on a Mac; Mac testers found the
   missing Rosetta and the macOS system ports offered as boards, fixed in 1.3.2), the Intel Mac `.dmg`;
-- a `.s2a` double-clicked in Finder (document type and open event, 1.3.4), and the application installed on a network share;
+- an `.emboite` double-clicked in Finder (document type and open event, 1.3.4), and the application installed on a network share;
 - the Windows update from the application with Windows' own downloader (1.3.3; the update from 1.3.1 failed);
 - components: NeoPixel strip (Light gauge example), I2C LCD, OLED SSD1306, RGB LED, DC motors with an L298N driver,
   light sensor, HC-05 / HC-06 Bluetooth modules, joystick (KY-023), PIR motion sensor (HC-SR501), infrared

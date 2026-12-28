@@ -1,6 +1,6 @@
 #include "test_directories.hpp"
-#include "s2a/live.hpp"
-#include "s2a/network.hpp"
+#include "emboite/live.hpp"
+#include "emboite/network.hpp"
 
 #include <atomic>
 #include <deque>
@@ -16,14 +16,14 @@
 
 namespace {
 
-using namespace s2a::project;
-using s2a::BlockCatalog;
-using s2a::live::Interpreter;
-using s2a::live::PinMode;
+using namespace emboite::project;
+using emboite::BlockCatalog;
+using emboite::live::Interpreter;
+using emboite::live::PinMode;
 using std::chrono::milliseconds;
 
 /// Records what the interpreter does to the board; inputs are set by the test.
-struct FakePins final : s2a::live::Pins {
+struct FakePins final : emboite::live::Pins {
     std::vector<std::string> log;
     std::map<int, bool> digitalInputs;
     std::map<int, int> analogInputs;
@@ -133,8 +133,8 @@ Project blink(const char* seconds = "1") {
     return withScript({block("hat", "events_when_program_starts"), forever});
 }
 
-const s2a::Board& uno() {
-    return *s2a::BoardDatabase::builtin().find("uno");
+const emboite::Board& uno() {
+    return *emboite::BoardDatabase::builtin().find("uno");
 }
 
 TEST(Interpreter, BlinksWithoutBlockingBetweenSteps) {
@@ -230,7 +230,7 @@ TEST(WiringCheck, FindsInputsThatLookBadlyWired) {
 
     FakePins pins; // button input LOW (pressed), no echo, no DHT answer
     pins.analogNoise = {0, 900, 100, 1000, 50, 800};
-    const auto hints = s2a::live::checkWiring(project, BlockCatalog::builtin(), uno(), pins, s2a::Language::English,
+    const auto hints = emboite::live::checkWiring(project, BlockCatalog::builtin(), uno(), pins, emboite::Language::English,
                                               milliseconds(0));
     ASSERT_EQ(hints.size(), 4U);
     EXPECT_NE(hints[0].message.find("pin 2 seems always pressed"), std::string::npos) << hints[0].message;
@@ -261,8 +261,8 @@ TEST(WiringCheck, StaysQuietWhenTheValuesLookRight) {
     pins.digitalInputs[2] = true; // released: HIGH through the pull-up
     pins.analogInputs[15] = 512;  // A1 on the Uno
     pins.distanceCm = 35;
-    const auto hints = s2a::live::checkWiring(withScript({block("hat", "events_when_program_starts"), a, b, c}),
-                                              BlockCatalog::builtin(), uno(), pins, s2a::Language::English, milliseconds(0));
+    const auto hints = emboite::live::checkWiring(withScript({block("hat", "events_when_program_starts"), a, b, c}),
+                                              BlockCatalog::builtin(), uno(), pins, emboite::Language::English, milliseconds(0));
     EXPECT_TRUE(hints.empty()) << hints.front().message;
 }
 
@@ -789,23 +789,23 @@ TEST(Interpreter, RestartsAScriptWhoseBlocksDisappeared) {
     EXPECT_TRUE(interpreter.finished());
 }
 
-/// Answers like the S2A live firmware.
-struct FakeFirmware final : s2a::serial::LineTransport {
-    std::deque<std::string> pending{std::string(s2a::live::kHello)};
+/// Answers like the EMB live firmware.
+struct FakeFirmware final : emboite::serial::LineTransport {
+    std::deque<std::string> pending{std::string(emboite::live::kHello)};
     std::vector<std::string> received;
     bool silent = false;
     std::string joined; ///< Address on the home network ("" while not joined).
     std::string phoneSays; ///< Next message of the phone ("" for none).
     std::string module = "-"; ///< HC-05 / HC-06 module settings: "<rx> <tx> <baud>", "-" for none.
-    std::string boardPassword{s2a::live::kDefaultBoardPassword}; ///< Of its own Wi-Fi network (V, Z).
+    std::string boardPassword{emboite::live::kDefaultBoardPassword}; ///< Of its own Wi-Fi network (V, Z).
     bool unlocked = false; ///< A Bluetooth link (not usb) refuses every command but ? and Z until the right Z.
     bool usb = true; ///< False: reached over Bluetooth or Wi-Fi, where the firmware refuses V.
     int refusedPin = -1; ///< The firmware refuses "D <this pin> ..." (a pin the board does not have).
 
-    s2a::Status writeLine(std::string_view line) override {
+    emboite::Status writeLine(std::string_view line) override {
         received.emplace_back(line);
         if (silent) {
-            return s2a::success();
+            return emboite::success();
         }
         std::istringstream words{std::string(line)};
         std::string command;
@@ -814,7 +814,7 @@ struct FakeFirmware final : s2a::serial::LineTransport {
         if (!usb && !unlocked && command != "?" && command != "Z") {
             pending.emplace_back("! locked"); // as bluetoothAccepted() in the firmware
         } else if (command == "?") {
-            pending.emplace_back(s2a::live::kHello);
+            pending.emplace_back(emboite::live::kHello);
         } else if (command == "D" && pin == refusedPin) {
             pending.push_back("! " + std::string(line));
         } else if (command == "R") {
@@ -839,17 +839,17 @@ struct FakeFirmware final : s2a::serial::LineTransport {
         } else if (command == "V" && !usb) {
             pending.emplace_back("! usb");
         } else if (command == "V") {
-            boardPassword = line.size() > 2 ? std::string(line.substr(2)) : std::string(s2a::live::kDefaultBoardPassword);
+            boardPassword = line.size() > 2 ? std::string(line.substr(2)) : std::string(emboite::live::kDefaultBoardPassword);
             pending.emplace_back("ok");
         } else if (command == "I") {
-            pending.push_back(joined.empty() ? "i S2A-1A2B 192.168.4.1 -" : "i S2A-1A2B 192.168.4.1 " + joined);
+            pending.push_back(joined.empty() ? "i Emboite-1A2B 192.168.4.1 -" : "i Emboite-1A2B 192.168.4.1 " + joined);
         } else {
             pending.emplace_back("ok");
         }
-        return s2a::success();
+        return emboite::success();
     }
 
-    s2a::Result<std::optional<std::string>> readLine(milliseconds /*timeout*/) override {
+    emboite::Result<std::optional<std::string>> readLine(milliseconds /*timeout*/) override {
         if (pending.empty()) {
             return std::optional<std::string>();
         }
@@ -863,7 +863,7 @@ struct FakeFirmware final : s2a::serial::LineTransport {
 TEST(LiveLink, SendsALongStepperMoveInPiecesAndStopsBetweenThem) {
     FakeFirmware firmware;
     std::atomic<bool> stop{false};
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     link.setStop(&stop);
     ASSERT_TRUE(link.handshake().ok());
     link.stepper({8, 9, 10, 11}, -20480, 15); // 15 rpm: 512 steps a second, pieces of 256
@@ -888,7 +888,7 @@ TEST(LiveLink, SendsALongStepperMoveInPiecesAndStopsBetweenThem) {
 TEST(LiveLink, SendsOnlyOnePieceOfAStepperMoveTheBoardRefuses) {
     FakeFirmware firmware;
     firmware.refusedPin = -1;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     firmware.pending.emplace_back("! Q 8 9 10 11 256 15"); // the refusal answers the first piece
     link.stepper({8, 9, 10, 11}, 20480, 15);
@@ -902,7 +902,7 @@ TEST(LiveLink, SendsOnlyOnePieceOfAStepperMoveTheBoardRefuses) {
 TEST(LiveLink, StopEndsTheWaitForAnAnswerWithoutABoardError) {
     FakeFirmware firmware;
     std::atomic<bool> stop{false};
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     link.setStop(&stop);
     ASSERT_TRUE(link.handshake().ok());
     firmware.silent = true;
@@ -919,18 +919,18 @@ TEST(WiringCheck, StopsAtOnceWhenStopIsAsked) {
     const Project project = withScript({block("hat", "events_when_program_starts"), show});
     FakePins pins;
     std::atomic<bool> stop{true};
-    const auto hints = s2a::live::checkWiring(project, BlockCatalog::builtin(), uno(), pins, s2a::Language::English,
+    const auto hints = emboite::live::checkWiring(project, BlockCatalog::builtin(), uno(), pins, emboite::Language::English,
                                               milliseconds(0), &stop);
     EXPECT_TRUE(hints.empty());
 }
 
 TEST(LiveLink, SetsUpTheWifiOfAnEsp32) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     auto state = link.networkState();
     ASSERT_TRUE(state.ok());
-    EXPECT_EQ(state.value().accessPoint, "S2A-1A2B");
+    EXPECT_EQ(state.value().accessPoint, "Emboite-1A2B");
     EXPECT_EQ(state.value().accessPointAddress, "192.168.4.1");
     EXPECT_EQ(state.value().address, "");
     // Line breaks and tabs cannot be sent: they would cut the command.
@@ -942,7 +942,7 @@ TEST(LiveLink, SetsUpTheWifiOfAnEsp32) {
 
 TEST(LiveLink, SetsAndGivesThePasswordOfTheBoardsNetwork) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     ASSERT_TRUE(link.setBoardPassword("robot-de-lea").ok());
     EXPECT_EQ(firmware.received.back(), "V robot-de-lea");
@@ -955,15 +955,15 @@ TEST(LiveLink, SetsAndGivesThePasswordOfTheBoardsNetwork) {
     EXPECT_FALSE(refused.value());
     EXPECT_EQ(firmware.received.back(), "V robot-de-lea");
 
-    EXPECT_TRUE(link.unlock("scratch2arduino").ok());
+    EXPECT_TRUE(link.unlock("emboite-live").ok());
     const auto wrong = link.unlock("autre-mot-de-passe");
     ASSERT_FALSE(wrong.ok());
-    EXPECT_EQ(wrong.error().code, s2a::ErrorCode::WrongBoardPassword);
+    EXPECT_EQ(wrong.error().code, emboite::ErrorCode::WrongBoardPassword);
 }
 
 TEST(LiveLink, KnowsWhatABoardPasswordCanBe) {
-    using s2a::live::isBoardPassword;
-    EXPECT_TRUE(isBoardPassword("scratch2arduino"));
+    using emboite::live::isBoardPassword;
+    EXPECT_TRUE(isBoardPassword("emboite-live"));
     EXPECT_TRUE(isBoardPassword("12345678"));
     EXPECT_TRUE(isBoardPassword("mot de passe !"));
     EXPECT_TRUE(isBoardPassword(std::string(63, 'a')));
@@ -975,12 +975,12 @@ TEST(LiveLink, KnowsWhatABoardPasswordCanBe) {
 
 TEST(LiveLink, SavesTheBluetoothModuleOnTheBoard) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     EXPECT_EQ(link.bluetoothModule().value(), std::nullopt);
-    ASSERT_TRUE(link.setBluetoothModule(s2a::live::BluetoothModule{10, 11, 9600}).ok());
+    ASSERT_TRUE(link.setBluetoothModule(emboite::live::BluetoothModule{10, 11, 9600}).ok());
     EXPECT_EQ(firmware.received.back(), "J 10 11 9600");
-    EXPECT_EQ(link.bluetoothModule().value(), std::optional(s2a::live::BluetoothModule{10, 11, 9600}));
+    EXPECT_EQ(link.bluetoothModule().value(), std::optional(emboite::live::BluetoothModule{10, 11, 9600}));
     ASSERT_TRUE(link.setBluetoothModule(std::nullopt).ok());
     EXPECT_EQ(firmware.received.back(), "J");
     EXPECT_EQ(link.bluetoothModule().value(), std::nullopt);
@@ -992,11 +992,11 @@ TEST(LiveLink, SavesTheBluetoothModuleOnTheBoard) {
 }
 
 TEST(LiveLink, ChecksThePinsOfTheBluetoothModule) {
-    using s2a::live::BluetoothModule;
-    using s2a::live::bluetoothModuleProblem;
-    const auto& boards = s2a::BoardDatabase::builtin();
-    const s2a::Board& nano = *boards.find("nano");
-    const s2a::Board& mega = *boards.find("mega");
+    using emboite::live::BluetoothModule;
+    using emboite::live::bluetoothModuleProblem;
+    const auto& boards = emboite::BoardDatabase::builtin();
+    const emboite::Board& nano = *boards.find("nano");
+    const emboite::Board& mega = *boards.find("mega");
     EXPECT_EQ(bluetoothModuleProblem(uno(), BluetoothModule{}), "");
     EXPECT_EQ(bluetoothModuleProblem(uno(), BluetoothModule{2, 3, 38400}), "");
     EXPECT_EQ(bluetoothModuleProblem(uno(), BluetoothModule{0, 1, 9600}), "pins_usb");
@@ -1011,20 +1011,20 @@ TEST(LiveLink, ChecksThePinsOfTheBluetoothModule) {
 }
 
 TEST(Session, OpensWifiPortsAsNetworkConnections) {
-    EXPECT_EQ(s2a::network::wifiAddress("wifi:192.168.4.1"), std::optional<std::string>("192.168.4.1"));
-    EXPECT_EQ(s2a::network::wifiAddress("wifi:s2a-1a2b.local"), std::optional<std::string>("s2a-1a2b.local"));
-    EXPECT_FALSE(s2a::network::wifiAddress("wifi:").has_value());
-    EXPECT_FALSE(s2a::network::wifiAddress("/dev/ttyUSB0").has_value());
-    EXPECT_FALSE(s2a::network::wifiAddress("COM3").has_value());
+    EXPECT_EQ(emboite::network::wifiAddress("wifi:192.168.4.1"), std::optional<std::string>("192.168.4.1"));
+    EXPECT_EQ(emboite::network::wifiAddress("wifi:emboite-1a2b.local"), std::optional<std::string>("emboite-1a2b.local"));
+    EXPECT_FALSE(emboite::network::wifiAddress("wifi:").has_value());
+    EXPECT_FALSE(emboite::network::wifiAddress("/dev/ttyUSB0").has_value());
+    EXPECT_FALSE(emboite::network::wifiAddress("COM3").has_value());
     // Nobody listens on this port of this machine: a clear network error, quickly.
-    const auto opened = s2a::live::Session::opener()("wifi:127.0.0.1");
+    const auto opened = emboite::live::Session::opener()("wifi:127.0.0.1");
     ASSERT_FALSE(opened.ok());
-    EXPECT_EQ(opened.error().code, s2a::ErrorCode::NetworkFailed);
+    EXPECT_EQ(opened.error().code, emboite::ErrorCode::NetworkFailed);
 }
 
 TEST(LiveLink, SpeaksTheFirmwareProtocol) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     link.setMode(13, PinMode::Output);
     link.digitalWrite(13, true);
@@ -1038,23 +1038,23 @@ TEST(LiveLink, SpeaksTheFirmwareProtocol) {
 
 /// A board reset by the opening of the port: an old greeting is still in the port, and the
 /// bootloader swallows what is sent until the firmware greets again.
-struct RestartingFirmware final : s2a::serial::LineTransport {
-    std::deque<std::string> pending{std::string(s2a::live::kHello)}; // left over from before the reset
+struct RestartingFirmware final : emboite::serial::LineTransport {
+    std::deque<std::string> pending{std::string(emboite::live::kHello)}; // left over from before the reset
     std::vector<std::string> received;
     int swallowed = 0;
     int silentReads = 3; ///< Reads before the firmware starts and greets.
 
-    s2a::Status writeLine(std::string_view line) override {
+    emboite::Status writeLine(std::string_view line) override {
         received.emplace_back(line);
         if (silentReads > 0) {
             ++swallowed; // the bootloader runs
         } else {
-            pending.emplace_back(line == "?" ? std::string(s2a::live::kHello) : std::string("ok"));
+            pending.emplace_back(line == "?" ? std::string(emboite::live::kHello) : std::string("ok"));
         }
-        return s2a::success();
+        return emboite::success();
     }
 
-    s2a::Result<std::optional<std::string>> readLine(milliseconds /*timeout*/) override {
+    emboite::Result<std::optional<std::string>> readLine(milliseconds /*timeout*/) override {
         if (!pending.empty()) {
             std::string line = pending.front();
             pending.pop_front();
@@ -1065,7 +1065,7 @@ struct RestartingFirmware final : s2a::serial::LineTransport {
             --silentReads;
         }
         if (lastSilentRead) {
-            return std::optional<std::string>(std::string(s2a::live::kHello)); // the firmware starts
+            return std::optional<std::string>(std::string(emboite::live::kHello)); // the firmware starts
         }
         return std::optional<std::string>();
     }
@@ -1073,7 +1073,7 @@ struct RestartingFirmware final : s2a::serial::LineTransport {
 
 TEST(LiveLink, WaitsForABoardThatRestartsWhenThePortOpens) {
     RestartingFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     EXPECT_GE(firmware.swallowed, 1); // the old greeting was not trusted
     link.setMode(6, PinMode::Input);
@@ -1085,7 +1085,7 @@ TEST(LiveLink, WaitsForABoardThatRestartsWhenThePortOpens) {
 // next command, which would shift every answer after it.
 TEST(LiveLink, SkipsLateAnswersOfEarlierCommands) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     firmware.pending.emplace_back("ok");      // late answer of a write
     firmware.pending.emplace_back("a 2 300"); // late answer of a read of another pin
@@ -1100,7 +1100,7 @@ TEST(LiveLink, SkipsLateAnswersOfEarlierCommands) {
 
 TEST(LiveLink, AnErrorAnswersTheCommandInProgress) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     firmware.silent = true;
     firmware.pending.emplace_back("! R 13");
@@ -1119,7 +1119,7 @@ TEST(LiveLink, AnErrorAnswersTheCommandInProgress) {
 
 TEST(LiveLink, GivesUpOnABoardThatOnlySendsOtherAnswers) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     firmware.silent = true;
     for (int i = 0; i < 100; ++i) {
@@ -1131,7 +1131,7 @@ TEST(LiveLink, GivesUpOnABoardThatOnlySendsOtherAnswers) {
 
 TEST(LiveLink, DrivesComponents) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     link.tone(8, 440, 500);
     link.tone(8, 0, 0);
@@ -1154,12 +1154,12 @@ TEST(LiveLink, ReportsABoardThatDoesNotAnswer) {
     FakeFirmware firmware;
     firmware.pending.clear();
     firmware.silent = true;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     EXPECT_FALSE(link.handshake(milliseconds(50)).ok());
     link.digitalWrite(13, true);
     const auto error = link.takeError();
     ASSERT_TRUE(error.has_value());
-    EXPECT_EQ(error->code, s2a::ErrorCode::BoardNotResponding);
+    EXPECT_EQ(error->code, emboite::ErrorCode::BoardNotResponding);
 }
 
 // Audit 2026-11-24 (#166): the first "?" was computed from time_point::min() (overflow, found
@@ -1167,18 +1167,18 @@ TEST(LiveLink, ReportsABoardThatDoesNotAnswer) {
 TEST(LiveLink, AsksASilentBoardAtOnce) {
     FakeFirmware firmware;
     firmware.pending.clear(); // greeting lost: the board only answers a "?"
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake(milliseconds(500)).ok());
     ASSERT_FALSE(firmware.received.empty());
     EXPECT_EQ(firmware.received.front(), "?");
 }
 
 /// A FakeFirmware owned by the session, whose received lines stay readable by the test.
-struct SharedFirmware final : s2a::serial::LineTransport {
+struct SharedFirmware final : emboite::serial::LineTransport {
     std::shared_ptr<FakeFirmware> firmware;
     explicit SharedFirmware(std::shared_ptr<FakeFirmware> shared) : firmware(std::move(shared)) {}
-    s2a::Status writeLine(std::string_view line) override { return firmware->writeLine(line); }
-    s2a::Result<std::optional<std::string>> readLine(milliseconds timeout) override { return firmware->readLine(timeout); }
+    emboite::Status writeLine(std::string_view line) override { return firmware->writeLine(line); }
+    emboite::Result<std::optional<std::string>> readLine(milliseconds timeout) override { return firmware->readLine(timeout); }
 };
 
 template <typename Predicate> bool waitFor(Predicate predicate, int tenthsOfSeconds = 30) {
@@ -1191,20 +1191,20 @@ template <typename Predicate> bool waitFor(Predicate predicate, int tenthsOfSeco
     return false;
 }
 
-using s2a::live::Session;
+using emboite::live::Session;
 
 TEST(Session, RunsUpdatesAndStops) {
     auto firmware = std::make_shared<FakeFirmware>();
     int flashes = 0;
     {
         Session session(
-            blink(), uno(), "COM1", s2a::Language::English,
-            [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-                return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+            blink(), uno(), "COM1", emboite::Language::English,
+            [firmware](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+                return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
             },
-            [&flashes](std::string&, const s2a::process::Canceller&) {
+            [&flashes](std::string&, const emboite::process::Canceller&) {
                 ++flashes;
-                return s2a::success();
+                return emboite::success();
             });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
         ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
@@ -1223,11 +1223,11 @@ TEST(Session, TellsWhenTheBoardRefusesACommandInsteadOfSayingNothing) {
     auto firmware = std::make_shared<FakeFirmware>();
     firmware->refusedPin = 13; // the built-in LED pin
     Session session(
-        blink(), uno(), "COM1", s2a::Language::English,
-        [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+        blink(), uno(), "COM1", emboite::Language::English,
+        [firmware](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().message.find("refused a command") != std::string::npos; }));
     EXPECT_EQ(session.snapshot().state, Session::State::Running); // the blocks go on
 }
@@ -1235,11 +1235,11 @@ TEST(Session, TellsWhenTheBoardRefusesACommandInsteadOfSayingNothing) {
 TEST(Session, RefusesEditedBlocksThatFailTheValidationAndKeepsTheOldOnes) {
     auto firmware = std::make_shared<FakeFirmware>();
     Session session(
-        blink(), uno(), "COM1", s2a::Language::English,
-        [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+        blink(), uno(), "COM1", emboite::Language::English,
+        [firmware](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
     // No start block: the program of the board stays, and the editor is told why (audit #285).
     const auto refused = session.update(withScript({led("solo", "OFF")}));
@@ -1258,22 +1258,22 @@ TEST(Session, RefusesEditedBlocksThatFailTheValidationAndKeepsTheOldOnes) {
 TEST(Session, RefusesAnEditThatTheStartWouldRefuseToo) {
     auto firmware = std::make_shared<FakeFirmware>();
     Session session(
-        blink(), uno(), "COM1", s2a::Language::English,
-        [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+        blink(), uno(), "COM1", emboite::Language::English,
+        [firmware](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
     // A whole C++ program cannot run in Live mode: refused on an edit as at the start (audit #285).
     auto typed = blink();
-    typed.language = s2a::project::ProgramLanguage::Cpp;
+    typed.language = emboite::project::ProgramLanguage::Cpp;
     EXPECT_TRUE(session.update(typed).has_value());
     EXPECT_EQ(session.snapshot().state, Session::State::Running);
 }
 
 namespace {
-const s2a::Board& esp32() {
-    return *s2a::BoardDatabase::builtin().find("esp32");
+const emboite::Board& esp32() {
+    return *emboite::BoardDatabase::builtin().find("esp32");
 }
 
 Project withBoardPassword(Project project, const std::string& password) {
@@ -1288,11 +1288,11 @@ Project withBoardPassword(Project project, const std::string& password) {
 Session::State startOn(const Project& project, const std::string& port, const std::shared_ptr<FakeFirmware>& firmware,
                        std::string* message = nullptr, bool mayChangeBoardPassword = false) {
     Session session(
-        project, esp32(), port, s2a::Language::English,
-        [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+        project, esp32(), port, emboite::Language::English,
+        [firmware](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); }, false, mayChangeBoardPassword);
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); }, false, mayChangeBoardPassword);
     waitFor([&] {
         const auto state = session.snapshot().state;
         return state == Session::State::Running || state == Session::State::Failed ||
@@ -1313,7 +1313,7 @@ TEST(Session, SavesThePasswordOfTheProjectOnTheBoardOnlyOnceTheUserAgreed) {
     EXPECT_EQ(startOn(withBoardPassword(blink(), "robot-de-lea"), "/dev/ttyUSB0", firmware, &message),
               Session::State::NeedsPasswordConfirm);
     EXPECT_NE(message.find("password"), std::string::npos) << message;
-    EXPECT_EQ(firmware->boardPassword, "scratch2arduino"); // nothing was sent
+    EXPECT_EQ(firmware->boardPassword, "emboite-live"); // nothing was sent
     EXPECT_EQ(std::count(firmware->received.begin(), firmware->received.end(), "V robot-de-lea"), 0);
 
     EXPECT_EQ(startOn(withBoardPassword(blink(), "robot-de-lea"), "/dev/ttyUSB0", firmware, nullptr, true),
@@ -1371,7 +1371,7 @@ TEST(Session, UnlocksABluetoothLinkWithTheDefaultPasswordWhenTheProjectHasNone) 
     auto firmware = std::make_shared<FakeFirmware>(); // default password
     firmware->usb = false;
     EXPECT_EQ(startOn(blink(), "/dev/ttyUSB0", firmware), Session::State::Running);
-    EXPECT_EQ(std::count(firmware->received.begin(), firmware->received.end(), "Z scratch2arduino"), 1);
+    EXPECT_EQ(std::count(firmware->received.begin(), firmware->received.end(), "Z emboite-live"), 1);
 
     // The owner chose another password: a clear failure, and the board's password is left alone.
     auto owned = std::make_shared<FakeFirmware>();
@@ -1397,7 +1397,7 @@ TEST(Session, ChecksAPasswordTypedInTheCode) {
     auto firmware = std::make_shared<FakeFirmware>();
     Project project = blink();
     project.boardId = "esp32";
-    project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::JavaScript, "boardWifiPassword(\"abc\");\n"};
+    project.userCode = emboite::project::UserCode{emboite::project::ProgramLanguage::JavaScript, "boardWifiPassword(\"abc\");\n"};
     std::string message;
     EXPECT_EQ(startOn(project, "/dev/ttyUSB0", firmware, &message), Session::State::Failed);
     EXPECT_NE(message.find("boardWifiPassword"), std::string::npos) << message;
@@ -1414,7 +1414,7 @@ TEST(Session, ReadsTheBoardPasswordOfAPythonProgram) {
     auto firmware = std::make_shared<FakeFirmware>();
     Project project = blink();
     project.boardId = "esp32";
-    project.language = s2a::project::ProgramLanguage::Python;
+    project.language = emboite::project::ProgramLanguage::Python;
     project.code = "boardWifiPassword( 'robot-de-lea' )\nwhile True:\n    delay(100)\n";
     startOn(project, "/dev/ttyUSB0", firmware, nullptr, true);
     EXPECT_EQ(firmware->boardPassword, "robot-de-lea");
@@ -1424,11 +1424,11 @@ TEST(Session, ReadsTheBoardPasswordOfAPythonProgram) {
 // program; the session fails with the generic message instead.
 TEST(Session, FailsInsteadOfClosingTheProgramWhenSomethingThrows) {
     Session session(
-        blink(), uno(), "COM1", s2a::Language::English,
-        [](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+        blink(), uno(), "COM1", emboite::Language::English,
+        [](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
             throw std::length_error("too long");
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().details, "too long");
     EXPECT_FALSE(session.snapshot().message.empty());
@@ -1437,11 +1437,11 @@ TEST(Session, FailsInsteadOfClosingTheProgramWhenSomethingThrows) {
 TEST(Session, PausesAndRunsOneBlockAtATime) {
     auto firmware = std::make_shared<FakeFirmware>();
     Session session(
-        blink(), uno(), "COM1", s2a::Language::English,
-        [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+        blink(), uno(), "COM1", emboite::Language::English,
+        [firmware](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().runningBlocks == std::vector<std::string>{"w1"}; }));
     session.pause(true);
     ASSERT_TRUE(waitFor([&] { return session.snapshot().paused; }));
@@ -1461,14 +1461,14 @@ TEST(Session, UploadsTheFirmwareWhenTheBoardDoesNotAnswer) {
     int opened = 0;
     int flashes = 0;
     Session session(
-        blink(), uno(), "/dev/ttyACM0", s2a::Language::French,
-        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(
+        blink(), uno(), "/dev/ttyACM0", emboite::Language::French,
+        [&](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(
                 std::make_unique<SharedFirmware>(opened++ == 0 ? silent : ready));
         },
-        [&flashes](std::string&, const s2a::process::Canceller&) {
+        [&flashes](std::string&, const emboite::process::Canceller&) {
             ++flashes;
-            return s2a::success();
+            return emboite::success();
         },
         /*mayUploadFirmware=*/true);
     // The silent board is probed for a few seconds before the firmware is uploaded.
@@ -1486,18 +1486,18 @@ TEST(Session, StopCancelsTheFirmwareUpload) {
     std::atomic<bool> flashing{false};
     std::atomic<bool> sawCancel{false};
     Session session(
-        blink(), uno(), "/dev/ttyACM0", s2a::Language::English,
-        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(silent));
+        blink(), uno(), "/dev/ttyACM0", emboite::Language::English,
+        [&](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(silent));
         },
-        [&](std::string&, const s2a::process::Canceller& canceller) -> s2a::Status {
+        [&](std::string&, const emboite::process::Canceller& canceller) -> emboite::Status {
             flashing = true;
             const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(20);
             while (!canceller.cancelled() && std::chrono::steady_clock::now() < giveUp) { // a long compile
                 std::this_thread::sleep_for(milliseconds(10));
             }
             sawCancel = canceller.cancelled();
-            return s2a::Error{s2a::ErrorCode::ProcessFailed, "the live firmware does not compile"};
+            return emboite::Error{emboite::ErrorCode::ProcessFailed, "the live firmware does not compile"};
         },
         /*mayUploadFirmware=*/true);
     ASSERT_TRUE(waitFor([&] { return flashing.load(); }, 140));
@@ -1507,14 +1507,14 @@ TEST(Session, StopCancelsTheFirmwareUpload) {
 }
 
 /// A board whose bootloader keeps it silent for a while, then answers normally.
-struct SlowFirmware final : s2a::serial::LineTransport {
+struct SlowFirmware final : emboite::serial::LineTransport {
     std::shared_ptr<FakeFirmware> firmware = std::make_shared<FakeFirmware>();
     std::chrono::steady_clock::time_point awake = std::chrono::steady_clock::now() + std::chrono::milliseconds(4500);
     SlowFirmware() { firmware->pending.clear(); }
-    s2a::Status writeLine(std::string_view line) override {
-        return std::chrono::steady_clock::now() < awake ? s2a::success() : firmware->writeLine(line);
+    emboite::Status writeLine(std::string_view line) override {
+        return std::chrono::steady_clock::now() < awake ? emboite::success() : firmware->writeLine(line);
     }
-    s2a::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
+    emboite::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
         if (std::chrono::steady_clock::now() < awake) {
             std::this_thread::sleep_for(std::min(timeout, milliseconds(50)));
             return std::optional<std::string>();
@@ -1528,33 +1528,33 @@ struct SlowFirmware final : s2a::serial::LineTransport {
 TEST(Session, WaitsForASlowBoardBeforeAskingForTheFirmware) {
     int flashes = 0;
     Session session(
-        blink(), uno(), "/dev/ttyACM0", s2a::Language::English,
-        [](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SlowFirmware>());
+        blink(), uno(), "/dev/ttyACM0", emboite::Language::English,
+        [](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SlowFirmware>());
         },
-        [&flashes](std::string&, const s2a::process::Canceller&) {
+        [&flashes](std::string&, const emboite::process::Canceller&) {
             ++flashes;
-            return s2a::success();
+            return emboite::success();
         });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }, 140));
     EXPECT_EQ(flashes, 0);
 }
 
 /// A link that breaks (the cable is pulled out) during the greeting.
-struct BrokenLink final : s2a::serial::LineTransport {
-    s2a::Status writeLine(std::string_view /*line*/) override { return s2a::success(); }
-    s2a::Result<std::optional<std::string>> readLine(milliseconds /*timeout*/) override {
-        return s2a::Error{s2a::ErrorCode::PortFailed, "the board was unplugged"};
+struct BrokenLink final : emboite::serial::LineTransport {
+    emboite::Status writeLine(std::string_view /*line*/) override { return emboite::success(); }
+    emboite::Result<std::optional<std::string>> readLine(milliseconds /*timeout*/) override {
+        return emboite::Error{emboite::ErrorCode::PortFailed, "the board was unplugged"};
     }
 };
 
 TEST(Session, ReportsABrokenLinkInsteadOfAskingForTheFirmware) {
     Session session(
-        blink(), uno(), "/dev/ttyACM0", s2a::Language::English,
-        [](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<BrokenLink>());
+        blink(), uno(), "/dev/ttyACM0", emboite::Language::English,
+        [](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<BrokenLink>());
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 50));
 }
 
@@ -1566,13 +1566,13 @@ TEST(Session, AsksBeforeUploadingTheFirmware) {
     silent->silent = true;
     int flashes = 0;
     Session session(
-        blink(), uno(), "/dev/ttyACM0", s2a::Language::English,
-        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(silent));
+        blink(), uno(), "/dev/ttyACM0", emboite::Language::English,
+        [&](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(silent));
         },
-        [&flashes](std::string&, const s2a::process::Canceller&) {
+        [&flashes](std::string&, const emboite::process::Canceller&) {
             ++flashes;
-            return s2a::success();
+            return emboite::success();
         });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::NeedsFirmware; }, 140));
     EXPECT_EQ(flashes, 0);
@@ -1583,12 +1583,12 @@ TEST(Session, RefusesBlocksWithMistakes) {
     Block condition = block("if", "control_if");
     bool opened = false;
     Session session(
-        withScript({block("hat", "events_when_program_starts"), condition}), uno(), "COM1", s2a::Language::English,
-        [&opened](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+        withScript({block("hat", "events_when_program_starts"), condition}), uno(), "COM1", emboite::Language::English,
+        [&opened](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
             opened = true;
-            return s2a::Error{s2a::ErrorCode::PortFailed, "unused"};
+            return emboite::Error{emboite::ErrorCode::PortFailed, "unused"};
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().problemBlocks, std::vector<std::string>{"if"});
     EXPECT_FALSE(opened);
@@ -1604,16 +1604,16 @@ std::vector<std::string> texts(const std::vector<Session::OutputLine>& lines) {
 }
 
 Session::Opener sharedOpener(const std::shared_ptr<FakeFirmware>& firmware) {
-    return [firmware](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-        return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
+    return [firmware](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+        return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<SharedFirmware>(firmware));
     };
 }
 
 TEST(Session, KeepsTheBlocksOffThePinsOfTheBluetoothModule) {
     auto firmware = std::make_shared<FakeFirmware>();
     firmware->module = "13 12 9600"; // the LED of Blink is on pin 13
-    Session session(blink(), uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    Session session(blink(), uno(), "COM1", emboite::Language::English, sharedOpener(firmware),
+                    [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_NE(session.snapshot().message.find("13"), std::string::npos);
     EXPECT_FALSE(session.snapshot().problemBlocks.empty());
@@ -1623,22 +1623,22 @@ TEST(Session, KeepsTheBlocksOffThePinsOfTheBluetoothModule) {
     // On other pins, the blocks run.
     auto elsewhere = std::make_shared<FakeFirmware>();
     elsewhere->module = "10 11 9600";
-    Session running(blink(), uno(), "COM1", s2a::Language::English, sharedOpener(elsewhere),
-                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    Session running(blink(), uno(), "COM1", emboite::Language::English, sharedOpener(elsewhere),
+                    [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return running.snapshot().state == Session::State::Running; }));
 }
 
 TEST(Session, ShowsTheErrorOutputOfAProgram) {
     for (const auto& [language, code] :
-         std::vector<std::pair<s2a::project::ProgramLanguage, std::string>>{
-             {s2a::project::ProgramLanguage::Python, "print('a')\nprintError('b', 2)\nundefined_name()\n"},
-             {s2a::project::ProgramLanguage::JavaScript, "print('a');\nconsole.error('b', 2);\nundefinedName();\n"}}) {
+         std::vector<std::pair<emboite::project::ProgramLanguage, std::string>>{
+             {emboite::project::ProgramLanguage::Python, "print('a')\nprintError('b', 2)\nundefined_name()\n"},
+             {emboite::project::ProgramLanguage::JavaScript, "print('a');\nconsole.error('b', 2);\nundefinedName();\n"}}) {
         auto firmware = std::make_shared<FakeFirmware>();
-        s2a::project::Project project = blink();
+        emboite::project::Project project = blink();
         project.language = language;
         project.code = code;
-        Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        Session session(project, uno(), "COM1", emboite::Language::English, sharedOpener(firmware),
+                        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; })) << code;
         const auto output = texts(session.snapshot().output);
         ASSERT_GE(output.size(), 3U) << code;
@@ -1652,12 +1652,12 @@ TEST(Session, ShowsTheErrorOutputOfAProgram) {
 
 TEST(Session, RunsAPythonProgramUntilStopped) {
     auto firmware = std::make_shared<FakeFirmware>();
-    s2a::project::Project project = blink();
-    project.language = s2a::project::ProgramLanguage::Python;
+    emboite::project::Project project = blink();
+    project.language = emboite::project::ProgramLanguage::Python;
     project.code = "print('hello', analogRead(A0))\nwhile True:\n    digitalWrite(13, HIGH)\n    delay(20)\n";
     {
-        Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        Session session(project, uno(), "COM1", emboite::Language::English, sharedOpener(firmware),
+                        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().outputCount == 1; }));
         const auto snapshot = session.snapshot();
         EXPECT_EQ(snapshot.state, Session::State::Running);
@@ -1673,28 +1673,28 @@ TEST(Session, RunsAPythonProgramUntilStopped) {
 
 TEST(Session, ReportsTheLineOfAJavaScriptError) {
     auto firmware = std::make_shared<FakeFirmware>();
-    s2a::project::Project project = blink();
-    project.language = s2a::project::ProgramLanguage::JavaScript;
+    emboite::project::Project project = blink();
+    project.language = emboite::project::ProgramLanguage::JavaScript;
     project.code = "digitalWrite(13, HIGH);\ndigitalWrite(led, LOW);\n";
-    Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    Session session(project, uno(), "COM1", emboite::Language::English, sharedOpener(firmware),
+                    [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().errorLine, 2);
     EXPECT_NE(session.snapshot().message.find("Line 2"), std::string::npos) << session.snapshot().message;
 }
 
 TEST(Session, SendsCppProjectsToUpload) {
-    s2a::project::Project project = blink();
-    project.language = s2a::project::ProgramLanguage::Cpp;
+    emboite::project::Project project = blink();
+    project.language = emboite::project::ProgramLanguage::Cpp;
     project.code = "void setup() {}\nvoid loop() {}\n";
     bool opened = false;
     Session session(
-        project, uno(), "COM1", s2a::Language::English,
-        [&opened](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+        project, uno(), "COM1", emboite::Language::English,
+        [&opened](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
             opened = true;
-            return s2a::Error{s2a::ErrorCode::PortFailed, "unused"};
+            return emboite::Error{emboite::ErrorCode::PortFailed, "unused"};
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_NE(session.snapshot().message.find("Upload"), std::string::npos);
     EXPECT_FALSE(opened);
@@ -1702,16 +1702,16 @@ TEST(Session, SendsCppProjectsToUpload) {
 
 TEST(Session, BlocksCallMyPythonCode) {
     auto firmware = std::make_shared<FakeFirmware>();
-    s2a::project::Project project = withScript({block("hat", "events_when_program_starts")});
+    emboite::project::Project project = withScript({block("hat", "events_when_program_starts")});
     Block call = block("call", "mycode_call");
     call.fields["NAME"] = "light";
     call.inputs["ARG1"].value = "13";
     project.scripts[0].blocks.push_back(call);
-    project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::Python,
+    project.userCode = emboite::project::UserCode{emboite::project::ProgramLanguage::Python,
                                               "def light(pin):\n    digitalWrite(pin, HIGH)\n    print('on', pin)\n"};
     {
-        Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        Session session(project, uno(), "COM1", emboite::Language::English, sharedOpener(firmware),
+                        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }))
             << session.snapshot().message;
         EXPECT_EQ(texts(session.snapshot().output), std::vector<std::string>{"on 13"});
@@ -1724,13 +1724,13 @@ TEST(Session, BlocksCallMyPythonCode) {
 // called, a changed body runs.
 TEST(Session, AppliesAnEditOfMyPythonCodeWhileLiveRuns) {
     auto firmware = std::make_shared<FakeFirmware>();
-    s2a::project::Project project = withScript({block("hat", "events_when_program_starts")});
+    emboite::project::Project project = withScript({block("hat", "events_when_program_starts")});
     Block call = block("call", "mycode_call");
     call.fields["NAME"] = "hello";
     project.scripts[0].blocks.push_back(call);
-    project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::Python, "def hello():\n    print('one')\n"};
-    Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    project.userCode = emboite::project::UserCode{emboite::project::ProgramLanguage::Python, "def hello():\n    print('one')\n"};
+    Session session(project, uno(), "COM1", emboite::Language::English, sharedOpener(firmware),
+                    [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return texts(session.snapshot().output) == std::vector<std::string>{"one"}; }))
         << session.snapshot().message;
 
@@ -1751,12 +1751,12 @@ TEST(Session, AppliesAnEditOfMyPythonCodeWhileLiveRuns) {
 
 TEST(Session, RefusesAnEditOfATypedProgramWhichWouldNeverRun) {
     auto firmware = std::make_shared<FakeFirmware>();
-    s2a::project::Project project;
+    emboite::project::Project project;
     project.boardId = "uno";
-    project.language = s2a::project::ProgramLanguage::Python;
+    project.language = emboite::project::ProgramLanguage::Python;
     project.code = "delay(100000)\n";
-    Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    Session session(project, uno(), "COM1", emboite::Language::English, sharedOpener(firmware),
+                    [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
     project.code = "delay(5)\n";
     const auto refused = session.update(project);
@@ -1766,14 +1766,14 @@ TEST(Session, RefusesAnEditOfATypedProgramWhichWouldNeverRun) {
 
 TEST(Session, ReportsTheLineOfAnErrorInMyCode) {
     auto firmware = std::make_shared<FakeFirmware>();
-    s2a::project::Project project = withScript({block("hat", "events_when_program_starts")});
+    emboite::project::Project project = withScript({block("hat", "events_when_program_starts")});
     Block call = block("call", "mycode_call");
     call.fields["NAME"] = "oops";
     project.scripts[0].blocks.push_back(call);
-    project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::JavaScript,
+    project.userCode = emboite::project::UserCode{emboite::project::ProgramLanguage::JavaScript,
                                               "function oops() {\n  return nothing;\n}\n"};
-    Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(firmware),
-                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    Session session(project, uno(), "COM1", emboite::Language::English, sharedOpener(firmware),
+                    [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_EQ(session.snapshot().errorLine, 2);
     EXPECT_EQ(session.snapshot().errorFile, "user");
@@ -1781,20 +1781,20 @@ TEST(Session, ReportsTheLineOfAnErrorInMyCode) {
 }
 
 TEST(Session, SendsBlocksUsingCppCodeToUpload) {
-    s2a::project::Project project = withScript({block("hat", "events_when_program_starts")});
+    emboite::project::Project project = withScript({block("hat", "events_when_program_starts")});
     Block call = block("call", "mycode_call");
     call.fields["NAME"] = "f";
     project.scripts[0].blocks.push_back(call);
-    project.userCode = s2a::project::UserCode{s2a::project::ProgramLanguage::Cpp, "void f() {}\n"};
-    Session session(project, uno(), "COM1", s2a::Language::English, sharedOpener(std::make_shared<FakeFirmware>()),
-                    [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+    project.userCode = emboite::project::UserCode{emboite::project::ProgramLanguage::Cpp, "void f() {}\n"};
+    Session session(project, uno(), "COM1", emboite::Language::English, sharedOpener(std::make_shared<FakeFirmware>()),
+                    [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }));
     EXPECT_NE(session.snapshot().message.find("Upload"), std::string::npos);
 }
 
 TEST(LiveLink, EmbedsTheFirmware) {
-    const auto source = s2a::live::firmwareSource();
-    EXPECT_NE(source.find(std::string("\"") + std::string(s2a::live::kHello) + "\""), std::string_view::npos);
+    const auto source = emboite::live::firmwareSource();
+    EXPECT_NE(source.find(std::string("\"") + std::string(emboite::live::kHello) + "\""), std::string_view::npos);
     EXPECT_NE(source.find("void loop()"), std::string_view::npos);
 }
 
@@ -1803,11 +1803,11 @@ TEST(LiveLink, EmbedsTheFirmware) {
 namespace {
 
 TEST(Phone, ComparesMessagesWithoutCapitalsNorAccents) {
-    EXPECT_EQ(s2a::live::simpleText("  Éteins "), "eteins");
-    EXPECT_EQ(s2a::live::simpleText("ALLUMÉ"), "allume");
-    EXPECT_EQ(s2a::live::simpleText("Ça va à l'école ?"), "ca va a l'ecole ?");
-    EXPECT_EQ(s2a::live::simpleText(""), "");
-    EXPECT_EQ(s2a::live::simpleText("   "), "");
+    EXPECT_EQ(emboite::live::simpleText("  Éteins "), "eteins");
+    EXPECT_EQ(emboite::live::simpleText("ALLUMÉ"), "allume");
+    EXPECT_EQ(emboite::live::simpleText("Ça va à l'école ?"), "ca va a l'ecole ?");
+    EXPECT_EQ(emboite::live::simpleText(""), "");
+    EXPECT_EQ(emboite::live::simpleText("   "), "");
 }
 
 TEST(Phone, BlocksReactOnceToEachMessage) {
@@ -1830,7 +1830,7 @@ TEST(Phone, BlocksReactOnceToEachMessage) {
     project.boardId = "esp32";
 
     FakePins pins;
-    Interpreter interpreter(project, BlockCatalog::builtin(), *s2a::BoardDatabase::builtin().find("esp32"), pins);
+    Interpreter interpreter(project, BlockCatalog::builtin(), *emboite::BoardDatabase::builtin().find("esp32"), pins);
     interpreter.step(milliseconds(0));
     EXPECT_EQ(pins.take(), (std::vector<std::string>{"M26O", "P26=0"})); // nothing sent yet
     pins.phone = {" ALLUMÉ "};
@@ -1855,7 +1855,7 @@ TEST(Phone, MovesTheLinkToTheBluetoothModuleOfTheBlock) {
     EXPECT_EQ(pins.take(), (std::vector<std::string>{"J14,12", "Y=Bonjour"}));
 
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     link.phoneModule(14, 12);
     EXPECT_EQ(firmware.received.back(), "J 14 12 9600");
@@ -1871,7 +1871,7 @@ TEST(Session, LetsTheBluetoothModuleBlockUseItsPins) {
     on.fields = {{"PIN", "10"}, {"STATE", "HIGH"}};
     {
         Session session(withScript({block("hat", "events_when_program_starts"), module, on}), uno(), "COM1",
-                        s2a::Language::English, sharedOpener(firmware), [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+                        emboite::Language::English, sharedOpener(firmware), [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }));
     }
     const auto& received = firmware->received;
@@ -1881,7 +1881,7 @@ TEST(Session, LetsTheBluetoothModuleBlockUseItsPins) {
 
 TEST(LiveLink, PassesThePhoneMessages) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     EXPECT_FALSE(link.phoneMessage().has_value());
     firmware.phoneSays = "Bonjour à toi";
@@ -1898,15 +1898,15 @@ TEST(LiveLink, PassesThePhoneMessages) {
 
 /// The firmware, with noise on the line before each answer (a loose cable, another program
 /// writing to the port), as long as `noise` is set.
-struct NoisyFirmware final : s2a::serial::LineTransport {
+struct NoisyFirmware final : emboite::serial::LineTransport {
     FakeFirmware firmware;
     int noise = 0; ///< Garbled lines before each answer.
     int queued = 0;
-    s2a::Status writeLine(std::string_view line) override {
+    emboite::Status writeLine(std::string_view line) override {
         queued = noise;
         return firmware.writeLine(line);
     }
-    s2a::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
+    emboite::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
         if (queued > 0) {
             --queued;
             return std::optional<std::string>(std::string("\x01\xff#r 2 garbage") + std::to_string(queued));
@@ -1917,7 +1917,7 @@ struct NoisyFirmware final : s2a::serial::LineTransport {
 
 TEST(LiveLink, SkipsGarbledLinesBeforeTheAnswer) {
     NoisyFirmware noisy;
-    s2a::live::LiveLink link(noisy);
+    emboite::live::LiveLink link(noisy);
     ASSERT_TRUE(link.handshake().ok());
     noisy.noise = 3;
     EXPECT_EQ(link.analogRead(14), 512);
@@ -1927,13 +1927,13 @@ TEST(LiveLink, SkipsGarbledLinesBeforeTheAnswer) {
 
 TEST(LiveLink, GivesUpWhenOnlyNoiseArrives) {
     NoisyFirmware noisy;
-    s2a::live::LiveLink link(noisy);
+    emboite::live::LiveLink link(noisy);
     ASSERT_TRUE(link.handshake().ok());
     noisy.noise = 1000;
     EXPECT_EQ(link.analogRead(14), 0);
     const auto error = link.takeError();
     ASSERT_TRUE(error.has_value());
-    EXPECT_EQ(error->code, s2a::ErrorCode::BoardNotResponding);
+    EXPECT_EQ(error->code, emboite::ErrorCode::BoardNotResponding);
     // Further commands are not sent while the error is not taken: the session stops on it.
     noisy.noise = 0;
     EXPECT_EQ(link.analogRead(14), 512);
@@ -1941,7 +1941,7 @@ TEST(LiveLink, GivesUpWhenOnlyNoiseArrives) {
 
 TEST(LiveLink, ReadsCutAnswersAsZero) {
     FakeFirmware firmware;
-    s2a::live::LiveLink link(firmware);
+    emboite::live::LiveLink link(firmware);
     ASSERT_TRUE(link.handshake().ok());
     firmware.silent = true;
     for (const char* answer : {"a 14", "a 14 ", "a 14 abc", "a 14 99999999999999999999"}) {
@@ -2019,20 +2019,20 @@ TEST(Interpreter, SurvivesNotANumber) {
 }
 
 /// The firmware until the cable is pulled out: then the port fails, as a real one does.
-struct UnpluggableFirmware final : s2a::serial::LineTransport {
+struct UnpluggableFirmware final : emboite::serial::LineTransport {
     std::shared_ptr<FakeFirmware> firmware;
     std::shared_ptr<std::atomic<bool>> unplugged;
     UnpluggableFirmware(std::shared_ptr<FakeFirmware> shared, std::shared_ptr<std::atomic<bool>> flag)
         : firmware(std::move(shared)), unplugged(std::move(flag)) {}
-    s2a::Status writeLine(std::string_view line) override {
+    emboite::Status writeLine(std::string_view line) override {
         if (*unplugged) {
-            return s2a::Error{s2a::ErrorCode::PortFailed, "the board was unplugged"};
+            return emboite::Error{emboite::ErrorCode::PortFailed, "the board was unplugged"};
         }
         return firmware->writeLine(line);
     }
-    s2a::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
+    emboite::Result<std::optional<std::string>> readLine(milliseconds timeout) override {
         if (*unplugged) {
-            return s2a::Error{s2a::ErrorCode::PortFailed, "the board was unplugged"};
+            return emboite::Error{emboite::ErrorCode::PortFailed, "the board was unplugged"};
         }
         return firmware->readLine(timeout);
     }
@@ -2042,11 +2042,11 @@ TEST(Session, StopsWithAMessageWhenTheBoardIsUnpluggedWhileRunning) {
     auto firmware = std::make_shared<FakeFirmware>();
     auto unplugged = std::make_shared<std::atomic<bool>>(false);
     Session session(
-        blink("0.05"), uno(), "COM1", s2a::Language::English,
-        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
+        blink("0.05"), uno(), "COM1", emboite::Language::English,
+        [&](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
     ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
     *unplugged = true;
@@ -2061,11 +2061,11 @@ TEST(Session, NoticesAnUnpluggedBoardAfterTheBlocksFinished) {
     auto unplugged = std::make_shared<std::atomic<bool>>(false);
     Session session(
         withScript({block("hat", "events_when_program_starts"), led("solo", "OFF")}), uno(), "COM1",
-        s2a::Language::English,
-        [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
-            return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
+        emboite::Language::English,
+        [&](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
+            return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
         },
-        [](std::string&, const s2a::process::Canceller&) { return s2a::success(); });
+        [](std::string&, const emboite::process::Canceller&) { return emboite::success(); });
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Finished; }));
     *unplugged = true;
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 150));
@@ -2075,32 +2075,32 @@ TEST(Session, NoticesAnUnpluggedBoardAfterTheBlocksFinished) {
 TEST(Session, RunsAgainOnceTheBoardIsPluggedBackIn) {
     auto firmware = std::make_shared<FakeFirmware>();
     auto unplugged = std::make_shared<std::atomic<bool>>(false);
-    const auto opener = [&](const std::string&) -> s2a::Result<std::unique_ptr<s2a::serial::LineTransport>> {
+    const auto opener = [&](const std::string&) -> emboite::Result<std::unique_ptr<emboite::serial::LineTransport>> {
         if (*unplugged) {
-            return s2a::Error{s2a::ErrorCode::PortFailed, "no such port"};
+            return emboite::Error{emboite::ErrorCode::PortFailed, "no such port"};
         }
-        return std::unique_ptr<s2a::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
+        return std::unique_ptr<emboite::serial::LineTransport>(std::make_unique<UnpluggableFirmware>(firmware, unplugged));
     };
-    const auto noFlash = [](std::string&, const s2a::process::Canceller&) { return s2a::success(); };
+    const auto noFlash = [](std::string&, const emboite::process::Canceller&) { return emboite::success(); };
     {
         *unplugged = true; // started while the board is still out
-        Session session(blink("0.05"), uno(), "COM1", s2a::Language::English, opener, noFlash);
+        Session session(blink("0.05"), uno(), "COM1", emboite::Language::English, opener, noFlash);
         ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Failed; }, 50));
     }
     *unplugged = false;
-    firmware->pending.assign({std::string(s2a::live::kHello)}); // the board greets again when plugged in
-    Session session(blink("0.05"), uno(), "COM1", s2a::Language::English, opener, noFlash);
+    firmware->pending.assign({std::string(emboite::live::kHello)}); // the board greets again when plugged in
+    Session session(blink("0.05"), uno(), "COM1", emboite::Language::English, opener, noFlash);
     ASSERT_TRUE(waitFor([&] { return session.snapshot().state == Session::State::Running; }));
     ASSERT_TRUE(waitFor([&] { return !session.snapshot().runningBlocks.empty(); }));
 }
 
 // arduino-cli replies by command: platform installed, no library, the firmware compiles, and the
 // upload finds the port held by another program (#298).
-s2a::Result<s2a::process::Output> busyPortCli(const s2a::process::Command& command) {
+emboite::Result<emboite::process::Output> busyPortCli(const emboite::process::Command& command) {
     const auto has = [&command](const char* word) {
         return std::find(command.args.begin(), command.args.end(), word) != command.args.end();
     };
-    s2a::process::Output output;
+    emboite::process::Output output;
     output.exitCode = 0;
     if (has("upload")) {
         output.err = "Cannot perform port reset: 1200-bps touch: opening port at 1200bps: Serial port busy\n";
@@ -2123,7 +2123,7 @@ class FirmwareWorkDir {
 public:
     FirmwareWorkDir()
         : path_(std::filesystem::temp_directory_path() /
-                ("s2a-firmware-" + std::to_string(std::random_device{}()) + "-" + std::to_string(counter_++))) {}
+                ("emb-firmware-" + std::to_string(std::random_device{}()) + "-" + std::to_string(counter_++))) {}
     FirmwareWorkDir(const FirmwareWorkDir&) = delete;
     FirmwareWorkDir& operator=(const FirmwareWorkDir&) = delete;
     ~FirmwareWorkDir() {
@@ -2139,22 +2139,22 @@ private:
 
 TEST(UploadFirmware, ReportsABusyPort) {
     const FirmwareWorkDir work;
-    const s2a::toolchain::ArduinoCli cli("arduino-cli", testDirectories(), busyPortCli);
+    const emboite::toolchain::ArduinoCli cli("arduino-cli", testDirectories(), busyPortCli);
     std::string details;
-    const auto uploaded = s2a::live::uploadFirmware(cli, *s2a::BoardDatabase::builtin().find("uno"),
+    const auto uploaded = emboite::live::uploadFirmware(cli, *emboite::BoardDatabase::builtin().find("uno"),
                                                     "/dev/ttyACM0", work.path(), details);
     ASSERT_FALSE(uploaded.ok());
-    EXPECT_EQ(uploaded.error().code, s2a::ErrorCode::PortBusy) << uploaded.error().detail;
+    EXPECT_EQ(uploaded.error().code, emboite::ErrorCode::PortBusy) << uploaded.error().detail;
     EXPECT_NE(details.find("Serial port busy"), std::string::npos);
 }
 
 // Audit #293: the board tools of the Live firmware cannot be downloaded (no network): the error
 // names the install and keeps the cause, instead of going on to a compile that must fail.
-s2a::Result<s2a::process::Output> offlineCli(const s2a::process::Command& command) {
+emboite::Result<emboite::process::Output> offlineCli(const emboite::process::Command& command) {
     const auto has = [&command](const char* word) {
         return std::find(command.args.begin(), command.args.end(), word) != command.args.end();
     };
-    s2a::process::Output output;
+    emboite::process::Output output;
     output.exitCode = 0;
     if (has("core") && has("list")) {
         output.out = R"j({"platforms": [{"id": "arduino:avr", "installed_version": "1.8.8"}]})j";
@@ -2169,12 +2169,12 @@ s2a::Result<s2a::process::Output> offlineCli(const s2a::process::Command& comman
 
 TEST(UploadFirmware, SaysWhenTheBoardToolsCannotBeDownloaded) {
     const FirmwareWorkDir work;
-    const s2a::toolchain::ArduinoCli cli("arduino-cli", testDirectories(), offlineCli);
+    const emboite::toolchain::ArduinoCli cli("arduino-cli", testDirectories(), offlineCli);
     std::string details;
-    const auto uploaded = s2a::live::uploadFirmware(cli, *s2a::BoardDatabase::builtin().find("esp32"),
+    const auto uploaded = emboite::live::uploadFirmware(cli, *emboite::BoardDatabase::builtin().find("esp32"),
                                                     "/dev/ttyUSB0", work.path(), details);
     ASSERT_FALSE(uploaded.ok());
-    EXPECT_EQ(uploaded.error().code, s2a::ErrorCode::ProcessFailed);
+    EXPECT_EQ(uploaded.error().code, emboite::ErrorCode::ProcessFailed);
     EXPECT_NE(uploaded.error().detail.find("cannot be installed"), std::string::npos) << uploaded.error().detail;
     EXPECT_NE(details.find("no such host"), std::string::npos) << details;
     // The translated diagnosis comes first, the raw output after a blank line.
@@ -2185,12 +2185,12 @@ TEST(UploadFirmware, SaysWhenTheBoardToolsCannotBeDownloaded) {
 
 TEST(UploadFirmware, TellsTheCauseInTheLanguageOfTheUser) {
     const FirmwareWorkDir work;
-    const s2a::toolchain::ArduinoCli cli("arduino-cli", testDirectories(), busyPortCli);
+    const emboite::toolchain::ArduinoCli cli("arduino-cli", testDirectories(), busyPortCli);
     std::string english;
     std::string french;
-    const auto board = *s2a::BoardDatabase::builtin().find("uno");
-    (void)s2a::live::uploadFirmware(cli, board, "/dev/ttyACM0", work.path(), english, s2a::Language::English);
-    (void)s2a::live::uploadFirmware(cli, board, "/dev/ttyACM0", work.path(), french, s2a::Language::French);
+    const auto board = *emboite::BoardDatabase::builtin().find("uno");
+    (void)emboite::live::uploadFirmware(cli, board, "/dev/ttyACM0", work.path(), english, emboite::Language::English);
+    (void)emboite::live::uploadFirmware(cli, board, "/dev/ttyACM0", work.path(), french, emboite::Language::French);
     EXPECT_NE(english.substr(0, english.find("\n\n")), french.substr(0, french.find("\n\n")));
 }
 

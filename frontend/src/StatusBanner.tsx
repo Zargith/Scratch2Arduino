@@ -2,7 +2,7 @@
 // Audit #211: the state was told by the colour only (WCAG 1.4.1), and fixed offsets made the box
 // overlap or vanish when the page is zoomed in (1.4.10).
 import { Alert, Button, Code, Group, Loader, ScrollArea, Spoiler, Text } from "@mantine/core";
-import { IconAlertTriangle, IconCircleCheck, IconInfoCircle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCircleCheck, IconInfoCircle } from "@/theme/icons";
 import type { CSSProperties } from "react";
 
 import "@/StatusBanner.css";
@@ -60,12 +60,12 @@ export function StatusBanner({ status, busy, space, t, onClose, onShowBlock }: S
 	const { color, Icon, title } = look[status.kind];
 	// The offsets are CSS variables: StatusBanner.css drops them when the window is narrow (zoom).
 	const place = {
-		"--s2a-status-left": `${space.left}px`,
-		"--s2a-status-right": `${space.right}px`,
-		"--s2a-status-bottom": space.bottom,
+		"--emb-status-left": `${space.left}px`,
+		"--emb-status-right": `${space.right}px`,
+		"--emb-status-bottom": space.bottom,
 	} as CSSProperties;
 	return (
-		<div className="s2a-status" style={place}>
+		<div className="emb-status" style={place}>
 			<Alert
 				// Remounted for each message: screen readers announce a live region reliably when it
 				// appears, not when its role changes (info -> error) or the same words come again.

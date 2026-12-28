@@ -1,6 +1,6 @@
 # Captured outputs of arduino-cli 1.5.1
 
-Real runs of the pinned arduino-cli (`cmake/S2AArduinoCli.cmake`) with the core `arduino:avr` 1.8.8, with
+Real runs of the pinned arduino-cli (`cmake/EmboiteArduinoCli.cmake`) with the core `arduino:avr` 1.8.8, with
 the flags the app passes (`--json --no-color`, `--fqbn arduino:avr:uno`, `--build-path` / `--input-dir`).
 `core/tests/test_arduino_cli_fixtures.cpp` replays them. For each run: `<name>.out` (stdout), `<name>.err`
 (stderr) and `<name>.code` (exit code).

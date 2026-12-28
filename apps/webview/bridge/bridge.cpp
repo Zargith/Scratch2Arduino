@@ -1,19 +1,19 @@
-#include "s2a/arduino_cli.hpp"
-#include "s2a/board_packages.hpp"
-#include "s2a/boards.hpp"
-#include "s2a/build.hpp"
-#include "s2a/codegen.hpp"
-#include "s2a/convert.hpp"
-#include "s2a/diagnostics.hpp"
-#include "s2a/live.hpp"
-#include "s2a/network.hpp"
-#include "s2a/process.hpp"
-#include "s2a/project.hpp"
-#include "s2a/rosetta.hpp"
-#include "s2a/simulator.hpp"
-#include "s2a/usercode.hpp"
-#include "s2a/version.hpp"
-#include "s2a/wiring.hpp"
+#include "emboite/arduino_cli.hpp"
+#include "emboite/board_packages.hpp"
+#include "emboite/boards.hpp"
+#include "emboite/build.hpp"
+#include "emboite/codegen.hpp"
+#include "emboite/convert.hpp"
+#include "emboite/diagnostics.hpp"
+#include "emboite/live.hpp"
+#include "emboite/network.hpp"
+#include "emboite/process.hpp"
+#include "emboite/project.hpp"
+#include "emboite/rosetta.hpp"
+#include "emboite/simulator.hpp"
+#include "emboite/usercode.hpp"
+#include "emboite/version.hpp"
+#include "emboite/wiring.hpp"
 
 #include "bridge.hpp"
 #include "bridge_helpers.hpp"
@@ -44,7 +44,7 @@
 #include <urlmon.h>
 #endif
 
-namespace s2a::webview {
+namespace emboite::webview {
 
 namespace {
 /// Longest wait for the workers when the app closes, then the process ends (audit #307). The flash of a slow
@@ -67,7 +67,7 @@ struct UserError {
 /// read-only folder and a locked file all looked the same (audit #303).
 UserError userErrorFor(const Error& error, Language language) {
     if (!error.detail.empty()) {
-        std::cerr << "Scratch2Arduino: " << errorMessageKey(error.code) << ": " << error.detail << '\n';
+        std::cerr << "Emboîte: " << errorMessageKey(error.code) << ": " << error.detail << '\n';
     }
     std::string message = tr(errorMessageKey(error.code), language);
     // A tool that does not start has causes the child cannot guess (antivirus, rights, a missing
@@ -90,7 +90,7 @@ UserError userErrorFor(const Error& error, Language language) {
 /// Rejection of a call that failed unexpectedly: a friendly message for the child, the
 /// technical details on stderr for whoever helps.
 std::string internalError(const std::exception& error, Language language) {
-    std::cerr << "Scratch2Arduino: unexpected error in a call from the editor: " << error.what() << '\n';
+    std::cerr << "Emboîte: unexpected error in a call from the editor: " << error.what() << '\n';
     return Json(tr("error.unknown", language)).dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 
@@ -119,8 +119,7 @@ bool boolArg(const Json& args, std::size_t index) {
     return index < args.size() && args[index].is_boolean() && args[index].get<bool>();
 }
 
-/// Documents/Scratch2Arduino, created on first use: where dialogs open by default.
-fs::path projectsDirectory() {
+fs::path documentsDirectory() {
 #ifdef _WIN32
     const fs::path home = process::environmentPath("USERPROFILE");
 #else
@@ -131,9 +130,24 @@ fs::path projectsDirectory() {
     if (!fs::is_directory(documents, error)) {
         documents = home;
     }
-    const fs::path folder = documents / "Scratch2Arduino";
+    return documents;
+}
+
+/// Documents/Emboite, created on first use: where dialogs open by default.
+fs::path projectsDirectory() {
+    const fs::path documents = documentsDirectory();
+    const fs::path folder = documents / "Emboite";
+    std::error_code error;
     fs::create_directories(folder, error);
     return error ? documents : folder;
+}
+
+/// Where a file is looked for: the folder of the old name (before 2.0) while the new one is empty.
+fs::path openingDirectory() {
+    const fs::path folder = projectsDirectory();
+    const fs::path previous = documentsDirectory() / "Scratch2Arduino";
+    std::error_code error;
+    return fs::is_empty(folder, error) && fs::is_directory(previous, error) ? previous : folder;
 }
 
 /// A project opened or saved goes first in the recent list. A convenience: a failure is never a
@@ -141,7 +155,7 @@ fs::path projectsDirectory() {
 /// time and nobody knew why, audit #304).
 void rememberRecent(userdata::Store& user, const fs::path& path) {
     if (const auto added = user.addRecentProject(path); !added.ok()) {
-        std::cerr << "Scratch2Arduino: cannot update the recent projects: " << added.error().detail << '\n';
+        std::cerr << "Emboîte: cannot update the recent projects: " << added.error().detail << '\n';
     }
 }
 
@@ -214,7 +228,7 @@ bool downloadReleaseFile(const std::string& url, const fs::path& target, bool (*
             return true;
         }
     }
-    std::cerr << "Scratch2Arduino: URLDownloadToFile failed, trying curl.exe\n";
+    std::cerr << "Emboîte: URLDownloadToFile failed, trying curl.exe\n";
     fs::remove(target, error);
     process::Command download;
     download.program = "curl.exe"; // part of Windows 10 and 11
@@ -224,7 +238,7 @@ bool downloadReleaseFile(const std::string& url, const fs::path& target, bool (*
     download.timeout = std::chrono::minutes(15);
     const auto result = process::run(download);
     if (!result.ok() || !result.value().succeeded()) {
-        std::cerr << "Scratch2Arduino: curl.exe failed: "
+        std::cerr << "Emboîte: curl.exe failed: "
                   << (result.ok() ? result.value().err : result.error().detail) << '\n';
         return false;
     }
@@ -238,7 +252,7 @@ void removeOldUpdateFolders(const fs::path& temp) {
     std::error_code error;
     for (fs::directory_iterator it(temp, error), end; !error && it != end; it.increment(error)) {
         const std::string name = it->path().filename().u8string();
-        if (name.rfind("Scratch2Arduino-update", 0) == 0 && detail::isOlderThan(it->path(), kKeepRecent)) {
+        if (name.rfind("Emboite-update", 0) == 0 && detail::isOlderThan(it->path(), kKeepRecent)) {
             std::error_code ignored;
             fs::remove_all(it->path(), ignored);
         }
@@ -273,7 +287,7 @@ bool startInstaller(const fs::path& installer, const std::string& fileName) {
     const HeldFile heldInstaller(installer);
     const HeldFile heldSums(sums);
     if (!heldInstaller.ok() || !heldSums.ok() || !detail::verifyInstaller(installer, sums, fileName)) {
-        std::cerr << "Scratch2Arduino: the installer cannot be held or no longer matches its checksum\n";
+        std::cerr << "Emboîte: the installer cannot be held or no longer matches its checksum\n";
         return false;
     }
     const ComScope com; // ShellExecuteEx needs COM on the calling thread
@@ -287,7 +301,7 @@ bool startInstaller(const fs::path& installer, const std::string& fileName) {
     if (ShellExecuteExW(&info) == FALSE) {
         const DWORD code = GetLastError();
         g_installerRefused = code == ERROR_CANCELLED;
-        std::cerr << "Scratch2Arduino: cannot start the installer, error " << code << '\n';
+        std::cerr << "Emboîte: cannot start the installer, error " << code << '\n';
         return false;
     }
     return true;
@@ -339,7 +353,7 @@ std::string outcomeJson(const toolchain::BuildResult& result) {
 } // namespace
 
 Bridge::Bridge(HostWindow& window, Language language)
-    : window_(window), language_(language), user_(userdata::defaultDirectory()) {
+    : window_(window), language_(language), user_(userdata::openDefaultDirectory()) {
     // The language chosen in the settings wins over the system's.
     const std::string chosen = user_.settings().language;
     if (chosen == "fr") {
@@ -453,7 +467,7 @@ Bridge::~Bridge() {
     // A worker that cannot be cancelled (a download, a Wi-Fi setup) must not keep the process, its "running"
     // mutex and the serial port after the window is gone (audit #307). Ended by the normal return below.
     const detail::ShutdownWatchdog watchdog(kShutdownLimit, [] {
-        std::cerr << "Scratch2Arduino: a task did not end when closing, the program is ended.\n";
+        std::cerr << "Emboîte: a task did not end when closing, the program is ended.\n";
         std::_Exit(1);
     });
     // The port calls still queued run first, so that none opens a port after the cleanup below.
@@ -653,7 +667,7 @@ void Bridge::resolveUnknown(const std::string& id) noexcept {
         window_.resolve(id, false, Json(tr("error.unknown", language_)).dump(-1, ' ', false, Json::error_handler_t::replace));
     } catch (...) {
         // Nothing left to tell: the call stays unanswered rather than closing the editor.
-        std::cerr << "Scratch2Arduino: could not answer a call\n";
+        std::cerr << "Emboîte: could not answer a call\n";
     }
 }
 
@@ -675,7 +689,7 @@ std::string Bridge::openedJson(const fs::path& path, Language language, bool acc
         rememberRecent(user_, path);
         newerFile_.clear(); // a project opened: an earlier "open anyway" no longer applies
     }
-    // A project.json (an example) is never overwritten: the first save asks for a .s2a file.
+    // A project.json (an example) is never overwritten: the first save asks for an .emboite file. Nor is a .s2a one.
     const std::string savePath = detail::hasProjectExtension(path) ? path.u8string() : std::string{};
     return Json{{"path", savePath}, {"name", path.u8string()}, {"project", Json::parse(project::toJson(loaded.value()))}}
         .dump(-1, ' ', false, Json::error_handler_t::replace);
@@ -683,7 +697,7 @@ std::string Bridge::openedJson(const fs::path& path, Language language, bool acc
 
 /// File chosen in a save dialog, with `extension` added when the user typed none, or empty when
 /// cancelled. The dialog asks before replacing a file it shows; a name typed without the
-/// extension is checked here, once the extension is added (audit #192: "robot" replaced robot.s2a).
+/// extension is checked here, once the extension is added (audit #192: "robot" replaced robot.emboite).
 fs::path chooseSaveFile(const std::string& title, const fs::path& suggestion, const std::string& filterName,
                         const std::string& extension, Language language, const std::atomic<bool>& closing) {
     pfd::save_file dialog(title, suggestion.u8string(), {filterName, "*" + extension});
@@ -698,7 +712,7 @@ fs::path chooseSaveFile(const std::string& title, const fs::path& suggestion, co
     std::string typed = file.extension().u8string();
     std::transform(typed.begin(), typed.end(), typed.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (typed == extension) { // "ROBOT.S2A" is already a project name, not "ROBOT.S2A.s2a"
+    if (typed == extension) { // "ROBOT.EMBOITE" is already a project name, not "ROBOT.EMBOITE.emboite"
         return file;
     }
     file += extension;
@@ -718,20 +732,20 @@ fs::path chooseSaveFile(const std::string& title, const fs::path& suggestion, co
 }
 
 void Bridge::bind() {
-    bindSync("s2a_hello", [this](const std::string& /*request*/) {
+    bindSync("emb_hello", [this](const std::string& /*request*/) {
         return Json{{"language", std::string(languageCode(language_))},
                     {"version", std::string(version::kString)},
                     {"system", std::string(hostSystemName())}}
             .dump(-1, ' ', false, Json::error_handler_t::replace);
     });
 
-    bindSync("s2a_set_title", [this](const std::string& request) {
+    bindSync("emb_set_title", [this](const std::string& request) {
         window_.setTitle(stringArg(Json::parse(request), 0));
         return std::string{};
     });
 
     window_.bind(
-        "s2a_generate",
+        "emb_generate",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -742,7 +756,7 @@ void Bridge::bind() {
 
     // Where the expert C++ mode starts from: "My code" (in C++) followed by the code of the blocks.
     window_.bind(
-        "s2a_expert_sketch",
+        "emb_expert_sketch",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -755,7 +769,7 @@ void Bridge::bind() {
     // Quick and never failing: called each time the user goes back to the blocks.
     // Rewrites a program in another text language: (code, from, to) -> {code, toCheck: [lines]}.
     // Never fails: what it does not understand comes back as comments, their lines in toCheck.
-    bindSync("s2a_convert", [](const std::string& request) {
+    bindSync("emb_convert", [](const std::string& request) {
         const Json args = Json::parse(request);
         const auto from = project::programLanguageFromId(stringArg(args, 1));
         const auto to = project::programLanguageFromId(stringArg(args, 2));
@@ -767,7 +781,7 @@ void Bridge::bind() {
         return Json{{"code", converted.code}, {"toCheck", converted.toCheck}}.dump(-1, ' ', false, Json::error_handler_t::replace);
     });
 
-    bindSync("s2a_code_declarations", [](const std::string& request) {
+    bindSync("emb_code_declarations", [](const std::string& request) {
         const Json args = Json::parse(request);
         const auto language = project::programLanguageFromId(stringArg(args, 0));
         Json list = Json::array();
@@ -788,7 +802,7 @@ void Bridge::bind() {
 
     // Wiring of the project (components, connections, warnings), from its blocks.
     window_.bind(
-        "s2a_wiring",
+        "emb_wiring",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -825,7 +839,7 @@ void Bridge::bind() {
 
     // A picture made by the editor (the wiring diagram as PNG), saved where the user chooses.
     window_.bind(
-        "s2a_save_image",
+        "emb_save_image",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() -> std::string {
                 const Json args = Json::parse(request);
@@ -852,12 +866,12 @@ void Bridge::bind() {
         });
 
     window_.bind(
-        "s2a_open",
+        "emb_open",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() -> std::string {
                 const Language language = languageArg(Json::parse(request), 0, language_);
-                pfd::open_file dialog(tr("webview.open_title", language), projectsDirectory().u8string(),
-                                      {tr("webview.file_filter", language), "*.s2a *.json"});
+                pfd::open_file dialog(tr("webview.open_title", language), openingDirectory().u8string(),
+                                      {tr("webview.file_filter", language), "*.emboite *.s2a *.json"});
                 if (!detail::waitForAnswer(dialog, closing_)) {
                     return "null";
                 }
@@ -870,7 +884,7 @@ void Bridge::bind() {
         });
     // Project given on the command line, handed to the editor once (null afterwards).
     window_.bind(
-        "s2a_startup_project",
+        "emb_startup_project",
         [this](const std::string& id, const std::string& request) {
             fs::path path;
             std::swap(path, startupFile_);
@@ -883,7 +897,7 @@ void Bridge::bind() {
         });
 
     window_.bind(
-        "s2a_save",
+        "emb_save",
         [this](const std::string& id, const std::string& request) {
             const unsigned long ticket = ++autosaveTicket_;
             async(id, [request, ticket, this]() -> std::string {
@@ -907,9 +921,9 @@ void Bridge::bind() {
                 }
                 if (!detail::isSavableWithoutAsking(path, known)) {
                     const fs::path suggestion =
-                        projectsDirectory() / (codegen::identifier(project.name.empty() ? "projet" : project.name) + ".s2a");
+                        projectsDirectory() / (codegen::identifier(project.name.empty() ? "projet" : project.name) + ".emboite");
                     path = chooseSaveFile(tr("webview.save_title", language), suggestion,
-                                          tr("webview.file_filter", language), ".s2a", language, closing_);
+                                          tr("webview.file_filter", language), ".emboite", language, closing_);
                     if (path.empty()) {
                         return "null";
                     }
@@ -924,7 +938,7 @@ void Bridge::bind() {
                     if (ticket >= autosaveApplied_) {
                         autosaveApplied_ = ticket;
                         if (const auto cleared = user_.clearAutosave(); !cleared.ok()) {
-                            std::cerr << "Scratch2Arduino: " << cleared.error().detail << '\n';
+                            std::cerr << "Emboîte: " << cleared.error().detail << '\n';
                         }
                     }
                 }
@@ -933,7 +947,7 @@ void Bridge::bind() {
         });
 
     // Settings of the editor: {language ("fr", "en" or "" for the system's), checkUpdates}.
-    bindSync("s2a_settings", [this](const std::string& /*request*/) {
+    bindSync("emb_settings", [this](const std::string& /*request*/) {
         userdata::Settings settings;
         {
             const std::lock_guard<std::mutex> lock(userMutex_);
@@ -942,7 +956,7 @@ void Bridge::bind() {
         return Json{{"language", settings.language}, {"checkUpdates", settings.checkUpdates}, {"theme", settings.theme}}
             .dump(-1, ' ', false, Json::error_handler_t::replace);
     });
-    bindSync("s2a_save_settings", [this](const std::string& request) {
+    bindSync("emb_save_settings", [this](const std::string& request) {
         const Json args = Json::parse(request);
         const Json given = args.is_array() && !args.empty() && args[0].is_object() ? args[0] : Json::object();
         userdata::Settings settings;
@@ -960,7 +974,7 @@ void Bridge::bind() {
     });
     // Opens a page of the project's GitHub repository (new release) in the browser.
     window_.bind(
-        "s2a_open_url",
+        "emb_open_url",
         [this](const std::string& id, const std::string& request) {
             async(id, [request]() { return Json(openProjectPage(stringArg(Json::parse(request), 0))).dump(-1, ' ', false, Json::error_handler_t::replace); });
         });
@@ -968,7 +982,7 @@ void Bridge::bind() {
     // Rosetta (Mac with an Apple chip): the board compilers need it. State: {missing, message};
     // install: {ok, message} once macOS's password prompt and Apple's download are done.
     window_.bind(
-        "s2a_rosetta_state",
+        "emb_rosetta_state",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Language language = languageArg(Json::parse(request), 0, language_);
@@ -981,7 +995,7 @@ void Bridge::bind() {
             });
         });
     window_.bind(
-        "s2a_rosetta_install",
+        "emb_rosetta_install",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Language language = languageArg(Json::parse(request), 0, language_);
@@ -996,7 +1010,7 @@ void Bridge::bind() {
     // Update from the settings (Windows): downloads the installer of a release, starts it and
     // closes the program so that the installer can replace it. Resolves to false elsewhere.
     window_.bind(
-        "s2a_install_update",
+        "emb_install_update",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -1022,7 +1036,7 @@ void Bridge::bind() {
                     throw UserError{tr("webview.update_failed", language)};
                 }
                 removeOldUpdateFolders(temp);
-                const fs::path folder = temp / ("Scratch2Arduino-update-" + project::newId());
+                const fs::path folder = temp / ("Emboite-update-" + project::newId());
                 if (!fs::create_directories(folder, error) || error) {
                     throw UserError{tr("webview.update_failed", language)};
                 }
@@ -1038,7 +1052,7 @@ void Bridge::bind() {
                     throw UserError{tr("webview.update_failed", language)}; // the browser downloads it instead
                 }
                 // The installer waits for the program to close (AppMutex): the editor closes it with
-                // s2a_quit once it knows there is nothing unsaved (changes made during the download).
+                // emb_quit once it knows there is nothing unsaved (changes made during the download).
                 return Json(true).dump(-1, ' ', false, Json::error_handler_t::replace);
 #else
                 // macOS and Linux: the editor opens the .dmg or the release page in the browser.
@@ -1051,7 +1065,7 @@ void Bridge::bind() {
 
     // The editor closes the program (after an update was started and the project is saved).
     window_.bind(
-        "s2a_quit",
+        "emb_quit",
         [this](const std::string& id, const std::string& /*request*/) {
             async(id, [this]() {
                 window_.dispatch([this]() { window_.terminate(); });
@@ -1061,7 +1075,7 @@ void Bridge::bind() {
 
     // Recent projects, newest first: [{path, name, thumbnail?}] (thumbnail: PNG data URL).
     window_.bind(
-        "s2a_recent",
+        "emb_recent",
         [this](const std::string& id, const std::string& /*request*/) {
             async(id, [this]() {
                 std::vector<fs::path> paths;
@@ -1083,7 +1097,7 @@ void Bridge::bind() {
     // Reopens a recent project. Only paths of the list are accepted: the page cannot make
     // the program read any other file.
     window_.bind(
-        "s2a_open_recent",
+        "emb_open_recent",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -1103,7 +1117,7 @@ void Bridge::bind() {
     // Opens the project found to come from a newer version, once the user accepted that part of it
     // may be lost (audit #188). Only that file: the page gives no path.
     window_.bind(
-        "s2a_open_anyway",
+        "emb_open_anyway",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Language language = languageArg(Json::parse(request), 0, language_);
@@ -1120,7 +1134,7 @@ void Bridge::bind() {
         });
     // Copy of the project being edited, kept until it is saved: (project, path where it was saved).
     window_.bind(
-        "s2a_autosave",
+        "emb_autosave",
         [this](const std::string& id, const std::string& request) {
             const unsigned long ticket = ++autosaveTicket_;
             async(id, [request, ticket, this]() {
@@ -1139,7 +1153,7 @@ void Bridge::bind() {
         });
     // The autosaved project, if any: {project, path, savedAt}.
     window_.bind(
-        "s2a_autosaved",
+        "emb_autosaved",
         [this](const std::string& id, const std::string& /*request*/) {
             async(id, [this]() -> std::string {
                 std::optional<userdata::Store::Autosaved> autosaved;
@@ -1150,7 +1164,7 @@ void Bridge::bind() {
                 if (!autosaved) {
                     return "null";
                 }
-                // Saving goes back to the original file only when it is a .s2a one.
+                // Saving goes back to the original file only when it is an .emboite one.
                 const fs::path& original = autosaved->originalPath;
                 const std::string path = detail::hasProjectExtension(original) ? original.u8string() : std::string{};
                 return Json{{"project", Json::parse(project::toJson(autosaved->project))},
@@ -1160,7 +1174,7 @@ void Bridge::bind() {
             });
         });
     window_.bind(
-        "s2a_autosave_clear",
+        "emb_autosave_clear",
         [this](const std::string& id, const std::string& /*request*/) {
             const unsigned long ticket = ++autosaveTicket_;
             async(id, [ticket, this]() {
@@ -1181,7 +1195,7 @@ void Bridge::bind() {
         return Json{{"id", group.id}, {"name", group.name}, {"blocks", Json::parse(project::toJson(group.blocks))}};
     };
     window_.bind(
-        "s2a_library",
+        "emb_library",
         [this, groupJson](const std::string& id, const std::string& /*request*/) {
             async(id, [this, groupJson]() {
                 std::vector<userdata::SavedBlocks> groups;
@@ -1198,7 +1212,7 @@ void Bridge::bind() {
         });
     // (language) -> what went wrong when the library was read (#305): null, or {message} for the user.
     window_.bind(
-        "s2a_library_problem",
+        "emb_library_problem",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() -> std::string {
                 const Language language = languageArg(Json::parse(request), 0, language_);
@@ -1219,7 +1233,7 @@ void Bridge::bind() {
         });
     // (name, blocks as a project) -> the saved group.
     window_.bind(
-        "s2a_library_add",
+        "emb_library_add",
         [this, groupJson](const std::string& id, const std::string& request) {
             async(id, [request, this, groupJson]() {
                 const Json args = Json::parse(request);
@@ -1233,7 +1247,7 @@ void Bridge::bind() {
             });
         });
     window_.bind(
-        "s2a_library_rename",
+        "emb_library_rename",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -1245,7 +1259,7 @@ void Bridge::bind() {
             });
         });
     window_.bind(
-        "s2a_library_remove",
+        "emb_library_remove",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -1258,13 +1272,13 @@ void Bridge::bind() {
         });
     // Asks where to write the library; resolves to the file, or null when cancelled.
     window_.bind(
-        "s2a_library_export",
+        "emb_library_export",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() -> std::string {
                 const Language language = languageArg(Json::parse(request), 0, language_);
-                const fs::path suggestion = projectsDirectory() / (tr("webview.library_file", language) + ".s2ablocks");
+                const fs::path suggestion = projectsDirectory() / (tr("webview.library_file", language) + ".emblocs");
                 const fs::path file = chooseSaveFile(tr("webview.library_export_title", language), suggestion,
-                                                     tr("webview.library_filter", language), ".s2ablocks", language, closing_);
+                                                     tr("webview.library_filter", language), ".emblocs", language, closing_);
                 if (file.empty()) {
                     return "null";
                 }
@@ -1275,14 +1289,14 @@ void Bridge::bind() {
                 return Json(file.u8string()).dump(-1, ' ', false, Json::error_handler_t::replace);
             });
         });
-    // Asks for a .s2ablocks file and adds its groups; resolves to how many, or null when cancelled.
+    // Asks for a .emblocs file and adds its groups; resolves to how many, or null when cancelled.
     window_.bind(
-        "s2a_library_import",
+        "emb_library_import",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() -> std::string {
                 const Language language = languageArg(Json::parse(request), 0, language_);
-                pfd::open_file dialog(tr("webview.library_import_title", language), projectsDirectory().u8string(),
-                                      {tr("webview.library_filter", language), "*.s2ablocks"});
+                pfd::open_file dialog(tr("webview.library_import_title", language), openingDirectory().u8string(),
+                                      {tr("webview.library_filter", language), "*.emblocs *.s2ablocks"});
                 if (!detail::waitForAnswer(dialog, closing_)) {
                     return "null";
                 }
@@ -1300,7 +1314,7 @@ void Bridge::bind() {
         });
 
     window_.bind(
-        "s2a_ports",
+        "emb_ports",
         [this](const std::string& id, const std::string& /*request*/) {
             async(id, [this]() {
                 Json ports = Json::array();
@@ -1317,7 +1331,7 @@ void Bridge::bind() {
                     Json entry{{"address", port.address},
                                {"label", board != nullptr ? port.label + " - " + board->name : port.label}};
                     if (network::isWireless(port.address)) { // a board paired over Bluetooth (macOS)
-                        // "/dev/cu.S2A-1A2B" -> "S2A-1A2B", "/dev/cu.HC-05" -> "HC-05"
+                        // "/dev/cu.Emboite-1A2B" -> "Emboite-1A2B", "/dev/cu.HC-05" -> "HC-05"
                         std::string name = port.address.substr(port.address.rfind('/') + 1);
                         for (const std::string_view prefix : {"cu.", "tty."}) {
                             if (name.rfind(prefix, 0) == 0) {
@@ -1339,7 +1353,7 @@ void Bridge::bind() {
     // Library manager: the installed libraries, a search in the Arduino registry, install and
     // remove. The editor keeps the project's own list (Project::libraries).
     window_.bind(
-        "s2a_libraries_installed",
+        "emb_libraries_installed",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Language language = languageArg(Json::parse(request), 0, language_);
@@ -1363,7 +1377,7 @@ void Bridge::bind() {
             });
         });
     window_.bind(
-        "s2a_libraries_search",
+        "emb_libraries_search",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -1428,12 +1442,12 @@ void Bridge::bind() {
         });
     };
     window_.bind(
-        "s2a_library_install",
+        "emb_library_install",
         [libraryChange](const std::string& id, const std::string& request) {
             libraryChange(id, request, true);
         });
     window_.bind(
-        "s2a_library_uninstall",
+        "emb_library_uninstall",
         [libraryChange](const std::string& id, const std::string& request) {
             libraryChange(id, request, false);
         });
@@ -1441,7 +1455,7 @@ void Bridge::bind() {
     // Optional board packages (ESP32, ESP8266...): listed with their size, installed and removed
     // from the settings or when a board that needs one is chosen.
     window_.bind(
-        "s2a_board_packages",
+        "emb_board_packages",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Language language = languageArg(Json::parse(request), 0, language_);
@@ -1512,16 +1526,16 @@ void Bridge::bind() {
         });
     };
     window_.bind(
-        "s2a_board_package_install",
+        "emb_board_package_install",
         [packageChange](const std::string& id, const std::string& request) {
             packageChange(id, request, true);
         });
     // Bytes written so far by the install under way: the editor shows a slow download as progressing.
-    bindSync("s2a_board_package_progress", [this](const std::string& /*request*/) {
+    bindSync("emb_board_package_progress", [this](const std::string& /*request*/) {
         return Json{{"bytes", packageProgress_.bytes.load()}}.dump(-1, ' ', false, Json::error_handler_t::replace);
     });
     // Cancel of the install under way: stops the download at once, whatever it is doing.
-    bindSync("s2a_board_package_cancel", [this](const std::string& /*request*/) {
+    bindSync("emb_board_package_cancel", [this](const std::string& /*request*/) {
         const std::lock_guard<std::mutex> lock(packageCancelMutex_);
         for (const auto& canceller : packageCancellers_) {
             canceller->cancel();
@@ -1529,7 +1543,7 @@ void Bridge::bind() {
         return std::string{};
     });
     window_.bind(
-        "s2a_board_package_remove",
+        "emb_board_package_remove",
         [packageChange](const std::string& id, const std::string& request) {
             packageChange(id, request, false);
         });
@@ -1572,7 +1586,7 @@ void Bridge::bind() {
     };
     // Live mode: start (async: the session object is created at once, connection runs on its
     // own thread), update the blocks, stop, and read the state (polled by the editor).
-    bindPortCall("s2a_live_start", [this](const std::string& request) {
+    bindPortCall("emb_live_start", [this](const std::string& request) {
         const Json args = Json::parse(request);
         const Language language = languageArg(args, 2, language_);
         std::string message;
@@ -1630,7 +1644,7 @@ void Bridge::bind() {
     });
     // On the port thread, after the start before it: the whole project is read and checked at each edit,
     // which must not stop the window (audit #307).
-    bindPortCall("s2a_live_update", [this](const std::string& request) {
+    bindPortCall("emb_live_update", [this](const std::string& request) {
         const Json args = Json::parse(request);
         try {
             project::Project project = projectArg(args, 0, language_);
@@ -1648,7 +1662,7 @@ void Bridge::bind() {
         }
         return Json{{"ok", true}}.dump(-1, ' ', false, Json::error_handler_t::replace);
     });
-    bindPortCall("s2a_live_stop", [this](const std::string& /*request*/) {
+    bindPortCall("emb_live_stop", [this](const std::string& /*request*/) {
         const std::lock_guard<std::mutex> lock(liveMutex_);
         if (live_) {
             live_->stop();
@@ -1657,7 +1671,7 @@ void Bridge::bind() {
         return std::string{};
     });
     // Step-by-step mode: pause (true) or run freely (false), and "Next block" while paused.
-    bindSync("s2a_live_pause", [this](const std::string& request) {
+    bindSync("emb_live_pause", [this](const std::string& request) {
         const Json args = Json::parse(request);
         const bool paused = !args.empty() && args[0].is_boolean() && args[0].get<bool>();
         const std::lock_guard<std::mutex> lock(liveMutex_);
@@ -1666,14 +1680,14 @@ void Bridge::bind() {
         }
         return std::string{};
     });
-    bindSync("s2a_live_step", [this](const std::string& /*request*/) {
+    bindSync("emb_live_step", [this](const std::string& /*request*/) {
         const std::lock_guard<std::mutex> lock(liveMutex_);
         if (live_) {
             live_->stepOnce();
         }
         return std::string{};
     });
-    bindSync("s2a_live_state", [this](const std::string& /*request*/) {
+    bindSync("emb_live_state", [this](const std::string& /*request*/) {
         const std::lock_guard<std::mutex> lock(liveMutex_);
         if (!live_) {
             return Json{{"state", "stopped"}}.dump(-1, ' ', false, Json::error_handler_t::replace);
@@ -1698,14 +1712,14 @@ void Bridge::bind() {
     // Simulation: what the virtual board shows (polled by the editor), and the inputs the user
     // changes on it: ["press", pin, true], ["analog", pin, 0-1023], ["distance", trig, cm],
     // ["climate", pin, celsius, percent], ["phone", text].
-    bindSync("s2a_sim_state", [this](const std::string& /*request*/) {
+    bindSync("emb_sim_state", [this](const std::string& /*request*/) {
         const std::lock_guard<std::mutex> lock(liveMutex_);
         if (!simBoard_) {
             return Json(nullptr).dump(-1, ' ', false, Json::error_handler_t::replace);
         }
         return simulationJson(simBoard_->state());
     });
-    bindSync("s2a_sim_input", [this](const std::string& request) {
+    bindSync("emb_sim_input", [this](const std::string& request) {
         const Json args = Json::parse(request);
         const std::lock_guard<std::mutex> lock(liveMutex_);
         if (!simBoard_ || args.size() < 2 || !args[0].is_string() || !args[1].is_string()) {
@@ -1731,7 +1745,7 @@ void Bridge::bind() {
     });
 
     // Serial monitor (outside Live mode): open, send a line, close, and read (polled).
-    bindPortCall("s2a_monitor_open", [this](const std::string& request) {
+    bindPortCall("emb_monitor_open", [this](const std::string& request) {
         const Json args = Json::parse(request);
         const Language language = languageArg(args, 2, language_);
         const std::string port = stringArg(args, 0);
@@ -1768,7 +1782,7 @@ void Bridge::bind() {
     });
     // On the port thread, after the open before it: a blocked write (a stuck Bluetooth port) must not
     // freeze the window (audit #307).
-    bindPortCall("s2a_monitor_send", [this](const std::string& request) {
+    bindPortCall("emb_monitor_send", [this](const std::string& request) {
         const Json args = Json::parse(request);
         const std::lock_guard<std::mutex> lock(monitorMutex_);
         if (monitor_) {
@@ -1776,11 +1790,11 @@ void Bridge::bind() {
         }
         return std::string{};
     });
-    bindPortCall("s2a_monitor_close", [this](const std::string& /*request*/) {
+    bindPortCall("emb_monitor_close", [this](const std::string& /*request*/) {
         closeMonitor();
         return std::string{};
     });
-    bindSync("s2a_monitor_state", [this](const std::string& /*request*/) {
+    bindSync("emb_monitor_state", [this](const std::string& /*request*/) {
         // Polled on the UI thread: never waits for a send that is blocked on its port (audit #307).
         std::unique_lock<std::mutex> lock(monitorMutex_, std::try_to_lock);
         if (!lock.owns_lock()) {
@@ -1808,7 +1822,7 @@ void Bridge::bind() {
     // it joined it. The Live firmware is uploaded first only if the user agreed (6th argument,
     // issue #306); otherwise the answer asks for it ("needsFirmware").
     window_.bind(
-        "s2a_wifi_setup",
+        "emb_wifi_setup",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -1864,7 +1878,7 @@ void Bridge::bind() {
     // the board; null forgets it. The Live firmware is uploaded first only if the user agreed
     // (5th argument, issue #306); otherwise the answer asks for it ("needsFirmware").
     window_.bind(
-        "s2a_bluetooth_module",
+        "emb_bluetooth_module",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -1932,7 +1946,7 @@ void Bridge::bind() {
 
     // Bluetooth boards around the computer (a search takes about 8 s).
     window_.bind(
-        "s2a_bluetooth_search",
+        "emb_bluetooth_search",
         [this](const std::string& id, const std::string& request) {
             async(id, [request, this]() {
                 const Json args = Json::parse(request);
@@ -1957,23 +1971,23 @@ void Bridge::bind() {
         });
 
     window_.bind(
-        "s2a_build",
+        "emb_build",
         [build](const std::string& id, const std::string& request) { build(id, request, false); });
     window_.bind(
-        "s2a_upload",
+        "emb_upload",
         [build](const std::string& id, const std::string& request) { build(id, request, true); });
 }
 
 fs::path locateFrontend() {
     std::error_code error;
     std::vector<fs::path> candidates;
-    if (const fs::path configured = process::environmentPath("S2A_FRONTEND_DIR"); !configured.empty()) {
+    if (const fs::path configured = process::environmentPath("EMBOITE_FRONTEND_DIR"); !configured.empty()) {
         candidates.push_back(configured);
     }
     if (const fs::path directory = process::executableDirectory(); !directory.empty()) {
         candidates.push_back(directory / "frontend");                                        // build tree, Windows
         candidates.push_back(directory.parent_path() / "Resources" / "frontend");            // macOS bundle
-        candidates.push_back(directory.parent_path() / "share" / "scratch2arduino" / "frontend"); // Linux install
+        candidates.push_back(directory.parent_path() / "share" / "emboite" / "frontend"); // Linux install
     }
     for (const fs::path& candidate : candidates) {
         if (fs::is_regular_file(candidate / "index.html", error)) {
@@ -1985,7 +1999,7 @@ fs::path locateFrontend() {
 
 void Bridge::openFileNow(fs::path path) {
     startupFile_ = std::move(path);
-    window_.eval("window.dispatchEvent(new Event('s2a-open-file'))");
+    window_.eval("window.dispatchEvent(new Event('emb-open-file'))");
 }
 
 fs::path startupFileFrom(const std::vector<fs::path>& arguments) {
@@ -2025,4 +2039,4 @@ std::string fileUrlOfGenericPath(std::string path) {
     return url;
 }
 
-} // namespace s2a::webview
+} // namespace emboite::webview

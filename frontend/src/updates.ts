@@ -1,4 +1,4 @@
-// Looks for a newer release of Scratch2Arduino on GitHub. The 0.x releases are pre-releases,
+// Looks for a newer release of Emboîte on GitHub. The 0.x releases are pre-releases,
 // so the list of releases is read (not "latest", which skips them). Never throws on a missing
 // network: the caller just shows that the check could not be done.
 
@@ -43,7 +43,7 @@ export function platform(userAgent: string): "windows" | "unix" {
 }
 
 /**
- * The computer, for the file to download: the host tells it (s2a_hello "system"); without it, the
+ * The computer, for the file to download: the host tells it (emb_hello "system"); without it, the
  * browser's user agent (a Mac always says "Intel" there, so the processor stays unknown).
  */
 export type System = "windows" | "macos-arm64" | "macos-x86_64" | "macos" | "linux";
@@ -72,7 +72,7 @@ function installerPattern(system: System): RegExp | null {
 
 let hostSystem: System | undefined;
 
-/** Called once the host said which computer it runs on (s2a_hello). */
+/** Called once the host said which computer it runs on (emb_hello). */
 export function setHostSystem(system: string | undefined): void {
 	hostSystem = system && hostSystems.includes(system) ? (system as System) : undefined;
 }

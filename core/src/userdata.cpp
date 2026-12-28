@@ -1,5 +1,5 @@
-#include "s2a/userdata.hpp"
-#include "s2a/process.hpp"
+#include "emboite/userdata.hpp"
+#include "emboite/process.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -30,7 +30,7 @@
 #include <unistd.h>
 #endif
 
-namespace s2a::userdata {
+namespace emboite::userdata {
 
 namespace {
 
@@ -39,7 +39,9 @@ using Json = nlohmann::json;
 
 constexpr const char* kRecentFile = "recent.json";
 constexpr const char* kSettingsFile = "settings.json";
-/// Autosave files: "autosave-<owner>.s2a" and its ".json" (the old single slot "autosave.s2a" has no owner).
+/// Left once the files of the old folder were copied (adoptPreviousData).
+constexpr const char* kAdoptedMark = "copied-from-scratch2arduino.txt";
+/// Autosave files: "autosave-<owner>.emboite" and its ".json" (the old single slot "autosave.s2a" has no owner).
 constexpr const char* kAutosavePrefix = "autosave";
 constexpr std::uintmax_t kMaxAutosaveSize = std::uintmax_t{256} * 1024 * 1024;
 /// Bigger files are not ours: they are ignored rather than read into memory.
@@ -143,10 +145,9 @@ fs::path autosaveFile(const fs::path& directory, long owner, const char* extensi
     return directory / (std::string(kAutosavePrefix) + "-" + std::to_string(owner) + extension);
 }
 
-/// "autosave.s2a" (the old single slot) or "autosave-<digits>.s2a": nothing else is ours to delete.
-bool isAutosaveName(const std::string& name) {
+/// "autosave<extension>" (the old single slot) or "autosave-<digits><extension>".
+bool isAutosaveName(const std::string& name, const std::string& extension) {
     const std::string prefix = kAutosavePrefix;
-    const std::string extension = ".s2a";
     if (name == prefix + extension) {
         return true;
     }
@@ -157,6 +158,9 @@ bool isAutosaveName(const std::string& name) {
     const std::string id = name.substr(prefix.size() + 1, name.size() - prefix.size() - 1 - extension.size());
     return std::all_of(id.begin(), id.end(), [](char c) { return c >= '0' && c <= '9'; });
 }
+
+/// An autosave, also one written before 2.0 (.s2a): nothing else is ours to delete.
+bool isAutosaveName(const std::string& name) { return isAutosaveName(name, ".emboite") || isAutosaveName(name, ".s2a"); }
 
 /// An autosave of a window that is gone for good: its id could have been given to another
 /// program since, which would look like a running window for ever.
@@ -241,8 +245,8 @@ private:
     bool held_ = false;
 };
 
-/// Two paths of the same file: Windows and macOS ignore the case of names (C:\\Users\\A\\p.s2a and
-/// c:\\users\\a\\P.S2A are one file there), Linux does not (audit #295).
+/// Two paths of the same file: Windows and macOS ignore the case of names (C:\\Users\\A\\p.emboite and
+/// c:\\users\\a\\P.EMBOITE are one file there), Linux does not (audit #295).
 bool samePath(const fs::path& left, const fs::path& right) {
 #if defined(_WIN32) || defined(__APPLE__)
     const auto lower = [](const fs::path& path) {
@@ -258,6 +262,19 @@ bool samePath(const fs::path& left, const fs::path& right) {
 #endif
 }
 
+/// Where the programs keep the settings of this user.
+fs::path userConfigFolder() {
+#if defined(_WIN32)
+    fs::path base = process::environmentPath("APPDATA");
+    return base.empty() ? process::environmentPath("USERPROFILE") / "AppData" / "Roaming" : base;
+#elif defined(__APPLE__)
+    return process::environmentPath("HOME") / "Library" / "Application Support";
+#else
+    fs::path base = process::environmentPath("XDG_CONFIG_HOME");
+    return base.empty() ? process::environmentPath("HOME") / ".config" : base;
+#endif
+}
+
 } // namespace
 
 long Store::currentProcessId() noexcept {
@@ -268,29 +285,67 @@ long Store::currentProcessId() noexcept {
 #endif
 }
 
+void adoptPreviousData(const fs::path& previous, const fs::path& current) {
+    std::error_code error;
+    const fs::path mark = current / kAdoptedMark;
+    if (!fs::is_directory(previous, error) || fs::exists(mark, error)) {
+        return;
+    }
+    fs::create_directories(current, error);
+    if (error) {
+        return;
+    }
+    bool complete = true;
+    fs::directory_iterator it(previous, error);
+    for (const fs::directory_iterator end; !error && it != end; it.increment(error)) {
+        std::error_code failure;
+        const fs::path target = current / it->path().filename();
+        if (!it->is_regular_file(failure) || fs::exists(target, failure)) {
+            continue;
+        }
+        // Under another name first: a copy cut short never looks like the file. One per process, for two windows.
+        fs::path partial = target;
+        partial += ".partial-" + std::to_string(Store::currentProcessId());
+        fs::copy_file(it->path(), partial, fs::copy_options::overwrite_existing, failure);
+        if (!failure) {
+            fs::rename(partial, target, failure);
+        }
+        if (failure) {
+            std::cerr << "Emboîte: cannot copy " << it->path().filename().u8string() << ": " << failure.message() << '\n';
+            fs::remove(partial, failure);
+            complete = false;
+        }
+    }
+    if (complete && !error) {
+        std::ofstream(mark) << "The files of the Scratch2Arduino folder were copied here.\n";
+    }
+}
+
 fs::path defaultDirectory() {
-    if (fs::path custom = process::environmentPath("S2A_USER_DIR"); !custom.empty()) {
+    if (fs::path custom = process::environmentPath("EMBOITE_USER_DIR"); !custom.empty()) {
         return custom;
     }
-#if defined(_WIN32)
-    fs::path base = process::environmentPath("APPDATA");
-    if (base.empty()) {
-        base = process::environmentPath("USERPROFILE") / "AppData" / "Roaming";
-    }
-    return base / "Scratch2Arduino";
-#elif defined(__APPLE__)
-    return process::environmentPath("HOME") / "Library" / "Application Support" / "Scratch2Arduino";
+#if defined(_WIN32) || defined(__APPLE__)
+    return userConfigFolder() / "Emboite";
 #else
-    fs::path base = process::environmentPath("XDG_CONFIG_HOME");
-    if (base.empty()) {
-        base = process::environmentPath("HOME") / ".config";
-    }
-    return base / "scratch2arduino";
+    return userConfigFolder() / "emboite";
 #endif
 }
 
+fs::path openDefaultDirectory() {
+    fs::path current = defaultDirectory();
+    if (process::environmentPath("EMBOITE_USER_DIR").empty()) {
+#if defined(_WIN32) || defined(__APPLE__)
+        adoptPreviousData(userConfigFolder() / "Scratch2Arduino", current);
+#else
+        adoptPreviousData(userConfigFolder() / "scratch2arduino", current);
+#endif
+    }
+    return current;
+}
+
 Status writeFileAtomically(const fs::path& path, std::string_view bytes) {
-    return s2a::detail::writeFileAtomically(path, bytes);
+    return emboite::detail::writeFileAtomically(path, bytes);
 }
 
 Store::Store(fs::path directory, long owner) : directory_(std::move(directory)), owner_(owner) {}
@@ -335,7 +390,7 @@ void keepUnreadableAside(const fs::path& file) {
     aside += ".bad";
     fs::rename(file, aside, error);
     if (error) { // the file is then replaced, as before
-        std::cerr << "Scratch2Arduino: cannot keep " << file.filename().u8string() << " aside: " << error.message() << '\n';
+        std::cerr << "Emboîte: cannot keep " << file.filename().u8string() << " aside: " << error.message() << '\n';
     }
 }
 
@@ -374,7 +429,7 @@ Status Store::autosave(const project::Project& project, const fs::path& original
     if (error) {
         return Error{ErrorCode::WriteFailed, "cannot create " + directory_.u8string() + ": " + error.message()};
     }
-    const fs::path file = autosaveFile(directory_, owner_, ".s2a");
+    const fs::path file = autosaveFile(directory_, owner_, ".emboite");
     if (auto saved = project::save(project, file); !saved.ok()) {
         return saved;
     }
@@ -479,7 +534,7 @@ Result<LibraryContents> parseLibrary(std::string_view json) {
     }
     if (!document.is_object() || textField(document, "format") != kLibraryFormatName ||
         !document.contains("groups") || !document["groups"].is_array()) {
-        return Error{ErrorCode::InvalidFormat, "not a Scratch2Arduino blocks file"};
+        return Error{ErrorCode::InvalidFormat, "not an Emboîte blocks file"};
     }
     const auto version = integerField(document, "formatVersion");
     if (version < 1 || version > kLibraryFormatVersion) {
@@ -775,4 +830,4 @@ Status Store::saveSettings(const Settings& settings) const {
     return writeFileAtomically(directory_ / kSettingsFile, json.dump(2, ' ', false, Json::error_handler_t::replace) + "\n");
 }
 
-} // namespace s2a::userdata
+} // namespace emboite::userdata
