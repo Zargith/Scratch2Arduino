@@ -25,6 +25,22 @@ function scratchBlocksMedia(): Plugin {
 	};
 }
 
+/** The fonts and icons are inlined in index.html: their licences go beside it, in every package. */
+function thirdPartyLicences(): Plugin {
+	const files = ["fonts/LICENSE-cascadia-mono.txt", "fonts/LICENSE-onest.txt", "LICENSE-phosphor-icons.txt"];
+	let outDir = `${root}dist`;
+	return {
+		name: "emb-third-party-licences",
+		apply: "build",
+		configResolved(config) {
+			outDir = resolve(config.root, config.build.outDir);
+		},
+		closeBundle() {
+			for (const file of files) cpSync(`${root}src/theme/${file}`, `${outDir}/licenses/${file.split("/").pop()}`);
+		},
+	};
+}
+
 /** Adds the Content-Security-Policy once vite-plugin-singlefile has inlined the scripts (audit #177). */
 function contentSecurityPolicy(): Plugin {
 	return {
@@ -48,7 +64,7 @@ function contentSecurityPolicy(): Plugin {
 // blocked by some engines: everything is inlined into a single HTML file.
 export default defineConfig({
 	base: "./",
-	plugins: [react(), viteSingleFile(), contentSecurityPolicy(), scratchBlocksMedia()],
+	plugins: [react(), viteSingleFile(), contentSecurityPolicy(), scratchBlocksMedia(), thirdPartyLicences()],
 	resolve: {
 		alias: [
 			{ find: "@", replacement: `${root}src` },
