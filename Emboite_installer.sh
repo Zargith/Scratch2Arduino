@@ -259,17 +259,13 @@ free_mb=$(($(df -Pk "$probe" | awk 'NR == 2 { print $4 }') / 1024))
 step "Installation dans $PREFIX" "Installing into $PREFIX"
 as_prefix_owner cmake --install "$BUILD_DIR"
 
-# The previous version goes once the new one is installed, then the install is done again: both have
-# files at the same place (arduino-cli), which removing the old one takes away.
-removed=0
+# The previous version goes once the new one is installed: they share no file.
 for old in "${OLD_UNINSTALLERS[@]}"; do
     if [ -f "$old" ]; then
         step "Suppression de l'ancienne version (Scratch2Arduino)" "Removing the previous version (Scratch2Arduino)"
         as_prefix_owner cmake -P "$old"
-        removed=1
     fi
 done
-if [ "$removed" -eq 1 ]; then as_prefix_owner cmake --install "$BUILD_DIR"; fi
 # Keep the build tree owned by the user even after a sudo install.
 if [ -f "$BUILD_DIR/install_manifest.txt" ] && [ ! -O "$BUILD_DIR/install_manifest.txt" ] && [ -n "$SUDO" ]; then
     ${SUDO} chown "$(id -u):$(id -g)" "$BUILD_DIR/install_manifest.txt"
