@@ -1,3 +1,17 @@
+## Scratch2Arduino devient Emboîte / Scratch2Arduino is now Emboîte
+
+🇫🇷 Si tu utilisais Scratch2Arduino :
+- installer Emboîte remplace l'ancienne version. **Sur macOS avec le `.dmg`, supprime toi-même l'ancienne application Scratch2Arduino** (l'ancienne version annonce à tort que la nouvelle la remplace) ;
+- tes réglages, projets récents, blocs enregistrés et cartes déjà téléchargées sont repris ;
+- tes anciens projets (`.s2a`) et blocs exportés (`.s2ablocks`) s'ouvrent toujours ; les enregistrements créent des fichiers `.emboite` sans modifier les anciens ;
+- mode Live : branche chaque carte en USB une fois pour mettre à jour son petit programme. Les cartes sans fil s'appellent ensuite `Emboite-xxxx` : cherche-les de nouveau.
+
+🇬🇧 If you used Scratch2Arduino:
+- installing Emboîte replaces the old version. **On macOS with the `.dmg`, delete the old Scratch2Arduino application yourself** (the old version wrongly says the new one replaces it);
+- your settings, recent projects, saved blocks and the boards already downloaded are kept;
+- your old projects (`.s2a`) and exported blocks (`.s2ablocks`) still open; saving creates `.emboite` files and leaves the old ones unchanged;
+- Live mode: plug each board in with USB once to update its small program. Wireless boards are then named `Emboite-xxxx`: search for them again.
+
 ## Installer / Install
 
 **Windows :**

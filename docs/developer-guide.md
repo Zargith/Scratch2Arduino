@@ -431,7 +431,9 @@ work". Update both languages in the same pull request.
   checks the prebuilt frontend archive against the same list (or `-DEMBOITE_FRONTEND_SHA256=<hash>`,
   `cmake/EmboiteFrontend.cmake`). That list proves the download is intact, not who made it: the release
   files and `SHA256SUMS.txt` carry a build provenance attestation for that
-  (`gh attestation verify <file> -R Zargith/Scratch2Arduino`). The update (#308) also: installs only a release
+  (`gh attestation verify <file> -R Zargith/Scratch2Arduino`). The repository is to be renamed `Emboite`: the
+  update and the links accept both names (`bridge_helpers.cpp`), and no new repository may take the old name,
+  which would break GitHub's redirection. The update (#308) also: installs only a release
   strictly newer than the running version (`isNewerRelease`, so a crafted request cannot install an older
   one), allows one update at a time, only removes `Emboite-update*` folders older than a day, holds
   the installer and the list (no write or delete) and checks them again just before the start, treats a

@@ -1,7 +1,7 @@
 # Emboîte roadmap
 
 Phased plan from the empty repository to a release. Each phase has a goal, deliverables and "done when" criteria.
-**Every phase is now built or dropped** (since version 0.14.0, 2026-11-13; current version 1.3.4). Phases 2, 6, 8 and 10 still wait for
+**Every phase is now built or dropped** (since version 0.14.0, 2026-11-13; current version 2.0.0). Phases 2, 6, 8 and 10 still wait for
 their acceptance (tests on real boards, a workshop with newcomers): their status says so. This file keeps the
 plan as a history, and the [remaining work](#remaining-work) lists what is still to check and what may come next.
 
@@ -76,6 +76,7 @@ Phase 13 (automatic wiring diagram, asked on 2026-11-09) was itself added to the
 | 1.4.0 | **Audit of 2026-12-09**: about 460 commits of fixes and hardening. Safety: no data lost on save, autosave, crash or update (durable saves, locks on the user folder, damaged copies kept aside), a link cannot navigate the editor away, the in-app update only installs a newer, checked release and waits for the project to be saved, the WebView2 installer must be signed by Microsoft, stopping a program also stops avrdude and the compilers. Live: refused edits are highlighted, an unplugged board or a dead sensor is noticed, exceptions no longer close the app. Boards: board package installs can be cancelled and show the bytes written, libraries of the AVR core work without a network. Editor: keyboard navigation, reduced motion, dark contrast, a notice when a shared project brings code, a question before opening a project this version cannot read entirely. Windows: the uninstaller offers to remove the downloaded boards. macOS: an `.emboite` opens by double-click in Finder. CI: signing only on main, one release per commit, test timeouts, pinned tools | Fixes of the audit (#332) and the features asked in it |
 | 1.4.1 | CI and docs: signing of the Windows installer prepared (free SignPath Foundation service, inactive until the project is accepted), code signing policy, how to verify a download (`gh attestation verify`), `actions/setup-node` 7.2.0 | Signing asked after 1.4.0 |
 | 1.5.0 | Every button that only shows an icon says its name on hover, including the close, clear, send and fold buttons of the panels, and the zoom buttons and trash can of the block editor | Asked after 1.4.1 |
+| 2.0.0 | **New name, Emboîte, and new visual identity**: two-row toolbar, own light and dark palette, new logo and icons, Onest font, new block colours; `.emboite` and `.emblocs` files (the `.s2a` and `.s2ablocks` ones still open), settings and downloaded boards taken over from Scratch2Arduino | A look and a name of its own, apart from the previous design and from the names Scratch and Arduino |
 
 ## Remaining work
 

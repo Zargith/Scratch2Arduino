@@ -200,7 +200,8 @@ computer.
 
 ### Did you use Scratch2Arduino?
 
-Emboîte is the new name of Scratch2Arduino. Installing it replaces the old version.
+Emboîte is the new name of Scratch2Arduino. Installing it replaces the old version (on macOS with the `.dmg`,
+delete the old application yourself).
 
 - Your settings, recent projects, saved blocks and the boards already downloaded are kept.
 - Your old projects (`.s2a`) and exported blocks (`.s2ablocks`) still open. When you save an old project,
