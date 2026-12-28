@@ -179,12 +179,6 @@ Type: files; Name: "{autoprograms}\Scratch2Arduino\Scratch2Arduino (webview).lnk
 Type: files; Name: "{autoprograms}\Scratch2Arduino\Scratch2Arduino (native).lnk"
 Type: files; Name: "{autodesktop}\Scratch2Arduino (webview).lnk"
 Type: files; Name: "{autodesktop}\Scratch2Arduino (native).lnk"
-; Before 2.0 the program was named Scratch2Arduino: its programs and shortcuts. An update stays in
-; its folder (UsePreviousAppDir).
-Type: files; Name: "{app}\bin\scratch2arduino.exe"
-Type: files; Name: "{app}\bin\s2a-cli.exe"
-Type: files; Name: "{autodesktop}\Scratch2Arduino.lnk"
-Type: filesandordirs; Name: "{autoprograms}\Scratch2Arduino"
 ; Leftover of an interrupted update.
 Type: filesandordirs; Name: "{app}\staging"
 ; Prebuilt over an installation built from the sources: its sources and build tree (several GB)
@@ -1214,6 +1208,19 @@ begin
   end;
 end;
 
+// Before 2.0 the program was named Scratch2Arduino: its programs and shortcuts (an update stays in its
+// folder, UsePreviousAppDir). Removed only once the new program is there, so that a cancelled or failed
+// update leaves the old one working.
+procedure RemoveOldProgram();
+begin
+  if not FileExists(ExpandConstant('{app}\bin\emboite.exe')) then
+    exit;
+  DeleteFile(ExpandConstant('{app}\bin\scratch2arduino.exe'));
+  DeleteFile(ExpandConstant('{app}\bin\s2a-cli.exe'));
+  DeleteFile(ExpandConstant('{autodesktop}\Scratch2Arduino.lnk'));
+  DelTree(ExpandConstant('{autoprograms}\Scratch2Arduino'), True, True, True);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
@@ -1221,5 +1228,6 @@ begin
     if not BuildFromSource() then
       InstallWebView2();
     InstallBoards();
+    RemoveOldProgram();
   end;
 end;
