@@ -21,6 +21,9 @@
 🇫🇷 Télécharge `Emboite_installer.exe` ci-dessous et lance-le.\
 🇬🇧 Download `Emboite_installer.exe` below and run it.
 
+🇫🇷 L'installateur n'est pas encore signé ; la signature par la SignPath Foundation est demandée ([politique de signature](https://github.com/Zargith/Scratch2Arduino/blob/v{VERSION}/docs/code-signing-policy.md)).\
+🇬🇧 The installer is not signed yet; code signing by the SignPath Foundation has been applied for ([code signing policy](https://github.com/Zargith/Scratch2Arduino/blob/v{VERSION}/docs/code-signing-policy.md)).
+
 **macOS :**
 
 🇫🇷 Puce Apple (M1 à M4) : télécharge `Emboite-{VERSION}-macos-arm64.dmg` ; processeur Intel : `Emboite-{VERSION}-macos-x86_64.dmg` (menu Pomme > *À propos de ce Mac*). Ouvre-le et glisse Emboîte dans Applications. Au premier lancement : *Réglages Système > Confidentialité et sécurité > Ouvrir quand même* (l'application n'est pas encore signée par Apple). Sur puce Apple, Emboîte propose d'installer Rosetta, nécessaire aux compilateurs des cartes.\

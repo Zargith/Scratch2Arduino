@@ -21,11 +21,14 @@ The project has one maintainer, **Zargith**, who writes and reviews the code, an
 approves a release (pull request from `dev` to `main`) and a signing request. Contributors send pull requests
 that the maintainer reviews before merging.
 
+Roles: author, reviewer and approver of signing requests: [Zargith](https://github.com/Zargith).
+
 ## Privacy
 
-Emboîte does not collect personal data. The program only contacts the network when you ask it to:
-the check for a new version (GitHub), the download of an update, and the download of board packages and
-libraries (Arduino, Espressif and others) chosen in the settings or needed by a project.
+Emboîte does not collect personal data. On its own, the program contacts the network only to check for a new
+version at start-up (GitHub), which can be turned off in the Settings. Its other downloads follow what you do:
+an update you accept, and the board packages and libraries (Arduino, Espressif and others) you choose or that a
+project needs.
 
 ## Checking a download
 

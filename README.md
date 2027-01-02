@@ -564,6 +564,12 @@ or tell us it works):
 
 Bug reports, feature requests, translations, example projects and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), the [developer guide](docs/developer-guide.md), the [architecture diagrams](docs/architecture.md) and the [roadmap](docs/roadmap.md).
 
+## Code signing policy
+
+Code signing with the [SignPath Foundation](https://signpath.org/) has been applied for; the Windows installer is
+not signed yet. See the [code signing policy](docs/code-signing-policy.md), its
+[team roles](docs/code-signing-policy.md#who-decides) and [privacy policy](docs/code-signing-policy.md#privacy).
+
 ## License
 
 [MIT](LICENSE)
