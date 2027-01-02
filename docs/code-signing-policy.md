@@ -25,10 +25,17 @@ Roles: author, reviewer and approver of signing requests: [Zargith](https://gith
 
 ## Privacy
 
-Emboîte does not collect personal data. On its own, the program contacts the network only to check for a new
-version at start-up (GitHub), which can be turned off in the Settings. Its other downloads follow what you do:
-an update you accept, and the board packages and libraries (Arduino, Espressif and others) you choose or that a
-project needs.
+Emboîte does not collect personal data, and the project runs no server. The program, and the Arduino tool it
+ships (arduino-cli), contact the network:
+
+- at start-up, to check for a new version (GitHub), which can be turned off in the Settings;
+- when looking for connected boards, at start-up and on refresh: the USB identifiers (vendor and product) of a
+  device that no installed board package recognises are sent to Arduino, to name it;
+- on first use, and when something is missing, to download board and library lists and tools (Arduino, Espressif,
+  esp8266.com, GitHub);
+- when you ask for it: an update you accept, board packages and libraries you choose or that a project needs.
+
+The Windows installer downloads the WebView2 runtime from Microsoft when the computer lacks it.
 
 ## Checking a download
 
