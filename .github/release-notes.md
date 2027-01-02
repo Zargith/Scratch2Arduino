@@ -21,8 +21,8 @@
 🇫🇷 Télécharge `Emboite_installer.exe` ci-dessous et lance-le.\
 🇬🇧 Download `Emboite_installer.exe` below and run it.
 
-🇫🇷 L'installateur n'est pas encore signé ; la signature par la SignPath Foundation est demandée ([politique de signature](https://github.com/Zargith/Scratch2Arduino/blob/v{VERSION}/docs/code-signing-policy.md)).\
-🇬🇧 The installer is not signed yet; code signing by the SignPath Foundation has been applied for ([code signing policy](https://github.com/Zargith/Scratch2Arduino/blob/v{VERSION}/docs/code-signing-policy.md)).
+🇫🇷 L'installateur n'est pas encore signé ; sa signature gratuite est en cours de demande auprès de la SignPath Foundation ([politique de signature](https://github.com/Zargith/Scratch2Arduino/blob/v{VERSION}/docs/code-signing-policy.md)).\
+🇬🇧 The installer is not signed yet; free code signing is being requested from the SignPath Foundation ([code signing policy](https://github.com/Zargith/Scratch2Arduino/blob/v{VERSION}/docs/code-signing-policy.md)).
 
 **macOS :**
 

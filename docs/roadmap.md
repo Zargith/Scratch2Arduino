@@ -77,7 +77,7 @@ Phase 13 (automatic wiring diagram, asked on 2026-11-09) was itself added to the
 | 1.4.1 | CI and docs: signing of the Windows installer prepared (free SignPath Foundation service, inactive until the project is accepted), code signing policy, how to verify a download (`gh attestation verify`), `actions/setup-node` 7.2.0 | Signing asked after 1.4.0 |
 | 1.5.0 | Every button that only shows an icon says its name on hover, including the close, clear, send and fold buttons of the panels, and the zoom buttons and trash can of the block editor | Asked after 1.4.1 |
 | 2.0.0 | **New name, Emboîte, and new visual identity**: two-row toolbar, own light and dark palette, new logo and icons, Onest font, new block colours; `.emboite` and `.emblocs` files (the `.s2a` and `.s2ablocks` ones still open), settings and downloaded boards taken over from Scratch2Arduino | A look and a name of its own, apart from the previous design and from the names Scratch and Arduino |
-| 2.0.1 | Docs: code signing policy shown in the README and the release notes, team roles, privacy statement corrected (the check for a new version at start-up) | Asked by the SignPath Foundation application |
+| 2.0.1 | Docs: code signing policy shown in the README and the release notes, team roles, privacy statement corrected (the check for a new version at start-up); SignPath signing action 3.3 | Asked by the SignPath Foundation application |
 
 ## Remaining work
 
