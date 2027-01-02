@@ -29,7 +29,7 @@ write Hello! on line 1 of the I2C LCD screen
 ```
 
 The block is in the **Screens** category. The screen has 2 lines of 16 characters. Accents cannot be
-shown (the screen does not know them): Scratch2Arduino removes them.
+shown (the screen does not know them): Emboîte removes them.
 
 **Upload**: if the screen stays blank or all blue, turn the small blue potentiometer on the back of the
 module (the **contrast**).

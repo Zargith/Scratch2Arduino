@@ -18,19 +18,19 @@ const t = (key: MessageKey, params?: Record<string, string>) => translate("fr", 
 
 /** A board on COM3 that has printed `lines`; what the editor sends is kept in `sent`. */
 function board(lines: string[], options: { openMessage?: string; sendFails?: boolean } = {}) {
-	const calls = { opened: [] as Parameters<HostFunctions["s2a_monitor_open"]>[], sent: [] as string[], closed: 0 };
+	const calls = { opened: [] as Parameters<HostFunctions["emb_monitor_open"]>[], sent: [] as string[], closed: 0 };
 	installHost({
-		s2a_hello: async () => ({ language: "fr", version: "test" }),
-		s2a_monitor_open: async (...args: Parameters<HostFunctions["s2a_monitor_open"]>) => {
+		emb_hello: async () => ({ language: "fr", version: "test" }),
+		emb_monitor_open: async (...args: Parameters<HostFunctions["emb_monitor_open"]>) => {
 			calls.opened.push(args);
 			return options.openMessage ? { ok: false, message: options.openMessage } : { ok: true };
 		},
-		s2a_monitor_state: async () => ({ open: true, lines }),
-		s2a_monitor_send: async (line: string) => {
+		emb_monitor_state: async () => ({ open: true, lines }),
+		emb_monitor_send: async (line: string) => {
 			if (options.sendFails) throw new Error("Le port est fermé.");
 			calls.sent.push(line);
 		},
-		s2a_monitor_close: async () => {
+		emb_monitor_close: async () => {
 			calls.closed += 1;
 		},
 	});
@@ -112,7 +112,7 @@ describe("SerialMonitor", () => {
 		let most = 0;
 		let asked = 0;
 		board([]);
-		window.s2a_monitor_state = async () => {
+		window.emb_monitor_state = async () => {
 			asked += 1;
 			inFlight += 1;
 			most = Math.max(most, inFlight);
@@ -130,7 +130,7 @@ describe("SerialMonitor", () => {
 	it("frees a port that opened after the connection was no longer wanted", async () => {
 		const calls = board(["prêt"]);
 		const opens: ((answer: { ok: boolean }) => void)[] = [];
-		window.s2a_monitor_open = (...args: Parameters<HostFunctions["s2a_monitor_open"]>) => {
+		window.emb_monitor_open = (...args: Parameters<HostFunctions["emb_monitor_open"]>) => {
 			calls.opened.push(args);
 			return new Promise((done) => opens.push(done));
 		};
@@ -153,7 +153,7 @@ describe("SerialMonitor", () => {
 		try {
 			const calls = board(["prêt"]);
 			let late: (answer: { ok: boolean }) => void = () => undefined;
-			window.s2a_monitor_open = (...args: Parameters<HostFunctions["s2a_monitor_open"]>) => {
+			window.emb_monitor_open = (...args: Parameters<HostFunctions["emb_monitor_open"]>) => {
 				calls.opened.push(args);
 				return calls.opened.length === 1 ? new Promise((done) => (late = done)) : Promise.resolve({ ok: true });
 			};
@@ -180,7 +180,7 @@ describe("SerialMonitor", () => {
 	// #319: a failed read of the port reconnected in a loop, without a word.
 	it("says why the board can no longer be read, and waits for Connect", async () => {
 		const calls = board([]);
-		window.s2a_monitor_state = async () => {
+		window.emb_monitor_state = async () => {
 			throw new Error("Le port a disparu.");
 		};
 		const onError = vi.fn();

@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "display",
-    "colour": "#7E57C2",
+    "colour": "#9F83D9",
     "name": {
       "fr": "Écrans",
       "en": "Screens"

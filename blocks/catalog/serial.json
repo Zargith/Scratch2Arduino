@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "serial",
-    "colour": "#5CB1D6",
+    "colour": "#82C7E3",
     "name": { "fr": "Moniteur série", "en": "Serial monitor" },
     "order": 35
   },

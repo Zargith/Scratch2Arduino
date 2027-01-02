@@ -1,4 +1,4 @@
-// Scratch2Arduino: Bouton et LED
+// Emboîte: Bouton et LED
 // Arduino Uno
 
 #include "my_code.h" // My code

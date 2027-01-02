@@ -1,14 +1,14 @@
 // Wi-Fi "ports" of the boards that have Wi-Fi (ESP32, ESP8266): the Live mode reaches them over the
 // network instead of the USB cable. The C++ host recognises the "wifi:" prefix
-// (core/include/s2a/network.hpp).
+// (core/include/emboite/network.hpp).
 import type { Port } from "@/bridge";
 import { findBoard } from "@/catalog";
 
 export const WIFI_PREFIX = "wifi:";
-/** The board on its own network "S2A-xxxx" (password below) always has this address. */
+/** The board on its own network "Emboite-xxxx" (password below) always has this address. */
 export const ACCESS_POINT_ADDRESS = "192.168.4.1";
-export const ACCESS_POINT_PASSWORD = "scratch2arduino";
-const STORAGE_KEY = "s2a.wifi.addresses";
+export const ACCESS_POINT_PASSWORD = "emboite-live";
+const STORAGE_KEY = "emb.wifi.addresses";
 const REMEMBERED = 3;
 
 /** Boards whose Live firmware has Wi-Fi ("wifi" in resources/boards/<id>.json). */

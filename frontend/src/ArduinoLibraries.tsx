@@ -19,7 +19,7 @@ import {
 	TextInput,
 	Tooltip,
 } from "@mantine/core";
-import { IconBooks, IconPlus, IconRefresh, IconSearch, IconTrash, IconX } from "@tabler/icons-react";
+import { IconBooks, IconPlus, IconRefresh, IconSearch, IconTrash, IconX } from "@/theme/icons";
 import { useCallback, useEffect, useState } from "react";
 
 /** Where the list comes from: the Arduino Library Manager, whose index arduino-cli downloads. */

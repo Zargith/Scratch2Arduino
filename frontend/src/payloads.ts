@@ -9,7 +9,7 @@ import { isProject, type Project } from "@/project/convert";
 /** The host answered something that does not have the expected shape. */
 export class HostAnswerError extends Error {
 	constructor(
-		/** The host function that answered ("s2a_open"). */
+		/** The host function that answered ("emb_open"). */
 		readonly fn: string
 	) {
 		super(`unexpected answer from ${fn}`);
@@ -33,7 +33,7 @@ const numbersOnly = (map: Record<string, number | null>): Record<string, number>
 const optional = (value: unknown, check: (value: unknown) => boolean) => value === undefined || check(value);
 
 /**
- * s2a_open, s2a_open_recent, s2a_startup_project, s2a_open_anyway: null when cancelled or nothing
+ * emb_open, emb_open_recent, emb_startup_project, emb_open_anyway: null when cancelled or nothing
  * to open; {newer: true, name} for a project made with a newer version (audit #188).
  */
 export function checkOpened(fn: string, answer: unknown): OpenAnswer | null {
@@ -49,20 +49,20 @@ export function checkOpened(fn: string, answer: unknown): OpenAnswer | null {
 	throw new HostAnswerError(fn);
 }
 
-/** s2a_autosaved: null when no copy is kept. */
+/** emb_autosaved: null when no copy is kept. */
 export function checkAutosaved(answer: unknown): AutosavedProject | null {
 	if (answer === null) return null;
 	if (isObject(answer) && isString(answer.path) && isNumber(answer.savedAt) && isProject(answer.project)) {
 		return answer as unknown as AutosavedProject;
 	}
-	throw new HostAnswerError("s2a_autosaved");
+	throw new HostAnswerError("emb_autosaved");
 }
 
-/** s2a_library_problem: null when My blocks were read without trouble (#305). */
+/** emb_library_problem: null when My blocks were read without trouble (#305). */
 export function checkLibraryProblem(answer: unknown): { message: string } | null {
 	if (answer === null) return null;
 	if (isObject(answer) && isString(answer.message)) return { message: answer.message };
-	throw new HostAnswerError("s2a_library_problem");
+	throw new HostAnswerError("emb_library_problem");
 }
 
 const liveStates: ReadonlySet<unknown> = new Set<LiveSnapshot["state"]>([
@@ -80,7 +80,7 @@ const isWiringWarning = (value: unknown) => isObject(value) && isString(value.me
 const isOutputLine = (value: unknown) => isObject(value) && isString(value.text) && typeof value.error === "boolean";
 const listOf = (check: (value: unknown) => boolean) => (value: unknown) => Array.isArray(value) && value.every(check);
 
-/** s2a_live_state, polled while the Live mode runs. */
+/** emb_live_state, polled while the Live mode runs. */
 export function checkLiveSnapshot(answer: unknown): LiveSnapshot {
 	const valid =
 		isObject(answer) &&
@@ -97,7 +97,7 @@ export function checkLiveSnapshot(answer: unknown): LiveSnapshot {
 		optional(answer.outputCount, isNumber) &&
 		optional(answer.line, isNumber) &&
 		optional(answer.file, isString);
-	if (!valid) throw new HostAnswerError("s2a_live_state");
+	if (!valid) throw new HostAnswerError("emb_live_state");
 	const snapshot = answer as unknown as LiveSnapshot;
 	const { variables, readings } = answer as { variables?: Record<string, number | null>; readings?: Record<string, number | null> };
 	return {
@@ -120,27 +120,27 @@ const isSavedGroup = (value: unknown): value is SavedGroup =>
 	isProject(value.blocks) &&
 	value.blocks.scripts.every((script) => isObject(script) && Array.isArray(script.blocks));
 
-/** s2a_library: the saved groups of "My blocks". */
+/** emb_library: the saved groups of "My blocks". */
 export function checkLibrary(answer: unknown): SavedGroup[] {
 	if (Array.isArray(answer) && answer.every(isSavedGroup)) return answer;
-	throw new HostAnswerError("s2a_library");
+	throw new HostAnswerError("emb_library");
 }
 
-/** s2a_library_add: the group just saved. */
+/** emb_library_add: the group just saved. */
 export function checkSavedGroup(answer: unknown): SavedGroup {
 	if (isSavedGroup(answer)) return answer;
-	throw new HostAnswerError("s2a_library_add");
+	throw new HostAnswerError("emb_library_add");
 }
 
-/** s2a_ports: the boards and ports found. */
+/** emb_ports: the boards and ports found. */
 export function checkPorts(answer: unknown): Port[] {
 	const isPort = (value: unknown) =>
 		isObject(value) && isString(value.address) && isString(value.label) && optional(value.boardId, isString) && optional(value.bluetooth, isBoolean);
 	if (Array.isArray(answer) && answer.every(isPort)) return answer as Port[];
-	throw new HostAnswerError("s2a_ports");
+	throw new HostAnswerError("emb_ports");
 }
 
-/** s2a_wiring: the components of a project and the drawing. */
+/** emb_wiring: the components of a project and the drawing. */
 export function checkWiring(answer: unknown): WiringPlan {
 	const isConnection = (value: unknown) =>
 		isObject(value) && isString(value.componentPin) && isString(value.boardPin) && isString(value.via) && optional(value.role, isString);
@@ -153,11 +153,11 @@ export function checkWiring(answer: unknown): WiringPlan {
 		listOf(isConnection)(value.connections);
 	const valid =
 		isObject(answer) && listOf(isComponent)(answer.components) && listOf(isWiringWarning)(answer.warnings) && optional(answer.svg, isString);
-	if (!valid) throw new HostAnswerError("s2a_wiring");
+	if (!valid) throw new HostAnswerError("emb_wiring");
 	return answer as unknown as WiringPlan;
 }
 
-/** s2a_sim_state, polled in the simulation: null before the first start. */
+/** emb_sim_state, polled in the simulation: null before the first start. */
 export function checkSimState(answer: unknown): SimState | null {
 	if (answer === null) return null;
 	const numbers = mapOf(isNumber);
@@ -180,6 +180,6 @@ export function checkSimState(answer: unknown): SimState | null {
 		numbers(answer.analog) &&
 		numbers(answer.distances) &&
 		mapOf(isNumberList)(answer.climates);
-	if (!valid) throw new HostAnswerError("s2a_sim_state");
+	if (!valid) throw new HostAnswerError("emb_sim_state");
 	return answer as unknown as SimState;
 }

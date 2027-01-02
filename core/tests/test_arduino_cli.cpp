@@ -1,5 +1,5 @@
 #include "test_directories.hpp"
-#include "s2a/arduino_cli.hpp"
+#include "emboite/arduino_cli.hpp"
 
 #include <functional>
 #include <thread>
@@ -14,21 +14,21 @@
 namespace {
 
 namespace fs = std::filesystem;
-using s2a::process::Command;
-using s2a::process::Output;
-using s2a::toolchain::ArduinoCli;
-using s2a::toolchain::Directories;
+using emboite::process::Command;
+using emboite::process::Output;
+using emboite::toolchain::ArduinoCli;
+using emboite::toolchain::Directories;
 
 /// Records the commands it receives and replies with canned outputs, in order.
 struct FakeRunner {
     std::vector<Command> commands;
     std::vector<Output> replies;
 
-    s2a::process::Runner runner() {
-        return [this](const Command& command) -> s2a::Result<Output> {
+    emboite::process::Runner runner() {
+        return [this](const Command& command) -> emboite::Result<Output> {
             commands.push_back(command);
             if (replies.empty()) {
-                return s2a::Error{s2a::ErrorCode::ProcessFailed, "no reply"};
+                return emboite::Error{emboite::ErrorCode::ProcessFailed, "no reply"};
             }
             Output reply = replies.front();
             replies.erase(replies.begin());
@@ -46,8 +46,8 @@ Output reply(std::string out, int exitCode = 0) {
 
 const Directories kDirectories = testDirectories();
 
-const s2a::Board& uno() {
-    return *s2a::BoardDatabase::builtin().find("uno");
+const emboite::Board& uno() {
+    return *emboite::BoardDatabase::builtin().find("uno");
 }
 
 // Outputs captured from arduino-cli 1.5.1.
@@ -106,7 +106,7 @@ TEST(ArduinoCli, PassesPrivateDirectoriesAndJsonFlags) {
 TEST(ArduinoCli, ReportsWhenArduinoCliCannotRun) {
     FakeRunner fake; // no reply: the runner fails
     const ArduinoCli cli("/missing", kDirectories, fake.runner());
-    EXPECT_EQ(cli.version().error().code, s2a::ErrorCode::ProcessFailed);
+    EXPECT_EQ(cli.version().error().code, emboite::ErrorCode::ProcessFailed);
 }
 
 TEST(ArduinoCli, ChecksInstalledPlatforms) {
@@ -183,7 +183,7 @@ struct SeededInstall {
 };
 
 TEST(ArduinoCli, InstallsTheShippedPlatformWithoutDownloadingTheIndex) {
-    const SeededInstall install("s2a-seed-install-test");
+    const SeededInstall install("emb-seed-install-test");
     FakeRunner fake;
     fake.replies = {reply("{}")};
     const ArduinoCli cli(install.cli(), install.directories, fake.runner());
@@ -200,7 +200,7 @@ TEST(ArduinoCli, InstallsTheShippedPlatformWithoutDownloadingTheIndex) {
 }
 
 TEST(ArduinoCli, SeedingNeverReplacesAFile) {
-    const SeededInstall install("s2a-seed-keep-test");
+    const SeededInstall install("emb-seed-keep-test");
     fs::create_directories(install.directories.data);
     SeededInstall::write(install.directories.data / "package_index.json", "newer");
     FakeRunner fake;
@@ -212,7 +212,7 @@ TEST(ArduinoCli, SeedingNeverReplacesAFile) {
 }
 
 TEST(ArduinoCli, UpdatesTheIndexForAPlatformThatIsNotShipped) {
-    const SeededInstall install("s2a-seed-other-test");
+    const SeededInstall install("emb-seed-other-test");
     FakeRunner fake;
     fake.replies = {reply("{}"), reply("{}")};
     const ArduinoCli cli(install.cli(), install.directories, fake.runner());
@@ -224,7 +224,7 @@ TEST(ArduinoCli, UpdatesTheIndexForAPlatformThatIsNotShipped) {
 }
 
 TEST(ArduinoCli, InstallsOfflineWhenAnIndexIsAlreadyThere) {
-    const SeededInstall install("s2a-seed-offline-test");
+    const SeededInstall install("emb-seed-offline-test");
     FakeRunner fake;
     fake.replies = {reply(R"j({"error": "dial tcp: lookup downloads.arduino.cc: no such host"})j", 1),
                     reply("{}")};
@@ -239,7 +239,7 @@ TEST(ArduinoCli, InstallsOfflineWhenAnIndexIsAlreadyThere) {
 TEST(ArduinoCli, DoesNotInstallWhenTheIndexUpdateWasStopped) {
     // Closing the app stops the index update: the install, which cannot be stopped, must not
     // start after it (audit #302).
-    const SeededInstall install("s2a-seed-stopped-test");
+    const SeededInstall install("emb-seed-stopped-test");
     FakeRunner fake;
     Output stopped = reply("", 1);
     stopped.cancelled = true;
@@ -253,8 +253,8 @@ TEST(ArduinoCli, DoesNotInstallWhenTheIndexUpdateWasStopped) {
 
 namespace {
 /// An arduino-cli whose `core install` runs `during` (the index update answers at once).
-s2a::process::Runner installRunner(std::function<Output(const Command&)> during) {
-    return [during = std::move(during)](const Command& command) -> s2a::Result<Output> {
+emboite::process::Runner installRunner(std::function<Output(const Command&)> during) {
+    return [during = std::move(during)](const Command& command) -> emboite::Result<Output> {
         if (command.args.size() > 1 && command.args[1] == "install") {
             return during(command);
         }
@@ -273,7 +273,7 @@ Output waitUntilStopped(const Command& command) {
 } // namespace
 
 TEST(ArduinoCli, ReportsTheBytesAnInstallWrites) {
-    const SeededInstall install("s2a-install-progress-test");
+    const SeededInstall install("emb-install-progress-test");
     ArduinoCli cli(install.cli(), install.directories, installRunner([&](const Command&) {
                        fs::create_directories(install.directories.downloads / "packages");
                        std::ofstream(install.directories.downloads / "packages" / "esp32.tar.xz", std::ios::binary)
@@ -282,7 +282,7 @@ TEST(ArduinoCli, ReportsTheBytesAnInstallWrites) {
                        return reply("{}");
                    }));
     cli.setInstallWatch(std::chrono::milliseconds(40), std::chrono::minutes(10));
-    s2a::toolchain::InstallProgress progress;
+    emboite::toolchain::InstallProgress progress;
     const auto outcome = cli.installPlatform("esp32:esp32", {}, nullptr, &progress);
     ASSERT_TRUE(outcome.ok());
     EXPECT_TRUE(outcome.value().success);
@@ -290,7 +290,7 @@ TEST(ArduinoCli, ReportsTheBytesAnInstallWrites) {
 }
 
 TEST(ArduinoCli, StopsAnInstallThatWritesNothingAnyMore) {
-    const SeededInstall install("s2a-install-idle-test");
+    const SeededInstall install("emb-install-idle-test");
     ArduinoCli cli(install.cli(), install.directories, installRunner(waitUntilStopped));
     cli.setInstallWatch(std::chrono::milliseconds(20), std::chrono::milliseconds(400));
     const auto outcome = cli.installPlatform("esp32:esp32");
@@ -303,7 +303,7 @@ TEST(ArduinoCli, StopsAnInstallThatWritesNothingAnyMore) {
 // The point of the watch: a slow download that keeps writing runs longer than the idle limit
 // without being cut.
 TEST(ArduinoCli, NeverCutsASlowInstallThatKeepsWriting) {
-    const SeededInstall install("s2a-install-slow-test");
+    const SeededInstall install("emb-install-slow-test");
     ArduinoCli cli(install.cli(), install.directories, installRunner([&](const Command& command) {
                        fs::create_directories(install.directories.downloads);
                        std::ofstream file(install.directories.downloads / "slow.tar.xz", std::ios::binary);
@@ -326,10 +326,10 @@ TEST(ArduinoCli, NeverCutsASlowInstallThatKeepsWriting) {
 }
 
 TEST(ArduinoCli, StillStopsAnInstallWhenTheUserCancels) {
-    const SeededInstall install("s2a-install-cancel-test");
+    const SeededInstall install("emb-install-cancel-test");
     ArduinoCli cli(install.cli(), install.directories, installRunner(waitUntilStopped));
     cli.setInstallWatch(std::chrono::milliseconds(20), std::chrono::minutes(10));
-    s2a::process::Canceller user;
+    emboite::process::Canceller user;
     std::thread cancelLater([&] {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         user.cancel();
@@ -383,10 +383,10 @@ TEST(ArduinoCli, LeavesOutTheSerialPortsOfMacOs) {
     EXPECT_EQ(ports.value()[1].address, "/dev/cu.usbmodem1101");
     EXPECT_EQ(ports.value()[1].boardId, "uno");
 
-    EXPECT_TRUE(s2a::toolchain::isSystemSerialPort("/dev/tty.debug-console"));
-    EXPECT_FALSE(s2a::toolchain::isSystemSerialPort("/dev/ttyS0"));
-    EXPECT_FALSE(s2a::toolchain::isSystemSerialPort("COM3"));
-    EXPECT_FALSE(s2a::toolchain::isSystemSerialPort("/dev/cu.usbserial-1420"));
+    EXPECT_TRUE(emboite::toolchain::isSystemSerialPort("/dev/tty.debug-console"));
+    EXPECT_FALSE(emboite::toolchain::isSystemSerialPort("/dev/ttyS0"));
+    EXPECT_FALSE(emboite::toolchain::isSystemSerialPort("COM3"));
+    EXPECT_FALSE(emboite::toolchain::isSystemSerialPort("/dev/cu.usbserial-1420"));
 }
 
 TEST(ArduinoCli, CompilesWithTheBoardFqbn) {
@@ -484,20 +484,35 @@ TEST(ArduinoCli, KeepsRawOutputWhenItIsNotJson) {
     EXPECT_EQ(outcome.value().err, "goroutine 1");
 }
 
-TEST(Directories, ArePrivateToScratch2Arduino) {
+TEST(Directories, ArePrivateToEmboite) {
     const auto directories = Directories::defaults();
-    EXPECT_NE(directories.data.u8string().find("Scratch2Arduino"), std::string::npos);
+    // The folder of the old name is still used on a computer whose boards are there.
+    EXPECT_TRUE(directories.data.u8string().find("Emboite") != std::string::npos ||
+                directories.data.u8string().find("Scratch2Arduino") != std::string::npos);
     EXPECT_EQ(directories.data.parent_path(), directories.user.parent_path());
 }
 
-#ifdef S2A_BUNDLED_ARDUINO_CLI
+// Before 2.0 the program was named Scratch2Arduino: its downloaded boards are used where they are.
+TEST(Directories, KeepUsingTheBoardsOfTheOldFolder) {
+    const fs::path base = fs::temp_directory_path() / "emb-boards-folder-test";
+    std::error_code ignored;
+    fs::remove_all(base, ignored);
+    EXPECT_EQ(emboite::toolchain::boardsDirectoryIn(base), base / "Emboite");
+    fs::create_directories(base / "Scratch2Arduino" / "arduino");
+    EXPECT_EQ(emboite::toolchain::boardsDirectoryIn(base), base / "Scratch2Arduino");
+    fs::create_directories(base / "Emboite" / "arduino");
+    EXPECT_EQ(emboite::toolchain::boardsDirectoryIn(base), base / "Emboite");
+    fs::remove_all(base, ignored);
+}
+
+#ifdef EMBOITE_BUNDLED_ARDUINO_CLI
 // The arduino-cli downloaded by the build really runs (no network needed).
 TEST(BundledArduinoCli, ReportsItsVersion) {
-    const fs::path temp = fs::temp_directory_path() / "s2a-arduino-cli-test";
-    const ArduinoCli cli(fs::u8path(S2A_BUNDLED_ARDUINO_CLI), {temp / "data", temp / "downloads", temp / "user"});
+    const fs::path temp = fs::temp_directory_path() / "emb-arduino-cli-test";
+    const ArduinoCli cli(fs::u8path(EMBOITE_BUNDLED_ARDUINO_CLI), {temp / "data", temp / "downloads", temp / "user"});
     const auto version = cli.version();
     ASSERT_TRUE(version.ok()) << version.error().detail;
-    EXPECT_EQ(version.value(), S2A_BUNDLED_ARDUINO_CLI_VERSION);
+    EXPECT_EQ(version.value(), EMBOITE_BUNDLED_ARDUINO_CLI_VERSION);
 }
 #endif
 
@@ -509,7 +524,7 @@ TEST(ArduinoCli, ListsAndInstallsLibraries) {
     const auto installed = cli.installedLibraries();
     ASSERT_TRUE(installed.ok());
     EXPECT_EQ(installed.value(), std::vector<std::string>{"Servo"});
-    const auto missing = s2a::toolchain::missingLibraries(cli, {"Servo"});
+    const auto missing = emboite::toolchain::missingLibraries(cli, {"Servo"});
     ASSERT_TRUE(missing.ok());
     EXPECT_EQ(missing.value(), std::vector<std::string>{"Servo"});
     const auto outcome = cli.installLibraries(missing.value());
@@ -526,7 +541,7 @@ TEST(ArduinoCli, ListsTheLibrariesOfTheBoardPackageForABoard) {
     fake.replies = {reply(R"({"installed_libraries":[{"library":{"name":"Servo","location":"platform"}}]})"),
                     reply(R"({"installed_libraries":[]})")};
     const ArduinoCli cli("arduino-cli", kDirectories, fake.runner());
-    const auto missing = s2a::toolchain::missingLibraries(cli, {"Servo"}, "arduino:avr:uno");
+    const auto missing = emboite::toolchain::missingLibraries(cli, {"Servo"}, "arduino:avr:uno");
     ASSERT_TRUE(missing.ok());
     EXPECT_TRUE(missing.value().empty()); // Servo comes with the AVR core: nothing to download
     ASSERT_EQ(fake.commands.size(), 1U);
@@ -540,7 +555,7 @@ TEST(ArduinoCli, ListsTheLibrariesOfTheBoardPackageForABoard) {
 TEST(ArduinoCli, InstallsLibrariesOfflineWhenTheLibraryIndexIsThere) {
     FakeRunner offline;
     offline.replies = {reply("", 1), reply("{}")}; // update-index fails (no network), install runs
-    const fs::path data = fs::temp_directory_path() / "s2a-lib-index-test";
+    const fs::path data = fs::temp_directory_path() / "emb-lib-index-test";
     fs::remove_all(data);
     fs::create_directories(data);
     const Directories directories{data, kDirectories.downloads, kDirectories.user};
@@ -657,15 +672,15 @@ TEST(ArduinoCli, RefusesLibraryNamesThatAreOptions) {
     fake.commands.clear();
 
     // Unsafe requests of a project are dropped before anything is installed.
-    EXPECT_EQ(s2a::toolchain::librariesToInstall({}, {{"--git-url", ""}, {"Servo", "-1"}, {"Bounce2", ""}}, {}),
+    EXPECT_EQ(emboite::toolchain::librariesToInstall({}, {{"--git-url", ""}, {"Servo", "-1"}, {"Bounce2", ""}}, {}),
               (std::vector<std::string>{"Bounce2"}));
 }
 
 TEST(ArduinoCli, RunsInItsOwnFolderWithItsOwnConfiguration) {
     // Never in the current directory, and no arduino-cli.yaml searched in it or above it.
-    const auto root = std::filesystem::temp_directory_path() / "s2a-cli-cwd-test";
+    const auto root = std::filesystem::temp_directory_path() / "emboite-cli-cwd-test";
     std::filesystem::remove_all(root);
-    const s2a::toolchain::Directories directories{root / "data", root / "downloads", root / "user"};
+    const emboite::toolchain::Directories directories{root / "data", root / "downloads", root / "user"};
     FakeRunner fake;
     fake.replies = {reply(R"j({"Application": "arduino-cli", "VersionString": "1.5.1"})j")};
     const ArduinoCli cli("arduino-cli", directories, fake.runner());
@@ -682,11 +697,11 @@ TEST(ArduinoCli, RunsInItsOwnFolderWithItsOwnConfiguration) {
 }
 
 TEST(ArduinoCli, DoesNotRunWhenItsFolderCannotBePrepared) {
-    const auto root = std::filesystem::temp_directory_path() / "s2a-cli-blocked-test";
+    const auto root = std::filesystem::temp_directory_path() / "emboite-cli-blocked-test";
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
     std::ofstream(root / "data").put('x'); // a file where the folder should be
-    const s2a::toolchain::Directories directories{root / "data", root / "downloads", root / "user"};
+    const emboite::toolchain::Directories directories{root / "data", root / "downloads", root / "user"};
     FakeRunner fake;
     const ArduinoCli cli("arduino-cli", directories, fake.runner());
     EXPECT_FALSE(cli.version().ok());
@@ -695,8 +710,8 @@ TEST(ArduinoCli, DoesNotRunWhenItsFolderCannotBePrepared) {
 }
 
 TEST(ArduinoCli, ChoosesTheLibrariesToInstallForAProject) {
-    using s2a::toolchain::InstalledLibrary;
-    using s2a::toolchain::librariesToInstall;
+    using emboite::toolchain::InstalledLibrary;
+    using emboite::toolchain::librariesToInstall;
     std::vector<InstalledLibrary> installed(3);
     installed[0].name = "Servo";
     installed[0].version = "1.3.0";
@@ -718,7 +733,7 @@ TEST(ArduinoCli, SuggestsLibrariesForAMissingHeader) {
     fake.replies = {reply(R"j({"libraries": [{"name": "ArduinoJson"}]})j"),
                     reply(R"j({"libraries": [{"name": "ArduinoJson"}, {"name": "Other"}]})j")};
     const ArduinoCli cli("arduino-cli", kDirectories, fake.runner());
-    const auto names = s2a::toolchain::librariesProviding(cli, "ArduinoJson.h");
+    const auto names = emboite::toolchain::librariesProviding(cli, "ArduinoJson.h");
     ASSERT_TRUE(names.ok());
     EXPECT_EQ(names.value(), (std::vector<std::string>{"ArduinoJson", "Other"}));
     EXPECT_EQ(fake.commands[0].args.at(3), "name=ArduinoJson");
@@ -726,7 +741,7 @@ TEST(ArduinoCli, SuggestsLibrariesForAMissingHeader) {
 }
 
 TEST(ArduinoCli, FindsTheLibrariesASketchNeeds) {
-    using s2a::toolchain::requiredLibraries;
+    using emboite::toolchain::requiredLibraries;
     EXPECT_TRUE(requiredLibraries("void setup() {}\n").empty());
     EXPECT_EQ(requiredLibraries("#include <Servo.h>\n#include \"Servo.h\"\n#include <Wire.h>\n"),
               std::vector<std::string>{"Servo"});

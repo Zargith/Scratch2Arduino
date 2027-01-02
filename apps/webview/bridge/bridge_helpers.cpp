@@ -1,6 +1,6 @@
 #include "bridge_helpers.hpp"
 
-#include "s2a/integrity.hpp"
+#include "emboite/integrity.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,8 +8,9 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <optional>
 
-namespace s2a::webview::detail {
+namespace emboite::webview::detail {
 
 bool isProgramFile(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
@@ -31,7 +32,7 @@ bool installVerifiedUpdate(const std::string& url, const std::filesystem::path& 
         return false;
     }
     const std::string fileName = url.substr(slash + 1);
-    const std::filesystem::path installer = folder / "Scratch2Arduino_installer.exe";
+    const std::filesystem::path installer = folder / "Emboite_installer.exe";
     const std::filesystem::path sumsFile = folder / "SHA256SUMS.txt";
     if (!download(url.substr(0, slash + 1) + "SHA256SUMS.txt", sumsFile, smallFile) ||
         !download(url, installer, isProgramFile)) {
@@ -48,7 +49,7 @@ bool verifyInstaller(const std::filesystem::path& installer, const std::filesyst
     std::ifstream in(sumsFile, std::ios::binary);
     const std::string sums((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     if (const auto verified = integrity::verifyFile(installer, sums, fileName); !verified.ok()) {
-        std::cerr << "Scratch2Arduino: the downloaded installer is refused: " << verified.error().detail << '\n';
+        std::cerr << "Emboîte: the downloaded installer is refused: " << verified.error().detail << '\n';
         std::error_code error;
         std::filesystem::remove(installer, error);
         return false;
@@ -98,11 +99,29 @@ std::string base64Encode(std::string_view bytes) {
     return text;
 }
 
-/// An installer of a release of the project ("https://github.com/Zargith/Scratch2Arduino/releases/
-/// download/v0.11.1/Scratch2Arduino_installer.exe"): the only files the update downloads.
+namespace {
+
+/// The project's repository, under its current name and the one it is to be renamed to: GitHub then
+/// gives the new addresses to the installations already in place.
+constexpr std::array<std::string_view, 2> kRepositories{"https://github.com/Zargith/Scratch2Arduino/",
+                                                        "https://github.com/Zargith/Emboite/"};
+
+/// What follows "<repository>/<path>" in `url`; nothing when the address is not of the project.
+std::optional<std::string_view> afterRepository(std::string_view url, std::string_view path) {
+    for (const std::string_view repository : kRepositories) {
+        if (url.substr(0, repository.size()) == repository && url.substr(repository.size(), path.size()) == path) {
+            return url.substr(repository.size() + path.size());
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+/// An installer of a release of the project (".../releases/download/v2.0.0/Emboite_installer.exe"):
+/// the only files the update downloads.
 bool isReleaseInstaller(const std::string& url) {
-    static const std::string kDownloads = "https://github.com/Zargith/Scratch2Arduino/releases/download/";
-    if (url.rfind(kDownloads, 0) != 0 || url.size() > 300 || url.size() < 5 ||
+    if (!afterRepository(url, "releases/download/") || url.size() > 300 || url.size() < 5 ||
         url.compare(url.size() - 4, 4, ".exe") != 0 || url.find("..") != std::string::npos) {
         return false;
     }
@@ -112,13 +131,13 @@ bool isReleaseInstaller(const std::string& url) {
 }
 
 bool isNewerRelease(const std::string& url, int major, int minor, int patch) {
-    static const std::string kDownloads = "https://github.com/Zargith/Scratch2Arduino/releases/download/v";
-    if (url.rfind(kDownloads, 0) != 0) {
+    const auto tag = afterRepository(url, "releases/download/v");
+    if (!tag) {
         return false;
     }
     constexpr std::size_t kMaxDigits = 6;
     std::array<int, 3> release{};
-    std::size_t position = kDownloads.size();
+    std::size_t position = url.size() - tag->size();
     for (std::size_t index = 0; index < release.size(); ++index) {
         const std::size_t start = position;
         while (position < url.size() && std::isdigit(static_cast<unsigned char>(url[position])) != 0 &&
@@ -145,8 +164,7 @@ bool isOlderThan(const std::filesystem::path& path, std::chrono::hours age) {
 /// A page of the project's repository, with only plain URL characters: the only links the editor
 /// may open in the browser.
 bool isProjectPage(const std::string& url) {
-    static const std::string kRepository = "https://github.com/Zargith/Scratch2Arduino/";
-    if (url.rfind(kRepository, 0) != 0 || url.size() > 512) {
+    if (!afterRepository(url, "") || url.size() > 512) {
         return false;
     }
     return std::all_of(url.begin(), url.end(), [](char c) {
@@ -158,7 +176,7 @@ bool hasProjectExtension(const std::filesystem::path& path) {
     std::string extension = path.extension().u8string();
     std::transform(extension.begin(), extension.end(), extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return extension == ".s2a";
+    return extension == ".emboite";
 }
 
 bool isSavableWithoutAsking(const std::filesystem::path& path, bool isRecent) {
@@ -186,4 +204,4 @@ ShutdownWatchdog::~ShutdownWatchdog() {
     thread_.join();
 }
 
-} // namespace s2a::webview::detail
+} // namespace emboite::webview::detail

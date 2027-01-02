@@ -1,0 +1,59 @@
+/* The bars around the work area (Shell.tsx). Colours and shapes come from theme/brand.css. */
+.shell-bar {
+	/* Mantine's own controls follow the colours of the bar they are in. */
+	--mantine-color-default: var(--brand-bar-field);
+	--mantine-color-default-color: var(--brand-bar-text);
+	--mantine-color-text: var(--brand-bar-text);
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	background: var(--brand-bar);
+	color: var(--brand-bar-text);
+}
+.shell-bar {
+	padding: 0 16px;
+}
+.shell-bar > svg {
+	flex: none;
+}
+.shell-space {
+	flex: 1;
+}
+.shell-group,
+.shell-target,
+.shell-tools,
+.shell-run {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+.shell-tools,
+.shell-run,
+.shell-file {
+	flex: none;
+}
+.shell-target {
+	flex: 0 1 420px;
+}
+.shell-bar .mantine-Input-input {
+	background: var(--brand-bar-field);
+	color: var(--brand-bar-text);
+}
+.shell-bar .mantine-Input-section {
+	color: inherit;
+}
+.shell-bar .mantine-Input-input:disabled {
+	opacity: 0.65;
+}
+.shell-bar .mantine-SegmentedControl-root {
+	flex: none;
+}
+.shell-bar .mantine-TextInput-root {
+	min-width: 140px;
+}
+/* A bar never pushes its last commands out of a narrow window: it scrolls instead. */
+.shell-bar {
+	overflow-x: auto;
+	scrollbar-width: none;
+}

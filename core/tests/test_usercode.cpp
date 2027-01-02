@@ -1,4 +1,4 @@
-#include "s2a/usercode.hpp"
+#include "emboite/usercode.hpp"
 
 #include <gtest/gtest.h>
 #include <string>
@@ -7,9 +7,9 @@
 
 namespace {
 
-using s2a::project::ProgramLanguage;
-using s2a::usercode::Declaration;
-using s2a::usercode::declarations;
+using emboite::project::ProgramLanguage;
+using emboite::usercode::Declaration;
+using emboite::usercode::declarations;
 using Kind = Declaration::Kind;
 
 /// "f(a,b)=" for a function with a value, "f(a)" without, "v" for a variable, "v!" read-only.
@@ -140,19 +140,19 @@ TEST(UserCode, NeverFailsOnHalfTypedCode) {
 }
 
 TEST(UserCode, FindsDeclarationsOfAProjectAndItsBlocks) {
-    s2a::project::Project project;
-    EXPECT_TRUE(s2a::usercode::declarations(project).empty());
-    project.userCode = s2a::project::UserCode{ProgramLanguage::Python, "x = 1\n"};
-    const auto found = s2a::usercode::declarations(project);
+    emboite::project::Project project;
+    EXPECT_TRUE(emboite::usercode::declarations(project).empty());
+    project.userCode = emboite::project::UserCode{ProgramLanguage::Python, "x = 1\n"};
+    const auto found = emboite::usercode::declarations(project);
     ASSERT_EQ(found.size(), 1U);
-    EXPECT_NE(s2a::usercode::find(found, "x", Kind::Variable), nullptr);
-    EXPECT_EQ(s2a::usercode::find(found, "x", Kind::Function), nullptr);
-    EXPECT_FALSE(s2a::usercode::usesUserCode(project));
-    s2a::project::Block call;
+    EXPECT_NE(emboite::usercode::find(found, "x", Kind::Variable), nullptr);
+    EXPECT_EQ(emboite::usercode::find(found, "x", Kind::Function), nullptr);
+    EXPECT_FALSE(emboite::usercode::usesUserCode(project));
+    emboite::project::Block call;
     call.id = "c";
     call.type = "mycode_call";
     project.scripts.push_back({0, 0, {call}});
-    EXPECT_TRUE(s2a::usercode::usesUserCode(project));
+    EXPECT_TRUE(emboite::usercode::usesUserCode(project));
 }
 
 } // namespace
@@ -161,7 +161,7 @@ TEST(UserCode, FindsDeclarationsOfAProjectAndItsBlocks) {
 // comparisons do not count as changes.
 // Audit #312: an include outside the sketch could show a file of the computer in the compiler's messages.
 TEST(UserCode, FindsAnIncludeOutsideTheSketch) {
-    using s2a::usercode::unsafeIncludeLine;
+    using emboite::usercode::unsafeIncludeLine;
     EXPECT_EQ(unsafeIncludeLine("#include <Servo.h>\n#include \"mine.h\"\nvoid setup() {}\n"), 0);
     EXPECT_EQ(unsafeIncludeLine("void setup() {}\n#include \"/etc/passwd\"\n"), 2);
     EXPECT_EQ(unsafeIncludeLine("#include \"../secret.h\"\n"), 1);

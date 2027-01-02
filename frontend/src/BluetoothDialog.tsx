@@ -1,5 +1,5 @@
 import { Alert, Button, Divider, Group, Loader, Modal, Select, Stack, Text, Title } from "@mantine/core";
-import { IconBluetooth } from "@tabler/icons-react";
+import { IconBluetooth } from "@/theme/icons";
 import { useEffect, useMemo, useState } from "react";
 
 import { type BluetoothBoard, hasBluetoothModule } from "@/bluetooth";

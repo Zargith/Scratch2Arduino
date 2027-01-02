@@ -1,0 +1,113 @@
+# Removes every file listed in install_manifest.txt (written by `cmake --install`), then the
+# folders of Emboîte left empty (Emboite.app on macOS, share/emboite...):
+# an empty .app stayed in Applications and in Launchpad (audit #207). Only folders whose path below
+# the prefix names Emboîte are removed, and only when empty: shared folders such as bin or
+# share/applications stay, even when this program was their only user.
+# Made twice (CMakeLists.txt): in the build folder, reading the build's install_manifest.txt, and
+# installed with a copy of the manifest (cmake/EmboiteInstallUninstaller.cmake.in), so that uninstalling
+# works once the build folder is gone (audit #207).
+set(manifest "@EMBOITE_UNINSTALL_MANIFEST@")
+set(prefix "$ENV{DESTDIR}@EMBOITE_UNINSTALL_PREFIX@")
+if(NOT EXISTS "${manifest}")
+    message(FATAL_ERROR "Nothing to uninstall: ${manifest} not found (run the install step first).")
+endif()
+
+file(STRINGS "${manifest}" installed_files)
+# Blank lines (a hand-edited manifest, CRLF residue) are not paths: skip them instead of refusing.
+list(FILTER installed_files EXCLUDE REGEX "^[ \t\r]*$")
+# The copy of this script and of the manifest written at install time (EmboiteInstallUninstaller.cmake.in):
+# the build folder's manifest does not list them. Missing for a .deb, .rpm or .dmg.
+foreach(copy IN ITEMS install_manifest.txt uninstall.cmake)
+    set(copy_path "@EMBOITE_UNINSTALL_PREFIX@/@EMBOITE_UNINSTALLER_DIR@/${copy}")
+    if(EXISTS "$ENV{DESTDIR}${copy_path}")
+        list(APPEND installed_files "${copy_path}")
+    endif()
+endforeach()
+list(REMOVE_DUPLICATES installed_files)
+
+# Every line is checked before anything is removed (#315): the build folder's manifest belongs to
+# the user, and `sudo make uninstall` must not remove a path someone added to it. A line is refused
+# unless it is an absolute path strictly below the install prefix, without a ".." part, and its
+# folder, once symbolic links are resolved, is still below the prefix. One bad line refuses all.
+string(REGEX REPLACE "/+$" "" emb_prefix_raw "@EMBOITE_UNINSTALL_PREFIX@")
+if(emb_prefix_raw STREQUAL "" OR NOT IS_ABSOLUTE "@EMBOITE_UNINSTALL_PREFIX@")
+    message(FATAL_ERROR "Uninstall refused: the install prefix \"@EMBOITE_UNINSTALL_PREFIX@\" is not an absolute folder below the root.")
+endif()
+set(emb_top "$ENV{DESTDIR}${emb_prefix_raw}")
+file(REAL_PATH "${emb_top}" emb_prefix_real)
+set(emb_refused "")
+foreach(installed_file IN LISTS installed_files)
+    set(reason "")
+    string(FIND "${installed_file}" "${emb_prefix_raw}/" at)
+    if(NOT IS_ABSOLUTE "${installed_file}")
+        set(reason "not an absolute path")
+    elseif(installed_file MATCHES "(^|[/\\])\\.\\.([/\\]|$)")
+        set(reason "contains \"..\"")
+    elseif(NOT at EQUAL 0)
+        set(reason "outside the install prefix ${emb_prefix_raw}")
+    else()
+        # The deepest folder of the path that still exists, links resolved, must be below the
+        # prefix (one already gone is checked from its nearest existing parent).
+        get_filename_component(probe "$ENV{DESTDIR}${installed_file}" DIRECTORY)
+        while(NOT IS_DIRECTORY "${probe}" AND NOT probe STREQUAL "${emb_top}")
+            get_filename_component(probe "${probe}" DIRECTORY)
+        endwhile()
+        if(IS_DIRECTORY "${probe}")
+            file(REAL_PATH "${probe}" probe_real)
+            string(FIND "${probe_real}/" "${emb_prefix_real}/" at_real)
+            if(NOT at_real EQUAL 0)
+                set(reason "its folder leads outside the install prefix (symbolic link to ${probe_real})")
+            endif()
+        endif()
+    endif()
+    if(reason)
+        list(APPEND emb_refused "  ${installed_file}: ${reason}")
+    endif()
+endforeach()
+if(emb_refused)
+    string(REPLACE ";" "\n" emb_refused_text "${emb_refused}")
+    message(FATAL_ERROR "Uninstall refused, nothing was removed: ${manifest} lists paths that were not installed "
+        "by Emboîte under ${emb_prefix_raw}:\n${emb_refused_text}\n"
+        "Check this file (was it edited?), or remove Emboîte by hand.")
+endif()
+
+set(folders "")
+foreach(installed_file IN LISTS installed_files)
+    set(path "$ENV{DESTDIR}${installed_file}")
+    if(IS_SYMLINK "${path}" OR EXISTS "${path}")
+        message(STATUS "Removing ${path}")
+        file(REMOVE "${path}")
+    else()
+        message(STATUS "Already removed: ${path}")
+    endif()
+    # Every folder between the file and the root, deepest first, for the pruning below.
+    get_filename_component(folder "${path}" DIRECTORY)
+    while(folder AND NOT folder STREQUAL "/" AND NOT folder MATCHES "^[A-Za-z]:/?$")
+        list(APPEND folders "${folder}")
+        get_filename_component(parent "${folder}" DIRECTORY)
+        if(parent STREQUAL folder)
+            break()
+        endif()
+        set(folder "${parent}")
+    endwhile()
+endforeach()
+file(REMOVE "${manifest}")
+
+list(REMOVE_DUPLICATES folders)
+# Deepest folders first, so that a parent is checked once its children are gone.
+list(SORT folders)
+list(REVERSE folders)
+foreach(folder IN LISTS folders)
+    # Only below the prefix, and only a folder whose own path below it names Emboîte.
+    file(RELATIVE_PATH below "${prefix}" "${folder}")
+    string(TOLOWER "${below}" lower)
+    if(below STREQUAL "" OR below MATCHES "^\\.\\." OR IS_ABSOLUTE "${below}" OR NOT lower MATCHES "emboite"
+       OR NOT IS_DIRECTORY "${folder}")
+        continue()
+    endif()
+    file(GLOB children LIST_DIRECTORIES true "${folder}/*" "${folder}/.*")
+    if(NOT children)
+        message(STATUS "Removing empty folder ${folder}")
+        file(REMOVE_RECURSE "${folder}") # empty: checked just above
+    endif()
+endforeach()

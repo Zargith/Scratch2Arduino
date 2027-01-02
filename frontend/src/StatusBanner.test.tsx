@@ -17,7 +17,7 @@ afterEach(() => {
 function show(status: Status, busy = false) {
 	const onClose = vi.fn();
 	rendered = renderUi(<StatusBanner status={status} busy={busy} space={space} t={t} onClose={onClose} />);
-	return { onClose, box: document.querySelector<HTMLElement>(".s2a-status")! };
+	return { onClose, box: document.querySelector<HTMLElement>(".emb-status")! };
 }
 
 // Audit #211: the state was told by the colour only (WCAG 1.4.1).
@@ -71,9 +71,9 @@ describe("StatusBanner", () => {
 
 	it("keeps its place beside the panels in CSS variables, so a narrow window can drop them", () => {
 		const { box } = show({ kind: "info", message: "Projet ouvert." });
-		expect(box.style.getPropertyValue("--s2a-status-left")).toBe("330px");
-		expect(box.style.getPropertyValue("--s2a-status-right")).toBe("110px");
-		expect(box.style.getPropertyValue("--s2a-status-bottom")).toBe("16px");
+		expect(box.style.getPropertyValue("--emb-status-left")).toBe("330px");
+		expect(box.style.getPropertyValue("--emb-status-right")).toBe("110px");
+		expect(box.style.getPropertyValue("--emb-status-bottom")).toBe("16px");
 		expect(box.style.left).toBe(""); // no fixed offset left inline
 	});
 

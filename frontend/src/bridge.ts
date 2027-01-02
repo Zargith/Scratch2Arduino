@@ -26,7 +26,7 @@ export interface HostInfo {
 	system?: string;
 }
 
-/** Wi-Fi of an ESP32 after s2a_wifi_setup (see core LiveLink::NetworkState). */
+/** Wi-Fi of an ESP32 after emb_wifi_setup (see core LiveLink::NetworkState). */
 export interface WifiSetup {
 	ok: boolean;
 	message: string;
@@ -38,7 +38,7 @@ export interface WifiSetup {
 	address: string;
 }
 
-/** Wiring of a project (s2a_wiring), already in the user's language. */
+/** Wiring of a project (emb_wiring), already in the user's language. */
 export interface WiringPlan {
 	components: {
 		kind: string;
@@ -106,7 +106,7 @@ export interface BluetoothModule {
 	baud: number;
 }
 
-/** Result of s2a_bluetooth_module. */
+/** Result of emb_bluetooth_module. */
 export interface ModuleSetup {
 	ok: boolean;
 	message: string;
@@ -114,7 +114,7 @@ export interface ModuleSetup {
 	needsFirmware?: boolean;
 }
 
-/** Result of s2a_bluetooth_search. */
+/** Result of emb_bluetooth_search. */
 export interface BluetoothSearch {
 	ok: boolean;
 	/** False on macOS: the board is paired in the system settings, then it is a serial port. */
@@ -190,7 +190,7 @@ export interface OpenedProject {
 }
 
 /**
- * A project made with a newer Scratch2Arduino, not opened yet: part of it may be lost here, so the
+ * A project made with a newer Emboîte, not opened yet: part of it may be lost here, so the
  * user is asked first, then bridge.openAnyway() opens it (audit #188).
  */
 export interface NewerProject {
@@ -214,7 +214,7 @@ export interface RecentProject {
 
 export interface AutosavedProject {
 	project: Project;
-	/** Where Save writes (the .s2a file it came from), or empty. */
+	/** Where Save writes (the .emboite file it came from), or empty. */
 	path: string;
 	/** Seconds since 1970-01-01 UTC. */
 	savedAt: number;
@@ -269,14 +269,14 @@ export interface RegistryLibrary {
 	architectures: string[];
 }
 
-/** Result of s2a_library_install and s2a_library_uninstall. */
+/** Result of emb_library_install and emb_library_uninstall. */
 export interface LibraryChange {
 	ok: boolean;
 	message: string;
 	details: string;
 }
 
-/** Result of s2a_board_package_install: `cancelled` when the user stopped it (nothing went wrong). */
+/** Result of emb_board_package_install: `cancelled` when the user stopped it (nothing went wrong). */
 export interface BoardPackageChange extends LibraryChange {
 	cancelled?: boolean;
 }
@@ -301,48 +301,48 @@ export interface BoardPackage {
 }
 
 export interface HostFunctions {
-	s2a_hello(): Promise<HostInfo>;
-	s2a_generate(project: Project): Promise<string>;
-	s2a_expert_sketch(project: Project): Promise<string>;
-	s2a_code_declarations(language: string, code: string): Promise<UserDeclaration[]>;
-	s2a_wiring(project: Project, language: Language): Promise<WiringPlan>;
-	s2a_save_image(name: string, png: string, language: Language): Promise<string | null>;
-	s2a_open(language: Language): Promise<OpenAnswer | null>;
-	s2a_startup_project?(language: Language): Promise<OpenAnswer | null>;
-	s2a_open_anyway(language: Language): Promise<OpenedProject>;
-	s2a_save(project: Project, path: string, language: Language, thumbnail: string | null): Promise<string | null>;
-	s2a_recent(): Promise<RecentProject[]>;
-	s2a_settings(): Promise<Settings>;
-	s2a_save_settings(settings: Settings): Promise<boolean>;
-	s2a_open_url(url: string): Promise<boolean>;
-	s2a_install_update(url: string, language: Language): Promise<boolean | "cancelled">;
-	s2a_quit(): Promise<boolean>;
-	s2a_rosetta_state?(language: Language): Promise<{ missing: boolean; message: string }>;
-	s2a_rosetta_install?(language: Language): Promise<{ ok: boolean; message: string }>;
-	s2a_convert(code: string, from: string, to: string): Promise<Converted>;
-	s2a_open_recent(path: string, language: Language): Promise<OpenAnswer>;
-	s2a_autosave(project: Project, path: string): Promise<null>;
-	s2a_autosaved(): Promise<AutosavedProject | null>;
-	s2a_autosave_clear(): Promise<null>;
-	s2a_library(): Promise<SavedGroup[]>;
+	emb_hello(): Promise<HostInfo>;
+	emb_generate(project: Project): Promise<string>;
+	emb_expert_sketch(project: Project): Promise<string>;
+	emb_code_declarations(language: string, code: string): Promise<UserDeclaration[]>;
+	emb_wiring(project: Project, language: Language): Promise<WiringPlan>;
+	emb_save_image(name: string, png: string, language: Language): Promise<string | null>;
+	emb_open(language: Language): Promise<OpenAnswer | null>;
+	emb_startup_project?(language: Language): Promise<OpenAnswer | null>;
+	emb_open_anyway(language: Language): Promise<OpenedProject>;
+	emb_save(project: Project, path: string, language: Language, thumbnail: string | null): Promise<string | null>;
+	emb_recent(): Promise<RecentProject[]>;
+	emb_settings(): Promise<Settings>;
+	emb_save_settings(settings: Settings): Promise<boolean>;
+	emb_open_url(url: string): Promise<boolean>;
+	emb_install_update(url: string, language: Language): Promise<boolean | "cancelled">;
+	emb_quit(): Promise<boolean>;
+	emb_rosetta_state?(language: Language): Promise<{ missing: boolean; message: string }>;
+	emb_rosetta_install?(language: Language): Promise<{ ok: boolean; message: string }>;
+	emb_convert(code: string, from: string, to: string): Promise<Converted>;
+	emb_open_recent(path: string, language: Language): Promise<OpenAnswer>;
+	emb_autosave(project: Project, path: string): Promise<null>;
+	emb_autosaved(): Promise<AutosavedProject | null>;
+	emb_autosave_clear(): Promise<null>;
+	emb_library(): Promise<SavedGroup[]>;
 	/** What went wrong when "My blocks" were read (#305): a message for the user, or null. */
-	s2a_library_problem(language: Language): Promise<{ message: string } | null>;
-	s2a_library_add(name: string, blocks: Project): Promise<SavedGroup>;
-	s2a_library_rename(id: string, name: string): Promise<null>;
-	s2a_library_remove(id: string): Promise<null>;
-	s2a_library_export(language: Language): Promise<string | null>;
-	s2a_library_import(language: Language): Promise<number | null>;
-	s2a_ports(): Promise<Port[]>;
-	s2a_libraries_installed(language: Language): Promise<InstalledLibrary[]>;
-	s2a_libraries_search(query: string, language: Language): Promise<RegistryLibrary[]>;
-	s2a_library_install(name: string, version: string, language: Language): Promise<LibraryChange>;
-	s2a_library_uninstall(name: string, language: Language): Promise<LibraryChange>;
-	s2a_board_packages(language: Language): Promise<BoardPackage[]>;
-	s2a_board_package_install(id: string, language: Language): Promise<BoardPackageChange>;
-	s2a_board_package_cancel(): Promise<void>;
-	s2a_board_package_progress(): Promise<{ bytes: number }>;
-	s2a_board_package_remove(id: string, language: Language): Promise<LibraryChange>;
-	s2a_wifi_setup(
+	emb_library_problem(language: Language): Promise<{ message: string } | null>;
+	emb_library_add(name: string, blocks: Project): Promise<SavedGroup>;
+	emb_library_rename(id: string, name: string): Promise<null>;
+	emb_library_remove(id: string): Promise<null>;
+	emb_library_export(language: Language): Promise<string | null>;
+	emb_library_import(language: Language): Promise<number | null>;
+	emb_ports(): Promise<Port[]>;
+	emb_libraries_installed(language: Language): Promise<InstalledLibrary[]>;
+	emb_libraries_search(query: string, language: Language): Promise<RegistryLibrary[]>;
+	emb_library_install(name: string, version: string, language: Language): Promise<LibraryChange>;
+	emb_library_uninstall(name: string, language: Language): Promise<LibraryChange>;
+	emb_board_packages(language: Language): Promise<BoardPackage[]>;
+	emb_board_package_install(id: string, language: Language): Promise<BoardPackageChange>;
+	emb_board_package_cancel(): Promise<void>;
+	emb_board_package_progress(): Promise<{ bytes: number }>;
+	emb_board_package_remove(id: string, language: Language): Promise<LibraryChange>;
+	emb_wifi_setup(
 		port: string,
 		name: string,
 		password: string,
@@ -350,18 +350,18 @@ export interface HostFunctions {
 		language: Language,
 		mayUploadFirmware: boolean
 	): Promise<WifiSetup>;
-	s2a_bluetooth_search(language: Language): Promise<BluetoothSearch>;
-	s2a_bluetooth_module(
+	emb_bluetooth_search(language: Language): Promise<BluetoothSearch>;
+	emb_bluetooth_module(
 		port: string,
 		boardId: string,
 		module: BluetoothModule | null,
 		language: Language,
 		mayUploadFirmware: boolean,
 	): Promise<ModuleSetup>;
-	s2a_build(project: Project, language: Language): Promise<Outcome>;
-	s2a_upload(project: Project, port: string, language: Language): Promise<Outcome>;
-	s2a_set_title(title: string): Promise<void>;
-	s2a_live_start(
+	emb_build(project: Project, language: Language): Promise<Outcome>;
+	emb_upload(project: Project, port: string, language: Language): Promise<Outcome>;
+	emb_set_title(title: string): Promise<void>;
+	emb_live_start(
 		project: Project,
 		port: string,
 		language: Language,
@@ -369,17 +369,17 @@ export interface HostFunctions {
 		mayChangeBoardPassword: boolean
 	): Promise<{ ok: boolean; message?: string }>;
 	/** ok false: the blocks cannot run yet (half-built); the board keeps the previous ones. */
-	s2a_live_update(project: Project): Promise<{ ok: boolean; message?: string; blockIds?: string[] } | undefined>;
-	s2a_live_stop(): Promise<void>;
-	s2a_live_pause(paused: boolean): Promise<void>;
-	s2a_live_step(): Promise<void>;
-	s2a_live_state(): Promise<LiveSnapshot>;
-	s2a_sim_state(): Promise<SimState | null>;
-	s2a_sim_input(...input: SimInput): Promise<void>;
-	s2a_monitor_open(port: string, baud: number, language: Language): Promise<{ ok: boolean; message?: string; details?: string }>;
-	s2a_monitor_send(line: string): Promise<void>;
-	s2a_monitor_close(): Promise<void>;
-	s2a_monitor_state(): Promise<MonitorState>;
+	emb_live_update(project: Project): Promise<{ ok: boolean; message?: string; blockIds?: string[] } | undefined>;
+	emb_live_stop(): Promise<void>;
+	emb_live_pause(paused: boolean): Promise<void>;
+	emb_live_step(): Promise<void>;
+	emb_live_state(): Promise<LiveSnapshot>;
+	emb_sim_state(): Promise<SimState | null>;
+	emb_sim_input(...input: SimInput): Promise<void>;
+	emb_monitor_open(port: string, baud: number, language: Language): Promise<{ ok: boolean; message?: string; details?: string }>;
+	emb_monitor_send(line: string): Promise<void>;
+	emb_monitor_close(): Promise<void>;
+	emb_monitor_state(): Promise<MonitorState>;
 }
 
 declare global {
@@ -400,14 +400,14 @@ function host<K extends keyof HostFunctions>(name: K): HostFunctions[K] {
 	return fn as HostFunctions[K];
 }
 
-export const hasHost = (): boolean => typeof window.s2a_hello === "function";
+export const hasHost = (): boolean => typeof window.emb_hello === "function";
 
 export const bridge = {
-	hello: () => host("s2a_hello")(),
-	settings: () => host("s2a_settings")(),
-	saveSettings: (settings: Settings) => host("s2a_save_settings")(settings),
+	hello: () => host("emb_hello")(),
+	settings: () => host("emb_settings")(),
+	saveSettings: (settings: Settings) => host("emb_save_settings")(settings),
 	/** Opens a page of the project's GitHub repository in the browser (the host refuses any other). */
-	openUrl: (url: string) => host("s2a_open_url")(url),
+	openUrl: (url: string) => host("emb_open_url")(url),
 	/**
 	 * Same, rejected with `notOpened` (a message written for the child, shown like the host's own)
 	 * when the browser could not be started: the host answers false then, and a resolved promise
@@ -417,85 +417,85 @@ export const bridge = {
 		if (!(await bridge.openUrl(url))) return Promise.reject(notOpened);
 	},
 	/** Windows: downloads and starts the installer of a release, then the program closes. False elsewhere. */
-	installUpdate: (url: string, language: Language) => host("s2a_install_update")(url, language),
+	installUpdate: (url: string, language: Language) => host("emb_install_update")(url, language),
 	/** Closes the program (after an update started: the installer waits for it). */
-	quit: () => host("s2a_quit")(),
+	quit: () => host("emb_quit")(),
 	/** Mac with an Apple chip: Rosetta, needed by the board compilers, is missing (never true elsewhere, or before 1.3.2). */
 	rosettaState: async (language: Language): Promise<{ missing: boolean; message: string }> => {
-		const state = window.s2a_rosetta_state;
+		const state = window.emb_rosetta_state;
 		return typeof state === "function" ? state(language) : { missing: false, message: "" };
 	},
 	/** Installs Rosetta (macOS asks for the administrator password). */
 	installRosetta: async (language: Language): Promise<{ ok: boolean; message: string }> => {
-		const install = window.s2a_rosetta_install;
+		const install = window.emb_rosetta_install;
 		if (typeof install !== "function") throw new HostMissingError();
 		return install(language);
 	},
 	/** Rewrites C++, Python or JavaScript code in another of these languages (never fails). */
-	convert: (code: string, from: string, to: string) => host("s2a_convert")(code, from, to),
-	generate: (project: Project) => host("s2a_generate")(project),
+	convert: (code: string, from: string, to: string) => host("emb_convert")(code, from, to),
+	generate: (project: Project) => host("emb_generate")(project),
 	/** One C++ sketch: "My code" first, then the code of the blocks (start of the expert C++ mode). */
-	expertSketch: (project: Project) => host("s2a_expert_sketch")(project),
+	expertSketch: (project: Project) => host("emb_expert_sketch")(project),
 	/** Functions and variables of a "My code" file, found by the core (never fails). */
-	codeDeclarations: (language: string, code: string) => host("s2a_code_declarations")(language, code),
-	/** Components to wire, computed by the core from the blocks (core/include/s2a/wiring.hpp). */
-	wiring: async (project: Project, language: Language) => checkWiring(await host("s2a_wiring")(project, language)),
+	codeDeclarations: (language: string, code: string) => host("emb_code_declarations")(language, code),
+	/** Components to wire, computed by the core from the blocks (core/include/emboite/wiring.hpp). */
+	wiring: async (project: Project, language: Language) => checkWiring(await host("emb_wiring")(project, language)),
 	/** Saves a PNG (base64 or data URL) where the user chooses; resolves to the file, or null when cancelled. */
-	saveImage: (name: string, png: string, language: Language) => host("s2a_save_image")(name, png, language),
-	open: async (language: Language) => checkOpened("s2a_open", await host("s2a_open")(language)),
+	saveImage: (name: string, png: string, language: Language) => host("emb_save_image")(name, png, language),
+	open: async (language: Language) => checkOpened("emb_open", await host("emb_open")(language)),
 	/** Project given to the program (dropped on its icon); null when none or an older host. */
 	startupProject: async (language: Language): Promise<OpenAnswer | null> =>
-		typeof window.s2a_startup_project === "function"
-			? checkOpened("s2a_startup_project", await window.s2a_startup_project(language))
+		typeof window.emb_startup_project === "function"
+			? checkOpened("emb_startup_project", await window.emb_startup_project(language))
 			: null,
 	/** Opens the project the last open call found to come from a newer version (the user accepted). */
 	openAnyway: async (language: Language): Promise<OpenedProject> => {
-		const opened = checkOpened("s2a_open_anyway", await host("s2a_open_anyway")(language));
-		if (!opened || isNewerProject(opened)) throw new HostAnswerError("s2a_open_anyway");
+		const opened = checkOpened("emb_open_anyway", await host("emb_open_anyway")(language));
+		if (!opened || isNewerProject(opened)) throw new HostAnswerError("emb_open_anyway");
 		return opened;
 	},
 	/** Empty path: ask where to save. Resolves to the saved path, or null when cancelled. */
 	save: (project: Project, path: string, language: Language, thumbnail: string | null = null) =>
-		host("s2a_save")(project, path, language, thumbnail),
-	recent: () => host("s2a_recent")(),
+		host("emb_save")(project, path, language, thumbnail),
+	recent: () => host("emb_recent")(),
 	/** Rejects when the host answers without a project (it rejects itself when the file cannot be read). */
 	openRecent: async (path: string, language: Language): Promise<OpenAnswer> => {
-		const opened = checkOpened("s2a_open_recent", await host("s2a_open_recent")(path, language));
-		if (!opened) throw new HostAnswerError("s2a_open_recent");
+		const opened = checkOpened("emb_open_recent", await host("emb_open_recent")(path, language));
+		if (!opened) throw new HostAnswerError("emb_open_recent");
 		return opened;
 	},
 	/** Keeps a copy of the project until it is saved (path: where it was saved, or empty). */
-	autosave: (project: Project, path: string) => host("s2a_autosave")(project, path),
-	autosaved: async () => checkAutosaved(await host("s2a_autosaved")()),
-	autosaveClear: () => host("s2a_autosave_clear")(),
-	library: async () => checkLibrary(await host("s2a_library")()),
+	autosave: (project: Project, path: string) => host("emb_autosave")(project, path),
+	autosaved: async () => checkAutosaved(await host("emb_autosaved")()),
+	autosaveClear: () => host("emb_autosave_clear")(),
+	library: async () => checkLibrary(await host("emb_library")()),
 	/** Async: a missing host function then rejects instead of throwing at the call. */
-	libraryProblem: async (language: Language) => checkLibraryProblem(await host("s2a_library_problem")(language)),
-	libraryAdd: async (name: string, blocks: Project) => checkSavedGroup(await host("s2a_library_add")(name, blocks)),
-	libraryRename: (id: string, name: string) => host("s2a_library_rename")(id, name),
-	libraryRemove: (id: string) => host("s2a_library_remove")(id),
+	libraryProblem: async (language: Language) => checkLibraryProblem(await host("emb_library_problem")(language)),
+	libraryAdd: async (name: string, blocks: Project) => checkSavedGroup(await host("emb_library_add")(name, blocks)),
+	libraryRename: (id: string, name: string) => host("emb_library_rename")(id, name),
+	libraryRemove: (id: string) => host("emb_library_remove")(id),
 	/** Resolves to the written file, or null when cancelled. */
-	libraryExport: (language: Language) => host("s2a_library_export")(language),
+	libraryExport: (language: Language) => host("emb_library_export")(language),
 	/** Resolves to the number of groups added, or null when cancelled. */
-	libraryImport: (language: Language) => host("s2a_library_import")(language),
-	ports: async () => checkPorts(await host("s2a_ports")()),
+	libraryImport: (language: Language) => host("emb_library_import")(language),
+	ports: async () => checkPorts(await host("emb_ports")()),
 	/** Arduino libraries installed on this computer (library manager). */
-	librariesInstalled: (language: Language) => host("s2a_libraries_installed")(language),
+	librariesInstalled: (language: Language) => host("emb_libraries_installed")(language),
 	/** Libraries of the Arduino registry (downloads the list at the first search). */
-	librariesSearch: (query: string, language: Language) => host("s2a_libraries_search")(query, language),
+	librariesSearch: (query: string, language: Language) => host("emb_libraries_search")(query, language),
 	/** Empty version: the latest one. */
-	libraryInstall: (name: string, version: string, language: Language) => host("s2a_library_install")(name, version, language),
-	libraryUninstall: (name: string, language: Language) => host("s2a_library_uninstall")(name, language),
+	libraryInstall: (name: string, version: string, language: Language) => host("emb_library_install")(name, version, language),
+	libraryUninstall: (name: string, language: Language) => host("emb_library_uninstall")(name, language),
 	/** The optional board packages, installed or not, with their sizes. */
-	boardPackages: (language: Language) => host("s2a_board_packages")(language),
+	boardPackages: (language: Language) => host("emb_board_packages")(language),
 	/** Downloads and installs a board package (can take long: about 2 GB for the ESP32). */
-	boardPackageInstall: (id: string, language: Language) => host("s2a_board_package_install")(id, language),
+	boardPackageInstall: (id: string, language: Language) => host("emb_board_package_install")(id, language),
 	/** Stops the install under way, whatever it is doing (the install then answers `cancelled`). */
-	boardPackageCancel: () => host("s2a_board_package_cancel")(),
+	boardPackageCancel: () => host("emb_board_package_cancel")(),
 	/** Bytes written to the disk so far by the install under way (downloads, then files unpacked). */
-	boardPackageProgress: () => host("s2a_board_package_progress")(),
+	boardPackageProgress: () => host("emb_board_package_progress")(),
 	/** Removes a board package and the archives only it used. */
-	boardPackageRemove: (id: string, language: Language) => host("s2a_board_package_remove")(id, language),
+	boardPackageRemove: (id: string, language: Language) => host("emb_board_package_remove")(id, language),
 	/**
 	 * Saves the home Wi-Fi on the board over its USB port (empty name: forget it). `mayUploadFirmware`:
 	 * the user agreed to replace the board's program with the Live firmware (issue #306).
@@ -507,9 +507,9 @@ export const bridge = {
 		boardId: string,
 		language: Language,
 		mayUploadFirmware = false
-	) => host("s2a_wifi_setup")(port, name, password, boardId, language, mayUploadFirmware),
+	) => host("emb_wifi_setup")(port, name, password, boardId, language, mayUploadFirmware),
 	/** Bluetooth boards around the computer (about 8 seconds). */
-	bluetoothSearch: (language: Language) => host("s2a_bluetooth_search")(language),
+	bluetoothSearch: (language: Language) => host("emb_bluetooth_search")(language),
 	/**
 	 * Saves the pins of an HC-05 / HC-06 module on the board over its USB port (null: forget it).
 	 * `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware (issue #306).
@@ -520,10 +520,10 @@ export const bridge = {
 		module: BluetoothModule | null,
 		language: Language,
 		mayUploadFirmware = false
-	) => host("s2a_bluetooth_module")(port, boardId, module, language, mayUploadFirmware),
-	build: (project: Project, language: Language) => host("s2a_build")(project, language),
-	upload: (project: Project, port: string, language: Language) => host("s2a_upload")(project, port, language),
-	setTitle: (title: string) => host("s2a_set_title")(title),
+	) => host("emb_bluetooth_module")(port, boardId, module, language, mayUploadFirmware),
+	build: (project: Project, language: Language) => host("emb_build")(project, language),
+	upload: (project: Project, port: string, language: Language) => host("emb_upload")(project, port, language),
+	setTitle: (title: string) => host("emb_set_title")(title),
 	/**
 	 * `mayUploadFirmware`: the user agreed to replace the board's program with the Live firmware.
 	 * `mayChangeBoardPassword`: the user agreed that the project's Wi-Fi password is saved on the board.
@@ -534,20 +534,20 @@ export const bridge = {
 		language: Language,
 		mayUploadFirmware = false,
 		mayChangeBoardPassword = false
-	) => host("s2a_live_start")(project, port, language, mayUploadFirmware, mayChangeBoardPassword),
-	liveUpdate: (project: Project) => host("s2a_live_update")(project),
-	liveStop: () => host("s2a_live_stop")(),
+	) => host("emb_live_start")(project, port, language, mayUploadFirmware, mayChangeBoardPassword),
+	liveUpdate: (project: Project) => host("emb_live_update")(project),
+	liveStop: () => host("emb_live_stop")(),
 	/** Step-by-step mode: pause the blocks (true) or let them run (false). */
-	livePause: (paused: boolean) => host("s2a_live_pause")(paused),
+	livePause: (paused: boolean) => host("emb_live_pause")(paused),
 	/** Paused: runs one more block. */
-	liveStep: () => host("s2a_live_step")(),
-	liveState: async () => checkLiveSnapshot(await host("s2a_live_state")()),
+	liveStep: () => host("emb_live_step")(),
+	liveState: async () => checkLiveSnapshot(await host("emb_live_state")()),
 	/** The virtual board of the simulation (Live mode on the "sim:" port), null before the first start. */
-	simState: async () => checkSimState(await host("s2a_sim_state")()),
+	simState: async () => checkSimState(await host("emb_sim_state")()),
 	/** A button pressed, a slider moved, a phone message on the virtual board. */
-	simInput: (...input: SimInput) => host("s2a_sim_input")(...input),
-	monitorOpen: (port: string, baud: number, language: Language) => host("s2a_monitor_open")(port, baud, language),
-	monitorSend: (line: string) => host("s2a_monitor_send")(line),
-	monitorClose: () => host("s2a_monitor_close")(),
-	monitorState: () => host("s2a_monitor_state")(),
+	simInput: (...input: SimInput) => host("emb_sim_input")(...input),
+	monitorOpen: (port: string, baud: number, language: Language) => host("emb_monitor_open")(port, baud, language),
+	monitorSend: (line: string) => host("emb_monitor_send")(line),
+	monitorClose: () => host("emb_monitor_close")(),
+	monitorState: () => host("emb_monitor_state")(),
 };

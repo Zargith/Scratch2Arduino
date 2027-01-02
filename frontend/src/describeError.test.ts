@@ -13,7 +13,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("describeError", () => {
 	it("tells a missing host and a wrong answer in words", () => {
 		expect(describeError(new HostMissingError(), t)).toBe(t("status.no_host"));
-		expect(describeError(new HostAnswerError("s2a_wiring"), t)).toBe(t("status.host_answer"));
+		expect(describeError(new HostAnswerError("emb_wiring"), t)).toBe(t("status.host_answer"));
 	});
 
 	it("keeps the message the host wrote for the user", () => {

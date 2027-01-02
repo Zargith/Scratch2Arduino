@@ -5,7 +5,7 @@ Every block shown by the editors is described in JSON, one file per toolbox cate
 
 - against the JSON schema [`blocks/schema/catalog.schema.json`](../blocks/schema/catalog.schema.json)
   (CI job *Data files*; editors such as VS Code use it for completion thanks to the `$schema` key);
-- by `s2a::BlockCatalog` (unit test `BuiltinCatalog.IsValid`), which also checks what a schema cannot.
+- by `emboite::BlockCatalog` (unit test `BuiltinCatalog.IsValid`), which also checks what a schema cannot.
 
 ## Example
 
@@ -48,7 +48,7 @@ Every block shown by the editors is described in JSON, one file per toolbox cate
 3. Generate its Arduino code in `core/src/codegen.cpp` and run it in Live mode in `core/src/live.cpp`
    (`Interpreter`): one handler method in each, listed in their `statementHandlers()` or `valueHandlers()`
    table (the `BlockHandlers` tests fail while a block is missing from one of them); when Live mode needs a new board command, add it to the firmware
-   (`firmware/s2a_live`) and to `LiveLink`, and change `kHello` so that older firmware is uploaded again.
+   (`firmware/emboite_live`) and to `LiveLink`, and change `kHello` so that older firmware is uploaded again.
 4. When the generated code includes an Arduino library, add its header to `requiredLibraries`
    (`core/src/arduino_cli.cpp`): it is then installed automatically before compiling.
 5. Use it in `examples/projects/all-blocks` (compiled for every board in CI, and round-tripped by the

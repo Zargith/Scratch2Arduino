@@ -1,16 +1,16 @@
-#include "s2a/live.hpp"
-#include "s2a/simulator.hpp"
+#include "emboite/live.hpp"
+#include "emboite/simulator.hpp"
 
-#include "s2a/script.hpp"
-#include "s2a/usercode.hpp"
+#include "emboite/script.hpp"
+#include "emboite/usercode.hpp"
 
-#include "s2a/board_packages.hpp"
-#include "s2a/codegen.hpp"
-#include "s2a/diagnostics.hpp"
-#include "s2a/network.hpp"
-#include "s2a/resources.hpp"
-#include "s2a/validator.hpp"
-#include "s2a/wiring.hpp"
+#include "emboite/board_packages.hpp"
+#include "emboite/codegen.hpp"
+#include "emboite/diagnostics.hpp"
+#include "emboite/network.hpp"
+#include "emboite/resources.hpp"
+#include "emboite/validator.hpp"
+#include "emboite/wiring.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -27,7 +27,7 @@
 #include <utility>
 #include <set>
 
-namespace s2a::live {
+namespace emboite::live {
 
 namespace {
 
@@ -294,7 +294,7 @@ const Block* findIn(const Stack& stack, const std::string& id) {
     return nullptr;
 }
 
-/// Value printed like the board does it (s2a_print): integers without decimals, else 2 decimals.
+/// Value printed like the board does it (emb_print): integers without decimals, else 2 decimals.
 std::string formatValue(double value) {
     std::ostringstream stream;
     stream.imbue(std::locale::classic());
@@ -342,7 +342,7 @@ Status LiveLink::handshake(milliseconds timeout, const std::atomic<bool>* cancel
             lastAsk = std::chrono::steady_clock::now();
         }
     }
-    return Error{ErrorCode::BoardNotResponding, "no S2A live greeting"};
+    return Error{ErrorCode::BoardNotResponding, "no Emboîte live greeting"};
 }
 
 Result<bool> LiveLink::confirm() {
@@ -740,7 +740,7 @@ Status LiveLink::setBluetoothModule(const std::optional<BluetoothModule>& module
 }
 
 std::string bluetoothModuleProblem(const Board& board, const BluetoothModule& module) {
-    return s2a::bluetoothModuleProblem(board, module.rx, module.tx, module.baud);
+    return emboite::bluetoothModuleProblem(board, module.rx, module.tx, module.baud);
 }
 
 Status LiveLink::joinNetwork(const std::string& name, const std::string& password) {
@@ -2151,7 +2151,7 @@ void Session::run(project::Project project) {
             set(State::Stopped, tr("live.stopped", language_));
             return;
         }
-        // No S2A live firmware on the board yet: upload it, then connect again.
+        // No Emboîte live firmware on the board yet: upload it, then connect again.
         connection.reset();
         if (!flasher_) {
             set(State::Failed, tr(network::bluetoothAddress(port_) ? "live.bluetooth_no_firmware" : "live.wifi_no_firmware",
@@ -2552,7 +2552,7 @@ Session::Flasher Session::arduinoCliFlasher(const Board& board, std::string port
 // --- firmware ----------------------------------------------------------------------------
 
 std::string_view firmwareSource() {
-    return resources::find("firmware/s2a_live/s2a_live.ino").value_or(std::string_view{});
+    return resources::find("firmware/emboite_live/emboite_live.ino").value_or(std::string_view{});
 }
 
 namespace {
@@ -2565,11 +2565,11 @@ std::string explained(const toolchain::Diagnosis& diagnosis, Language language) 
 
 Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, const std::string& port,
                       const std::filesystem::path& workDirectory, std::string& details, Language language) {
-    const std::filesystem::path sketch = workDirectory / "sketches" / "s2a_live";
+    const std::filesystem::path sketch = workDirectory / "sketches" / "emboite_live";
     std::error_code error;
     std::filesystem::create_directories(sketch, error);
     {
-        std::ofstream file(sketch / "s2a_live.ino", std::ios::binary | std::ios::trunc);
+        std::ofstream file(sketch / "emboite_live.ino", std::ios::binary | std::ios::trunc);
         file << firmwareSource();
         if (!file) {
             return Error{ErrorCode::WriteFailed, sketch.u8string()};
@@ -2600,7 +2600,7 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
             return Error{ErrorCode::ProcessFailed, "the libraries of the live firmware cannot be installed"};
         }
     }
-    const std::filesystem::path build = workDirectory / "build" / ("s2a_live-" + board.id);
+    const std::filesystem::path build = workDirectory / "build" / ("emboite_live-" + board.id);
     auto compiled = cli.compile(sketch, board, build);
     if (!compiled.ok()) {
         return compiled.error();
@@ -2628,4 +2628,4 @@ Status uploadFirmware(const toolchain::ArduinoCli& cli, const Board& board, cons
     return success();
 }
 
-} // namespace s2a::live
+} // namespace emboite::live

@@ -1,14 +1,14 @@
-// Virtual board of the simulation: answers the Live mode's commands like firmware/s2a_live.
-#include "s2a/simulator.hpp"
+// Virtual board of the simulation: answers the Live mode's commands like firmware/emboite_live.
+#include "emboite/simulator.hpp"
 
-#include "s2a/live.hpp"
+#include "emboite/live.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <thread>
 
-namespace s2a::sim {
+namespace emboite::sim {
 
 using std::chrono::milliseconds;
 
@@ -406,4 +406,4 @@ Result<std::optional<std::string>> Connection::readLine(milliseconds timeout) {
     return std::optional<std::string>(std::move(line));
 }
 
-} // namespace s2a::sim
+} // namespace emboite::sim

@@ -1,0 +1,21 @@
+# Run by `cmake --install` after every other install rule (the last one of CMakeLists.txt): writes,
+# next to the installed files, the list of what was installed and the script that removes it, so
+# that Emboîte can be uninstalled without its build folder (audit #207). Both files are in
+# the list, and removed with the rest.
+set(emb_prefix "${CMAKE_INSTALL_PREFIX}")
+if(emb_prefix MATCHES "/_CPack_Packages/")
+    return() # a .deb, .rpm or .dmg: uninstalled by the system's package manager
+endif()
+set(emb_folder "${emb_prefix}/@EMBOITE_UNINSTALLER_DIR@")
+set(emb_files ${CMAKE_INSTALL_MANIFEST_FILES} "${emb_folder}/install_manifest.txt" "${emb_folder}/uninstall.cmake")
+list(REMOVE_DUPLICATES emb_files)
+string(REPLACE ";" "\n" emb_text "${emb_files}")
+file(MAKE_DIRECTORY "$ENV{DESTDIR}${emb_folder}")
+message(STATUS "Installing: $ENV{DESTDIR}${emb_folder}/install_manifest.txt")
+file(WRITE "$ENV{DESTDIR}${emb_folder}/install_manifest.txt" "${emb_text}\n")
+# The installed script finds its manifest under DESTDIR when it runs, like the files it lists.
+set(EMBOITE_UNINSTALL_MANIFEST "\$ENV{DESTDIR}${emb_folder}/install_manifest.txt")
+set(EMBOITE_UNINSTALL_PREFIX "${emb_prefix}")
+set(EMBOITE_UNINSTALLER_DIR "@EMBOITE_UNINSTALLER_DIR@")
+message(STATUS "Installing: $ENV{DESTDIR}${emb_folder}/uninstall.cmake")
+configure_file("@CMAKE_BINARY_DIR@/EmboiteUninstall.cmake.in" "$ENV{DESTDIR}${emb_folder}/uninstall.cmake" @ONLY)

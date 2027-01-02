@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The version of Scratch2Arduino has one source: VERSION in the project() call of CMakeLists.txt (#317).
+# The version of Emboîte has one source: VERSION in the project() call of CMakeLists.txt (#317).
 # Every CI step that needs it (version bump check, Windows installer, release) reads it with this script,
 # which fails with a clear message instead of printing an empty or partial version.
 #
 #   tools/ci/version.sh [ROOT]          prints the version (for example 1.3.4)
 #   tools/ci/version.sh --check [ROOT]  also checks that no other file carries its own copy:
-#       - installer/windows/scratch2arduino.iss has no AppVersion fallback and stops without /DAppVersion;
+#       - installer/windows/emboite.iss has no AppVersion fallback and stops without /DAppVersion;
 #       - installer/windows/README.md shows no fixed /DAppVersion=X.Y.Z;
 #       - frontend/package.json keeps the placeholder 0.0.0 (or the same version).
 #
@@ -55,7 +55,7 @@ if [ "$check" -eq 1 ]; then
         errors=$((errors + 1))
     }
 
-    iss="$ROOT_DIR/installer/windows/scratch2arduino.iss"
+    iss="$ROOT_DIR/installer/windows/emboite.iss"
     if [ -f "$iss" ]; then
         if grep -Eq '^[[:space:]]*#define[[:space:]]+AppVersion[[:space:]]+"' "$iss"; then
             problem "$iss defines its own AppVersion: remove it, the CI passes /DAppVersion from CMakeLists.txt"

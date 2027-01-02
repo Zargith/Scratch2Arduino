@@ -1,6 +1,6 @@
-#include "s2a/board_packages.hpp"
+#include "emboite/board_packages.hpp"
 
-#include "s2a/resources.hpp"
+#include "emboite/resources.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -8,7 +8,7 @@
 #include <nlohmann/json.hpp>
 #include <set>
 
-namespace s2a::toolchain {
+namespace emboite::toolchain {
 
 namespace {
 
@@ -588,7 +588,7 @@ Result<CommandOutcome> installPackageOf(const ArduinoCli& cli, const Board& boar
 
 Result<CommandOutcome> removeBoardPackage(const ArduinoCli& cli, const BoardPackage& package) {
     if (package.shipped) {
-        return Error{ErrorCode::ProcessFailed, "the " + package.nameEn + " come with Scratch2Arduino"};
+        return Error{ErrorCode::ProcessFailed, "the " + package.nameEn + " come with Emboîte"};
     }
     // The platforms to keep are listed before the removal: asking arduino-cli once more afterwards is
     // one more call that can fail, and the archives (up to 1.9 GB for the ESP32) would stay (audit #299).
@@ -619,4 +619,4 @@ Result<CommandOutcome> removeBoardPackage(const ArduinoCli& cli, const BoardPack
     return outcome;
 }
 
-} // namespace s2a::toolchain
+} // namespace emboite::toolchain

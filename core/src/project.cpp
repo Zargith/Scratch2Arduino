@@ -1,7 +1,7 @@
-#include "s2a/project.hpp"
+#include "emboite/project.hpp"
 
 #include "project_format.hpp"
-#include "s2a/version.hpp"
+#include "emboite/version.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,7 +12,7 @@
 #include <random>
 #include <stdexcept>
 
-namespace s2a::project {
+namespace emboite::project {
 
 namespace {
 
@@ -22,7 +22,7 @@ using Files = std::map<std::string, std::string>;
 /// Where the code of a text project or of "My code" goes.
 enum class CodeStorage {
     Inline,    ///< In project.json (bare project.json, editor bridge, examples): versions 1 and 2.
-    InArchive, ///< In its own file beside project.json in a .s2a archive: version 3.
+    InArchive, ///< In its own file beside project.json in an .emboite archive: version 3.
 };
 
 /// Thrown while reading project.json; carries the JSON path of the problem.
@@ -127,7 +127,7 @@ const Json& arrayAt(const Json& object, const char* key, const std::string& path
 /// Text of a code file named in project.json, looked up in the archive entries.
 std::string fileContent(const std::string& name, const std::string& path, const Files* files) {
     if (files == nullptr) {
-        throw FormatError(path, "the code file '" + name + "' can only be read from a .s2a archive");
+        throw FormatError(path, "the code file '" + name + "' can only be read from an .emboite archive");
     }
     const auto found = files->find(name);
     if (found == files->end()) {
@@ -207,7 +207,7 @@ Project projectFromJson(Json json, const Files* files) {
         throw FormatError("$", "project.json must be an object");
     }
     if (!json.contains("format") || json.at("format") != std::string(kFormatName)) {
-        throw FormatError("$.format", "not a Scratch2Arduino project");
+        throw FormatError("$.format", "not an Emboîte project");
     }
     const Json& version = member(json, "formatVersion", root);
     if (!version.is_number_integer() || version.get<long long>() < 1 || version.get<long long>() > kFormatVersion) {
@@ -473,7 +473,7 @@ std::string unknownKeys(const Json& json) {
 
 /// Parses project.json; `files` are the archive entries (nullptr for a bare project.json).
 Result<Project> parse(std::string_view text, const Files* files, ReadOptions options) {
-    Json json = s2a::detail::parseUntrustedJson(text);
+    Json json = emboite::detail::parseUntrustedJson(text);
     if (json.is_discarded()) {
         return Error{ErrorCode::InvalidJson, "project.json is not valid JSON"};
     }
@@ -541,4 +541,4 @@ Result<Project> fromJson(std::string_view text, ReadOptions options) {
     return parse(text, nullptr, options);
 }
 
-} // namespace s2a::project
+} // namespace emboite::project

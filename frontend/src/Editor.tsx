@@ -86,11 +86,11 @@ interface PromptRequest {
 	resolve(value: string | null): void;
 }
 
-const LOOSE = "S2A_LOOSE_BLOCK";
+const LOOSE = "EMB_LOOSE_BLOCK";
 const noLocks: string[] = [];
 
-const SAVE_TO_LIBRARY = "s2a_save_to_library";
-const EDIT_FUNCTION = "s2a_edit_function";
+const SAVE_TO_LIBRARY = "emb_save_to_library";
+const EDIT_FUNCTION = "emb_edit_function";
 
 /** The function window, opened from a block's menu. */
 let openFunctionWindow: ((id: string) => void) | null = null;

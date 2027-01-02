@@ -162,7 +162,7 @@ export function SimBoard({ svg, parts, state, label, onInput }: SimBoardProps) {
 	return (
 		<div
 			ref={root}
-			className="s2a-simboard"
+			className="emb-simboard"
 			role="img"
 			aria-label={label}
 			onPointerDown={(event) => {

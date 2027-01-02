@@ -1,7 +1,7 @@
-#include "s2a/validator.hpp"
+#include "emboite/validator.hpp"
 
-#include "s2a/usercode.hpp"
-#include "s2a/live.hpp"
+#include "emboite/usercode.hpp"
+#include "emboite/live.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -11,7 +11,7 @@
 #include <set>
 #include <sstream>
 
-namespace s2a::validation {
+namespace emboite::validation {
 
 namespace {
 
@@ -652,4 +652,4 @@ std::string describe(const Issue& issue, Language language) {
     return tr(key, language, issue.params) + " " + tr(key + "_hint", language, issue.params);
 }
 
-} // namespace s2a::validation
+} // namespace emboite::validation

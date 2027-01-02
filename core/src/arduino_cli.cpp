@@ -1,7 +1,7 @@
-#include "s2a/arduino_cli.hpp"
-#include "s2a/process.hpp"
+#include "emboite/arduino_cli.hpp"
+#include "emboite/process.hpp"
 
-#include "s2a/board_packages.hpp"
+#include "emboite/board_packages.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -15,7 +15,7 @@
 #include <thread>
 #include <nlohmann/json.hpp>
 
-namespace s2a::toolchain {
+namespace emboite::toolchain {
 
 namespace {
 
@@ -145,7 +145,15 @@ fs::path userDataDirectory() {
     if (base.empty()) {
         base = fs::temp_directory_path();
     }
-    return base / "Scratch2Arduino";
+    return boardsDirectoryIn(base);
+}
+
+fs::path boardsDirectoryIn(const fs::path& base) {
+    std::error_code error;
+    fs::path current = base / "Emboite";
+    fs::path previous = base / "Scratch2Arduino";
+    const bool usePrevious = !fs::exists(current / "arduino", error) && fs::is_directory(previous / "arduino", error);
+    return usePrevious ? previous : current;
 }
 
 Directories Directories::defaults() {
@@ -160,13 +168,13 @@ fs::path locateArduinoCli() {
     const std::string name = "arduino-cli";
 #endif
     std::error_code error;
-    if (const fs::path configured = process::environmentPath("S2A_ARDUINO_CLI");
+    if (const fs::path configured = process::environmentPath("EMBOITE_ARDUINO_CLI");
         !configured.empty() && fs::is_regular_file(configured, error)) {
         return configured;
     }
     if (const fs::path directory = process::executableDirectory(); !directory.empty()) {
         for (const fs::path& candidate :
-             {directory / name, directory.parent_path() / "libexec" / "scratch2arduino" / name}) {
+             {directory / name, directory.parent_path() / "libexec" / "emboite" / name}) {
             if (fs::is_regular_file(candidate, error)) {
                 return candidate;
             }
@@ -901,4 +909,4 @@ Result<CommandOutcome> ArduinoCli::upload(const fs::path& sketch, const Board& b
     return commandOutcome(output.value());
 }
 
-} // namespace s2a::toolchain
+} // namespace emboite::toolchain

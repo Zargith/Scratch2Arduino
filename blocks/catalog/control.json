@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "control",
-    "colour": "#FFAB19",
+    "colour": "#FFB561",
     "name": { "fr": "Contrôle", "en": "Control" },
     "order": 20
   },

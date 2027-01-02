@@ -1,4 +1,4 @@
-#include "s2a/diagnostics.hpp"
+#include "emboite/diagnostics.hpp"
 
 #include <optional>
 #include <charconv>
@@ -8,7 +8,7 @@
 #include <string_view>
 #include <utility>
 
-namespace s2a::toolchain {
+namespace emboite::toolchain {
 
 namespace {
 
@@ -412,4 +412,4 @@ std::string describe(const Diagnosis& diagnosis, Language language) {
     return tr(problemMessageKey(diagnosis.problem), language, diagnosis.params);
 }
 
-} // namespace s2a::toolchain
+} // namespace emboite::toolchain

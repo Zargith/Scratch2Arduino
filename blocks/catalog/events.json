@@ -2,7 +2,7 @@
   "$schema": "../schema/catalog.schema.json",
   "category": {
     "id": "events",
-    "colour": "#FFBF00",
+    "colour": "#FFCC45",
     "name": { "fr": "Événements", "en": "Events" },
     "order": 10
   },

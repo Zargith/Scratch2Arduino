@@ -3,7 +3,7 @@
 agents required by the changed files have run in this session.
 
 Rules (see the "Agents et skills" section of CLAUDE.md and docs/claude-code.md):
-  C++ (core/, apps/, firmware/, tools/s2a-cli/) and CMake files -> ecc:cpp-reviewer
+  C++ (core/, apps/, firmware/, tools/emboite-cli/) and CMake files -> ecc:cpp-reviewer
   frontend/ (ts, tsx, js...)                                    -> ecc:typescript-reviewer
   Python files (tools/, .claude/hooks/)                         -> ecc:python-reviewer
   Makefile, *.sh, installer/windows/*.iss and *.ps1             -> ecc:code-reviewer
@@ -21,8 +21,8 @@ Write of one of the files it covers; a background agent counts once its
 completion notification arrived.
 
 The hook fails open: any unexpected error lets the command run, so that a bug
-here never blocks unrelated work (set S2A_REVIEW_GATE_DEBUG=1 to see it on
-stderr). Turn the gate off by launching Claude with S2A_REVIEW_GATE=off, or
+here never blocks unrelated work (set EMBOITE_REVIEW_GATE_DEBUG=1 to see it on
+stderr). Turn the gate off by launching Claude with EMBOITE_REVIEW_GATE=off, or
 from the /hooks menu.
 """
 from __future__ import annotations
@@ -377,7 +377,7 @@ def visible_text_files(unified_diff: str) -> list[str]:
 # --- Required reviews ---------------------------------------------------------
 
 def is_cpp(f: str) -> bool:
-    if re.match(r"(core|apps|firmware|tools/s2a-cli)/", f) and re.search(r"\.(c|cc|cpp|cxx|h|hh|hpp|ino)$", f):
+    if re.match(r"(core|apps|firmware|tools/emboite-cli)/", f) and re.search(r"\.(c|cc|cpp|cxx|h|hh|hpp|ino)$", f):
         return True
     name = os.path.basename(f)
     return (name in ("CMakeLists.txt", "CMakePresets.json") or f.endswith((".cmake", ".cmake.in"))
@@ -614,12 +614,12 @@ def gate(data: object) -> None:
 
 
 def main() -> None:
-    if os.environ.get("S2A_REVIEW_GATE", "").lower() == "off":
+    if os.environ.get("EMBOITE_REVIEW_GATE", "").lower() == "off":
         return
     try:
         gate(json.load(sys.stdin))
     except Exception as error:  # fail open: never block work because of a bug here
-        if os.environ.get("S2A_REVIEW_GATE_DEBUG"):
+        if os.environ.get("EMBOITE_REVIEW_GATE_DEBUG"):
             print(f"review-gate: {error!r}", file=sys.stderr)
 
 

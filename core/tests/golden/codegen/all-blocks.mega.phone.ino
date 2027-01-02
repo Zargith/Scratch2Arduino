@@ -1,11 +1,11 @@
-// Scratch2Arduino: Tous les blocs
+// Emboîte: Tous les blocs
 // Arduino Mega 2560
 
 #include <SoftwareSerial.h>
 
-SoftwareSerial s2a_phone(10, 11);
+SoftwareSerial emb_phone(10, 11);
 
-void s2a_tm_bit(int pin, bool high) {
+void emb_tm_bit(int pin, bool high) {
   if (high) {
     pinMode(pin, INPUT);
   } else {
@@ -15,33 +15,33 @@ void s2a_tm_bit(int pin, bool high) {
   delayMicroseconds(5);
 }
 
-void s2a_tm_start(int clk, int dio) {
-  s2a_tm_bit(clk, true);
-  s2a_tm_bit(dio, true);
-  s2a_tm_bit(dio, false);
+void emb_tm_start(int clk, int dio) {
+  emb_tm_bit(clk, true);
+  emb_tm_bit(dio, true);
+  emb_tm_bit(dio, false);
 }
 
-void s2a_tm_stop(int clk, int dio) {
-  s2a_tm_bit(clk, false);
-  s2a_tm_bit(dio, false);
-  s2a_tm_bit(clk, true);
-  s2a_tm_bit(dio, true);
+void emb_tm_stop(int clk, int dio) {
+  emb_tm_bit(clk, false);
+  emb_tm_bit(dio, false);
+  emb_tm_bit(clk, true);
+  emb_tm_bit(dio, true);
 }
 
-void s2a_tm_byte(int clk, int dio, byte value) {
+void emb_tm_byte(int clk, int dio, byte value) {
   for (int i = 0; i < 8; i++) {
-    s2a_tm_bit(clk, false);
-    s2a_tm_bit(dio, value & 1);
+    emb_tm_bit(clk, false);
+    emb_tm_bit(dio, value & 1);
     value >>= 1;
-    s2a_tm_bit(clk, true);
+    emb_tm_bit(clk, true);
   }
-  s2a_tm_bit(clk, false); // the display acknowledges
-  s2a_tm_bit(dio, true);
-  s2a_tm_bit(clk, true);
-  s2a_tm_bit(clk, false);
+  emb_tm_bit(clk, false); // the display acknowledges
+  emb_tm_bit(dio, true);
+  emb_tm_bit(clk, true);
+  emb_tm_bit(clk, false);
 }
 
-void s2a_tm_show(int clk, int dio, bool show, long value) {
+void emb_tm_show(int clk, int dio, bool show, long value) {
   static const byte digits[10] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
   byte segments[4] = {0, 0, 0, 0};
   if (show && (value > 9999 || value < -999)) {
@@ -60,21 +60,21 @@ void s2a_tm_show(int clk, int dio, bool show, long value) {
       segments[i] = 0x40;
     }
   }
-  s2a_tm_start(clk, dio);
-  s2a_tm_byte(clk, dio, 0x40); // the digits follow one another
-  s2a_tm_stop(clk, dio);
-  s2a_tm_start(clk, dio);
-  s2a_tm_byte(clk, dio, 0xC0); // from the first digit
+  emb_tm_start(clk, dio);
+  emb_tm_byte(clk, dio, 0x40); // the digits follow one another
+  emb_tm_stop(clk, dio);
+  emb_tm_start(clk, dio);
+  emb_tm_byte(clk, dio, 0xC0); // from the first digit
   for (int i = 0; i < 4; i++) {
-    s2a_tm_byte(clk, dio, segments[i]);
+    emb_tm_byte(clk, dio, segments[i]);
   }
-  s2a_tm_stop(clk, dio);
-  s2a_tm_start(clk, dio);
-  s2a_tm_byte(clk, dio, show ? 0x8F : 0x80); // on at full brightness, or off
-  s2a_tm_stop(clk, dio);
+  emb_tm_stop(clk, dio);
+  emb_tm_start(clk, dio);
+  emb_tm_byte(clk, dio, show ? 0x8F : 0x80); // on at full brightness, or off
+  emb_tm_stop(clk, dio);
 }
 
-void s2a_stepper(int in1, int in2, int in3, int in4, double degrees, double rpm) {
+void emb_stepper(int in1, int in2, int in3, int in4, double degrees, double rpm) {
   static const byte phases[4] = {0b1100, 0b0110, 0b0011, 0b1001};
   const int pins[4] = {in1, in2, in3, in4};
   const long steps = lround(degrees * 2048.0 / 360.0);
@@ -93,24 +93,24 @@ void s2a_stepper(int in1, int in2, int in3, int in4, double degrees, double rpm)
   }
 }
 
-String s2a_text(double value) {
+String emb_text(double value) {
   if (value == floor(value) && fabs(value) < 2000000000.0) {
     return String((long)value);
   }
   return String(value, 2);
 }
 
-String s2a_text(const String& value) {
+String emb_text(const String& value) {
   return value;
 }
 
 // Messages of the phone (a Bluetooth terminal app).
-String s2a_phone_line;   // last message, until a block recognises it
-String s2a_phone_buffer; // message being received
-double s2a_phone_value = 0;
+String emb_phone_line;   // last message, until a block recognises it
+String emb_phone_buffer; // message being received
+double emb_phone_value = 0;
 
 // Lower case, accents and spaces around removed: " Éteins" is "eteins".
-String s2a_simple(const String& text) {
+String emb_simple(const String& text) {
   static const char* const kPlain = "aaaaaaaceeeeiiiidnooooo/ouuuuypy"; // U+00E0 to U+00FF
   String result;
   for (unsigned int i = 0; i < text.length(); i++) {
@@ -129,43 +129,43 @@ String s2a_simple(const String& text) {
   return result;
 }
 
-void s2a_phone_poll() {
-  while (s2a_phone.available() > 0) {
-    const char c = s2a_phone.read();
+void emb_phone_poll() {
+  while (emb_phone.available() > 0) {
+    const char c = emb_phone.read();
     if (c == '\r') {
       continue;
     }
     if (c != '\n') {
-      if (s2a_phone_buffer.length() < 60) {
-        s2a_phone_buffer += c;
+      if (emb_phone_buffer.length() < 60) {
+        emb_phone_buffer += c;
       }
       continue;
     }
-    s2a_phone_buffer.trim();
-    if (s2a_phone_buffer.length() > 0) {
-      s2a_phone_line = s2a_phone_buffer;
+    emb_phone_buffer.trim();
+    if (emb_phone_buffer.length() > 0) {
+      emb_phone_line = emb_phone_buffer;
       char* end = nullptr;
-      const double number = strtod(s2a_phone_line.c_str(), &end);
-      if (end != s2a_phone_line.c_str() && *end == '\0') {
-        s2a_phone_value = number;
+      const double number = strtod(emb_phone_line.c_str(), &end);
+      if (end != emb_phone_line.c_str() && *end == '\0') {
+        emb_phone_value = number;
       }
     }
-    s2a_phone_buffer = "";
+    emb_phone_buffer = "";
   }
 }
 
-bool s2a_phone_received(const String& message) {
-  s2a_phone_poll();
-  if (s2a_phone_line.length() == 0 || s2a_simple(s2a_phone_line) != s2a_simple(message)) {
+bool emb_phone_received(const String& message) {
+  emb_phone_poll();
+  if (emb_phone_line.length() == 0 || emb_simple(emb_phone_line) != emb_simple(message)) {
     return false;
   }
-  s2a_phone_line = ""; // true only once for each message
+  emb_phone_line = ""; // true only once for each message
   return true;
 }
 
-double s2a_phone_number() {
-  s2a_phone_poll();
-  return s2a_phone_value;
+double emb_phone_number() {
+  emb_phone_poll();
+  return emb_phone_value;
 }
 
 void setup() {
@@ -178,25 +178,25 @@ void setup() {
   pinMode(9, OUTPUT);
   pinMode(A0, INPUT);
   pinMode(A1, INPUT);
-  s2a_phone.begin(9600);
+  emb_phone.begin(9600);
   // Bluetooth module: TXD to pin 10, RXD to pin 11
-  s2a_tm_show(4, 5, false, 0);
+  emb_tm_show(4, 5, false, 0);
 }
 
 void loop() {
-  if (s2a_phone_received(String("tourne"))) {
-    s2a_stepper(8, 9, 12, 13, s2a_phone_number(), 12);
-    s2a_phone.println(String("ok"));
+  if (emb_phone_received(String("tourne"))) {
+    emb_stepper(8, 9, 12, 13, emb_phone_number(), 12);
+    emb_phone.println(String("ok"));
   }
   if (analogRead(A1) < 256) {
-    s2a_tm_show(4, 5, true, lround((analogRead(A0) * 100.0 / 1023.0)));
+    emb_tm_show(4, 5, true, lround((analogRead(A0) * 100.0 / 1023.0)));
   }
   if (digitalRead(2) == LOW) {
-    s2a_phone.println(String("bouton"));
+    emb_phone.println(String("bouton"));
   }
   if (digitalRead(3) == HIGH) {
     if (digitalRead(7) == LOW) {
-      s2a_phone.println(String("alerte"));
+      emb_phone.println(String("alerte"));
     }
   }
 }

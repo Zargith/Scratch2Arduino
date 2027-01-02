@@ -6,14 +6,14 @@ import { translate } from "@/i18n";
 import { catalog, shadowInputs, type Board, type CatalogBlock, type Language, type PinCapability } from "@/catalog";
 import { FUNCTION_CALL, FUNCTION_DEFINE } from "@/project/convert";
 
-export const CREATE_VARIABLE_CALLBACK = "S2A_CREATE_VARIABLE";
-export const CREATE_FUNCTION_CALLBACK = "S2A_CREATE_FUNCTION";
-export const MANAGE_LIBRARY_CALLBACK = "S2A_MANAGE_LIBRARY";
+export const CREATE_VARIABLE_CALLBACK = "EMB_CREATE_VARIABLE";
+export const CREATE_FUNCTION_CALLBACK = "EMB_CREATE_FUNCTION";
+export const MANAGE_LIBRARY_CALLBACK = "EMB_MANAGE_LIBRARY";
 /** The button of an empty "My code" category: opens the code view. */
-export const OPEN_CODE_CALLBACK = "S2A_OPEN_CODE";
+export const OPEN_CODE_CALLBACK = "EMB_OPEN_CODE";
 /** Followed by the group id: the button that adds a "My blocks" group to the workspace. */
-export const INSERT_GROUP_CALLBACK_PREFIX = "S2A_INSERT_GROUP:";
-const LIBRARY_COLOUR = "#8D6E63";
+export const INSERT_GROUP_CALLBACK_PREFIX = "EMB_INSERT_GROUP:";
+const LIBRARY_COLOUR = "#AD9186";
 /** Functions are Blockly variables of this type: named, renamed and deleted like variables. */
 export const FUNCTION_TYPE = "function";
 
@@ -96,9 +96,9 @@ function pinFieldFactory(): PinFieldFactory {
 }
 
 function registerPinField(): void {
-	if (Blockly.registry.hasItem(Blockly.registry.Type.FIELD, "field_s2a_pin")) return;
+	if (Blockly.registry.hasItem(Blockly.registry.Type.FIELD, "field_emb_pin")) return;
 	const registrable = { fromJson: (config: PinFieldConfig) => pinFieldFactory()(config) };
-	Blockly.fieldRegistry.register("field_s2a_pin", registrable as unknown as Blockly.fieldRegistry.RegistrableField);
+	Blockly.fieldRegistry.register("field_emb_pin", registrable as unknown as Blockly.fieldRegistry.RegistrableField);
 }
 
 /**
@@ -119,7 +119,7 @@ export function clearEditFunctionHandler(handler: (id: string) => void): void {
 }
 
 function registerFunctionField(): void {
-	if (Blockly.registry.hasItem(Blockly.registry.Type.FIELD, "field_s2a_function")) return;
+	if (Blockly.registry.hasItem(Blockly.registry.Type.FIELD, "field_emb_function")) return;
 	const Base = Blockly.registry.getClass(Blockly.registry.Type.FIELD, "field_variable") as unknown as typeof Blockly.FieldVariable;
 	class FunctionField extends Base {
 		constructor(...args: ConstructorParameters<typeof Blockly.FieldVariable>) {
@@ -162,7 +162,7 @@ function registerFunctionField(): void {
 			}
 		}
 	}
-	Blockly.fieldRegistry.register("field_s2a_function", FunctionField as unknown as Blockly.fieldRegistry.RegistrableField);
+	Blockly.fieldRegistry.register("field_emb_function", FunctionField as unknown as Blockly.fieldRegistry.RegistrableField);
 }
 
 type JsonArg = Record<string, unknown>;
@@ -185,7 +185,7 @@ function argJson(block: CatalogBlock, index: number, language: Language): JsonAr
 				options: (arg.options ?? []).map((option) => [option.label[language], option.value]),
 			};
 		case "pin":
-			return { type: "field_s2a_pin", name: arg.name, capability: arg.capability, value: String(arg.default ?? "13") };
+			return { type: "field_emb_pin", name: arg.name, capability: arg.capability, value: String(arg.default ?? "13") };
 		case "variable":
 			// Only plain variables: functions are variables of another type and must not be listed.
 			return { type: "field_variable", name: arg.name, variable: null, variableTypes: [""], defaultType: "" };
@@ -194,7 +194,7 @@ function argJson(block: CatalogBlock, index: number, language: Language): JsonAr
 			return { type: "field_label_serializable", name: arg.name, text: "" };
 		case "function":
 			return {
-				type: "field_s2a_function",
+				type: "field_emb_function",
 				name: arg.name,
 				variable: null,
 				variableTypes: [FUNCTION_TYPE],
@@ -382,12 +382,12 @@ export function blocksTheme(): Blockly.Theme {
 		categoryStyles[category.id] = { colour: category.colour };
 	}
 	categoryStyles.library = { colour: LIBRARY_COLOUR };
-	return Blockly.Theme.defineTheme("scratch2arduino", {
-		name: "scratch2arduino",
+	return Blockly.Theme.defineTheme("emboite", {
+		name: "emboite",
 		blockStyles,
 		categoryStyles,
 		componentStyles: {},
-		fontStyle: {},
+		fontStyle: { family: '"Onest", sans-serif' },
 		startHats: true,
 	});
 }

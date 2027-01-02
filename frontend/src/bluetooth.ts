@@ -1,11 +1,11 @@
 // Bluetooth "ports" of the boards that have Bluetooth (ESP32): the Live mode reaches them without
-// the USB cable. The C++ host recognises the "bt:" prefix (core/include/s2a/network.hpp). On
+// the USB cable. The C++ host recognises the "bt:" prefix (core/include/emboite/network.hpp). On
 // macOS the board is paired in the system settings and appears as a serial port instead.
 import type { Port } from "@/bridge";
 import { findBoard } from "@/catalog";
 
 export const BLUETOOTH_PREFIX = "bt:";
-const STORAGE_KEY = "s2a.bluetooth.boards";
+const STORAGE_KEY = "emb.bluetooth.boards";
 const REMEMBERED = 3;
 
 export interface BluetoothBoard {
@@ -27,10 +27,11 @@ export const isModuleName = (name: string): boolean => {
 	return MODULE_NAMES.some((known) => upper.includes(known));
 };
 export const bluetoothPort = (address: string): string => `${BLUETOOTH_PREFIX}${address}`;
-/** A "bt:" port, or the serial port of a board or module paired on macOS (/dev/cu.S2A-1A2B, /dev/cu.HC-05). */
+/** A "bt:" port, or the serial port of a board or module paired on macOS (/dev/cu.Emboite-1A2B, /dev/cu.HC-05). */
 export const isBluetoothPort = (port: string | null): boolean =>
 	(port?.startsWith(BLUETOOTH_PREFIX) ?? false) ||
-	(port?.includes("S2A-") ?? false) ||
+	(port?.includes("Emboite-") ?? false) ||
+	(port?.includes("S2A-") ?? false) || // a firmware sent before 2.0
 	isModuleName(port?.slice(port.lastIndexOf("/") + 1) ?? "");
 
 const isBoard = (item: unknown): item is BluetoothBoard =>

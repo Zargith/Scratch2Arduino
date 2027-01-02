@@ -1,51 +1,51 @@
-// Scratch2Arduino: Lampe pilotée par téléphone
+// Emboîte: Lampe pilotée par téléphone
 // ESP32 (DevKit)
 
 #include <BluetoothSerial.h>
 #include <DHT.h>
 #include <esp_mac.h>
 
-BluetoothSerial s2a_phone;
-DHT s2a_dht_4(4, DHT11);
-double s2a_dht_4_last[2]; // last good temperature and humidity
+BluetoothSerial emb_phone;
+DHT emb_dht_4(4, DHT11);
+double emb_dht_4_last[2]; // last good temperature and humidity
 
 double var_lampe = 0; // lampe
 double var_temperature = 0; // temperature
 
-void s2a_wait(double seconds) {
+void emb_wait(double seconds) {
   if (seconds > 0) {
     delay((unsigned long)(seconds * 1000.0));
   }
 }
 
-String s2a_text(double value) {
+String emb_text(double value) {
   if (value == floor(value) && fabs(value) < 2000000000.0) {
     return String((long)value);
   }
   return String(value, 2);
 }
 
-String s2a_text(const String& value) {
+String emb_text(const String& value) {
   return value;
 }
 
-// Phone over Bluetooth: named "S2A-xxxx" like the Live program, pairing without a code.
-void s2a_phone_begin() {
+// Phone over Bluetooth: named "Emboite-xxxx" like the Live program, pairing without a code.
+void emb_phone_begin() {
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
   char name[16];
-  snprintf(name, sizeof(name), "S2A-%02X%02X", mac[4], mac[5]);
-  s2a_phone.enableSSP(false, false);
-  s2a_phone.begin(name);
+  snprintf(name, sizeof(name), "Emboite-%02X%02X", mac[4], mac[5]);
+  emb_phone.enableSSP(false, false);
+  emb_phone.begin(name);
 }
 
 // Messages of the phone (a Bluetooth terminal app).
-String s2a_phone_line;   // last message, until a block recognises it
-String s2a_phone_buffer; // message being received
-double s2a_phone_value = 0;
+String emb_phone_line;   // last message, until a block recognises it
+String emb_phone_buffer; // message being received
+double emb_phone_value = 0;
 
 // Lower case, accents and spaces around removed: " Éteins" is "eteins".
-String s2a_simple(const String& text) {
+String emb_simple(const String& text) {
   static const char* const kPlain = "aaaaaaaceeeeiiiidnooooo/ouuuuypy"; // U+00E0 to U+00FF
   String result;
   for (unsigned int i = 0; i < text.length(); i++) {
@@ -64,47 +64,47 @@ String s2a_simple(const String& text) {
   return result;
 }
 
-void s2a_phone_poll() {
-  while (s2a_phone.available() > 0) {
-    const char c = s2a_phone.read();
+void emb_phone_poll() {
+  while (emb_phone.available() > 0) {
+    const char c = emb_phone.read();
     if (c == '\r') {
       continue;
     }
     if (c != '\n') {
-      if (s2a_phone_buffer.length() < 60) {
-        s2a_phone_buffer += c;
+      if (emb_phone_buffer.length() < 60) {
+        emb_phone_buffer += c;
       }
       continue;
     }
-    s2a_phone_buffer.trim();
-    if (s2a_phone_buffer.length() > 0) {
-      s2a_phone_line = s2a_phone_buffer;
+    emb_phone_buffer.trim();
+    if (emb_phone_buffer.length() > 0) {
+      emb_phone_line = emb_phone_buffer;
       char* end = nullptr;
-      const double number = strtod(s2a_phone_line.c_str(), &end);
-      if (end != s2a_phone_line.c_str() && *end == '\0') {
-        s2a_phone_value = number;
+      const double number = strtod(emb_phone_line.c_str(), &end);
+      if (end != emb_phone_line.c_str() && *end == '\0') {
+        emb_phone_value = number;
       }
     }
-    s2a_phone_buffer = "";
+    emb_phone_buffer = "";
   }
 }
 
-bool s2a_phone_received(const String& message) {
-  s2a_phone_poll();
-  if (s2a_phone_line.length() == 0 || s2a_simple(s2a_phone_line) != s2a_simple(message)) {
+bool emb_phone_received(const String& message) {
+  emb_phone_poll();
+  if (emb_phone_line.length() == 0 || emb_simple(emb_phone_line) != emb_simple(message)) {
     return false;
   }
-  s2a_phone_line = ""; // true only once for each message
+  emb_phone_line = ""; // true only once for each message
   return true;
 }
 
-double s2a_phone_number() {
-  s2a_phone_poll();
-  return s2a_phone_value;
+double emb_phone_number() {
+  emb_phone_poll();
+  return emb_phone_value;
 }
 
 // A DHT sensor does not always answer: keep its last good value.
-double s2a_dht_read(DHT& sensor, double* last, bool humidity) {
+double emb_dht_read(DHT& sensor, double* last, bool humidity) {
   const float value = humidity ? sensor.readHumidity() : sensor.readTemperature();
   if (!isnan(value)) {
     last[humidity ? 1 : 0] = value;
@@ -114,26 +114,26 @@ double s2a_dht_read(DHT& sensor, double* last, bool humidity) {
 
 void setup() {
   pinMode(25, OUTPUT);
-  s2a_phone_begin();
-  s2a_dht_4.begin();
+  emb_phone_begin();
+  emb_dht_4.begin();
   analogReadResolution(10); // 0-1023, as on the Arduino boards
 }
 
 void loop() {
-  if (s2a_phone_received(String("allume"))) {
+  if (emb_phone_received(String("allume"))) {
     digitalWrite(25, HIGH);
     var_lampe = 1;
-    s2a_phone.println(String("Lampe allumée"));
+    emb_phone.println(String("Lampe allumée"));
   }
-  if (s2a_phone_received(String("eteins"))) {
+  if (emb_phone_received(String("eteins"))) {
     digitalWrite(25, LOW);
     var_lampe = 0;
-    s2a_phone.println(String("Lampe éteinte"));
+    emb_phone.println(String("Lampe éteinte"));
   }
-  if (s2a_phone_received(String("temperature"))) {
-    var_temperature = s2a_dht_read(s2a_dht_4, s2a_dht_4_last, false);
-    s2a_phone.println(String("Température (°C) :"));
-    s2a_phone.println(s2a_text(var_temperature));
+  if (emb_phone_received(String("temperature"))) {
+    var_temperature = emb_dht_read(emb_dht_4, emb_dht_4_last, false);
+    emb_phone.println(String("Température (°C) :"));
+    emb_phone.println(emb_text(var_temperature));
   }
-  s2a_wait(0.1);
+  emb_wait(0.1);
 }

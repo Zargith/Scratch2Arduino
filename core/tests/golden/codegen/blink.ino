@@ -1,7 +1,7 @@
-// Scratch2Arduino: Clignotant
+// Emboîte: Clignotant
 // Arduino Uno
 
-void s2a_wait(double seconds) {
+void emb_wait(double seconds) {
   if (seconds > 0) {
     delay((unsigned long)(seconds * 1000.0));
   }
@@ -13,7 +13,7 @@ void setup() {
 
 void loop() {
   digitalWrite(LED_BUILTIN, HIGH);
-  s2a_wait(1);
+  emb_wait(1);
   digitalWrite(LED_BUILTIN, LOW);
-  s2a_wait(1);
+  emb_wait(1);
 }

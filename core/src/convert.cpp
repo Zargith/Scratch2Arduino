@@ -1,4 +1,4 @@
-#include "s2a/convert.hpp"
+#include "emboite/convert.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -9,7 +9,7 @@
 #include <sstream>
 #include <utility>
 
-namespace s2a::convert {
+namespace emboite::convert {
 
 namespace {
 
@@ -1944,4 +1944,4 @@ Converted convert(std::string_view source, ProgramLanguage from, ProgramLanguage
     return converted;
 }
 
-} // namespace s2a::convert
+} // namespace emboite::convert

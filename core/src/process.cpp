@@ -1,4 +1,4 @@
-#include "s2a/process.hpp"
+#include "emboite/process.hpp"
 
 #include <cstring>
 #include <algorithm>
@@ -34,7 +34,7 @@
 extern char** environ; // NOLINT(readability-redundant-declaration): not declared by every libc
 #endif
 
-namespace s2a::process {
+namespace emboite::process {
 
 #ifdef _WIN32
 namespace {
@@ -542,4 +542,4 @@ std::filesystem::path executableDirectory() {
 #endif
 }
 
-} // namespace s2a::process
+} // namespace emboite::process

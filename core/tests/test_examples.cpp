@@ -1,9 +1,9 @@
 // The example projects and the projects saved by older versions (audit #200): what ships keeps
 // round-tripping, every block of the catalog is in all-blocks, and old files still open.
-#include "s2a/blocks.hpp"
-#include "s2a/codegen.hpp"
-#include "s2a/project.hpp"
-#include "s2a/validator.hpp"
+#include "emboite/blocks.hpp"
+#include "emboite/codegen.hpp"
+#include "emboite/project.hpp"
+#include "emboite/validator.hpp"
 
 #include "all_blocks_for_board.hpp"
 
@@ -20,9 +20,9 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace s2a::project;
-using s2a::test::allBlocksFor;
-using s2a::test::Part;
+using namespace emboite::project;
+using emboite::test::allBlocksFor;
+using emboite::test::Part;
 
 namespace {
 
@@ -35,7 +35,7 @@ std::string readFile(const fs::path& path) {
 
 std::vector<fs::path> exampleProjects() {
     std::vector<fs::path> files;
-    for (const auto& entry : fs::directory_iterator(S2A_EXAMPLES_DIR)) {
+    for (const auto& entry : fs::directory_iterator(EMBOITE_EXAMPLES_DIR)) {
         if (fs::exists(entry.path() / "project.json")) {
             files.push_back(entry.path() / "project.json");
         }
@@ -50,7 +50,7 @@ std::set<std::string> blockTypes(const Project& project) {
     return types;
 }
 
-const fs::path kOldProjects = fs::path(S2A_TESTS_DATA_DIR) / "old-projects";
+const fs::path kOldProjects = fs::path(EMBOITE_TESTS_DATA_DIR) / "old-projects";
 
 } // namespace
 
@@ -103,7 +103,7 @@ TEST(Examples, TheMyCodeOfEveryVariantConvertsToCppWithoutKeywordNames) {
         for (const std::string& code : codes) {
             Project project = loaded.value();
             project.userCode->code = code;
-            const Project cpp = s2a::codegen::withCppUserCode(project);
+            const Project cpp = emboite::codegen::withCppUserCode(project);
             ASSERT_TRUE(cpp.userCode.has_value()) << file;
             std::smatch found;
             EXPECT_FALSE(std::regex_search(cpp.userCode->code, found, declaration))
@@ -131,10 +131,10 @@ TEST(Examples, EveryExampleRoundTripsThroughAnArchive) {
 
 // all-blocks is compiled for every board in CI: it must hold every block the toolbox offers.
 TEST(Examples, AllBlocksHoldsEveryBlockOfTheCatalog) {
-    const auto project = load(fs::path(S2A_EXAMPLES_DIR) / "all-blocks" / "project.json");
+    const auto project = load(fs::path(EMBOITE_EXAMPLES_DIR) / "all-blocks" / "project.json");
     ASSERT_TRUE(project.ok());
     const std::set<std::string> used = blockTypes(project.value());
-    for (const auto& definition : s2a::BlockCatalog::builtin().blocks()) {
+    for (const auto& definition : emboite::BlockCatalog::builtin().blocks()) {
         // "My code" blocks come from the user's code; the Wi-Fi password needs a Wi-Fi board (all-blocks
         // targets the Arduino boards): both are covered by test_codegen.cpp, test_live.cpp and test_validator.cpp.
         if (definition.type.rfind("mycode_", 0) == 0 || definition.type == "phone_wifi_password") {
@@ -147,7 +147,7 @@ TEST(Examples, AllBlocksHoldsEveryBlockOfTheCatalog) {
 // Projects saved by older versions (copied from the git tags) open, keep their blocks, and are
 // then saved in today's form, which reopens identically.
 TEST(OldProjects, StillOpen) {
-    const auto& catalog = s2a::BlockCatalog::builtin();
+    const auto& catalog = emboite::BlockCatalog::builtin();
     for (const char* name : {"v0.3.0-all-blocks.json", "v1.0.0-blink-advanced.json"}) {
         const auto project = load(kOldProjects / name);
         ASSERT_TRUE(project.ok()) << name << ": " << project.error().detail;
@@ -165,7 +165,7 @@ TEST(OldProjects, StillOpen) {
 }
 
 TEST(OldProjects, AnOldArchiveStillOpens) {
-    // v0.3.0-all-blocks.s2a: the v0.3.0 all-blocks project.json in a .s2a zip, as that version saved it.
+    // v0.3.0-all-blocks.s2a (the extension before 2.0): the v0.3.0 all-blocks project.json in a zip, as that version saved it.
     const auto fromZip = load(kOldProjects / "v0.3.0-all-blocks.s2a");
     ASSERT_TRUE(fromZip.ok()) << fromZip.error().detail;
     const auto fromText = load(kOldProjects / "v0.3.0-all-blocks.json");
@@ -177,10 +177,10 @@ TEST(OldProjects, AnOldArchiveStillOpens) {
 // The Uno compiles every example, the other Arduino boards compile all-blocks (.github/workflows/ci.yml):
 // the compile there does not validate, so a block a board cannot take shows here first (audit #200).
 TEST(Examples, AllBlocksIsValidOnEveryBoardCompiledInCi) {
-    const auto allBlocks = load(fs::path(S2A_EXAMPLES_DIR) / "all-blocks" / "project.json");
+    const auto allBlocks = load(fs::path(EMBOITE_EXAMPLES_DIR) / "all-blocks" / "project.json");
     ASSERT_TRUE(allBlocks.ok());
     for (const char* id : {"uno", "leonardo", "micro", "nano_every", "uno_r4_minima", "uno_r4_wifi", "pico", "pico_w", "esp32", "esp8266"}) {
-        const s2a::Board* board = s2a::BoardDatabase::builtin().find(id);
+        const emboite::Board* board = emboite::BoardDatabase::builtin().find(id);
         ASSERT_NE(board, nullptr) << id;
         // The phone part is compiled only on the boards that take the HC-05 / HC-06 module.
         for (const Part part : {Part::Main, Part::Phone}) {
@@ -189,10 +189,10 @@ TEST(Examples, AllBlocksIsValidOnEveryBoardCompiledInCi) {
             }
             const Project project = allBlocksFor(allBlocks.value(), *board, part);
             EXPECT_FALSE(project.scripts.empty()) << id;
-            for (const auto& issue : s2a::validation::validate(project, s2a::BlockCatalog::builtin(), board,
-                                                               s2a::Language::English)) {
-                EXPECT_NE(issue.severity, s2a::validation::Severity::Error)
-                    << id << ": " << s2a::validation::describe(issue, s2a::Language::English);
+            for (const auto& issue : emboite::validation::validate(project, emboite::BlockCatalog::builtin(), board,
+                                                               emboite::Language::English)) {
+                EXPECT_NE(issue.severity, emboite::validation::Severity::Error)
+                    << id << ": " << emboite::validation::describe(issue, emboite::Language::English);
             }
         }
     }

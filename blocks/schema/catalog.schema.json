@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Zargith/Scratch2Arduino/blocks/schema/catalog.schema.json",
-  "title": "Scratch2Arduino block catalog",
-  "description": "One file per block category (blocks/catalog/<category>.json). Checked at build time by core/tests (s2a::BlockCatalog).",
+  "title": "Emboîte block catalog",
+  "description": "One file per block category (blocks/catalog/<category>.json). Checked at build time by core/tests (emboite::BlockCatalog).",
   "type": "object",
   "required": ["category", "blocks"],
   "additionalProperties": false,

@@ -1,5 +1,5 @@
 // HC-SR04: the echo lasts 58 microseconds per centimetre; 400 cm when nothing answers.
-double s2a_distance(int trig, int echo) {
+double emb_distance(int trig, int echo) {
   digitalWrite(trig, LOW);
   delayMicroseconds(2);
   digitalWrite(trig, HIGH);

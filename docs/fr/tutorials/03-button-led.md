@@ -42,7 +42,7 @@ répéter indéfiniment
 > **Pourquoi "répéter indéfiniment" ?** La carte doit regarder le bouton **sans arrêt**. Sans la
 > boucle, elle le regarderait une seule fois, au démarrage, puis plus jamais.
 
-Clique sur **Vérifier** : si la condition manque, Scratch2Arduino te le dit. Lance **Live**, appuie : la
+Clique sur **Vérifier** : si la condition manque, Emboîte te le dit. Lance **Live**, appuie : la
 LED s'allume. Regarde à droite : la valeur du bouton change en direct. Puis **Téléverse**.
 
 ## 3. Un interrupteur

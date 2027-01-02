@@ -56,8 +56,8 @@ interface FunctionBlock extends Blockly.Block {
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((name, i) => name === b[i]);
 
 /** Separator inputs: an empty end-of-row input puts what follows on the next line. */
-const BREAK = "S2A_BREAK";
-const NAMES = "S2A_NAMES";
+const BREAK = "EMB_BREAK";
+const NAMES = "EMB_NAMES";
 
 function removeShapeInputs(block: Blockly.Block): void {
 	for (const input of [...block.inputList]) {

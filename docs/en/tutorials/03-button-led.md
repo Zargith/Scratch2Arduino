@@ -40,7 +40,7 @@ forever
 > **Why "forever"?** The board must watch the button **all the time**. Without the loop it would look at
 > it once, at start-up, then never again.
 
-Click **Check**: if the condition is missing, Scratch2Arduino tells you. Start **Live** and press: the LED
+Click **Check**: if the condition is missing, Emboîte tells you. Start **Live** and press: the LED
 lights up. Look on the right: the button's value changes live. Then **Upload**.
 
 ## 3. A switch

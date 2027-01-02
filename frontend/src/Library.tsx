@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Button, Group, Modal, ScrollArea, Stack, Text, TextInput, Tooltip } from "@mantine/core";
-import { IconDownload, IconPlus, IconTrash, IconUpload } from "@tabler/icons-react";
+import { IconDownload, IconPlus, IconTrash, IconUpload } from "@/theme/icons";
 import { useEffect, useState } from "react";
 
 import type { MessageKey } from "@/i18n";

@@ -56,9 +56,9 @@ export interface ProjectIO {
 	restore: AutosavedProject | null;
 	acceptRestore: () => void;
 	discardRestore: () => void;
-	/** Asked before the update installer closes Scratch2Arduino: save, ignore or cancel. */
+	/** Asked before the update installer closes Emboîte: save, ignore or cancel. */
 	unsavedAsked: boolean;
-	/** True when Scratch2Arduino may close now (nothing to save, saved, or changes ignored). */
+	/** True when Emboîte may close now (nothing to save, saved, or changes ignored). */
 	readyToClose: () => Promise<boolean>;
 	/** Forgets a "discard" answer: asked again at the next close (an update that ended without closing). */
 	forgetDiscard: () => void;
@@ -156,7 +156,7 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 		}
 	};
 
-	// A project dropped on the program's icon (or a double-clicked .s2a file) opens at start-up.
+	// A project dropped on the program's icon (or a double-clicked .emboite file) opens at start-up.
 	const startupProject = useEffectEvent(() => bridge.startupProject(language));
 	const showStartupAnswer = useEffectEvent((answer: OpenAnswer) => showAnswer(answer));
 	const startupFailed = useEffectEvent((error: unknown) => fail(error));
@@ -174,8 +174,8 @@ export function useProjectIO(options: ProjectIOOptions): ProjectIO {
 	});
 	useEffect(() => {
 		const listener = () => void openGivenProject();
-		window.addEventListener("s2a-open-file", listener);
-		return () => window.removeEventListener("s2a-open-file", listener);
+		window.addEventListener("emb-open-file", listener);
+		return () => window.removeEventListener("emb-open-file", listener);
 	}, []);
 	const firstStart = useEffectEvent(() => options.onFirstStart());
 	useEffect(() => {

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "s2a/arduino_cli.hpp"
+#include "emboite/arduino_cli.hpp"
 
 #include <filesystem>
 #include <string>
@@ -8,8 +8,8 @@
 
 /// Private folders for tests that use a fake arduino-cli: ArduinoCli creates its data folder before
 /// every command, so they must be somewhere writable.
-inline s2a::toolchain::Directories testDirectories() {
-    const auto root = std::filesystem::temp_directory_path() / "s2a-test-arduino";
+inline emboite::toolchain::Directories testDirectories() {
+    const auto root = std::filesystem::temp_directory_path() / "emb-test-arduino";
     return {root / "data", root / "downloads", root / "user"};
 }
 
